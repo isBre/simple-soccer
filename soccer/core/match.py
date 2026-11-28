@@ -42,6 +42,7 @@ class Player(Disc):
         self.line = "MID"            # line of the kickoff spot (GK / DEF / MID / FWD), the same for every team; read only by the AI
         self.label = None            # who this is, for the result (any object with .id, .name, .kind: soccer.game puts the PlayerDef)
         self.brain = None            # what decides for this seat (None: driven with Match.act)
+        self.batch = None            # the brain's shared batch, if it has one (looked up once, when it takes the seat)
         self.is_human = False        # its brain is a person (public: the rules involving people use it)
         self.brain_seed = 0          # a random seed drawn by the match for this seat's brain
         self.ps = None
@@ -293,6 +294,7 @@ class Match:
             p.input_kick = False
             del self._seat_of[id(prev)]
         p.brain = brain
+        p.batch = getattr(brain, "batch", None)
         p.is_human = bool(getattr(brain, "person", False))
         if p.is_human:
             if brain not in self.people:
@@ -353,7 +355,7 @@ class Match:
                 b = p.brain
                 if b is None or p.is_human or (self.tick + p.slot) % AI_PERIOD != 0:
                     continue
-                key = getattr(b, "batch", None)
+                key = p.batch
                 if key is not None:
                     batches.setdefault(id(key), (key, []))[1].append(p)
                 else:
