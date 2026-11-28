@@ -29,11 +29,11 @@ def _team(spec, db, PlayerDef, Team):
 
 def play_pair(job):
     """job = (spec_a, spec_b, size, seed): both legs, two result dicts (a is always the first entry)."""
-    from soccer.data import database
+    from soccer.game.data import database
     from soccer.core.public import ENDED
     from soccer.game import MatchConfig, new_match
-    from soccer.players import PlayerDef
-    from soccer.teams import Team
+    from soccer.game.players import PlayerDef
+    from soccer.game.teams import Team
     sa, sb, size, seed = job
     db = database()
     teams = {sa["id"]: _team(sa, db, PlayerDef, Team), sb["id"]: _team(sb, db, PlayerDef, Team)}

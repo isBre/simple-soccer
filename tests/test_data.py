@@ -1,4 +1,4 @@
-"""The game data (soccer/data.py Database) on a temporary copy of data/:
+"""The game data (soccer/game/data.py Database) on a temporary copy of data/:
   loads      the real data loads: every team's line-up names known players, every rule player's style exists
   broken     a file of data/ that is not valid JSON stops the loading with its name (a curated team never vanishes silently)
   my teams   a broken team built in the game (local/my_teams) is skipped, the others still load
@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 
-from soccer.data import Database
+from soccer.game.data import Database
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

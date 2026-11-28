@@ -6,9 +6,8 @@
   ai/     the brains: rule-based archetypes (players/, on kit.py and skill.py), net players (nets.py, seeing obs.py), a person
           at the controls (person.py). Each decides alone from its team's public view (docs/public_view.md).
   game/   a match between two teams: the config (setup.py), who sits in each seat (seating.py), the people at the controls and
-          TEAM-mode switching (humans.py), new_match / new_game (play.py).
-
-  data.py, players.py, teams.py   the JSON files under data/: pitches, kickoff spots, players, teams
+          TEAM-mode switching (humans.py), new_match / new_game (play.py), the data under data/ (data.py, players.py,
+          teams.py), tournaments and the recorder.
 
 Quick use:
   from soccer.game import make_config, new_match

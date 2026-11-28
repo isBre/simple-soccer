@@ -1,4 +1,4 @@
-"""Teams (data/teams/*.json): an identity (name, colours, kit, logo) and a line-up of players (soccer/players.py). A team has
+"""Teams (data/teams/*.json): an identity (name, colours, kit, logo) and a line-up of players (soccer/game/players.py). A team has
 no tactic and no brain: every player decides alone and plays the same in any team.
 
   lineup     five player ids in order of preference; a match of size N fields the first N who can play that size (the same

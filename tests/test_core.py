@@ -5,6 +5,7 @@
   batch     brains sharing a batch are asked once per tick, together, for all their seats that are due
   seats     a person leaving a seat leaves no buttons held; an empty seat is driven with act(), a seat with a brain is not
   alone     the core imports no brain and no game module
+  layers    soccer.game imports only the core, the brains and itself: no web back end, training, Lab or ratings
 
   python3 tests/test_core.py"""
 import ast
@@ -151,8 +152,22 @@ def alone():
     return check("alone", not bad, "; ".join(bad) or "soccer/core imports only itself and the standard library")
 
 
+def layers():
+    bad = []
+    above = ("game", "web", "rl", "lab", "elo", "il", "tools")      # the top-level apps that sit on soccer.game
+    folder = os.path.join(ROOT, "soccer", "game")
+    for f in sorted(os.listdir(folder)):
+        if not f.endswith(".py"):
+            continue
+        for node in ast.walk(ast.parse(open(os.path.join(folder, f)).read())):
+            mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
+            bad += ["%s imports %s" % (f, mod) for mod in mods if mod.split(".")[0] in above]
+    return check("layers", not bad, "; ".join(bad) or "soccer/game imports only soccer.core, soccer.ai, itself and libraries")
+
+
 def main():
-    ok = plays() & cadence() & batch() & seats() & alone()
+    ok = plays() & cadence() & batch() & seats() & alone() & layers()
     print("TOTAL ->", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

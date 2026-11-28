@@ -1,6 +1,6 @@
 """The game's HTTP API (served by web/app.py under /api/game/):
   GET  /api/game/catalog          leagues, players, teams (logos, kits, line-ups, ratings), pitches, builder options
-  POST /api/game/tournament       {"action": ..., "t": tournament?, ...} -> {"t": tournament, "view": {...}} (game/tournament.py)
+  POST /api/game/tournament       {"action": ..., "t": tournament?, ...} -> {"t": tournament, "view": {...}} (soccer/game/tournament.py)
        new       {"league" ("all" = every league, mixed), "user", "count", "format", "pitch", "size", "duration"}: a new tournament (random opponents and seed)
        view      the derived view of a stored tournament
        simulate  plays every unplayed match of the current round (all cores), then records them
@@ -12,7 +12,8 @@
 The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
 import random
 
-from game import api, tournament as tn
+from game import api
+from soccer.game import tournament as tn
 
 
 class BadRequest(Exception):

@@ -1,7 +1,7 @@
 """A match between two teams of data/teams, as the game asks for it (MatchConfig: teams, size, clock, people at the controls,
 nets that replace a line-up), and the core's MatchSetup it turns into."""
 from ..core.match import MatchSetup
-from ..data import database
+from .data import database
 from .humans import NONE
 
 

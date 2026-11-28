@@ -18,7 +18,7 @@ import collections
 import random
 import sys
 
-from soccer.data import database
+from soccer.game.data import database
 from soccer.core.public import ENDED, PLAYING
 from soccer.game import make_config, new_match
 

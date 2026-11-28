@@ -60,7 +60,7 @@ def table(size, conn=None):
     r = ratings(size, conn)
     ros = r.ros
     rows = [row(e, r.rat[i], r.goals.get(i)) for i, e in ros.at(size).items()]
-    from soccer.data import database
+    from soccer.game.data import database
     teams = database().teams
     for tid, eid in ros.alias.items():
         e = ros.entries[eid]

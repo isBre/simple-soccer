@@ -11,7 +11,7 @@
              each person's keys move only their own player, a Q switches only the one who pressed it, the result says who played
              whom; a shared side with whole-team control, or two people on one player, is refused
   dataset    the Lab's Dataset page API analyses that file (/api/dataset) and serves it for the replay (/api/dataset/match/<id>)
-  record     a match with "record" saves the human's play (game/recorder.py): the picked slot is the one recorded, the keys become
+  record     a match with "record" saves the human's play (soccer/game/recorder.py): the picked slot is the one recorded, the keys become
              the right net moves, the observation can be rebuilt from the stored state (il/human_data.py), a match without it saves nothing
   ranking    after one round of 3v3 ratings (elo/, a temporary database): the Lab's ranking of a size (/api/ranking?size=3) and the
              game's Rankings page (/api/game/rankings) list players and teams, sorted, each rating inside its interval, and the

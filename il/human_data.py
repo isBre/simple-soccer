@@ -1,4 +1,4 @@
-"""Reads the dataset of the user's play (data/human/*.npz, written by game/recorder.py; format in its docstring).
+"""Reads the dataset of the user's play (data/human/*.npz, written by soccer/game/recorder.py; format in its docstring).
 
   python3 il/human_data.py                 one line per recorded match and the totals
   python3 il/human_data.py --check         also rebuilds every row's observation from the stored raw state and compares it
@@ -14,7 +14,7 @@ import sys
 
 import numpy as np
 
-from game.recorder import data_dir
+from soccer.game.recorder import data_dir
 from soccer.ai.nets.obs import features_team
 
 MOVES = ["stand", "up", "up-fwd", "fwd", "down-fwd", "down", "down-back", "back", "up-back"]   # soccer.core.public.DIRS, own frame

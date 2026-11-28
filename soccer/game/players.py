@@ -6,7 +6,7 @@ size); what differs is how it decides. Two kinds:
   net     a trained neural net (`model`, a game-model JSON); it can only play the team sizes its observation fits
 
 `skill` only changes the AI's precision and reaction (soccer/ai/rules/skill.py: aim errors, positioning noise, perception delay,
-thinking time), never the physics. A net ignores it. Every player decides alone, in any team (soccer/teams.py): there are no
+thinking time), never the physics. A net ignores it. Every player decides alone, in any team (soccer/game/teams.py): there are no
 positions, no keeper role and no tactics, and players talk only through their calls (docs/public_view.md)."""
 import json
 import os
@@ -51,7 +51,7 @@ class PlayerDef:
 
     def sizes(self):
         """Team sizes this player can play (its kind's brain says: a net only those its observation fits)."""
-        from .ai.registry import sizes
+        from ..ai.registry import sizes
         return sizes(self)
 
     def can_play(self, size):
