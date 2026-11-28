@@ -1,6 +1,6 @@
 """The rule-based players: one archetype per file, each with its own algorithm on top of the shared base (base.py: senses,
-kickoff, whose ball, guarding, striking) and toolkit (soccer/ai/kit.py). A player of data/players names its archetype
-("algorithm"), its own settings and its skill; make() builds its agent.
+kickoff, whose ball, guarding, striking), toolkit (kit.py) and skill (skill.py). A player of data/players names its archetype
+("algorithm"), its own settings and its skill; make() builds its brain.
 
   poacher      lives on the last defender's shoulder, shoots first        winger       runs down a touchline and crosses low
   playmaker    drops deep, through balls to runners                       target man   holds the ball up front, lays off, turns
@@ -22,8 +22,11 @@ ALGORITHMS = {"poacher": Poacher, "playmaker": Playmaker, "dribbler": Dribbler, 
               "winger": Winger, "target_man": TargetMan, "presser": Presser, "box_to_box": BoxToBox, "shadow": Shadow}
 
 
+__all__ = ["ALGORITHMS", "describe", "make"]
+
+
 def make(pdef, seed):
-    """The agent of a rule-based player (data/players: "algorithm", "settings", "skill")."""
+    """The brain of a rule-based player (data/players: "algorithm", "settings", "skill")."""
     return ALGORITHMS[pdef.algorithm](pdef.settings, pdef.skill, seed)
 
 

@@ -3,8 +3,8 @@ body is the same, a bot is exactly as good as its player. The skill lives in the
 (soccer/core/view.py: others are judged by the generic skill)."""
 import random
 
-from ..core.public import quality
-from ..core.vec import lerp, roundi
+from ...core.public import quality
+from ...core.vec import lerp, roundi
 
 
 def attach_skill(bot, skill, seed):

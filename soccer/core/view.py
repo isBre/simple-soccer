@@ -19,7 +19,7 @@ own Body objects (the match builds them; nobody shares a Body across teams); on 
 is_human False. Bodies are the same objects for the whole match (updated in place every tick), so an agent may remember them.
 
 `reaction_delay` and `defend_q` on a Body are the GENERIC assumption about an unknown player (skill 70): an agent judges
-others, teammates included, by how they move, never by who they are. A player's own skill is in its own brain (soccer/ai/skill.py).
+others, teammates included, by how they move, never by who they are. A player's own skill is in its own brain (soccer/ai/rules/skill.py).
 """
 from .public import GOAL, HIST, quality
 

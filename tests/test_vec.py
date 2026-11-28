@@ -1,4 +1,4 @@
-"""The vector helpers (soccer/core/vec.py) and the physics numbers the AI writes out (soccer/ai/kit.py) against the engine's.
+"""The vector helpers (soccer/core/vec.py) and the physics numbers the AI writes out (soccer/ai/rules/kit.py) against the engine's.
 
   roundi      halves away from zero, like Godot's roundi (Python's round() rounds halves to even), and returns an int
   vectors     normalized, limit_length, dot, cross, rotated on plain cases
@@ -12,7 +12,7 @@ import random
 import sys
 
 from soccer.core import match, public, vec
-from soccer.ai import kit
+from soccer.ai.rules import kit
 
 
 def check(name, ok, detail):

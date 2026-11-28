@@ -1,5 +1,5 @@
 """Trains a policy on the user's recorded play (imitation, "behaviour cloning") and saves it as a game model (the JSON format
-of soccer/ai/nets.py), so the game plays it like any RL net: one shared policy, run once per player, all 5 players.
+of soccer/ai/nets/net.py), so the game plays it like any RL net: one shared policy, run once per player, all 5 players.
 
   model "linear"  no hidden layer: multinomial logistic regression on the 46 numbers (Machine Learning League)
   model "mlp"     46 -> hidden -> hidden -> 10, ReLU, the RL nets' shape (Deep Learning League)

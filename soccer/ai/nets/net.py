@@ -1,5 +1,5 @@
 """Neural-net players: loading game-model JSON files, the forward pass and action sampling. What a net sees (its observation,
-a function of the public view) is soccer/ai/obs.py.
+a function of the public view) is soccer/ai/nets/obs.py.
 
 A game model is {"sizes": [n_in, h1, ..., 10], "W": [flat row-major weights per layer], "B": [biases], "kick_bias": k}: ReLU
 hidden layers, linear output. Outputs 0..8 are move logits (DIRS, in the player's own frame: +x towards the opponent goal),
@@ -12,8 +12,8 @@ import threading
 
 import numpy as np
 
-from ..core.act import Act
-from ..core.public import DIRS, INTENTS
+from ...core.act import Act
+from ...core.public import DIRS, INTENTS
 from .obs import SLOTS_NAME, SLOTS_OBS, features_group
 
 CALL_OUT = 15                     # outputs of a net that calls: 9 moves, 1 kick, 5 calls (INTENTS order)

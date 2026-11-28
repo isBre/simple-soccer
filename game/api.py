@@ -201,7 +201,7 @@ def describe(tid):
 
 def player_info(p, elo=None):
     """A player for the page: who it is, what drives it, how it was made, the sizes it can play."""
-    from soccer.ai.players import ALGORITHMS
+    from soccer.ai.rules import ALGORITHMS
     alg = ALGORITHMS.get(p.algorithm) if p.kind == "rules" else None
     return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": KIND_LABEL.get(p.kind, p.kind), "skill": p.skill if p.kind != "net" else None,
             "algorithm": p.algorithm if alg else "", "plays": alg.NAME if alg else "",
@@ -256,8 +256,8 @@ def _page_row(x):
 
 
 def players_algorithms():
-    """The rule-based archetypes (soccer/ai/players): id, name, description and the labels of their settings."""
-    from soccer.ai.players import describe as describe_algorithms
+    """The rule-based archetypes (soccer/ai/rules): id, name, description and the labels of their settings."""
+    from soccer.ai.rules import describe as describe_algorithms
     return describe_algorithms()
 
 

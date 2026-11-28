@@ -1,6 +1,6 @@
 """Fair information (docs/public_view.md): every player decides alone, from its team's public view only.
 
-  imports     the brains (soccer/ai/: kit, skill, nets, obs, person and every archetype of players/) import from the core only
+  imports     the brains (soccer/ai/: rules/, nets/, person, registry) import from the core only
               what a player may know (core.public, core.act, core.vec) and nothing from the game layer
   names       they never name the engine's or another brain's inside (a seat's brain or label, the config, the people)
   alone       after a mixed match (rule-based and net players on both sides), nothing an agent holds leads to the match, a real
@@ -8,7 +8,7 @@
   calls       teammates hear each other's calls (some own-team body carries one during the match); the opponents' calls are
               never in a team's view
   opponents   a team's view of the opponents is anonymous: no calls, no human flag; the generic skill for everyone but yourself
-  obs         every net observation (soccer/ai/obs.py: slots76 and the ego layout at 1v1 / 3v3 / 5v5, team46, rank56 and the
+  obs         every net observation (soccer/ai/nets/obs.py: slots76 and the ego layout at 1v1 / 3v3 / 5v5, team46, rank56 and the
               batched features_many at 5v5) built from a team's view equals the one built from the match: a net reads nothing
               the view does not have
   ghosts      with players taken off the pitch (training), views built before and after keep them in team_lists where the
@@ -29,8 +29,8 @@ from soccer.players import PlayerDef
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-AGENTS = sorted("soccer/ai/" + f for f in os.listdir(os.path.join(ROOT, "soccer", "ai")) if f.endswith(".py")) + \
-    sorted("soccer/ai/players/" + f for f in os.listdir(os.path.join(ROOT, "soccer", "ai", "players")) if f.endswith(".py"))
+AGENTS = sorted(os.path.relpath(os.path.join(d, f), ROOT) for d, _, fs in os.walk(os.path.join(ROOT, "soccer", "ai"))
+                for f in fs if f.endswith(".py"))                # every brain module, rules/ and nets/ included
 ALLOWED = {"public", "act", "vec"}                             # what a brain may import from the core: what a player may know
 LAYERS = {"core", "game"}                                       # a brain may import nothing else from these packages
 FORBIDDEN = {"brain", "label", "cfg", "setup", "ai", "players_real", "humans", "people", "team_lists_real"}
@@ -142,7 +142,7 @@ def main():
             if v.kickoff_team != t and v.kickoff_go is not None:
                 bad.append("team %d knows the other team's kickoff timer" % t)
     ok &= check("opponents", not bad, "; ".join(bad) or "anonymous, no calls, generic skill")
-    from soccer.ai import obs
+    from soccer.ai.nets import obs
     layouts = {"slots76": lambda m, ps: [x for p in ps for x in obs.features_slots(m, p)],
                "team46": lambda m, ps: [x for p in ps for x in obs.features_team(m, p)],
                "rank56": lambda m, ps: [x for p in ps for x in obs.features_rank(m, p)],
@@ -174,7 +174,7 @@ def ghosts_ok(layouts):
     below the pitch). A view built before (the AI's) and one built after (the trainer's) must both: keep every ghost in
     team_lists where the match has it, leave it out of in_play / players, and give the match's numbers for every
     observation (the slots one with the ghosts as empty slots, also through features_group)."""
-    from soccer.ai import obs
+    from soccer.ai.nets import obs
     m = new_match(make_config("arrows", "aurora", "arena", 5, 30.0, 5))
     early = m.views
     ghosts = [p for p in m.team_lists[0] if p.line != "GK"][:2] + [p for p in m.team_lists[1] if p.line != "GK"][:3]

@@ -68,7 +68,7 @@ class Database:
     known players and every rule-based player's archetype exists, so a broken file fails at once with its name."""
 
     def __init__(self, root=ROOT, my_teams=True):
-        from .ai.players import ALGORITHMS
+        from .ai.rules import ALGORITHMS
         from .players import PlayerDef
         from .teams import Team
         data = os.path.join(root, "data")

@@ -1,8 +1,8 @@
 """Shadow: a man-marker. It picks the most dangerous opponent (close to our goal, running at it, not their deepest player) and
 stays goal-side of that player; a pass towards that player it reads early and steps in front to cut it out. On the ball it keeps things simple:
 the safest pass, else a clearance."""
-from .. import kit
 from ...core.act import Act
+from . import kit
 from .base import RuleAgent
 
 

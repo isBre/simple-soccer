@@ -1,18 +1,17 @@
 """Players (data/players/*.json): a player is a brain with a name. Every player on the pitch has the same body (speed, kick,
 size); what differs is how it decides. Two kinds:
 
-  rules   a rule-based player: an archetype with its own algorithm (`algorithm`, soccer/ai/players: poacher, playmaker,
+  rules   a rule-based player: an archetype with its own algorithm (`algorithm`, soccer/ai/rules: poacher, playmaker,
           sweeper, ...), its own `settings` for that archetype and a `skill` 0-100
   net     a trained neural net (`model`, a game-model JSON); it can only play the team sizes its observation fits
 
-`skill` only changes the AI's precision and reaction (soccer/ai/skill.py: aim errors, positioning noise, perception delay,
+`skill` only changes the AI's precision and reaction (soccer/ai/rules/skill.py: aim errors, positioning noise, perception delay,
 thinking time), never the physics. A net ignores it. Every player decides alone, in any team (soccer/teams.py): there are no
 positions, no keeper role and no tactics, and players talk only through their calls (docs/public_view.md)."""
 import json
 import os
 
 KINDS = ("rules", "net")
-SIZES = (1, 2, 3, 4, 5)
 DEFAULT_SKILL = 70
 
 
@@ -24,7 +23,7 @@ class PlayerDef:
         self.kind = str(d.get("kind", "rules"))
         if self.kind not in KINDS:
             raise ValueError("player %s: unknown kind %r (one of %s)" % (self.id, self.kind, ", ".join(KINDS)))
-        self.algorithm = str(d.get("algorithm", "box_to_box"))  # rules: the archetype (soccer/ai/players)
+        self.algorithm = str(d.get("algorithm", "box_to_box"))  # rules: the archetype (soccer/ai/rules)
         self.settings = dict(d.get("settings", {}))            # rules: the archetype's own numbers (its SETTINGS)
         self.skill = int(d.get("skill", DEFAULT_SKILL))
         self.model = str(d.get("model", ""))            # net: path from the project root
@@ -51,11 +50,9 @@ class PlayerDef:
         return self._n_in
 
     def sizes(self):
-        """Team sizes this player can play (a net only those its observation fits)."""
-        if self.kind != "net":
-            return list(SIZES)
-        from .ai.obs import fits
-        return [n for n in SIZES if fits(self.n_in, n)]
+        """Team sizes this player can play (its kind's brain says: a net only those its observation fits)."""
+        from .ai.registry import sizes
+        return sizes(self)
 
     def can_play(self, size):
         return size in self.sizes()

@@ -72,11 +72,11 @@ class MyBot:
         return Act(to_ball / max(abs(to_ball), 1.0), near, "ball", "shoot" if near else "")
 ```
 
-The rule-based players (`soccer/ai/players/`) are archetypes, each with its own algorithm on the shared base (`base.py`:
-senses, kickoff, whose ball, guarding, striking) and toolkit (`soccer/ai/kit.py`: ball prediction, interception, lanes,
+The rule-based players (`soccer/ai/rules/`) are archetypes, each with its own algorithm on the shared base (`base.py`:
+senses, kickoff, whose ball, guarding, striking) and toolkit (`soccer/ai/rules/kit.py`: ball prediction, interception, lanes,
 shots, running, goal guarding). A player of `data/players` names its archetype (`algorithm`), its `settings` and its `skill`.
 
-Nets use the same interface through `NetBot` (`soccer/ai/nets.py`): an observation built from the view
+Nets use the same interface through `NetBot` (`soccer/ai/nets/net.py`): an observation built from the view
 (`features_group(view, bodies, n_in)`), one forward pass for all the net's players of the tick, then `act(view, me, outputs)` returns its Act (the nets of this
 generation call nothing).
 The observations are functions of the view:

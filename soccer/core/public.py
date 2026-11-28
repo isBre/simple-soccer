@@ -5,6 +5,7 @@ TICK = 1.0 / 60.0             # seconds per tick
 AI_PERIOD = 2                 # a bot decides every AI_PERIOD ticks, staggered by slot (people decide every tick)
 HIST = 32                     # ticks of recent history in the view
 PLAYING, GOAL, ENDED = 0, 1, 2
+SIZES = (1, 2, 3, 4, 5)       # players per side a match can have
 
 # the physics of the bodies: anyone may simulate the ball and the players forward
 KICK_STRENGTH = 5.0           # px/tick a kick adds along player -> ball

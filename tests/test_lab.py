@@ -49,7 +49,8 @@ def main():
 def setup_check():
     from lab import dashboard
     from rl import selfplay_args as sa
-    from soccer.ai import nets, obs
+    from soccer.ai import nets
+    from soccer.ai.nets import obs
     from soccer.game import make_config, new_match
     m = new_match(make_config("rl_team_5", "ember", "arena", 5, 90.0, 1))
     m.kickoff_active, p = True, m.team_lists[0][0]       # a kickoff: the flags are 1, so a misplaced flag shows below

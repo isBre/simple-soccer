@@ -5,8 +5,8 @@ import os
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out_5v5")   # = rl/agent.py OUT
 
-OBS_DIMS = {"legacy": 54, "team": 46, "rank": 56, "slots": 76}   # observation layouts (soccer/ai/obs.py): ego with player slot / role-free team / every size with calls
-OBS_DESC = {                       # what each layout holds (soccer/ai/obs.py features_*); the Lab's Setup tab shows it
+OBS_DIMS = {"legacy": 54, "team": 46, "rank": 56, "slots": 76}   # observation layouts (soccer/ai/nets/obs.py): ego with player slot / role-free team / every size with calls
+OBS_DESC = {                       # what each layout holds (soccer/ai/nets/obs.py features_*); the Lab's Setup tab shows it
     "team": "Me (position, speed), my 4 teammates nearest first, the 5 opponents nearest first (position and speed each), the ball "
             "(position, speed), kickoff on, goal celebration on. No player ID: sorting by distance keeps a player from knowing a role. 5v5 only.",
     "rank": "The team layout plus, for me and my 4 teammates, the rank in our team by distance to the ball and by depth (no fixed role: "
@@ -17,7 +17,7 @@ OBS_DESC = {                       # what each layout holds (soccer/ai/obs.py fe
     "legacy": "Me, the ball, the 4 teammates and 5 opponents in slot order, the ball and the opponent goal relative to me, and a one-hot "
               "of my slot (the first RL teams). 5v5 only.",
 }
-# the blocks of each layout, in order (soccer/ai/obs.py features_*; tests/test_lab.py checks them against the real features):
+# the blocks of each layout, in order (soccer/ai/nets/obs.py features_*; tests/test_lab.py checks them against the real features):
 # (block, count, numbers each, contents). "pos, speed" = 4 numbers: x, y, vx, vy
 OBS_LAYOUT = {
     "slots": [("me", 1, 4, "position, speed"),

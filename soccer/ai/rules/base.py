@@ -1,15 +1,15 @@
-"""What every rule-based player shares: its senses and precision (its own skill, soccer/ai/skill.py), how it reads the situation
+"""What every rule-based player shares: its senses and precision (its own skill, soccer/ai/rules/skill.py), how it reads the situation
 from the public view (Sit), the kickoff, the decision whether the ball is its to play (with the teammates' calls), and the ball
 play machinery (pick a kind of kick and an aim, then strike it). Each archetype (one file in this folder) decides the rest with
 its own algorithm: what to do on the ball (`choose`), where to be without it (`off_ball`), how eager it is for the ball
 (`wants_ball`) and what it calls.
 
 An agent is alone: it reads its team's view and its own memory, never another agent (soccer/core/act.py)."""
+from ...core.act import Act
 from ...core.public import BALL_DAMPING
 from ...core.vec import INF, clamp, lerp
-from .. import kit
-from ...core.act import Act
-from ..skill import attach_skill
+from . import kit
+from .skill import attach_skill
 
 
 class Sit:
