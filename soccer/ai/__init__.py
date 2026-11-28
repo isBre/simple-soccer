@@ -1,4 +1,9 @@
 """The brains that play: every player decides alone, from its team's public view (soccer.core.view, docs/public_view.md),
-and answers with an Act (soccer.core.act). A rule-based player is an archetype with its own algorithm (players/, on the shared
-toolkit kit.py and its skill, skill.py), a net player a NetBot (nets.py, seeing what obs.py computes), a person a Person
-(person.py). The match (soccer.core.match) asks them when they are due; soccer.game seats them."""
+and answers with an Act (soccer.core.act).
+
+  rules/       rule-based archetypes (one file each, on base.py, the toolkit kit.py and skill.py)
+  nets/        net players: the NetBot brain and the observation a net sees (obs.py)
+  person.py    a person at the controls
+  registry.py  which brain plays each kind of player, and the team sizes it can play
+
+The match (soccer.core.match) asks them when they are due; soccer.game seats them."""

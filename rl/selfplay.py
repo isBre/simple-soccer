@@ -29,7 +29,7 @@ import torch.nn.functional as F
 
 from rl.client import VecEnv
 from rl.agent import Agent, OUT, OUT_DRAW, OUT_GOAL, OUT_WIN, dists, load_padded, team_pools
-from soccer.ai.obs import SLOTS_NAME
+from soccer.ai.nets.obs import SLOTS_NAME
 from rl.selfplay_args import OBS_DIMS, parser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,11 +1,12 @@
 """Who sits in each seat: every slot is played by its own player (data/players), alone. A rule-based player gets its
-archetype's brain (soccer/ai/players: its own algorithm, settings and skill), a net player a NetBot. Nobody commands anybody:
+archetype's brain (soccer/ai/rules: its own algorithm, settings and skill), a net player a NetBot. Nobody commands anybody:
 players talk only through their calls (intents, docs/public_view.md).
 
 MatchConfig.nets[t] overrides the line-up: one net plays every slot of that team (training, evaluation, the ladder). A net
 that cannot play the match's size is replaced by the team's own players; a net player that cannot play it by a box-to-box
 rule-based player of the same skill (both reported in `warnings`)."""
-from ..ai import nets, obs, players
+from ..ai import nets, registry, rules
+from ..ai.nets import obs
 
 
 def _load(spec, size, warnings, t):
@@ -36,13 +37,12 @@ def bots(m, cfg, warnings):
                 if pd.model_path not in loaded:
                     loaded[pd.model_path] = _load({"model": pd.model_path}, len(lst), warnings, t)
                 net = loaded[pd.model_path]
-            if net is not None:
-                seats[p.uid] = nets.NetBot(net, cfg.net_temperature, p.brain_seed)
-            elif pd.kind == "rules":
-                seats[p.uid] = players.make(pd, p.brain_seed)
+            kind = "net" if net is not None else pd.kind
+            if kind in registry.KINDS and (kind != "net" or net is not None):
+                seats[p.uid] = registry.make(kind, pd, p.brain_seed, net, cfg.net_temperature)
             else:
                 warnings.append("team %d: %s cannot play here; a box-to-box rule-based player instead" % (t, pd.name))
-                seats[p.uid] = players.ALGORITHMS["box_to_box"](None, pd.skill, p.brain_seed)
+                seats[p.uid] = rules.ALGORITHMS["box_to_box"](None, pd.skill, p.brain_seed)
         ks = {"net" if isinstance(seats[p.uid], nets.NetBot) else "rules" for p in lst}
         kinds.append({"kind": ks.pop() if len(ks) == 1 else "mixed", **({"n_in": override.n_in} if override is not None else {})})
     return seats, kinds

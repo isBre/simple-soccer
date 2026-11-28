@@ -62,13 +62,13 @@ there: **Whole team** (switch with Q / LB / RB), **Any player** (the most advanc
 ## Players, teams and kickoff
 A **player** (`data/players/<id>.json`, `soccer/players.py`) is a brain with a name: a rule-based **archetype** with its own
 algorithm, settings and skill (0-100), or a trained net. Every player has the same body (speed, kick, size); the skill only sets
-a rule-based player's own precision and reaction (`soccer/ai/skill.py`: perception delay, aim error, position noise, decision
+a rule-based player's own precision and reaction (`soccer/ai/rules/skill.py`: perception delay, aim error, position noise, decision
 speed). Every player **decides alone**: there is no team brain, and teammates talk only through their **calls** (`ball`,
 `open`, `run`, `cover`; [docs/public_view.md](docs/public_view.md)). There are no positions, no keeper role and no tactics:
 every team takes the same kickoff spots for a size, any player can stand on any spot, and whoever is deepest steps in to guard
 the goal when nobody calls cover.
 
-The ten archetypes (`soccer/ai/players/`, one file each, on the shared base `base.py` and toolkit `soccer/ai/kit.py`):
+The ten archetypes (`soccer/ai/rules/`, one file each, on the shared base `base.py` and toolkit `soccer/ai/rules/kit.py`):
 
 | Archetype | How it plays |
 |---|---|
@@ -172,14 +172,14 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   rewards, pipeline design, UI design guide, old results.
 
 ### Rule-based players: what they share (how a player gets strong or weak)
-- Skill (`soccer/ai/skill.py`): perception delay, aim errors for shots and passes, positioning noise, decision speed, how clean
+- Skill (`soccer/ai/rules/skill.py`): perception delay, aim errors for shots and passes, positioning noise, decision speed, how clean
   a pass lane must look and how well it picks a shot. The archetype's settings (`data/players`, its `SETTINGS`) tune its own
   algorithm (a poacher's greed, a winger's width, a presser's intensity, ...).
-- The base (`soccer/ai/players/base.py`): reads the situation from the view (`Sit`: possession, its own time to the ball and its
+- The base (`soccer/ai/rules/base.py`): reads the situation from the view (`Sit`: possession, its own time to the ball and its
   teammates' estimated times, their calls), takes the kickoff, decides whose ball it is (the quickest plays it, unless a
   teammate about as quick already calls `ball`; a person's player is left alone), steps in to guard the goal when it is the
   deepest and nobody calls `cover`, and strikes the ball (pick a kind and an aim, then line up and kick).
-- The toolkit (`soccer/ai/kit.py`): the ball physics is public and fixed (a kick adds exactly 5 px/tick to the ball's current
+- The toolkit (`soccer/ai/rules/kit.py`): the ball physics is public and fixed (a kick adds exactly 5 px/tick to the ball's current
   velocity, damping 0.99/tick), so players predict the ball (`intercept`: the earliest point of its path they can reach),
   correct a kick for the ball's motion (`kick_dir`), read shot and pass lanes (`shot_target`, `lane_clearance`,
   `pass_margin`), pick an open heading to carry the ball (`open_heading`) and guard a goal (`guard`: run onto a shot's path,
@@ -194,8 +194,8 @@ and the code is in git history (commit 22d007c and earlier: `soccer/ai/opus.py`,
 
 ## Adding content
 - Pitch: `data/pitches/<id>.json` (copy `classic.json`).
-- Archetype: a new file in `soccer/ai/players/` (a `RuleAgent` subclass with `NAME`, `DESCRIPTION`, `SETTINGS` and its own
-  `choose` / `off_ball` / `wants_ball`), registered in `soccer/ai/players/__init__.py` `ALGORITHMS`, with a check in
+- Archetype: a new file in `soccer/ai/rules/` (a `RuleAgent` subclass with `NAME`, `DESCRIPTION`, `SETTINGS` and its own
+  `choose` / `off_ball` / `wants_ball`), registered in `soccer/ai/rules/__init__.py` `ALGORITHMS`, with a check in
   `tests/test_players.py`. It may use everything of the base and the toolkit, nothing of another player.
 - Player: `data/players/<id>.json`: `name`, `kind` (`"rules"` with `algorithm`, `settings` and `skill`, or `"net"` with `model`, a game-model JSON), `description` (shown in the game), `origin` (how it was made). `python3 rl/export_team.py` turns a training checkpoint into a net player (and, with `--team`, a team of it).
 - Team: `data/teams/<id>.json`: identity (name, short, colours, kit, crest), `lineup` (5 player ids in order), `"league"` (`"rules"`, `"rl"` or `"mixed"`). Loading fails with the file's name when a line-up names an unknown player. The 16 original rule teams set `"rl_eval": true` (the RL evaluation league, `rl/evaluate.py`, `rl/teams_info.json`); every other team leaves it out, so every earlier evaluation stays comparable.

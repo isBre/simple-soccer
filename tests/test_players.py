@@ -1,4 +1,4 @@
-"""The rule-based archetypes (soccer/ai/players/) play as they say: 10 short 5v5 matches between the Rule Based League teams
+"""The rule-based archetypes (soccer/ai/rules/) play as they say: 10 short 5v5 matches between the Rule Based League teams
 (fixed seeds), then one check per archetype on what defines it, and a sanity check of the matches themselves.
 
   matches      every match ends, goals per match in a football range, every archetype took part

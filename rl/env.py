@@ -1,5 +1,5 @@
 """One RL episode source on top of the match core (soccer.core.match, built by soccer.game): the learner controls players of team 0 with ONE shared
-policy (one observation per player, soccer/ai/obs.py). With `with_keeper` the goalkeeper slot is a normal learner player
+policy (one observation per player, soccer/ai/nets/obs.py). With `with_keeper` the goalkeeper slot is a normal learner player
 too: no rule-based keeper, no fixed formation. The rule-based players (opponents, a kept keeper) are played by the match AI.
 Started as a line-by-line port of the Godot environment (rl/rl_env.gd); tests/test_env.py guards it against stored runs.
 
@@ -16,7 +16,7 @@ Config (configure()):
   own_team     id of the learner's team (only matters for a rule-based keeper / lineup)"""
 import math
 
-from soccer.ai.obs import features_many, features_slots
+from soccer.ai.nets.obs import features_many, features_slots
 from soccer.core.act import Act
 from soccer.core.public import DIRS, ENDED, HIST, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
