@@ -453,3 +453,15 @@ v6 was merged in the evening (origin/main) and given 480 extra ladder games here
   before) and gives the rule players only the bodies on the pitch (`in_play`). Only the `curriculum_keeper` and `curriculum_rules` env scenarios changed
   (re-recorded). The runner's runs are not affected: selfplay trains with `n_active = size`, and the phase D `1v0` stages have no
   rule players. Matches, evaluations and ratings are unchanged (no `elo.ENGINE` bump).
+
+### Note 2026-11-28: training follows the match's timing (staggered decisions)
+- Until now training let every learner decide on the same tick every 2 ticks, while in a match each player decides every 2 ticks
+  staggered by slot (half the team on one tick, half on the next). Now the learners sit in their seats as brains and the match asks
+  them on its own cadence: an env step is one tick, the trainer's actions reach only the agents that are due (`RLEnv.due()`),
+  each decision's reward is the sum of the ticks until that agent's next decision, and PPO / GAE train on decisions only
+  (`rl/selfplay.py`, `rl/distill.py`). State reward terms are paid 1/AI_PERIOD per tick, so a decision earns what it did before;
+  `--rollout`, `max_steps` and the logged `rew/step` keep counting decisions.
+- Training runs from now on are not comparable step by step with older ones (estimated-Elo trends, term averages); matches,
+  evaluations and ratings are unchanged (no `elo.ENGINE` bump). Old checkpoints play exactly as before: matches always ran staggered.
+- Cost: about 40% more wall time per update at the same number of decisions (Mac, 8 + 8 workers, rollout 256: simulation 1.35 s
+  -> 2.15 s per update, learning unchanged), from one policy pass and one worker round trip per tick instead of per two ticks.

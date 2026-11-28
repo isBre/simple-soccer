@@ -30,6 +30,7 @@ import torch.nn.functional as F
 from rl.client import VecEnv
 from rl.agent import Agent, OUT, OUT_DRAW, OUT_GOAL, OUT_WIN, dists, load_padded, team_pools
 from soccer.ai.nets.obs import SLOTS_NAME
+from soccer.core.public import AI_PERIOD
 from rl.selfplay_args import OBS_DIMS, parser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -262,14 +263,17 @@ def main():
             es.configure(cfg_self, seed=args.seed + 1)
         qos.fg()                                                    # the workers are started (in background mode): see TrainerQos
         Er, Es = er.E, (es.E if es is not None else 0)
-        E, A, D, T = Er + Es, args.size, D_env, args.rollout
+        E, A, D, T = Er + Es, args.size, D_env, args.rollout * AI_PERIOD   # T steps (ticks): `rollout` decisions per agent
         W = 3 if calls else 2                                       # numbers per action: move, kick (, call)
         slot_of = np.arange(Es) * NSLOT // max(Es, 1)              # envs of the self group -> opponent slot
         log("selfplay start | rule envs %d, self envs %d (opp slots %d, slot 0 = frozen benchmark) | lr %g | rewards pass %.2f/%.2f/-%.2f space %.3f kick %.3f" % (
             Er, Es, NSLOT, args.lr, args.w_pass_prog, args.w_pass_ok, args.w_pass_fail, args.w_space, args.w_kick))
 
-        obs_r = torch.from_numpy(er.step(np.zeros((Er, A, W), np.int8))[0].copy())
-        obs_s = torch.from_numpy(es.step(np.zeros((Es, 2 * A, W), np.int8))[0].copy()) if es is not None else torch.zeros(0, 2 * A, D)
+        first_r = er.step(np.zeros((Er, A, W), np.int8))
+        obs_r, due_r = torch.from_numpy(first_r[0].copy()), torch.from_numpy(first_r[7].copy())
+        first_s = es.step(np.zeros((Es, 2 * A, W), np.int8)) if es is not None else None
+        obs_s = torch.from_numpy(first_s[0].copy()) if first_s else torch.zeros(0, 2 * A, D)
+        due_s = torch.from_numpy(first_s[7][:, :A].copy()) if first_s else torch.zeros(0, A, dtype=torch.bool)
         stats = {"rule": deque(maxlen=200), "bench": deque(maxlen=120), "league": deque(maxlen=200), "goal": deque(maxlen=400)}
         t_start = time.time()
         ent = torch.tensor(0.0)
@@ -289,6 +293,7 @@ def main():
             b_rew = torch.zeros(T, E, A)
             b_done = torch.zeros(T, E)
             b_val = torch.zeros(T, E, A)
+            b_due = torch.zeros(T, E, A, dtype=torch.bool)     # the agents the match asks on step t (staggered by slot)
             t0 = time.time()
             torch.set_num_threads(1)                      # tiny batches: extra threads only steal CPU from the env workers
             for t in range(T):
@@ -323,6 +328,7 @@ def main():
                 nr = er.step_wait()
                 ns = es.step_wait() if es is not None else None
                 b_obs[t], b_m[t], b_k[t], b_c[t], b_lp[t], b_val[t] = obs_L, m, k, c, lp, v
+                b_due[t] = torch.cat([due_r, due_s], 0)
                 b_rew[t] = torch.from_numpy(np.concatenate([nr[1][:, :A]] + ([ns[1][:, :A]] if ns else []), 0).copy())
                 dn = np.concatenate([nr[2]] + ([ns[2]] if ns else []))
                 b_done[t] = torch.from_numpy(dn.astype(np.float32))
@@ -338,9 +344,9 @@ def main():
                         strong_res[who[7:]].append(p_)
                     else:
                         (stats["bench"] if who == "bench" else stats["league"]).append(p_)
-                obs_r = torch.from_numpy(nr[0].copy())
+                obs_r, due_r = torch.from_numpy(nr[0].copy()), torch.from_numpy(nr[7].copy())
                 if ns:
-                    obs_s = torch.from_numpy(ns[0].copy())
+                    obs_s, due_s = torch.from_numpy(ns[0].copy()), torch.from_numpy(ns[7][:, :A].copy())
             t_sim = time.time() - t0
             sums, n_steps = {}, 0
             for venv in [er] + ([es] if es is not None else []):                               # what the reward was made of in this update (shown by the viewer's INSIGHT page)
@@ -354,23 +360,28 @@ def main():
 
             with torch.no_grad():
                 last_v = agent.value(torch.cat([obs_r, obs_s[:, :A]], 0)[..., L])
+            # GAE per agent over its own decisions: a decision's reward is every tick's reward until its next decision (or the end
+            # of the episode); the steps where an agent is not asked only add to that sum
             adv = torch.zeros(T, E, A)
-            gae = torch.zeros(E, A)
+            gae, nv, acc = torch.zeros(E, A), last_v, torch.zeros(E, A)
             for t in reversed(range(T)):
-                nv = last_v if t == T - 1 else b_val[t + 1]
-                nd = (1.0 - b_done[t]).unsqueeze(-1)
-                delta = b_rew[t] + args.gamma * nv * nd - b_val[t]
-                gae = delta + args.gamma * args.lam * nd * gae
-                adv[t] = gae
+                nd = (1.0 - b_done[t]).unsqueeze(-1)          # the episode ended at step t: what came after is another one
+                gae, nv, acc = gae * nd, nv * nd, acc * nd
+                acc = acc + b_rew[t]
+                g = acc + args.gamma * nv - b_val[t] + args.gamma * args.lam * gae
+                due = b_due[t]
+                adv[t] = torch.where(due, g, torch.zeros_like(g))
+                gae, nv, acc = torch.where(due, g, gae), torch.where(due, b_val[t], nv), torch.where(due, torch.zeros_like(acc), acc)
             ret = adv + b_val
-            f_obs = b_obs.reshape(-1, D)
-            f_m, f_k, f_c, f_lp = b_m.reshape(-1), b_k.reshape(-1), b_c.reshape(-1), b_lp.reshape(-1)
-            f_adv, f_ret = adv.reshape(-1), ret.reshape(-1)
+            sel = b_due.reshape(-1)                           # only the decisions train
+            f_obs = b_obs.reshape(-1, D)[sel]
+            f_m, f_k, f_c, f_lp = b_m.reshape(-1)[sel], b_k.reshape(-1)[sel], b_c.reshape(-1)[sel], b_lp.reshape(-1)[sel]
+            f_adv, f_ret = adv.reshape(-1)[sel], ret.reshape(-1)[sel]
             f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
             n = f_obs.shape[0]
             t1 = time.time()
             torch.set_num_threads(args.learn_threads)
-            f_val = b_val.reshape(-1)
+            f_val = b_val.reshape(-1)[sel]
             health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": []}
             kl_w = args.kl_coef * max(0.0, 1.0 - upd / max(args.kl_decay, 1)) if teacher is not None else 0.0
             ev = 1.0 - float((f_ret - f_val).var() / (f_ret.var() + 1e-8))      # explained variance of the critic (before this update)
@@ -419,12 +430,12 @@ def main():
                 dps, elapsed = 2 * T * Er / t_sim, time.time() - t_start
                 log("sp upd %d %s | pts/m vs rules %s | goal rate %s | vs frozen benchmark %s | vs league %s | rew/step %.4f | ent %.2f | pool %d | "
                     "%.0f dec/s sim %.1fs learn %.1fs | %.0fs" % (upd, "%dv%d" % (A, 0 if args.opp_mode == "none" else A), f(stats["rule"]), f(stats["goal"]), f(stats["bench"]), f(stats["league"]),
-                                                              b_rew.mean().item(), ent.item(), len(pool), dps,
+                                                              b_rew.mean().item() * AI_PERIOD, ent.item(), len(pool), dps,
                                                               t_sim, t_learn, elapsed))
                 with open(os.path.join(ROOT, "logs", args.tag + "_train.jsonl"), "a") as tf:     # the same numbers for lab/tracker.py train_rows
                     tf.write(json.dumps({"clock": time.strftime("%H:%M:%S"), "upd": upd, "size": A, "rules": m2(stats["rule"]), "n_rules": len(stats["rule"]),
                                          "goal_rate": m2(stats["goal"]),
-                                         "bench": m2(stats["bench"]), "league": m2(stats["league"]), "rew": float("%.4f" % b_rew.mean().item()),
+                                         "bench": m2(stats["bench"]), "league": m2(stats["league"]), "rew": float("%.4f" % (b_rew.mean().item() * AI_PERIOD)),   # per decision
                                          "ent": float("%.2f" % ent.item()), "dps": int("%.0f" % dps), "sim": float("%.1f" % t_sim),
                                          "learn": float("%.1f" % t_learn), "elapsed": int("%.0f" % elapsed)}) + "\n")
             if strong and upd % (args.log_every * 5) == 0:

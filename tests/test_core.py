@@ -3,7 +3,8 @@
   plays     every seat holds a tiny brain (run to the ball, kick it): the match ends with a valid result
   cadence   a person is asked every tick; a bot every AI_PERIOD ticks, staggered by slot, always with a view of its own team
   batch     brains sharing a batch are asked once per tick, together, for all their seats that are due
-  seats     a person leaving a seat leaves no buttons held; an empty seat is driven with act(), a seat with a brain is not
+  seats     a person leaving a seat leaves no buttons held; an empty seat is never asked and keeps its inputs; a new brain
+            in a seat decides from its next turn
   alone     the core imports no brain and no game module
   layers    soccer.game imports only the core, the brains and itself: no web back end, training, Lab or ratings
 
@@ -127,15 +128,16 @@ def seats():
     held = me.input_dir == 1 + 0j and me.input_kick
     m.seat(me.uid, None)
     released = me.input_dir == 0j and not me.input_kick and not me.is_human
-    m.act(me.uid, Act(-1j, False, "open"))
-    driven = me.input_dir == -1j and me.intent == "open"
-    try:
-        m.act(m.team_lists[1][0].uid, Act())
-        refused = False
-    except ValueError:
-        refused = True
-    return check("seats", held and released and driven and refused,
-                 "buttons held %s, released %s, act() drives an empty seat %s, refused on a brain %s" % (held, released, driven, refused))
+    for _ in range(4):
+        m.step()
+    empty = me.input_dir == 0j and me.intent == "none"
+    log = []
+    m.seat(me.uid, Chaser(log))
+    for _ in range(AI_PERIOD):
+        m.step()
+    taken = len(log) == 1 and me.intent == "ball"
+    return check("seats", held and released and empty and taken,
+                 "buttons held %s, released %s, an empty seat left alone %s, a new brain takes over %s" % (held, released, empty, taken))
 
 
 def alone():

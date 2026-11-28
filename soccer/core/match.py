@@ -1,8 +1,8 @@
 """The match: a deterministic (seeded) Haxball-style simulation at a fixed 60 Hz: the rules, kickoffs, touches and stats, the
 result. The bodies and their contacts are physics.py. Positions and velocities are complex numbers: x = .real, y = .imag.
 
-Every player is a seat, and a brain plugged in from outside decides for it: a rule-based bot, a net, a person, or nothing (the
-seat is driven with act(), e.g. by the RL trainer). The match owns the timing: it asks a person every tick and a bot every
+Every player is a seat, and a brain plugged in from outside decides for it: a rule-based bot, a net, a person, the RL trainer,
+or nothing (an empty seat keeps whatever inputs it has: training's ghosts). The match owns the timing: it asks a person every tick and a bot every
 AI_PERIOD ticks (staggered by slot), always with its team's public View, and applies the Act it returns. A brain is any object
 with decide(view, me) -> Act; it may declare `person = True` (the rules involving people apply to it) and a shared `batch`
 object, in which case batch.decide_batch(views, [(brain, me), ...]) decides all of that batch's due seats of the tick at once."""
@@ -32,7 +32,7 @@ def rotated(z: complex, a: float) -> complex:
 
 
 class Player(Disc):
-    """A seat: a player disc, its line-up spot, the brain that decides for it (None: driven with Match.act) and what it does."""
+    """A seat: a player disc, its line-up spot, the brain that decides for it (None: nobody) and what it does."""
 
     def __init__(self):
         super().__init__(radius=15.0, inv_mass=0.5, damping=PLAYER_DAMPING, b_coef=0.5, kind=KIND_PLAYER)
@@ -41,7 +41,7 @@ class Player(Disc):
         self.uid = 0                 # team * 16 + slot
         self.line = "MID"            # line of the kickoff spot (GK / DEF / MID / FWD), the same for every team; read only by the AI
         self.label = None            # who this is, for the result (any object with .id, .name, .kind: soccer.game puts the PlayerDef)
-        self.brain = None            # what decides for this seat (None: driven with Match.act)
+        self.brain = None            # what decides for this seat (None: nobody)
         self.batch = None            # the brain's shared batch, if it has one (looked up once, when it takes the seat)
         self.is_human = False        # its brain is a person (public: the rules involving people use it)
         self.brain_seed = 0          # a random seed drawn by the match for this seat's brain
@@ -77,7 +77,7 @@ class MatchSetup:
 class Match:
     def __init__(self, setup: MatchSetup, seating=None):
         """seating(match) -> {uid: brain}, called once the seats exist (their brain_seed drawn); seats it leaves out stay
-        empty (driven with act())."""
+        empty."""
         self.setup = setup
         self.pitch = setup.pitch
         self.rng = RandomNumberGenerator()
@@ -283,7 +283,7 @@ class Match:
     # ------------------------------------------------------------ seats
 
     def seat(self, uid, brain):
-        """Puts `brain` in seat `uid` (None: empty, driven with act()). A person leaving a seat leaves no buttons held; a person
+        """Puts `brain` in seat `uid` (None: empty, nobody decides). A person leaving a seat leaves no buttons held; a person
         taking one calls nothing yet."""
         p = self.by_uid[uid]
         prev = p.brain
@@ -330,13 +330,6 @@ class Match:
         """Seat `uid` is its team's kickoff taker and the kickoff is not taken yet."""
         p = self.by_uid[uid]
         return self.state == PLAYING and self.kickoff_active and self.kickoff_team == p.team and self.kickoff_taker is p
-
-    def act(self, uid, a):
-        """Applies Act `a` to an empty seat (one driven from outside, e.g. by the RL trainer)."""
-        p = self.by_uid[uid]
-        if p.brain is not None:
-            raise ValueError("seat %d has a brain: it decides itself" % uid)
-        self._apply(p, a)
 
     def _apply(self, p, a):
         p.input_dir, p.input_kick, p.kick_intent = a.dir, a.kick, a.kind

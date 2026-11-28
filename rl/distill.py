@@ -21,6 +21,7 @@ import torch.nn.functional as F
 
 from rl.client import VecEnv
 from rl.agent import Agent, load_padded, save_model, team_pools, OUT
+from soccer.core.public import AI_PERIOD
 
 N_TEAM, N_RANK, N_LEGACY = 46, 56, 54
 N_STUDENT = {"team": N_TEAM, "rank": N_RANK}       # student observation -> its size
@@ -44,14 +45,16 @@ def sample(net_actor, x):
 
 
 def collect(env, teacher, student, student_share, steps, n_s=N_TEAM):
-    """Plays `steps` environment steps; a fraction `student_share` of the matches is played by the student, the rest by the teacher.
-    Returns the student's observation, the teacher's logits and the teacher's value for every state reached."""
+    """Plays `steps` decisions per agent (steps * AI_PERIOD ticks); a fraction `student_share` of the matches is played by the
+    student, the rest by the teacher. Returns the student's observation, the teacher's logits and the teacher's value at every
+    decision (an agent decides when the match asks it: staggered by slot)."""
     E = env.E
     acts_student = torch.rand(E) < student_share
-    obs = torch.from_numpy(env.step(np.zeros((E, 5, 2), np.int8))[0].copy())
+    first = env.step(np.zeros((E, 5, 2), np.int8))
+    obs, due = torch.from_numpy(first[0].copy()), torch.from_numpy(first[7].copy())
     s_obs, t_logits, t_val = [], [], []
     t0 = time.time()
-    for step in range(steps):
+    for step in range(steps * AI_PERIOD):
         t_in, s_in = obs[..., n_s:], obs[..., :n_s]
         with torch.no_grad():
             z = teacher.actor(t_in)
@@ -63,12 +66,13 @@ def collect(env, teacher, student, student_share, steps, n_s=N_TEAM):
                 kick = torch.where(acts_student[:, None], sk, tk)
             else:
                 move, kick = tm, tk
-        s_obs.append(s_in.reshape(-1, n_s))
-        t_logits.append(z.reshape(-1, 10))
-        t_val.append(v.reshape(-1))
-        obs = torch.from_numpy(env.step(torch.stack([move, kick.long()], -1).numpy().astype(np.int8))[0].copy())
-        if step % 200 == 0:
-            print("  collected %d / %d steps (%.0fs)" % (step, steps, time.time() - t0), flush=True)
+        s_obs.append(s_in[due])
+        t_logits.append(z[due])
+        t_val.append(v[due])
+        nxt = env.step(torch.stack([move, kick.long()], -1).numpy().astype(np.int8))
+        obs, due = torch.from_numpy(nxt[0].copy()), torch.from_numpy(nxt[7].copy())
+        if step % 400 == 0:
+            print("  collected %d / %d ticks (%.0fs)" % (step, steps * AI_PERIOD, time.time() - t0), flush=True)
     return torch.cat(s_obs), torch.cat(t_logits), torch.cat(t_val)
 
 
@@ -108,7 +112,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--teacher", required=True, help="teacher checkpoint (.pt, 54-number observation)")
     ap.add_argument("--out", default="team46_start", help="name of the student in out_5v5/ (.pt and game-model .json)")
-    ap.add_argument("--steps", type=int, default=700, help="environment steps to collect per round (x envs x 5 players samples)")
+    ap.add_argument("--steps", type=int, default=700, help="decisions per agent to collect per round (x envs x 5 players samples; AI_PERIOD ticks each)")
     ap.add_argument("--rounds", type=int, default=3, help="DAgger rounds after the first fit")
     ap.add_argument("--student_share", type=float, default=0.8, help="share of the matches played by the student in a DAgger round")
     ap.add_argument("--workers", type=int, default=3)

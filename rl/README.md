@@ -11,7 +11,7 @@ Two observation layouts exist (`selfplay.py --obs`, `env.py` config `obs`, chose
   slot keeps a player from knowing a "role": it acts on the situation (see `features_team` in `soccer/ai/nets/obs.py`).
 - **`legacy` (54 numbers):** me first, ball, the 4 teammates and 5 opponents in slot order, ball and opponent goal relative to me, and a one-hot of the player's slot. The first RL teams (RL Team 1-5) use it.
 
-- `env.py`: the environment (episodes, random starts, every reward term) on the match core (`soccer/`); no Godot.
+- `env.py`: the environment (episodes, random starts, every reward term; one step = one tick, every learner decides on the match's own cadence: `RLEnv.due()`) on the match core (`soccer/`); no Godot.
   Started as an exact copy of the earlier Godot environment; `tests/test_env.py` guards it.
 - `client.py`: vector env over N worker processes (several envs each). `agent.py`: the net (actor + critic) and its export
   to game JSON. Training is `selfplay.py` (below); its options are in `selfplay_args.py`.

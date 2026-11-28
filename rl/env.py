@@ -13,19 +13,26 @@ Config (configure()):
                true  -> a real match: kickoffs, both teams complete, ends at the final whistle
   duration     match length in seconds (match_mode)
   selfplay     probability that team 1 is driven by `opp_net` (all 5 players incl. keeper) instead of rules
-  own_team     id of the learner's team (only matters for a rule-based keeper / lineup)"""
+  own_team     id of the learner's team (only matters for a rule-based keeper / lineup)
+
+Timing: one step is one tick. Every learner sits in its seat as an External brain, so the match asks it exactly when it asks any
+player: every AI_PERIOD ticks, staggered by slot (soccer.core.match). The trainer gives an action for every agent each step; only
+the agents whose turn it is (due(), checked before the step) take theirs, the others keep holding their last one. Each agent's
+reward is the sum of the per-tick rewards between two of its decisions: the terms paid for a state (time, opp_half, compact,
+kick, space, far, wall, corner, goalside, keeper, open) are paid 1/AI_PERIOD per tick, so a decision earns what it did when every
+learner decided together every AI_PERIOD ticks; event terms (goals, shaping, passes, xG, ...) are unchanged."""
 import math
 
 from soccer.ai.nets.obs import features_many, features_slots
 from soccer.core.act import Act
-from soccer.core.public import DIRS, ENDED, HIST, INTENTS, PLAYING
+from soccer.core.public import AI_PERIOD, DIRS, ENDED, HIST, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
 from soccer.core.vec import normalized
 from soccer.core.view import View
 from soccer.game.data import database
 from soccer.game import MatchConfig, new_match
 
-REPEAT = 2                 # sim ticks per decision (same as the match's AI_PERIOD)
+TICK_SHARE = 1.0 / AI_PERIOD   # a state term's share per tick: a decision (AI_PERIOD ticks) earns the term once
 OUT_NONE, OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS = range(8)
 OBS_LEGACY = 54            # ego observation with the slot one-hot (the first RL teams)
 OBS_TEAM = 46              # role-free team observation (features_team)
@@ -60,7 +67,6 @@ class RLEnv:
         self.opp_pool = []
         self.own_keeper = True
         self.opp_net = None              # net spec of the self-play opponent ({"model": path} or {"dict": game model}), None = none
-        self.external_actions = False
         self.rng = RandomNumberGenerator()
         self.sim = None
         self.agents = []
@@ -77,7 +83,8 @@ class RLEnv:
         self.prev_pass = [0, 0, 0, 0, 0.0]
         self.prev_opp_xg = 0.0
         self.term_sums = {}
-        self.term_steps = 0
+        self.term_steps = 0              # decisions per agent the term sums cover (TICK_SHARE per tick)
+        self.ext = {}                    # uid -> the External brain in that learner's seat
 
     # names in the config dict are the attribute names, except "pitch" / "size" / "obs" (kept as is)
     def configure(self, c):
@@ -128,6 +135,7 @@ class RLEnv:
         # learner team: controlled players, the rest are ghosts (or the rule-based keeper). "Keeper" here is the player on the
         # formation's goal spot (line "GK", soccer/game/teams.py): a spot of the line-up, there is no keeper role in the match
         self.agents = []
+        self.ext = {}
         ghosts = []
         ordered = []
         for p in sim.team_lists[0]:
@@ -139,7 +147,7 @@ class RLEnv:
             is_gk = p.line == "GK"
             if len(self.agents) < self.n_active and (self.with_keeper or not is_gk):
                 self.agents.append(p)
-                sim.seat(p.uid, None)                   # a learner: driven by the trainer (act())
+                self._seat_external(p)                  # a learner: the trainer decides for it
             elif is_gk and self.own_keeper and not self.with_keeper:
                 pass                                    # stays a rule-based keeper
             else:
@@ -154,7 +162,7 @@ class RLEnv:
                     ordered1.append(p)
             for p in ordered1:
                 self.opp_agents.append(p)
-                sim.seat(p.uid, None)
+                self._seat_external(p)
         if self.opp == "none":
             ghosts += list(sim.team_lists[1])
         elif self.opp == "keeper":
@@ -181,6 +189,16 @@ class RLEnv:
         for a in self.agents:
             self.prev_ps[a.uid] = self._ps_vec(a)
             self.prev_def[a.uid] = self._def_vec(a)
+
+    def _seat_external(self, p):
+        ext = self.ext[p.uid] = External()
+        self.sim.seat(p.uid, ext)
+
+    def due(self):
+        """Which agents (learners, then the self-play opponents) the match asks on the next tick: the ones whose action the next
+        step() applies (the match's cadence: (tick + slot) % AI_PERIOD == 0)."""
+        nxt = self.sim.tick + 1
+        return [(nxt + a.slot) % AI_PERIOD == 0 for a in self.agents + self.opp_agents]
 
     def _ghost(self, g):
         """Removes a player from the physics and the rule logic but keeps it in team_lists (observations)."""
@@ -333,8 +351,8 @@ class RLEnv:
             da = abs(a.pos - bp)
             r = 0.0
             if self.w_kick > 0.0 and a.input_kick and da > KICK_REACH:
-                r -= self.w_kick
-                self._acc("kick", -self.w_kick / n_learn)
+                r -= self.w_kick * TICK_SHARE
+                self._acc("kick", -self.w_kick * TICK_SHARE / n_learn)
             if self.w_jitter > 0.0:
                 dnow = a.input_dir
                 if abs(dnow) > 0.1:
@@ -349,22 +367,22 @@ class RLEnv:
                     if j != i:
                         d = abs(a.pos - b.pos)
                         if d < self.space_radius and abs(b.pos - bp) > 70.0:
-                            r -= self.w_space * (1.0 - d / self.space_radius)
-                            self._acc("space", -self.w_space * (1.0 - d / self.space_radius) / n_learn)
+                            r -= self.w_space * (1.0 - d / self.space_radius) * TICK_SHARE
+                            self._acc("space", -self.w_space * (1.0 - d / self.space_radius) * TICK_SHARE / n_learn)
             if self.w_far > 0.0 and a.line != "GK" and da > self.far_radius:   # an outfield player far away from the play
-                pen = self.w_far * min((da - self.far_radius) / self.far_radius, 1.0)
+                pen = self.w_far * min((da - self.far_radius) / self.far_radius, 1.0) * TICK_SHARE
                 r -= pen
                 self._acc("far", -pen / n_learn)
             if self.w_wall > 0.0:                                     # pressed against the outer wall (the edge of the arena)
                 at_wall = abs(a.pos.real) >= pd.out_x - a.radius - 3.0 or abs(a.pos.imag) >= pd.out_y - a.radius - 3.0
                 streak = self.wall_streak.get(a.uid, 0) + 1 if at_wall else 0
                 self.wall_streak[a.uid] = streak
-                if streak >= 2:
-                    r -= self.w_wall
-                    self._acc("wall", -self.w_wall / n_learn)
+                if streak >= 2 * AI_PERIOD:                      # at the wall for two decisions' worth of ticks
+                    r -= self.w_wall * TICK_SHARE
+                    self._acc("wall", -self.w_wall * TICK_SHARE / n_learn)
             if self.w_corner > 0.0 and ball_in_corner and lt is not None and lt.team == 0:
-                r -= self.w_corner                                    # our team pushed the ball into a corner
-                self._acc("corner", -self.w_corner / n_learn)
+                r -= self.w_corner * TICK_SHARE                       # our team pushed the ball into a corner
+                self._acc("corner", -self.w_corner * TICK_SHARE / n_learn)
             if self.w_xg > 0.0 or self.w_tackle > 0.0:
                 cd = self._def_vec(a)
                 pdv = self.prev_def.get(a.uid, cd)
@@ -382,8 +400,8 @@ class RLEnv:
             if self.w_goalside > 0.0 and a.line != "GK" and self._opp_has_ball():
                 own_goal = complex(-pd.half_w * sim.attack_dir(0), 0.0)
                 if abs(a.pos - own_goal) < abs(bp - own_goal) and _seg_dist(a.pos, bp, own_goal) < self.goalside_lane:
-                    r += self.w_goalside
-                    self._acc("goalside", self.w_goalside / n_learn)
+                    r += self.w_goalside * TICK_SHARE
+                    self._acc("goalside", self.w_goalside * TICK_SHARE / n_learn)
             if credit:
                 cur = self._ps_vec(a)
                 prev = self.prev_ps.get(a.uid, cur)
@@ -402,14 +420,15 @@ class RLEnv:
             if self.w_keeper > 0.0 and a.line == "GK":
                 dg = abs(a.pos - complex(-pd.half_w, 0.0))
                 if dg > self.keeper_free:
-                    r -= self.w_keeper * min((dg - self.keeper_free) / self.keeper_free, 1.0)
-                    self._acc("keeper", -self.w_keeper * min((dg - self.keeper_free) / self.keeper_free, 1.0) / n_learn)
+                    pen = self.w_keeper * min((dg - self.keeper_free) / self.keeper_free, 1.0) * TICK_SHARE
+                    r -= pen
+                    self._acc("keeper", -pen / n_learn)
             if carrier is not None and a is not carrier:
                 dc = abs(a.pos - carrier.pos)
                 if self.open_min <= dc <= self.open_max:
                     if all(_seg_dist(o.pos, carrier.pos, a.pos) >= LANE_CLEAR for o in sim.team_lists[1]):
-                        r += self.w_open
-                        self._acc("open", self.w_open / n_learn)
+                        r += self.w_open * TICK_SHARE
+                        self._acc("open", self.w_open * TICK_SHARE / n_learn)
             out[i] = r
         return out
 
@@ -436,23 +455,17 @@ class RLEnv:
         [m0, k0, (c0,) m1, k1, ...]. Returns (reward, done, outcome, individual rewards). Does NOT auto-reset."""
         sim = self.sim
         all_agents = self.agents + self.opp_agents
-        if not self.external_actions:
-            w = self.act_width()
-            for i, a in enumerate(all_agents):
-                d = DIRS[min(max(int(actions[i * w]), 0), 8)]           # a move in the agent's own frame (+x: towards the goal)
-                intent = INTENTS[min(max(int(actions[i * w + 2]), 0), len(INTENTS) - 1)] if w == 3 else a.intent
-                sim.act(a.uid, Act(normalized(complex(d.real * sim.attack_dir(a.team), d.imag)), int(actions[i * w + 1]) != 0,
-                                   intent, ""))
-        for _ in range(REPEAT):
-            sim.step()
-            if not self.match_mode and sim.state != PLAYING:
-                break
-            if sim.state == ENDED:
-                break
+        w = self.act_width()
+        for i, a in enumerate(all_agents):                  # every agent's next action; the match takes it when that agent is due
+            d = DIRS[min(max(int(actions[i * w]), 0), 8)]   # a move in the agent's own frame (+x: towards the goal)
+            intent = INTENTS[min(max(int(actions[i * w + 2]), 0), len(INTENTS) - 1)] if w == 3 else a.intent
+            self.ext[a.uid].act = Act(normalized(complex(d.real * sim.attack_dir(a.team), d.imag)), int(actions[i * w + 1]) != 0,
+                                      intent, "")
+        sim.step()
         self.steps += 1
-        r = -0.0005
-        self.term_steps += 1
-        self._acc("time", -0.0005)
+        r = -0.0005 * TICK_SHARE
+        self.term_steps += TICK_SHARE
+        self._acc("time", -0.0005 * TICK_SHARE)
         done = False
         outcome = OUT_NONE
         playing = sim.state == PLAYING
@@ -473,14 +486,14 @@ class RLEnv:
                 self.prev_opp_xg = oxg
             if playing:
                 if self.w_opp_half > 0.0 and self._opp_has_ball() and sim.ball.pos.real * sim.attack_dir(0) < 0.0:
-                    r -= self.w_opp_half
-                    self._acc("opp_half", -self.w_opp_half)
+                    r -= self.w_opp_half * TICK_SHARE
+                    self._acc("opp_half", -self.w_opp_half * TICK_SHARE)
                 if self.w_compact > 0.0:
                     stretch = self._stretch()
-                    r -= self.w_compact * stretch
-                    self._acc("compact", -self.w_compact * stretch)
+                    r -= self.w_compact * stretch * TICK_SHARE
+                    self._acc("compact", -self.w_compact * stretch * TICK_SHARE)
             self.prev_scores = [sim.scores[0], sim.scores[1]]
-            if sim.state == ENDED or self.steps >= self.max_steps:
+            if sim.state == ENDED or self.steps >= self.max_steps * AI_PERIOD:   # max_steps counts decisions
                 done = True
                 outcome = OUT_WIN if sim.scores[0] > sim.scores[1] else (OUT_LOSS if sim.scores[0] < sim.scores[1] else OUT_DRAW)
                 bonus = self.w_win if outcome == OUT_WIN else (self.w_draw if outcome == OUT_DRAW else 0.0)
@@ -495,7 +508,7 @@ class RLEnv:
                 r -= 10.0
                 done = True
                 outcome = OUT_OWN if self.opp == "none" else OUT_CONCEDED
-            elif self.steps >= self.max_steps:
+            elif self.steps >= self.max_steps * AI_PERIOD:
                 done = True
                 outcome = OUT_TIMEOUT
         if self.match_mode and not self.pass_individual and (self.w_pass_prog != 0.0 or self.w_pass_ok != 0.0
@@ -511,3 +524,13 @@ class RLEnv:
             self.prev_pass = pt
         self.ep_return += r
         return r, done, outcome, self._individual()
+
+
+class External:
+    """A learner's brain: the action the trainer gave it last (RLEnv.step). The match asks for it when the seat is due."""
+
+    def __init__(self):
+        self.act = Act()
+
+    def decide(self, view, me):
+        return self.act
