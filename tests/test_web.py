@@ -5,7 +5,7 @@
   catalog    leagues, players, teams (line-ups of known players), pitches, formations
   team select a mixed team fields the players who can play the size; a team of 5v5 nets is refused at 3v3
   live       a match played over the WebSocket (/ws/match, at 8x speed) ends with the same result as the same setup simulated
-             in one go (game/api.py play): the live path and the simulation are the same match
+             in one go (web/backend/api.py play): the live path and the simulation are the same match
   input      the human's keys move the controlled player
   multiplayer three people in one live match (two on one side, one player each; one alone on the other side, whole team):
              each person's keys move only their own player, a Q switches only the one who pressed it, the result says who played
@@ -34,7 +34,7 @@ import time
 import urllib.error
 import urllib.request
 
-from game import api, session
+from web.backend import api, session
 from lab import live as lab_live
 from soccer.game import make_config, new_game
 

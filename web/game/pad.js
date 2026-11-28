@@ -1,6 +1,6 @@
 // The Game (web/game.js has the overview): Xbox (or any "standard" mapping) controller through the Gamepad API.
 // Polled every animation frame while a controller is connected and turned into the keys the screens already handle (G.keyHandler),
-// so every page works with it; in a match the left stick is analog (the server normalises the direction, game/session.py).
+// so every page works with it; in a match the left stick is analog (the server normalises the direction, web/backend/session.py).
 //   menus:  D-pad / left stick = arrows (held: repeat), A = Enter (or clicks the focused button / link), B = Esc,
 //           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play).
 //           An arrow a page does not use moves the focus to the nearest button / link in that direction.

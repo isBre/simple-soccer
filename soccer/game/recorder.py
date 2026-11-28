@@ -15,7 +15,7 @@ Rows are taken from the state BEFORE the tick in which the input is applied; the
 
 One file per match: data/human/<UTC time>_<home>-<away>.npz (numpy, compressed, no pickles: meta is a JSON string), written when
 the match ends, or when the player quits / closes the page after at least MIN_ROWS rows (meta "complete": false). A puzzle round
-(game/session.py) is kept from 30 rows (1 s): it is short by design, and ends at the first goal.
+(web/backend/session.py) is kept from 30 rows (1 s): it is short by design, and ends at the first goal.
 $SOCCER_HUMAN_DIR overrides the folder (tests)."""
 import datetime as dt
 import json

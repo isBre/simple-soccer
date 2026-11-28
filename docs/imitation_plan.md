@@ -20,7 +20,7 @@ new **Deep Learning League**, next to the Rule Based and Reinforcement Learning 
 
 ## Phase 1: record the dataset (game side)
 
-- Where: `game/session.py`, which already runs the match and receives the user's keys. A recorder samples **every 2 ticks** (the AI's
+- Where: `web/backend/session.py`, which already runs the match and receives the user's keys. A recorder samples **every 2 ticks** (the AI's
   decision rate, `REPEAT = 2`, 30 decisions/s) while a human-controlled player exists and the match is in play (no kickoff intro,
   pause or goal celebration).
 - Per decision:
@@ -33,7 +33,7 @@ new **Deep Learning League**, next to the Rule Based and Reinforcement Learning 
 - Files: one compressed `.npz` per match in `data/human/` plus an `index.jsonl`. About 2,700 rows and under 1 MB per 90 s match.
 - A "Record my play" switch on the match setup page (default on) and a small REC mark during the match.
 - Done when: a played match produces a file, and a reader script can load it and replay the stored states.
-- **Built (2026-11-19):** `soccer/game/recorder.py`, hooked into `game/session.py`; "Your player" (auto / GK / DEF / MID / FWD) and
+- **Built (2026-11-19):** `soccer/game/recorder.py`, hooked into `web/backend/session.py`; "Your player" (auto / GK / DEF / MID / FWD) and
   "Dataset" (record or not) on the Quick Match page and the tournament's Match Day; a REC mark in the match HUD; a picked keeper
   stays in goal at kickoffs (`MatchConfig.human_role`). Reader: `il/human_data.py` (`--check` rebuilds every observation from the
   raw state: identical to 1e-7). Checked by `tests/test_web.py` ("record"). Rows are only taken while the match is in play (no
@@ -93,7 +93,7 @@ Same queue, same runner (`lab/exp_runner.py`), same files, same dashboard. A spe
 The runner for `ml` / `dl`: build the dataset → train (`il/train_ml.py` with scikit-learn, `il/train_dl.py` with torch;
 minutes) → offline metrics → game evaluations (below) → verdict against `control`. A finished run can be **promoted** to a team in its
 league (`lab.py promote RUN --name "..."` writes `data/teams/<id>.json` with `"league": "ml"|"dl"` and the model under
-`data/models/`). `game/api.py` gets the two new leagues. Runs, Run pages and Compare in the Lab show them like RL runs, with an
+`data/models/`). `web/backend/api.py` gets the two new leagues. Runs, Run pages and Compare in the Lab show them like RL runs, with an
 extra "Offline" tab.
 
 First runs per league: ML: logistic regression (floor), gradient-boosted trees, random forest, kNN. DL: MLP in the RL net's shape

@@ -3,7 +3,7 @@
 
 A tournament is plain JSON (the browser keeps it); the functions here take it, change it and return it:
   create(...)          a new tournament          view(t)            what the pages show (standings, round, top players)
-  user_fixture(t)      the player's next match   setup_for(t, fix)  its match setup (game/api.py)
+  user_fixture(t)      the player's next match   setup_for(t, fix)  its match setup (web/backend/api.py)
   record(t, fix, res)  stores a result and advances the rounds when they are complete"""
 
 from ..core.rng import RandomNumberGenerator

@@ -19,7 +19,7 @@ from soccer import game as sg
 from soccer.game import humans as sc
 from soccer.game.data import database, resolve_kits, team_colors
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 
 LEAGUES = [{"id": "rules", "name": "Rule Based League"}, {"id": "rl", "name": "Reinforcement Learning League"},
            {"id": "mixed", "name": "Mixed League"}, {"id": sd.MY_LEAGUE, "name": "My Teams"}]
@@ -130,7 +130,7 @@ def profiles():
 
 
 # ---------- how a team plays, in one sentence: with the ball; without it; how it scores ----------
-# Every phrase comes from a measured scout statistic (game/profiles.py). A beat says what sets the team apart from its own league (rule
+# Every phrase comes from a measured scout statistic (tools/team_profiles.py). A beat says what sets the team apart from its own league (rule
 # bots from rule bots, nets from nets): a difference from the league median of at least the NOTICE step (about what a player notices in
 # a match); the largest difference of the beat wins. A beat with nothing distinctive says what stands out against every team of the game
 # (top or bottom fifth), so the best nets, typical of their league, still get a sentence. A phrase is only used when it is also true in

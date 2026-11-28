@@ -1,12 +1,12 @@
 """How every team of the game plays: a scouting profile per team, the source of the one-line description on the team-select screen
-(game/api.py describe()).
+(web/backend/api.py describe()).
 
 Each team plays PROFILE_MATCHES matches of 60 s, 5v5 on the arena, on the left side, against four mid-table rule teams (the same
 opponents as the scout of rl/evaluate.py behaviour_stats); the scout recorder of rl/evaluate.py measures it (possession, territory,
 pressing, passing, shots, keeper). The scalars go to data/team_profiles.json with the sha of the files they were measured on (a
 re-exported net or an edited team marks its profile stale; the page still uses it until the profiles are rebuilt).
 
-  python3 game/profiles.py [--workers 4] [--only aurora,net_jit8_best] [--matches 16]
+  python3 tools/team_profiles.py [--workers 4] [--only aurora,net_jit8_best] [--matches 16]
 Re-run it after adding teams or nets (a few seconds per team)."""
 import argparse
 import json
@@ -27,7 +27,7 @@ SCALARS = ("possession_pct", "ball_own_half_pct", "field_tilt_pct", "goal_guarde
 
 def _play(job):
     """Worker: one profiling match of team `tid` (side 0) -> the Behaviour record."""
-    from game import api
+    from web.backend import api
     from rl.evaluate import Behaviour
     from soccer.core.public import ENDED
     from soccer.game import new_match
@@ -72,7 +72,7 @@ def load():
 
 
 def main():
-    from game import api
+    from web.backend import api
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--only", default="", help="comma-separated team ids (default: every team of the game)")
