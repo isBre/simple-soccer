@@ -6,7 +6,7 @@ A tournament is plain JSON (the browser keeps it); the functions here take it, c
   user_fixture(t)      the player's next match   setup_for(t, fix)  its match setup (game/api.py)
   record(t, fix, res)  stores a result and advances the rounds when they are complete"""
 
-from soccer.core.rng import RandomNumberGenerator
+from ..core.rng import RandomNumberGenerator
 
 LEAGUE, KNOCKOUT, GROUPS = 0, 1, 2
 FORMAT_NAMES = ["League (round robin)", "Knockout cup", "Groups + knockout"]

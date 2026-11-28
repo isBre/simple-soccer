@@ -24,11 +24,11 @@ import secrets
 
 import numpy as np
 
-from soccer.ai.nets.obs import features_team
-from soccer.core.view import View
-from soccer.core.public import AI_PERIOD, DIRS, PLAYING
+from ..ai.nets.obs import features_team
+from ..core.public import AI_PERIOD, DIRS, PLAYING
+from ..core.view import View
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 VERSION = 1
 OBS = "team46"
 MIN_ROWS = 300                    # 10 s of play: shorter aborted matches are not worth a file

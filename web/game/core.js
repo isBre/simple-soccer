@@ -7,7 +7,7 @@ import { report } from "./report.js";
 export const G = { cat: null, byId: {}, playerById: {}, keyHandler: null, match: null, pending: null, report: null, tab: 0, busy: false, pz: null, showcase: null };
 export const SAVE = "soccer.tournament";
 export const CONTROLS = ["single", "team", "none"];
-// "Record my play": the match is saved as a dataset file for imitation learning (game/recorder.py), remembered in this browser
+// "Record my play": the match is saved as a dataset file for imitation learning (soccer/game/recorder.py), remembered in this browser
 export const PREFS = "soccer.prefs";
 export const prefs = (() => { try { return { record: true, ...JSON.parse(localStorage.getItem(PREFS) || "{}") }; } catch (e) { return { record: true }; } })();
 export const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} };

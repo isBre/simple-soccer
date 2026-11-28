@@ -25,7 +25,7 @@ import numpy as np
 from soccer.core.match import Match, Player
 from soccer.core.view import GENERIC_DELAY, View
 from soccer.game import MatchConfig, make_config, new_match
-from soccer.players import PlayerDef
+from soccer.game.players import PlayerDef
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

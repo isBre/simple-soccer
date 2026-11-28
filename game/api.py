@@ -3,7 +3,7 @@ from the page's choices, and whole matches simulated in parallel (tournament rou
 
 A "setup" is the page's description of one match: {"home", "away", "pitch", "size", "duration", "seed", "control"
 ("none" | "single" | "team"), "human_team", "player" (single control: the line-up slot 0..size-1 to play, "" = auto),
-"allow_draw" (False: golden-goal overtime), "record" (save the human's play, game/recorder.py), "humans" (local multiplayer: a list
+"allow_draw" (False: golden-goal overtime), "record" (save the human's play, soccer/game/recorder.py), "humans" (local multiplayer: a list
 of {"team": 0 | 1, "control": "single" | "team", "player": slot or ""}, one per person, in the order of their inputs; it replaces
 control / human_team / player; a side with two or more people plays "single" only, each on a player of their own)}. Teams have no tactic or formation:
 every team takes the same kickoff spots for a size and every player decides alone with its own algorithm."""
@@ -14,10 +14,10 @@ import random
 from concurrent.futures import ProcessPoolExecutor
 import multiprocessing as mp
 
-from soccer import data as sd
+from soccer.game import data as sd
 from soccer import game as sg
 from soccer.game import humans as sc
-from soccer.data import database, resolve_kits, team_colors
+from soccer.game.data import database, resolve_kits, team_colors
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

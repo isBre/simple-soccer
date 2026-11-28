@@ -22,7 +22,7 @@ from soccer.core.public import DIRS, ENDED, HIST, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
 from soccer.core.vec import normalized
 from soccer.core.view import View
-from soccer.data import database
+from soccer.game.data import database
 from soccer.game import MatchConfig, new_match
 
 REPEAT = 2                 # sim ticks per decision (same as the match's AI_PERIOD)
@@ -126,7 +126,7 @@ class RLEnv:
         self.steps = 0
         self.ep_return = 0.0
         # learner team: controlled players, the rest are ghosts (or the rule-based keeper). "Keeper" here is the player on the
-        # formation's goal spot (line "GK", soccer/teams.py): a spot of the line-up, there is no keeper role in the match
+        # formation's goal spot (line "GK", soccer/game/teams.py): a spot of the line-up, there is no keeper role in the match
         self.agents = []
         ghosts = []
         ordered = []

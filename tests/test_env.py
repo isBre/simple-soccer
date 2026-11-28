@@ -12,7 +12,7 @@ import random
 import sys
 
 from rl.env import RLEnv
-from soccer.data import res_path
+from soccer.game.data import res_path
 import golden
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

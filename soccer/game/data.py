@@ -1,12 +1,12 @@
-"""Game data: pitches (as soccer.core.pitch.Pitch), kickoff spots (formations.json), players (soccer/players.py) and teams
-(soccer/teams.py), read from the JSON files under data/; the web game (game/api.py) shows the same data."""
+"""Game data: pitches (as soccer.core.pitch.Pitch), kickoff spots (formations.json), players (soccer/game/players.py) and teams
+(soccer/game/teams.py), read from the JSON files under data/; the web game (game/api.py) shows the same data."""
 import glob
 import json
 import os
 
-from .core.pitch import Pitch
+from ..core.pitch import Pitch
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 DATA = os.path.join(ROOT, "data")
 MY_LEAGUE = "mine"                 # the league of the teams built in the game (local/my_teams)
 
@@ -68,7 +68,7 @@ class Database:
     known players and every rule-based player's archetype exists, so a broken file fails at once with its name."""
 
     def __init__(self, root=ROOT, my_teams=True):
-        from .ai.rules import ALGORITHMS
+        from ..ai.rules import ALGORITHMS
         from .players import PlayerDef
         from .teams import Team
         data = os.path.join(root, "data")

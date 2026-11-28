@@ -18,9 +18,9 @@ import os
 import threading
 from collections import Counter
 
-from soccer import data as sd
-from soccer.players import PlayerDef
-from soccer.teams import Team
+from soccer.game import data as sd
+from soccer.game.players import PlayerDef
+from soccer.game.teams import Team
 
 from . import ROOT, SIZES
 

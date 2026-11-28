@@ -21,7 +21,7 @@ import socket
 import time
 
 from game import session
-from soccer.data import database, res_path
+from soccer.game.data import database, res_path
 from soccer.core.public import ENDED
 from soccer.game import make_config, new_game
 

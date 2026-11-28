@@ -22,7 +22,7 @@ import time
 for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):   # before numpy: the nets' products are tiny, and BLAS
     os.environ.setdefault(_v, "1")                                         # thread pools in every worker starve the simulation
 
-from soccer.data import database, res_path                            # noqa: E402
+from soccer.game.data import database, res_path                            # noqa: E402
 from soccer.core.public import ENDED, PLAYING  # noqa: E402
 from soccer.game import MatchConfig, new_match  # noqa: E402
 from soccer.core.stats import snapped                                      # noqa: E402
@@ -35,7 +35,7 @@ GX, GY = 14, 8           # heatmap grid (the RL team always attacks to the right
 
 
 def res_abs(path):
-    """A model path as an absolute path (res:// = the repository root, soccer.data.res_path)."""
+    """A model path as an absolute path (res:// = the repository root, soccer.game.data.res_path)."""
     return os.path.abspath(res_path(path))
 
 

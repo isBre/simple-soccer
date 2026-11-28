@@ -22,11 +22,11 @@ def play(job):
     me, opp, seed, my_side = job
     temp = me.get("temperature", 1.0)
     from elo.play import _team
-    from soccer.data import database
+    from soccer.game.data import database
     from soccer.core.public import AI_PERIOD, ENDED
     from soccer.game import MatchConfig, new_match
-    from soccer.players import PlayerDef
-    from soccer.teams import Team
+    from soccer.game.players import PlayerDef
+    from soccer.game.teams import Team
     db = database()
     home, away = (me, opp) if my_side == 0 else (opp, me)
     c = MatchConfig()

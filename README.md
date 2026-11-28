@@ -60,7 +60,7 @@ there: **Whole team** (switch with Q / LB / RB), **Any player** (the most advanc
   picker), `web/game/pad.js` / `match.js` (one input per device). Tournaments and the Puzzle are one person.
 
 ## Players, teams and kickoff
-A **player** (`data/players/<id>.json`, `soccer/players.py`) is a brain with a name: a rule-based **archetype** with its own
+A **player** (`data/players/<id>.json`, `soccer/game/players.py`) is a brain with a name: a rule-based **archetype** with its own
 algorithm, settings and skill (0-100), or a trained net. Every player has the same body (speed, kick, size); the skill only sets
 a rule-based player's own precision and reaction (`soccer/ai/rules/skill.py`: perception delay, aim error, position noise, decision
 speed). Every player **decides alone**: there is no team brain, and teammates talk only through their **calls** (`ball`,
@@ -84,7 +84,7 @@ The ten archetypes (`soccer/ai/rules/`, one file each, on the shared base `base.
 | Shadow | marks the most dangerous opponent goal-side and cuts out passes meant for that player |
 
 `tests/test_players.py` checks that each one plays as it says (the sweeper is the deepest, the winger the widest, ...).
-A **team** (`data/teams/<id>.json`, `soccer/teams.py`) is an identity (name, colours, kit, crest) and a
+A **team** (`data/teams/<id>.json`, `soccer/game/teams.py`) is an identity (name, colours, kit, crest) and a
 **line-up** of 5 players in order. A match of N per side fields the first N who can play that size; the same player may appear
 several times and line-ups may be **mixed** (rule-based and net players together, `soccer/game/seating.py`). The Rule Based League
 teams field five different rule-based players each. The current nets understand
@@ -208,7 +208,7 @@ The server builds the match on the core and plays it in real time: 60 ticks a se
 score, clock, goal and kickoff state, goal events); the page sends the keys back when they change. At every kickoff the
 match is held for 130 ticks while the camera zooms in, as in the Godot game. After the final whistle the server sends the
 result, which the report shows. Tournament rounds are simulated in one request (`/api/game/tournament`, all cores).
-- Recording your play (`game/recorder.py`): with `"record": true` in the setup, every 2 ticks while you control a player in play,
+- Recording your play (`soccer/game/recorder.py`): with `"record": true` in the setup, every 2 ticks while you control a player in play,
   one row: the 46-number observation of your player (the nets' input), the raw positions and speeds of everyone and the ball, your
   direction as one of the nets' 9 moves (in your player's own frame) and your kick. One compressed `.npz` per match in
   `data/human/` (versioned in git with Git LFS, about 1 MB per 90 s), written at the final whistle, or when you quit after at least 10 s.

@@ -10,7 +10,7 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/v1/<command>   the agent interface (lab/lab.py, read-only): status, runs, run/<name>, evals, best, compare?a=&b=, ablation, events?since=,
                       queue, schema; query parameters = the CLI options (e.g. /api/v1/evals?run=minimal&kind=full). See AGENTS.md.
   /api/docs, /api/docs/<id>  the project's Markdown files (AGENTS.md, docs/*.md, exp/results.md, READMEs): the Docs page
-  /api/dataset        the user's recorded play (data/human/, game/recorder.py) analysed for the Dataset page (il/analysis.py), plus
+  /api/dataset        the user's recorded play (data/human/, soccer/game/recorder.py) analysed for the Dataset page (il/analysis.py), plus
                       the nets' and the rule bots' behaviour numbers of the newest full evaluation as references
   /api/dataset/match/<id>  one recorded match, every decision, for the replay
   /api/ranking        the Elo ranking (lab/ladder.py ranking(): every team of every league, rating history, recent matches)

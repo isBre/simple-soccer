@@ -1,4 +1,4 @@
-"""What the Lab's Dataset page shows about the user's recorded play (data/human/, game/recorder.py): served by lab/dashboard.py
+"""What the Lab's Dataset page shows about the user's recorded play (data/human/, soccer/game/recorder.py): served by lab/dashboard.py
 as /api/dataset (everything below, cached until a file changes) and /api/dataset/match/<id> (one match for the replay).
 
 All positions are normalised to [-1, 1] in the user's attacking frame (the user's team always attacks to the right), as the
@@ -202,7 +202,7 @@ def match_frames(match_id, folder=None):
     st = d["state"]
     colors = []
     try:
-        from soccer.data import database, resolve_kits
+        from soccer.game.data import database, resolve_kits
         db = database()
         teams = [db.teams[t["id"]] for t in m["teams"]]
         colors = ["#" + k[0] for k in resolve_kits(*teams)]

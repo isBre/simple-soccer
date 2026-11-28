@@ -14,7 +14,7 @@ function randomLook(opts) {
            logo: { shape: pick(opts.crest.shape), pattern: pick(opts.crest.pattern), symbol: pick(opts.crest.symbol), c3: "ffffff" } };
 }
 
-// which players take the pitch at each size: the first N of the line-up who can play it, repeated from the top if fewer (soccer/teams.py)
+// which players take the pitch at each size: the first N of the line-up who can play it, repeated from the top if fewer (soccer/game/teams.py)
 export function fielded(lineup, n) {
   const pool = lineup.map((id) => G.playerById[id]).filter((p) => p && p.sizes.includes(n));
   return pool.length ? Array.from({ length: n }, (_, i) => pool[i % pool.length]) : [];

@@ -1,4 +1,4 @@
-"""The tournaments (game/tournament.py) against stored ones (tests/golden/tournament.json): 8 tournaments of every format
+"""The tournaments (soccer/game/tournament.py) against stored ones (tests/golden/tournament.json): 8 tournaments of every format
 (league with an odd number of teams, knockout of 4 / 8 / 16, groups + knockout) played with made-up results; the shuffled
 teams, every fixture, every match seed, the results, standings and player statistics must be identical. Also checks the
 knockout round names.
@@ -6,8 +6,8 @@ knockout round names.
   python3 tests/test_tournament.py [--update]"""
 import sys
 
-from game import tournament as tn
-from soccer.data import database
+from soccer.game import tournament as tn
+from soccer.game.data import database
 import golden
 
 CASES = [[0, 5, 1], [0, 6, 12345], [0, 16, 777], [1, 4, 2], [1, 8, 99999], [1, 16, 31337], [2, 8, 4242], [2, 16, 5]]

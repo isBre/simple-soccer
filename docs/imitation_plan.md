@@ -33,7 +33,7 @@ new **Deep Learning League**, next to the Rule Based and Reinforcement Learning 
 - Files: one compressed `.npz` per match in `data/human/` plus an `index.jsonl`. About 2,700 rows and under 1 MB per 90 s match.
 - A "Record my play" switch on the match setup page (default on) and a small REC mark during the match.
 - Done when: a played match produces a file, and a reader script can load it and replay the stored states.
-- **Built (2026-11-19):** `game/recorder.py`, hooked into `game/session.py`; "Your player" (auto / GK / DEF / MID / FWD) and
+- **Built (2026-11-19):** `soccer/game/recorder.py`, hooked into `game/session.py`; "Your player" (auto / GK / DEF / MID / FWD) and
   "Dataset" (record or not) on the Quick Match page and the tournament's Match Day; a REC mark in the match HUD; a picked keeper
   stays in goal at kickoffs (`MatchConfig.human_role`). Reader: `il/human_data.py` (`--check` rebuilds every observation from the
   raw state: identical to 1e-7). Checked by `tests/test_web.py` ("record"). Rows are only taken while the match is in play (no
