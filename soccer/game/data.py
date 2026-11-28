@@ -1,5 +1,5 @@
 """Game data: pitches (as soccer.core.pitch.Pitch), kickoff spots (formations.json), players (soccer/game/players.py) and teams
-(soccer/game/teams.py), read from the JSON files under data/; the web game (game/api.py) shows the same data."""
+(soccer/game/teams.py), read from the JSON files under data/; the web game (web/backend/api.py) shows the same data."""
 import glob
 import json
 import os

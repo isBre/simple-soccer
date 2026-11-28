@@ -7,8 +7,8 @@
 
 Pages: web/index.html (shell), web/style.css, web/lab/*.js (the Lab, plain scripts), web/game.js + web/game/*.js (the Game, ES modules),
 web/game.css, web/draw.js, web/sound.js (every sound, synthesised), web/music.js (the menu songs, synthesised).
-Routes: everything of lab/dashboard.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (game/routes.py) and
-/ws/match (a live match over a WebSocket, game/session.py). The game needs numpy (net teams); without it the Lab still works.
+Routes: everything of lab/dashboard.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
+/ws/match (a live match over a WebSocket, web/backend/session.py). The game needs numpy (net teams); without it the Lab still works.
 Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db).
 No login: use it on a trusted network only."""
 import argparse
@@ -31,7 +31,7 @@ def game():
     """The game back end, imported on first use (it needs numpy; the Lab does not)."""
     global _game
     if _game is None:
-        from game import routes, session
+        from web.backend import routes, session
         _game = (routes, session)
     return _game
 
@@ -75,7 +75,7 @@ class Handler(lab_api.Handler):
         return self.send(json.dumps(out, separators=(",", ":")).encode(), "application/json", code)
 
     def match(self):
-        """A live match: upgrade to a WebSocket and let game/session.py play it (this request's thread owns the connection)."""
+        """A live match: upgrade to a WebSocket and let web/backend/session.py play it (this request's thread owns the connection)."""
         if not self._same_origin():
             return self.send(b"not allowed", "text/plain", 403)
         try:

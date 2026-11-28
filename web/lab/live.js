@@ -1,5 +1,5 @@
 // The Lab (web/lab/core.js has the overview): the Live page and the Live card on Now.
-// The live demo match (lab/live.py) streams the Game's own match data (game/session.py meta / frame, kickoff intro included); the
+// The live demo match (lab/live.py) streams the Game's own match data (web/backend/session.py meta / frame, kickoff intro included); the
 // dashboard relays it as server-sent events and the Game's renderer draws it (Game.viewer = web/game/render.js), so Live looks and
 // moves exactly like a match in the Game. One stream feeds every view on the page (the Live page, the card on Now).
 "use strict";

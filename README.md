@@ -56,7 +56,7 @@ there: **Whole team** (switch with Q / LB / RB), **Any player** (the most advanc
   P2 blue; off screen: an arrow on the window edge with P1 / P2). Anyone can pause; the pause card says who plays what. A controller of the
   match that disconnects pauses it until it is back. Multiplayer matches are not recorded (the datasets have one player).
 - Engine: `soccer/core/match.py` `Human` (one per person: side, mode, slot, controlled player, keys, Q ranking) and `check_humans` (the
-  rules above); the setup's `"humans"` list (`game/api.py`), `"h"` on the inputs (`game/session.py`), `web/game/sides.js` (the
+  rules above); the setup's `"humans"` list (`web/backend/api.py`), `"h"` on the inputs (`web/backend/session.py`), `web/game/sides.js` (the
   picker), `web/game/pad.js` / `match.js` (one input per device). Tournaments and the Puzzle are one person.
 
 ## Players, teams and kickoff
@@ -111,9 +111,9 @@ removed for this reason: "Opus 5.5 High: removed".)
 
 ## Modes
 - Quick match (the team select): two halves in the two teams' colours, each with its league, a crest carousel (the neighbouring teams of the league beside the picked one; click one to jump), a faint large crest behind, a You / AI badge (you always play the home side; the swap button or S swaps the teams), **Elo** at the chosen size (this
-  machine's ratings, `elo/`, see "Rankings") and one sentence on **how the team plays**, measured, not designed: `game/profiles.py` plays
-  every team 16 scouting matches and stores the statistics in `data/team_profiles.json`; `game/api.py` `describe` turns what sets a
-  team apart from its league (with the ball; without it; how it scores) into the sentence. Re-run `python3 game/profiles.py` after
+  machine's ratings, `elo/`, see "Rankings") and one sentence on **how the team plays**, measured, not designed: `tools/team_profiles.py` plays
+  every team 16 scouting matches and stores the statistics in `data/team_profiles.json`; `web/backend/api.py` `describe` turns what sets a
+  team apart from its league (with the ball; without it; how it scores) into the sentence. Re-run `python3 tools/team_profiles.py` after
   adding teams or nets (nets that only exist in `out_5v5/ckpt/` are profiled on the machine that has them; until then they show "Play style not measured yet"). Every team takes the same kickoff spots for a size (no formations, no tactics). The bar underneath: players per side, minutes, control (one player /
   whole team / watch), recording; More: the pitch.
 - **Dataset** ("Record my play", on by default, remembered in the browser): every match you play is saved as a training file for
@@ -139,25 +139,33 @@ keeps refining them whenever the machine is idle. A team is rated as the average
 the average rule-based player of a size is pinned at 1500. Details, commands and how to read the numbers: [docs/ratings.md](docs/ratings.md).
 
 ## Architecture
-Four parts, each using the one below it:
+Layers, each using only the ones below it (tests/test_core.py and tests/test_view.py check the boundaries):
 
 ```
-web/      the web app: one server (app.py) and the page, with two areas: Game and Lab
-game/     the game's back end: catalog, match setup, tournaments, live matches (the pages are web/game/)
+web/      the web app: one server (app.py), the game's back end (backend/: catalog, match setup, live matches) and the pages
 lab/      experiments: queue, runner, Lab API, live demo match, agent CLI (the pages are web/lab/)
 rl/       training and evaluation of the net teams (PPO, environment, league / head-to-head / scouting)
-soccer/   the match core (Python): physics, rules, stats, grades, rule-based and net AI
+soccer/   the game in three layers:
+  game/   a match between two teams: config, who sits in each seat, the people at the controls, data, tournaments, recorder
+  ai/     the brains: rule-based archetypes (rules/), net players and their observations (nets/), a person (person.py)
+  core/   the game itself and nothing that plays it: rules, physics, the public view, the Act a brain answers
 data/     pitches, players, teams, kickoff spots per size, shipped nets (JSON)
 elo/      the ratings: per-size Elo for players and teams, local database (python3 -m elo)
 local/    this machine only, git-ignored: the ratings database, the teams you built
 ```
 
-- `soccer/` (no UI): `data.py` (pitches, players, teams, kickoff spots, kit colours), `match.py` (the simulation,
-  60 ticks/s), `stats.py`, `rating.py`, `rng.py` (Godot's random generator, bit for bit), `ai/` (`view.py` the public view every player decides from, `lineup.py` who drives each slot, `agent.py` what an agent answers (buttons and a call), `kit.py`
-  the rule-based players' toolkit, `players/` the ten archetypes, `skill.py`, `nets.py` net players and observations).
-- `game/`: `api.py` (catalog, a match setup -> `MatchConfig`, whole matches simulated on all cores), `tournament.py`
-  (fixtures, standings, statistics), `session.py` (a live match over a WebSocket), `routes.py` (the HTTP API).
-- `web/`: `app.py` (the server, standard library only: static files, `/api/game/...`, `/ws/match`, and the Lab's API from
+- `soccer/core/` (no UI, no numpy, imports nothing outside itself): `match.py` (the simulation, 60 ticks/s; every player is a
+  seat and any brain plugs in: `decide(view, me) -> Act`), `physics.py`, `view.py` (the public view every player decides from),
+  `public.py` (the constants a player may know), `act.py`, `stats.py`, `rating.py`, `rng.py` (Godot's random generator, bit
+  for bit), `vec.py`, `pitch.py`.
+- `soccer/ai/` (the brains, importing from the core only `public`, `act`, `vec`): `rules/` (the ten archetypes on `base.py`,
+  `kit.py` and `skill.py`), `nets/` (`net.py` net players, `obs.py` their observations), `person.py`, `registry.py` (which brain
+  plays each kind of player).
+- `soccer/game/`: `setup.py` (`MatchConfig`, `make_config`), `seating.py`, `humans.py` (the people, TEAM-mode Q switch),
+  `play.py` (`new_match` / `new_game`), `data.py` + `players.py` + `teams.py` (the JSON under data/), `tournament.py`
+  (fixtures, standings, statistics), `recorder.py` (your play as a dataset).
+- `web/`: `backend/` (`api.py` catalog, a match setup -> `MatchConfig`, whole matches simulated on all cores; `session.py` a
+  live match over a WebSocket; `routes.py` the HTTP API), `app.py` (the server, standard library only: static files, `/api/game/...`, `/ws/match`, and the Lab's API from
   `lab/dashboard.py`), `ws.py` (a minimal WebSocket), `index.html` (the shell with the Game / Lab switch), `game.js` +
   `game/*.js` + `game.css` + `draw.js` (the game, ES modules: `game/core.js` state and helpers, one module per screen,
   `game/render.js` the match on the canvas; logos and kits in `draw.js`), `lab/*.js` + `style.css` (the Lab: plain scripts
@@ -167,7 +175,7 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
 - `lab/` ([lab/README.md](lab/README.md)): `exp_runner.py`, `tracker.py`, `lab.py`, `dashboard.py` (Lab API), `live.py`,
   `run.sh`, `health_log.py`, `thermal_guard.py`. Results and specs live in `exp/`, checkpoints in `out_5v5/`, logs in `logs/`.
 - `tests/` regression tests of the core, training environment, evaluations, tournaments and the web app (see "Tests"); `tools/`
-  `bench.py` (core speed), `team_bench.py` (one team against the league / RL teams / trained nets: points, goals, and how
+  `bench.py` (core speed), `team_profiles.py` (how every team plays, for the team-select screen), `team_bench.py` (one team against the league / RL teams / trained nets: points, goals, and how
   much it plays as a team), `generate_data.py` (regenerates the pitches); `docs/` notebook,
   rewards, pipeline design, UI design guide, old results.
 
@@ -201,7 +209,7 @@ and the code is in git history (commit 22d007c and earlier: `soccer/ai/opus.py`,
 - Team: `data/teams/<id>.json`: identity (name, short, colours, kit, crest), `lineup` (5 player ids in order), `"league"` (`"rules"`, `"rl"` or `"mixed"`). Loading fails with the file's name when a line-up names an unknown player. The 16 original rule teams set `"rl_eval": true` (the RL evaluation league, `rl/evaluate.py`, `rl/teams_info.json`); every other team leaves it out, so every earlier evaluation stays comparable.
 - Kickoff spots: `data/formations.json` (`defaults`: one layout per size, the same for every team), slots `[line, fx, fy]`. The line (GK / DEF / MID / FWD) only names the spot; the match itself has no roles and teams have no tactics or brain.
 
-## How the browser plays a match (`game/session.py`)
+## How the browser plays a match (`web/backend/session.py`)
 The page opens a WebSocket (`/ws/match`) and sends the match setup (teams, pitch, size, length, seed, control, or the people of a
 local multiplayer match).
 The server builds the match on the core and plays it in real time: 60 ticks a second, each one sent to the page (positions,

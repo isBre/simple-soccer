@@ -16,4 +16,4 @@ train = ["torch"]                     # rl/selfplay.py, rl/ppo.py, rl/distill.py
 mlflow = ["mlflow-skinny"]            # optional mirror of exp/results.jsonl (EXP_MLFLOW=1, lab/tracker.py)
 
 [tool.setuptools.packages.find]
-include = ["soccer*", "game*", "rl*", "lab*", "il*", "elo*"]
+include = ["soccer*", "web*", "rl*", "lab*", "il*", "elo*"]

@@ -1,6 +1,6 @@
 # RL training (Python PPO on the match core)
 
-Training and evaluation of the net teams. Everything runs on the Python match core (`soccer/`), no Godot. The experiment
+Training and evaluation of the net teams. Everything runs on the Python match core (`soccer/`: `soccer.game` builds the matches), no Godot. The experiment
 pipeline that runs these scripts unattended (queue, runner, dashboard) is in [`lab/`](../lab/README.md).
 
 The AI controls **all 5 players of a team, keeper included**, with one shared policy, so roles and formation are learned, not scripted.

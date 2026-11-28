@@ -1,7 +1,7 @@
 # Lab: experiment pipeline and dashboard
 
 Runs the training experiments unattended and shows them on a web page, all on one machine ([SETUP.md](SETUP.md)). It drives the training scripts in
-[`rl/`](../rl/README.md), which run on the match core (`soccer/`). No Godot is involved. Agents: start with [AGENTS.md](../AGENTS.md).
+[`rl/`](../rl/README.md), which run on the match core (`soccer/`: `soccer.game.new_match`). No Godot is involved. Agents: start with [AGENTS.md](../AGENTS.md).
 
 | File | What |
 |---|---|

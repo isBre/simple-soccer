@@ -1,7 +1,7 @@
 """The dashboard's live demo match (Live page): the newest checkpoint of the running experiment plays one match after another on
 the match core, in real time, and every frame is streamed to lab/dashboard.py (UDP JSON to 127.0.0.1:7310), which relays it to
 the browser. Started (and restarted if it stops) by lab/exp_runner.py --viewer while an experiment runs.
-The stream is the Game's own (game/session.py meta / frame, with the same kickoff intro), so the Live page draws it with the Game's
+The stream is the Game's own (web/backend/session.py meta / frame, with the same kickoff intro), so the Live page draws it with the Game's
 renderer (web/game/render.js); this file adds only who plays (run, checkpoint, opponent, the rating ids of both sides).
 
   python3 lab/live.py --tag x_anchor_corner --start out_5v5/ckpt/t48_u100.json
@@ -20,7 +20,7 @@ import re
 import socket
 import time
 
-from game import session
+from web.backend import session
 from soccer.game.data import database, res_path
 from soccer.core.public import ENDED
 from soccer.game import make_config, new_game

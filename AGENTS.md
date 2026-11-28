@@ -19,9 +19,11 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   (`soccer/core/view.py`): anonymous bodies, their recent history, clock, score, kickoff, last touch, the pitch and the physics, plus
   anything it computes from that; never the match engine or another team's inside. A new observation or agent is a function of the
   view; `tests/test_view.py` enforces the rule.
-- The match itself (physics, rules, stats, AI) is the Python core `soccer/`; training (`rl/env.py`) and evaluations
-  (`rl/evaluate.py`) and the Live demo match (`lab/live.py`) run on it. The web app (`web/app.py`, port 8080) has two areas: Game (the
-  playable game, back end `game/`) and Lab (this pipeline's dashboard). There is no Godot any more; `python3 tests/run_all.py` runs
+- The game is `soccer/` in three layers (README "Architecture"): `soccer/core/` (rules, physics, the public view; every player is a
+  seat and any brain plugs in), `soccer/ai/` (rule-based and net brains) and `soccer/game/` (a match between teams:
+  `soccer.game.new_match(make_config(...))`); training (`rl/env.py`) and evaluations (`rl/evaluate.py`) and the Live demo match
+  (`lab/live.py`) run on it. The web app (`web/app.py`, port 8080) has two areas: Game (the playable game, back end
+  `web/backend/`) and Lab (this pipeline's dashboard). There is no Godot any more; `python3 tests/run_all.py` runs
   the regression tests (README "Tests"; re-record `tests/golden/` with `--update` only for an intended change of behaviour).
 
 ## Look (read-only, compact JSON)

@@ -2,7 +2,7 @@
 sends the keyboard back. One WebSocket per match (web/ws.py).
 
 Page -> server (JSON):
-  {"setup": {...}, "puzzle": seed?}        first message: the match (game/api.py setup; "record": true saves the human's play as a
+  {"setup": {...}, "puzzle": seed?}        first message: the match (web/backend/api.py setup; "record": true saves the human's play as a
                                            dataset file, soccer/game/recorder.py). With "puzzle": a random layout of every player and the
                                            ball (Match.puzzle_layout), a short "get ready" hold, and the round ends PUZZLE_GOAL_TICKS
                                            after the first goal (or at the final whistle); setup "player": "random" = the human
@@ -23,7 +23,7 @@ The Lab's live demo match (lab/live.py) streams the same meta / frames with the 
 import random
 import time
 
-from game import api
+from web.backend import api
 from soccer.game import recorder
 from soccer.core.public import ENDED, GOAL, PLAYING
 from soccer.game import new_game

@@ -12,7 +12,7 @@
 The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
 import random
 
-from game import api
+from web.backend import api
 from soccer.game import tournament as tn
 
 

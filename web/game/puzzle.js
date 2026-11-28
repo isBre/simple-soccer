@@ -7,7 +7,7 @@ import { ACC, FONT, clockText, roundRect, text } from "./render.js";
 import { teams } from "./teams.js";
 
 // ---------- puzzle: rounds of at most 1 minute from a random layout, random teams every round, until the session time is used ----------
-// Every round: two random teams (any league), random sides, every player and the ball at random places (game/session.py), over at
+// Every round: two random teams (any league), random sides, every player and the ball at random places (web/backend/session.py), over at
 // the first goal. Points: you score first 3, nobody scores in 60 s 1, they score first 0. Recorded for the dataset when "Record my
 // play" is on (one file per round, grouped by session on the Lab's Dataset page).
 export const PZ_LENGTHS = [300, 600, 900];
