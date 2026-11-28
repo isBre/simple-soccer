@@ -1,0 +1,27 @@
+{
+  "id": "northern_lights",
+  "name": "Northern Lights",
+  "short": "NLI",
+  "colors": {
+    "primary": "4cc9f0",
+    "secondary": "10002b"
+  },
+  "kit": "chevron",
+  "logo": {
+    "shape": "hex",
+    "pattern": "chevron",
+    "symbol": "star",
+    "c1": "4cc9f0",
+    "c2": "10002b",
+    "c3": "ffffff"
+  },
+  "lineup": [
+    "albin_nordqvist",
+    "ruben_achterberg",
+    "leo_schneider",
+    "matteo_riva",
+    "yusuf_demir"
+  ],
+  "league": "mixed",
+  "rl_eval": false
+}

@@ -1,0 +1,27 @@
+{
+  "id": "glacier_united",
+  "name": "Glacier United",
+  "short": "GLU",
+  "colors": {
+    "primary": "dbeefa",
+    "secondary": "1e3a5f"
+  },
+  "kit": "stripes",
+  "logo": {
+    "shape": "shield",
+    "pattern": "halves",
+    "symbol": "cross",
+    "c1": "dbeefa",
+    "c2": "1e3a5f",
+    "c3": "1e3a5f"
+  },
+  "lineup": [
+    "kenji_mori",
+    "liam_becker",
+    "samuel_okoro",
+    "jasper_klein",
+    "bjorn_eklund"
+  ],
+  "league": "mixed",
+  "rl_eval": false
+}

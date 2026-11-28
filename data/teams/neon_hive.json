@@ -1,0 +1,27 @@
+{
+  "id": "neon_hive",
+  "name": "Neon Hive",
+  "short": "NEO",
+  "colors": {
+    "primary": "c6ff00",
+    "secondary": "141414"
+  },
+  "kit": "band",
+  "logo": {
+    "shape": "hex",
+    "pattern": "stripes",
+    "symbol": "bolt",
+    "c1": "c6ff00",
+    "c2": "141414",
+    "c3": "141414"
+  },
+  "lineup": [
+    "hiro_takeda",
+    "max_winter",
+    "nils_ahlberg",
+    "mario_quintero",
+    "theo_hartmann"
+  ],
+  "league": "mixed",
+  "rl_eval": false
+}

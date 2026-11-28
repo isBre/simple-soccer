@@ -1,0 +1,27 @@
+{
+  "id": "last_line",
+  "name": "Last Line",
+  "short": "LLN",
+  "colors": {
+    "primary": "0b3d2e",
+    "secondary": "e9c46a"
+  },
+  "kit": "solid",
+  "logo": {
+    "shape": "shield",
+    "pattern": "band",
+    "symbol": "cross",
+    "c1": "0b3d2e",
+    "c2": "e9c46a",
+    "c3": "e9c46a"
+  },
+  "lineup": [
+    "stefan_varga",
+    "kai_vogel",
+    "hugo_lindqvist",
+    "noah_fischer",
+    "elias_berg"
+  ],
+  "league": "mixed",
+  "rl_eval": false
+}

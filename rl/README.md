@@ -3,7 +3,11 @@
 Training and evaluation of the net teams. Everything runs on the Python match core (`soccer/`: `soccer.game` builds the matches), no Godot. The experiment
 pipeline that runs these scripts unattended (queue, runner, dashboard) is in [`lab/`](../lab/README.md).
 
-The AI controls **all 5 players of a team, keeper included**, with one shared policy, so roles and formation are learned, not scripted.
+A net is a **player** (`data/players`, kind `net`): in a match every seat it fills runs its own copy of it and decides alone, from
+the public view only (`docs/public_view.md`). Training plays one net in all 5 seats of the learner team (shared weights, one
+observation per player); there is no keeper role and no formation, so whatever roles appear are learned, not scripted.
+The older nets (RL Team 1-5 and every 46 / 54-input net) have 10 outputs and make no calls: they play only 5v5, and their
+teammates never hear a call from them. Only `slots` nets (76 inputs, 15 outputs; phase D below) hear and make calls.
 The actor has the game-model layout (`[n_in, h, h, 10]`: 9 move logits + 1 kick logit) and is exported as game model JSON; the match core (`soccer/ai/nets/net.py`) plays it as is.
 Two observation layouts exist (`selfplay.py --obs`, `env.py` config `obs`, chosen by the net's input size in `soccer/ai/nets/obs.py` `features_for`):
 - **`team` (46 numbers, default for new runs, no player ID):** me (position and speed), my 4 teammates nearest first, the 5 opponents nearest first, the ball (position and speed),

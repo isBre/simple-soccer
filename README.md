@@ -60,7 +60,8 @@ there: **Whole team** (switch with Q / LB / RB), **Any player** (the most advanc
   picker), `web/game/pad.js` / `match.js` (one input per device). Tournaments and the Puzzle are one person.
 
 ## Players, teams and kickoff
-A **player** (`data/players/<id>.json`, `soccer/game/players.py`) is a brain with a name: a rule-based **archetype** with its own
+A **player** (`data/players`, `soccer/game/players.py`; a rule-based one in `rules/<archetype>/<id>.json`, a net in
+`nets/<id>.json`) is a brain with a name: a rule-based **archetype** with its own
 algorithm, settings and skill (0-100), or a trained net. Every player has the same body (speed, kick, size); the skill only sets
 a rule-based player's own precision and reaction (`soccer/ai/rules/skill.py`: perception delay, aim error, position noise, decision
 speed). Every player **decides alone**: there is no team brain, and teammates talk only through their **calls** (`ball`,
@@ -205,7 +206,7 @@ and the code is in git history (commit 22d007c and earlier: `soccer/ai/opus.py`,
 - Archetype: a new file in `soccer/ai/rules/` (a `RuleAgent` subclass with `NAME`, `DESCRIPTION`, `SETTINGS` and its own
   `choose` / `off_ball` / `wants_ball`), registered in `soccer/ai/rules/__init__.py` `ALGORITHMS`, with a check in
   `tests/test_players.py`. It may use everything of the base and the toolkit, nothing of another player.
-- Player: `data/players/<id>.json`: `name`, `kind` (`"rules"` with `algorithm`, `settings` and `skill`, or `"net"` with `model`, a game-model JSON), `description` (shown in the game), `origin` (how it was made). `python3 rl/export_team.py` turns a training checkpoint into a net player (and, with `--team`, a team of it).
+- Player: `data/players/rules/<algorithm>/<id>.json` (rule-based, in the folder of its archetype) or `data/players/nets/<id>.json` (a net); the file name is the id, and loading fails with the file's name when a player sits in the wrong folder. Fields: `name`, `kind` (`"rules"` with `algorithm`, `settings` and `skill`, or `"net"` with `model`, a game-model JSON), `description` (shown in the game), `origin` (how it was made). `python3 rl/export_team.py` turns a training checkpoint into a net player (and, with `--team`, a team of it).
 - Team: `data/teams/<id>.json`: identity (name, short, colours, kit, crest), `lineup` (5 player ids in order), `"league"` (`"rules"`, `"rl"` or `"mixed"`). Loading fails with the file's name when a line-up names an unknown player. The 16 original rule teams set `"rl_eval": true` (the RL evaluation league, `rl/evaluate.py`, `rl/teams_info.json`); every other team leaves it out, so every earlier evaluation stays comparable.
 - Kickoff spots: `data/formations.json` (`defaults`: one layout per size, the same for every team), slots `[line, fx, fy]`. The line (GK / DEF / MID / FWD) only names the spot; the match itself has no roles and teams have no tactics or brain.
 
@@ -323,7 +324,7 @@ recoveries, dribbles and blocked shots per player (`soccer/core/stats.py`).
 
 *RL Team 3 vs Aurora.*
 League result of the shipped weights: 61 W, 3 D, 0 L in 64 full matches against the 16 rule-based teams (2.91 pts/match, 5.1 goals for and 1.1 against per match); details in `docs/history/results_league_final.txt`.
-`data/teams/rl_team.json` ("RL Team") fields five copies of the net player Elias Berg (`data/players/elias_berg.json`,
+`data/teams/rl_team.json` ("RL Team") fields five copies of the net player Elias Berg (`data/players/nets/elias_berg.json`,
 model `data/models/rl_5v5_arena.json`), a net trained with Python PPO (`rl/`, see `rl/README.md`). Pick it in Quick match /
 Tournament like any other team, on the **5v5** size (the arena pitch is what it trained on); it cannot play the smaller sizes.
 Any team can field net players the same way, alone or mixed with rule-based players.

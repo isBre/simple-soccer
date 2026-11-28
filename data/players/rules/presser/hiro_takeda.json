@@ -1,0 +1,16 @@
+{
+ "id": "hiro_takeda",
+ "name": "Hiro Takeda",
+ "kind": "rules",
+ "algorithm": "presser",
+ "settings": {
+  "intensity": 0.4,
+  "cut": 0.9
+ },
+ "skill": 68,
+ "description": "Presser: Stands in the passing lane and waits.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype presser"
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "id": "jakub_novotny",
+ "name": "Jakub Novotny",
+ "kind": "rules",
+ "algorithm": "box_to_box",
+ "settings": {
+  "engine": 0.35,
+  "shoot": 0.3
+ },
+ "skill": 52,
+ "description": "Box-to-box: Holds the middle and saves its legs.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype box_to_box"
+ }
+}

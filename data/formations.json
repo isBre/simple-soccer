@@ -1,5 +1,5 @@
 {
-  "_doc": "Formation slots [role, fx, fy] in the attack frame: fx -1 = own goal line, +1 = opponent goal line; fy -1..1 across the pitch. Read by the match core (soccer/data.py) and the UI (scripts/data/formations.gd).",
+  "_doc": "Kickoff spots [line, fx, fy] in the attack frame: fx -1 = own goal line, +1 = opponent goal line; fy -1..1 across the pitch. Every team takes the same spots for a size (\"defaults\"; soccer/game/data.py, soccer/game/teams.py). The line label (GK / DEF / MID / FWD) is not a role: any player can stand on any spot, the match never reads it, and the rule-based AI only uses the spot as a home position.",
   "formations": {
     "solo": [
       [

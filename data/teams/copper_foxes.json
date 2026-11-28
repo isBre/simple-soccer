@@ -1,0 +1,27 @@
+{
+  "id": "copper_foxes",
+  "name": "Copper Foxes",
+  "short": "CFX",
+  "colors": {
+    "primary": "b87333",
+    "secondary": "2b1a10"
+  },
+  "kit": "hoops",
+  "logo": {
+    "shape": "diamond",
+    "pattern": "band",
+    "symbol": "ring",
+    "c1": "b87333",
+    "c2": "2b1a10",
+    "c3": "f7e1c8"
+  },
+  "lineup": [
+    "niels_aaberg",
+    "tariq_haddou",
+    "paul_okonkwo",
+    "wim_jansen",
+    "luca_ferrand"
+  ],
+  "league": "mixed",
+  "rl_eval": false
+}

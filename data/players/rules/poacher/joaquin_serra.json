@@ -1,0 +1,17 @@
+{
+ "id": "joaquin_serra",
+ "name": "Joaquin Serra",
+ "kind": "rules",
+ "algorithm": "poacher",
+ "settings": {
+  "greed": 0.38,
+  "depth": 0.55,
+  "drop": 0.55
+ },
+ "skill": 63,
+ "description": "Poacher: Drops off to link play, then gambles on the rebound.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype poacher"
+ }
+}

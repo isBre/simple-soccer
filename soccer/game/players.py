@@ -1,4 +1,4 @@
-"""Players (data/players/*.json): a player is a brain with a name. Every player on the pitch has the same body (speed, kick,
+"""Players (data/players): a player is a brain with a name. Every player on the pitch has the same body (speed, kick,
 size); what differs is how it decides. Two kinds:
 
   rules   a rule-based player: an archetype with its own algorithm (`algorithm`, soccer/ai/rules: poacher, playmaker,
@@ -7,12 +7,29 @@ size); what differs is how it decides. Two kinds:
 
 `skill` only changes the AI's precision and reaction (soccer/ai/rules/skill.py: aim errors, positioning noise, perception delay,
 thinking time), never the physics. A net ignores it. Every player decides alone, in any team (soccer/game/teams.py): there are no
-positions, no keeper role and no tactics, and players talk only through their calls (docs/public_view.md)."""
+positions, no keeper role and no tactics, and players talk only through their calls (docs/public_view.md).
+
+Where a player's file lives says what it is (the loader, soccer/game/data.py, refuses a file in the wrong folder):
+
+  data/players/rules/<algorithm>/<id>.json   a rule-based player, in the folder of its archetype
+  data/players/nets/<id>.json                a net player (its model stays where `model` points: data/models/, models/)"""
 import json
 import os
 
 KINDS = ("rules", "net")
 DEFAULT_SKILL = 70
+
+
+def player_dir(root, kind, algorithm=""):
+    """The folder a player of this kind (and archetype, for rule-based players) belongs in."""
+    if kind == "net":
+        return os.path.join(root, "data", "players", "nets")
+    return os.path.join(root, "data", "players", "rules", algorithm)
+
+
+def player_file(root, d):
+    """Where the player of the dict `d` (a data/players JSON) belongs: write a new player here."""
+    return os.path.join(player_dir(root, str(d.get("kind", "rules")), str(d.get("algorithm", "box_to_box"))), str(d["id"]) + ".json")
 
 
 class PlayerDef:
@@ -31,6 +48,7 @@ class PlayerDef:
         self.origin = d.get("origin", {})                # how it was made (nets: run, recipe, start net, date, rating)
         self.hidden = bool(d.get("hidden", False))       # kept for old matches, not offered in the game
         self._root = root
+        self.path = player_file(root, {**d, "id": self.id})   # its file (the loader checks the file it came from is this one)
         self._n_in = None
         if self.kind == "net" and not self.model:
             raise ValueError("player %s: a net player needs a model" % self.id)

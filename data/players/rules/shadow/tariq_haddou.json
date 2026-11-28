@@ -1,0 +1,16 @@
+{
+ "id": "tariq_haddou",
+ "name": "Tariq Haddou",
+ "kind": "rules",
+ "algorithm": "shadow",
+ "settings": {
+  "tight": 0.35,
+  "read": 0.9
+ },
+ "skill": 63,
+ "description": "Shadow: Hangs off its man to bait the pass, then steps in.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype shadow"
+ }
+}

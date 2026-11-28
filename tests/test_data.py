@@ -1,6 +1,8 @@
 """The game data (soccer/game/data.py Database) on a temporary copy of data/:
   loads      the real data loads: every team's line-up names known players, every rule player's style exists
   broken     a file of data/ that is not valid JSON stops the loading with its name (a curated team never vanishes silently)
+  placement  every player sits in the folder of its kind (rules/<archetype>/, nets/); one in the wrong folder, at the top of
+             data/players or with a file name that is not its id stops the loading with the file's name
   my teams   a broken team built in the game (local/my_teams) is skipped, the others still load
 
   python3 tests/test_data.py"""
@@ -41,6 +43,24 @@ def main():
             msg = str(e)
         results.append(check("broken", msg is not None and "zz_broken.json" in msg, msg or "loaded anyway"))
         os.remove(bad)
+
+        placed = all(os.path.normpath(p.path).startswith(os.path.join(tmp, "data", "players", "nets" if p.kind == "net" else os.path.join("rules", p.algorithm)) + os.sep)
+                     for p in db.players.values())
+        rule = next(p for p in sorted(db.players.values(), key=lambda p: p.id) if p.kind == "rules")
+        other = next(a for a in sorted({p.algorithm for p in db.players.values() if p.kind == "rules"}) if a != rule.algorithm)
+        refused = []
+        for wrong in (os.path.join("rules", other, rule.id + ".json"), rule.id + ".json", os.path.join("nets", rule.id + ".json"),
+                      os.path.join("rules", rule.algorithm, "zz_renamed.json")):
+            dst = os.path.join(tmp, "data", "players", wrong)
+            shutil.move(rule.path, dst)
+            try:
+                Database(tmp)
+                refused.append(None)
+            except ValueError as e:
+                refused.append(str(e) if dst in str(e) else None)
+            shutil.move(dst, rule.path)
+        results.append(check("placement", placed and all(refused), "%d players in their folders; misplaced %s refused %d/4"
+                             % (len(db.players), rule.id, sum(1 for r in refused if r))))
 
         good = sorted(db.players)[0]
         with open(os.path.join(mine, "my_ok.json"), "w") as f:

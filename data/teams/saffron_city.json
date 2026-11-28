@@ -1,0 +1,27 @@
+{
+  "id": "saffron_city",
+  "name": "Saffron City",
+  "short": "SAF",
+  "colors": {
+    "primary": "f4a259",
+    "secondary": "3d1f0e"
+  },
+  "kit": "halves",
+  "logo": {
+    "shape": "circle",
+    "pattern": "quarters",
+    "symbol": "crown",
+    "c1": "f4a259",
+    "c2": "3d1f0e",
+    "c3": "ffffff"
+  },
+  "lineup": [
+    "jakub_novotny",
+    "anton_richter",
+    "oskar_lindahl",
+    "leon_sommer",
+    "ivo_petrak"
+  ],
+  "league": "mixed",
+  "rl_eval": false
+}

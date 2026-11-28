@@ -1,0 +1,16 @@
+{
+ "id": "albin_nordqvist",
+ "name": "Albin Nordqvist",
+ "kind": "rules",
+ "algorithm": "shadow",
+ "settings": {
+  "tight": 0.95,
+  "read": 0.7
+ },
+ "skill": 92,
+ "description": "Shadow: Never more than an arm's length from its man.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype shadow"
+ }
+}

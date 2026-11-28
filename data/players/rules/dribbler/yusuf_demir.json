@@ -1,0 +1,16 @@
+{
+ "id": "yusuf_demir",
+ "name": "Yusuf Demir",
+ "kind": "rules",
+ "algorithm": "dribbler",
+ "settings": {
+  "daring": 0.95,
+  "shoot": 0.55
+ },
+ "skill": 92,
+ "description": "Dribbler: Takes on the whole defence and usually wins.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype dribbler"
+ }
+}

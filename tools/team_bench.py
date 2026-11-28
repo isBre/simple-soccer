@@ -32,17 +32,22 @@ def play(args):
         cfg.nets[1 - side] = net
     m = new_match(cfg)
     t = side
-    keeper = lambda: m.keeper_uid[t]
+
+    def deepest(team):
+        """uid of the team's player nearest its own goal line: there is no keeper role, this is the de-facto goal guard."""
+        return min(m.team_lists[team], key=lambda p: m.attack_dir(team) * p.pos.real).uid
+
     samples = near_sum = swarm = spread_sum = 0
     near_opp = 0
     while m.state != ENDED and m.tick < 60 * 60 * 8:
         m.step()
         if m.state != PLAYING or m.kickoff_active or m.tick % 10:
             continue
-        outs = [p for p in m.team_lists[t] if p.uid != keeper()]
+        guard, opp_guard = deepest(t), deepest(1 - t)
+        outs = [p for p in m.team_lists[t] if p.uid != guard]
         ball = m.ball_pos
         n = sum(1 for p in outs if abs(p.pos - ball) < NEAR)
-        no = sum(1 for p in m.team_lists[1 - t] if p.uid != m.keeper_uid[1 - t] and abs(p.pos - ball) < NEAR)
+        no = sum(1 for p in m.team_lists[1 - t] if p.uid != opp_guard and abs(p.pos - ball) < NEAR)
         d, k = 0.0, 0
         for i in range(len(outs)):
             for j in range(i + 1, len(outs)):

@@ -69,14 +69,16 @@ def players():
 
 
 def team_sha(t):
-    """The files a team's play depends on (team file, net), as a short hash."""
-    path = os.path.join(ROOT, "data", "teams", t.id + ".json")
-    sha = _sha(path) if os.path.exists(path) else ""
-    if t.net_model:
-        model = os.path.join(ROOT, t.net_model)
-        if os.path.exists(model):
-            sha += _sha(model)
-    return sha
+    """The files a team's play depends on, as a short hash: its line-up (the team file) and every player in it (the player file
+    and, for a net player, its model). A team has no brain of its own: editing one of its players changes how it plays."""
+    import hashlib
+    files = [os.path.join(sd.my_teams_dir() if t.custom else os.path.join(ROOT, "data", "teams"), t.id + ".json")]
+    for p in {p.id: p for p in t.players}.values():
+        files.append(p.path)
+        if p.kind == "net":
+            files.append(p.model_path)
+    parts = [_sha(f) for f in files if os.path.exists(f)]
+    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10] if parts else ""
 
 
 _cache = {}

@@ -1,0 +1,16 @@
+{
+ "id": "luca_ferrand",
+ "name": "Luca Ferrand",
+ "kind": "rules",
+ "algorithm": "dribbler",
+ "settings": {
+  "daring": 0.4,
+  "shoot": 0.85
+ },
+ "skill": 61,
+ "description": "Dribbler: One step past a man, then shoots.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype dribbler"
+ }
+}

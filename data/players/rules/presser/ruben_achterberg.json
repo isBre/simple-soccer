@@ -1,0 +1,16 @@
+{
+ "id": "ruben_achterberg",
+ "name": "Ruben Achterberg",
+ "kind": "rules",
+ "algorithm": "presser",
+ "settings": {
+  "intensity": 0.97,
+  "cut": 0.35
+ },
+ "skill": 86,
+ "description": "Presser: Sprints at the carrier the moment it turns.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype presser"
+ }
+}

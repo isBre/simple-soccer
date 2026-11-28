@@ -1,4 +1,4 @@
-"""Turns a checkpoint of a run into a new net player (data/players/<id>.json, model copied to data/models/<id>.json) and,
+"""Turns a checkpoint of a run into a new net player (data/players/nets/<id>.json, model copied to data/models/<id>.json) and,
 with --team, a team of five copies of it (data/teams/<team id>.json, RL Team 5's colours and crest).
 
   python3 rl/export_team.py --tag jit8 --id ada_moss --name "Ada Moss"                     # the run's best checkpoint
@@ -9,6 +9,8 @@ import json
 import os
 import shutil
 import time
+
+from soccer.game.players import player_file
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -38,10 +40,12 @@ def main():
     player = {"id": a.id, "name": a.name, "kind": "net", "model": model_rel,
               "description": a.description or "Neural net from run %s (checkpoint %s)." % (a.tag, ckpt),
               "origin": {"made": time.strftime("%Y-%m-%d"), "run": a.tag, "checkpoint": ckpt}}
-    with open(os.path.join(ROOT, "data", "players", a.id + ".json"), "w") as f:
+    path = player_file(ROOT, player)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
         json.dump(player, f, indent=1)
         f.write("\n")
-    print("wrote data/players/%s.json and %s" % (a.id, model_rel))
+    print("wrote %s and %s" % (os.path.relpath(path, ROOT), model_rel))
     if a.team:
         team = json.load(open(os.path.join(ROOT, "data", "teams", "rl_team_5.json")))
         name = a.team_name or a.name + " XI"

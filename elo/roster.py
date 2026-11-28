@@ -100,9 +100,9 @@ class Roster:
 
 def _signature():
     sig = []
-    for pat in ("data/players/*.json", "data/teams/*.json", "models/*.json", "data/models/*.json",
+    for pat in ("data/players/**/*.json", "data/teams/*.json", "models/*.json", "data/models/*.json",
                 "out_5v5/ckpt/x_*_best.json", "exp/runs/*/status.json"):
-        for f in sorted(glob.glob(os.path.join(ROOT, pat))):
+        for f in sorted(glob.glob(os.path.join(ROOT, pat), recursive=True)):
             st = os.stat(f)
             sig.append((f, st.st_mtime_ns, st.st_size))
     for f in sorted(glob.glob(os.path.join(sd.my_teams_dir(), "*.json"))):
@@ -136,7 +136,7 @@ def _build():
         if p.hidden:
             continue
         eid = "player:" + p.id
-        files = [os.path.join(ROOT, "data", "players", p.id + ".json")]
+        files = [p.path]
         if p.kind == "net":
             files.append(p.model_path)
         if p.kind == "net":

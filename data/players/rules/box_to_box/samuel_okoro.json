@@ -1,0 +1,16 @@
+{
+ "id": "samuel_okoro",
+ "name": "Samuel Okoro",
+ "kind": "rules",
+ "algorithm": "box_to_box",
+ "settings": {
+  "engine": 0.95,
+  "shoot": 0.75
+ },
+ "skill": 88,
+ "description": "Box-to-box: Scores with late runs and still makes the tackle back.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype box_to_box"
+ }
+}

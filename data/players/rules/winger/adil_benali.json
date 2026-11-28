@@ -1,0 +1,17 @@
+{
+ "id": "adil_benali",
+ "name": "Adil Benali",
+ "kind": "rules",
+ "algorithm": "winger",
+ "settings": {
+  "width": 0.55,
+  "cut_in": 0.7,
+  "track": 0.55
+ },
+ "skill": 66,
+ "description": "Winger: Starts wide and cuts inside to shoot.",
+ "origin": {
+  "made": "2026-11-28",
+  "from": "rule-based archetype winger"
+ }
+}
