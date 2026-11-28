@@ -6,6 +6,8 @@
   team select a mixed team fields the players who can play the size; a team of 5v5 nets is refused at 3v3
   live       a match played over the WebSocket (/ws/match, at 8x speed) ends with the same result as the same setup simulated
              in one go (web/backend/api.py play): the live path and the simulation are the same match
+  calls      every frame of it carries every player's call ("c", indexes of meta "intents", drawn at the sides by the game): the
+             rule team calls (on the ball and something else), RL Team 4 (a net without calls) stays silent
   input      the human's keys move the controlled player
   multiplayer three people in one live match (two on one side, one player each; one alone on the other side, whole team):
              each person's keys move only their own player, a Q switches only the one who pressed it, the result says who played
@@ -186,10 +188,15 @@ def main():
         meta = ws.recv()
         ws.send({"speed": 8})
         frames, t0 = 0, time.time()
+        calls, call_ok = [set(), set()], True
         while True:
             m = ws.recv()
             if m["k"] == "f":
                 frames += 1
+                c = m.get("c", [])
+                call_ok = call_ok and len(c) == len(m["p"]) // 2 and all(0 <= x < len(meta.get("intents", [])) for x in c)
+                for pl, x in zip(meta["players"], c):
+                    calls[pl["team"]].add(meta["intents"][x])
             else:
                 break
         live = m.get("result")
@@ -197,6 +204,8 @@ def main():
         results.append(check("live", meta["k"] == "m" and live is not None and live == json.loads(json.dumps(sim)),
                              "%d frames in %.1f s, score %s (%s) = simulated %s" % (frames, time.time() - t0, live and live["scores"],
                                                                                    "golden goal" if live and live["overtime"] else "no overtime", sim["scores"])))
+        results.append(check("calls", call_ok and "ball" in calls[0] and len(calls[0] - {"none", "ball"}) > 0 and calls[1] == {"none"},
+                             "cobalt called %s, rl_team_4 %s" % (sorted(calls[0]), sorted(calls[1]))))
 
         ws = WS(port)
         ws.send({"setup": {**setup, "control": "single", "human_team": 0, "duration": 30.0}})

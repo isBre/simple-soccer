@@ -13,8 +13,9 @@ Page -> server (JSON):
   {"switch": 1, "h": n?}                   TEAM control: the teammate nearest the ball; again within 1 s: the next nearest (soccer.game.humans People.switch_controlled)
   {"pause": true|false}  {"speed": 1|2|4|8}  {"quit": 1}
 Server -> page:
-  {"k": "m", ...}   once: teams (kits, logos), players, pitch, statics
-  {"k": "f", ...}   every tick while playing (see frame(); "hu": [[controlled uid, next-Q uid, in the Q window], ...] per person)
+  {"k": "m", ...}   once: teams (kits, logos), players, pitch, statics, "intents" (the calls, soccer.core.public.INTENTS)
+  {"k": "f", ...}   every tick while playing (see frame(); "hu": [[controlled uid, next-Q uid, in the Q window], ...] per person;
+                    "c": every player's call as an index of "intents", in the order of "p"; the game shows them at the sides)
   {"k": "r", "result": {...}}   once, after the final whistle ("humans": [{team, mode, played: [uids]}, ...] per person)
   {"k": "e", "error": "..."}    the match could not start
 
@@ -25,7 +26,7 @@ import time
 
 from web.backend import api
 from soccer.game import recorder
-from soccer.core.public import ENDED, GOAL, PLAYING
+from soccer.core.public import ENDED, GOAL, INTENTS, PLAYING
 from soccer.game import new_game
 from soccer.game.humans import SINGLE
 
@@ -49,7 +50,7 @@ def meta(g):
                       "pattern": str(tm.raw.get("kit", "solid")), "logo": tm.raw.get("logo", {}), "kinds": tm.kinds()})
     return {"k": "m", "teams": teams, "control": cfg.control, "human_team": cfg.human_team, "duration": cfg.duration,
             "humans": [{"team": h.team, "mode": h.mode} for h in g.people.humans],
-            "ball_r": m.ball.radius,
+            "ball_r": m.ball.radius, "intents": list(INTENTS),
             "players": [{"uid": q.uid, "team": q.team, "slot": q.slot, "number": q.slot + 1, "name": q.label.name, "player": q.label.id,
                          "kind": q.label.kind, "r": q.radius} for t in (0, 1) for q in m.team_lists[t]],
             "pitch": {**{k: getattr(p, k) for k in ("half_w", "half_h", "goal_half", "net_depth", "out_x", "out_y", "center_r",
@@ -76,6 +77,9 @@ class KickoffIntro:
         return False
 
 
+_CALL = {c: i for i, c in enumerate(INTENTS)}     # a call as its index in INTENTS (the frame's "c")
+
+
 def _uid(p):
     return p.uid if p is not None else -1
 
@@ -83,17 +87,18 @@ def _uid(p):
 def frame(g, intro, events, clock=0):
     """One frame for the page (g: soccer.game.Game)."""
     m, ppl = g.match, g.people
-    pos, flags = [], []
+    pos, flags, calls = [], [], []
     for t in (0, 1):
         for q in m.team_lists[t]:
             pos += [round(q.pos.real, 2), round(q.pos.imag, 2)]
+            calls.append(_CALL.get(q.intent, 0))
             flags.append((1 if q.is_human else 0) | (2 if q.input_kick else 0) | (4 if q.kick_used else 0))
     return {"k": "f", "t": m.tick, "st": m.state, "sc": list(m.scores), "tl": m.time_left, "ot": bool(m.overtime), "ots": round(m.ot_time, 2),
             "ko": bool(m.kickoff_active), "kt": m.kickoff_team, "gt": m.goal_team, "gs": _uid(m.goal_scorer), "gp": m.goal_pause,
             "gtm": m.goal_timer, "w": m.winner, "cu": _uid(ppl.controlled),
             "nx": _uid(ppl.next_switch(clock)), "nw": ppl.in_switch_window(clock),
             "hu": [[_uid(h.controlled), _uid(ppl.next_switch(clock, h)), ppl.in_switch_window(clock, h)] for h in ppl.humans],
-            "in": intro, "b": [round(m.ball.pos.real, 2), round(m.ball.pos.imag, 2)], "p": pos, "h": flags, "ev": events}
+            "in": intro, "b": [round(m.ball.pos.real, 2), round(m.ball.pos.imag, 2)], "p": pos, "h": flags, "c": calls, "ev": events}
 
 
 def run(ws):

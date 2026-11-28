@@ -1,5 +1,5 @@
 // The Game (web/game.js has the overview): the live match over the WebSocket and the cards over it.
-import { $, G, card, esc, go, mount } from "./core.js";
+import { $, G, card, esc, go, mount, prefs, savePrefs } from "./core.js";
 import { clockText, drawMatch, onGoal, sfx, text } from "./render.js";
 import { report } from "./report.js";
 import { padConnected } from "./pad.js";
@@ -29,7 +29,7 @@ export function match(p) {
   const v = mount('<div class="g-match"><canvas></canvas></div>');
   const cv = $("canvas", v);
   const M = G.match = { p, cv, ws: null, meta: null, frames: [], held: new Set(), pads: {}, sentIn: [], paused: false, speed: 1, result: null, error: "", stopped: false,
-    cam: null, parts: [], mes: [], goal: null, lastStep: 0, partAcc: 0, raf: 0, ended: false };
+    cam: null, parts: [], mes: [], goal: null, lastStep: 0, partAcc: 0, raf: 0, ended: false, hideCalls: prefs.calls === false };
   M.ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/match");
   M.ws.onopen = () => M.ws.send(JSON.stringify({ setup: p.setup, puzzle: p.puzzle ?? null }));
   M.ws.onmessage = (e) => {
@@ -91,6 +91,7 @@ export function onKey(M, e, down) {
   else if (c === "KeyT") { M.speed = M.speed === 1 ? 2 : M.speed === 2 ? 4 : M.speed === 4 ? 8 : 1; wsSend(M, { speed: M.speed }); }
   else if (c === "KeyQ") { const h = humanOf(M, devOfEvent(e)); if (h >= 0) wsSend(M, M.p.devices ? { switch: 1, h } : { switch: 1 }); }
   else if (c === "KeyN") { Sound.unlock(); M.toast = { text: Sound.toggle() ? "Sound on" : "Sound off", at: performance.now() }; }
+  else if (c === "KeyC" && !e.metaKey && !e.ctrlKey) { M.hideCalls = !M.hideCalls; prefs.calls = !M.hideCalls; savePrefs(); M.ovKind = null; M.toast = { text: M.hideCalls ? "Calls hidden" : "Calls shown", at: performance.now() }; }
 }
 // what a key or a card button does: pause / resume, restart (same teams, new seed), quit, the report after the final whistle
 export function act(M, a) {
@@ -122,7 +123,7 @@ export function syncOverlay(M, f) {
     <div class="mo-sc small">${esc(m.teams[0].name)} <b>${f.sc[0]} – ${f.sc[1]}</b> ${esc(m.teams[1].name)}</div>
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
       ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button></div>
-    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
+    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span><span>${k("C")} calls ${M.hideCalls ? "hidden" : "shown"}</span></div>
     ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
     <div class="mo-keys"><span>Paused:</span><span>${k("A")} resume</span>${M.p.session ? "" : `<span>${k("Y")} restart</span>`}<span>${k("⧉")} quit</span></div>` : ""}${who}</div>`;
   else {

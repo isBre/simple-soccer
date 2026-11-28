@@ -310,10 +310,52 @@ export function drawScorebug(ctx, M, m, f) {
   if (m.rec && f.cu >= 0 && f.st !== 2) chip("REC", "#ef6a5b", Math.floor(performance.now() / 700) % 2 ? "#ef6a5b" : "#b8463b");
   if (M.speed > 1) chip(`×${M.speed}`, "#ffd54a");
 }
+// the calls (docs/public_view.md): a column of shirt numbers in each bottom corner (home left, away right), white for both; while a
+// player calls, a tab in the call's colour sticks out of its number with the word (a silent player, "none", is only a dimmed
+// number). People make no calls: their tab says you / P1... C hides / shows the columns (prefs.calls).
+const CALLS = { ball: ["on ball", "#ffd54a", "#412402"], open: ["free", "#62d26f", "#173404"], run: ["running", "#4fc3f7", "#042c53"],
+  cover: ["cover", "#ba8cff", "#26215c"] };
+export function drawCalls(ctx, M, m, f, W, H) {
+  if (M.viewer || M.hideCalls || !f.c || !m.intents) return;
+  const now = performance.now(), seen = M.callSeen || (M.callSeen = {}), many = multi(m), hu = f.hu || [];
+  const nw = 26, th = 22, gap = 6, edge = 12;
+  for (let t = 0; t < 2; t++) {
+    const rows = m.players.filter((pl) => pl.team === t);
+    const y0 = H - 16 - rows.length * (th + gap) + gap;        // the column ends 16 px above the bottom edge
+    if (y0 < 72) continue;
+    rows.forEach((pl, k) => {
+      const call = m.intents[f.c[pl.i]] || "none", s = seen[pl.uid] || (seen[pl.uid] = { call, at: -1e9 });
+      if (s.call !== call) { s.call = call; s.at = now; }
+      const y = y0 + k * (th + gap), nx = t === 0 ? edge : W - edge - nw;
+      const who = many ? hu.findIndex((q) => q[0] === pl.uid) : (f.h[pl.i] & 1 ? 0 : -1);
+      let tab = call !== "none" ? CALLS[call] : null;
+      if (who >= 0) tab = [many ? "P" + (who + 1) : "you", many ? HUMAN_COLORS[who % 4] : "#dee2e8", "#12161d"];
+      ctx.font = FONT(11, 700);
+      const tw = tab ? ctx.measureText(tab[0]).width + 16 : 0;
+      ctx.save();
+      if (!tab) ctx.globalAlpha = 0.55;
+      ctx.beginPath();                                          // the number: square towards its tab, round elsewhere
+      ctx.roundRect(nx, y, nw, th, tab ? (t === 0 ? [6, 0, 0, 6] : [0, 6, 6, 0]) : 6);
+      ctx.fillStyle = "#f2f4f7"; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.stroke();
+      text(ctx, String(pl.number), nx, y + 15.5, "c", nw, 12, "#12161d", 0, "", 800);
+      ctx.restore();
+      if (tab) {
+        const tx = t === 0 ? nx + nw : nx - tw, pop = Math.min(1, (now - s.at) / 140);
+        ctx.save(); ctx.globalAlpha = pop;
+        ctx.beginPath(); ctx.roundRect(tx, y, tw, th, t === 0 ? [0, 6, 6, 0] : [6, 0, 0, 6]);
+        ctx.fillStyle = tab[1]; ctx.fill();
+        text(ctx, tab[0], tx, y + 15, "c", tw, 11, tab[2], 0, "", 700);
+        ctx.restore();
+      }
+    });
+  }
+}
 export function drawHud(ctx, M, m, f, W, H, intro) {
   if (f.st === 1) drawGoalBanner(ctx, M, f, W, H);
   else if (intro > 0 && !M.p.session && f.st !== 2) drawKickoff(ctx, m, f, W, H, intro);
   drawParticles(ctx, M);
+  drawCalls(ctx, M, m, f, W, H);
   drawScorebug(ctx, M, m, f);
   if (M.p.session && !M.error) drawPuzzleHud(ctx, M, f, W, H, intro);
   const ta = M.toast ? 1 - (performance.now() - M.toast.at) / 1400 : 0;                  // "Sound on / off" after N

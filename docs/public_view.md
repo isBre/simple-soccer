@@ -55,6 +55,10 @@ On its own bodies a team also sees:
 `View.kickoff_go` (the tick your kickoff taker kicks) is set only on the kicking team's view. The opponents' calls are never in
 a team's view: on their bodies `intent` stays `"none"` and `is_human` `False`.
 
+The game shows every player's call while a match is on (both teams, a column of shirt numbers in each bottom corner with a tab for every call but `none`; `C` hides them): the frames carry them
+as `"c"` (`web/backend/session.py`), drawn by `web/game/render.js` `drawCalls`. That is only for the people watching; no agent
+sees the other team's calls.
+
 ## The agent interface
 
 An agent controls one player. Every tick it is due (every `AI_PERIOD` = 2 ticks, alternating by slot), the match calls it
