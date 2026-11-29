@@ -34,21 +34,27 @@ def team_ratings(size):
 
 
 def net_level(start, size, tag=""):
-    """The net's Elo at `size`: its own rating if the start checkpoint is rated (net:<file stem>), else the runner's estimate of
-    the start net (exp/elo_estimates.jsonl, update 0 of `tag`), else None."""
+    """The net's level at `size` on the team scale (the pool is teams, and player Elo is another scale, docs/ratings.md): the
+    team Elo of a placed team that is five copies of the start net's player (e.g. RL Team 5), else the runner's estimate of the
+    start net when it was made as five copies against teams (before 2026-11-29; a pickup estimate is player Elo), else None
+    (the median team)."""
     if start and start not in ("scratch",):
         stem = os.path.splitext(os.path.basename(start))[0]
         try:
             from elo import api
+            from soccer.game.data import database
+            teams = database().teams
             for r in api.table(size):
-                if r["id"] == "net:" + stem and r.get("placed"):
+                t = teams.get(r["id"][5:]) if r.get("entry") == "team" and r.get("placed") else None
+                if t and t.net_model and os.path.splitext(os.path.basename(t.net_model))[0] == stem:
                     return float(r["elo"])
         except Exception:
             pass
     try:
         with open(os.path.join(ROOT, "exp", "elo_estimates.jsonl")) as f:
             est = [json.loads(l) for l in f if l.strip()]
-        e0 = [e for e in est if e.get("tag") == tag and e.get("update") == 0 and e.get("size", 5) == size]
+        e0 = [e for e in est if e.get("tag") == tag and e.get("update") == 0 and e.get("size", 5) == size
+              and not str(e.get("protocol", "")).startswith("estimate/pickup")]
         if e0:
             return float(e0[-1]["elo"])
     except (OSError, ValueError):
