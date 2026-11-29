@@ -275,6 +275,14 @@ def parse_eval(path):
         if line.startswith("RL Team: players within 250px"):
             r["behaviour"].update({k: v for k, v in {"passes_match": _num(r"passes/match ([\d.]+)", line), "shots_match": _num(r"shots/match ([\d.]+)", line),
                                                     "key_passes_match": _num(r"key passes/match ([\d.]+)", line), "xa_match": _num(r"xA/match ([\d.]+)", line)}.items() if v is not None})
+        m = re.match(r"^(greedy )?(RL Team|rule-based): (.*)", line)     # spacing and calls (rl/evaluate.py behaviour_report)
+        if m and not m.group(1):
+            t, key = m.group(3), "behaviour" if m.group(2) == "RL Team" else "behaviour_rule"
+            vals = {"nn_dist_px": _num(r"nearest-teammate dist (\d+) px", t), "close_pairs": _num(r"pairs closer than 110px ([\d.]+)", t),
+                    "pass_to_caller_pct": _num(r"after calling open / run (\d+)%", t)}
+            if t.startswith("calls "):
+                vals["calls_pct"] = {c: float(v) for c, v in re.findall(r"(none|ball|open|run|cover) ([\d.]+)%", t.split("|")[0])}
+            r.setdefault(key, {}).update({k: v for k, v in vals.items() if v is not None})
     m = re.search(r"^DONE (\d+)", text, re.M)
     r["seconds"] = int(m.group(1)) if m else None
     return r

@@ -36,7 +36,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 ball_speed=0.0, match_mode=False, duration=90.0, selfplay=0.0, shaping=1.0, opp_external=False,
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
-                w_space=0.0, space_radius=140.0, w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
+                w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0)
 LANE_CLEAR = 45.0
@@ -73,6 +73,7 @@ class RLEnv:
         self.episode_id = 0
         self.used_selfplay = False
         self.coop_used = self.xg_used = self.def_used = 0.0
+        self.called_at = {}          # learner uid -> (decision, call) of its last `open` / `run` call (w_call_pass)
         self.prev_ps, self.prev_def, self.prev_dir, self.wall_streak = {}, {}, {}, {}
         self.prev_pass = [0, 0, 0, 0, 0.0]
         self.prev_opp_xg = 0.0
@@ -174,6 +175,7 @@ class RLEnv:
         self.prev_playing = True
         self.prev_pass = self._pass_totals()
         self.prev_ps = {}
+        self.called_at = {}
         self.prev_dir = {}
         self.wall_streak = {}
         self.prev_def = {}
@@ -305,6 +307,37 @@ class RLEnv:
         c = lambda x: 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
         return 0.5 * (c((hi_x - lo_x - self.compact_len) / self.compact_len) + c((hi_y - lo_y - self.compact_wid) / self.compact_wid))
 
+    CALL_UNMARKED = 90.0     # `open`: no opponent this close to the receiver when the pass arrives
+    CALL_WINDOW = 60         # decisions (2 s): the receiver called `open` / `run` this recently (it may call `ball` as the pass comes)
+
+    def _called_passes(self):
+        """uids of the learners credited for a pass answering a truthful call this decision: each receiver whose last `open` / `run`
+        call is at most CALL_WINDOW decisions old and true now (`open`: no opponent within CALL_UNMARKED px; `run`: moving towards the
+        opponent goal), and the passers of this decision."""
+        sim = self.sim
+        recv, passers = [], []
+        for a in self.agents:
+            prev = self.prev_ps.get(a.uid)
+            if prev is None:
+                continue
+            if a.ps.passes_received > prev[5]:
+                recv.append(a)
+            if a.ps.passes_ok > prev[0]:
+                passers.append(a)
+        out = set()
+        for a in recv:
+            step, call = self.called_at.get(a.uid, (-10 ** 9, "none"))
+            if self.steps - step > self.CALL_WINDOW:
+                ok = False
+            elif call == "open":
+                ok = all(abs(o.pos - a.pos) >= self.CALL_UNMARKED for o in sim.team_lists[1])
+            else:                                                 # "run"
+                ok = a.vel.real * sim.attack_dir(0) > 0.5
+            if ok:
+                out.add(a.uid)
+                out.update(p.uid for p in passers if p is not a)
+        return out
+
     def _acc(self, term, value):
         """Adds `value` (already a per-agent mean) to a reward term's running total (what the reward is made of)."""
         if value != 0.0:
@@ -329,6 +362,10 @@ class RLEnv:
         lt = sim.last_touch
         if self.w_open > 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0:
             carrier = lt
+        # with --space_ball 0 the spacing penalty leaves out only our player on the ball (the clump around it counts)
+        on_ball = lt if self.space_ball <= 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0 else None
+        # truthful calls answered with a pass this decision: receivers that called `open` (unmarked) or `run` (going forward)
+        called = self._called_passes() if credit and self.w_call_pass > 0.0 else set()
         for i, a in enumerate(self.agents):
             da = abs(a.pos - bp)
             r = 0.0
@@ -344,11 +381,11 @@ class RLEnv:
                         r -= self.w_jitter
                         self._acc("jitter", -self.w_jitter / n_learn)
                     self.prev_dir[a.uid] = dnow
-            if self.w_space > 0.0 and da > 70.0 and self._we_have_ball():   # spreading out is for attacking
+            if self.w_space > 0.0 and self._we_have_ball() and a is not on_ball and da > self.space_ball:   # spreading out is for attacking
                 for j, b in enumerate(self.agents):
-                    if j != i:
+                    if j != i and b is not on_ball:
                         d = abs(a.pos - b.pos)
-                        if d < self.space_radius and abs(b.pos - bp) > 70.0:
+                        if d < self.space_radius and abs(b.pos - bp) > self.space_ball:
                             r -= self.w_space * (1.0 - d / self.space_radius)
                             self._acc("space", -self.w_space * (1.0 - d / self.space_radius) / n_learn)
             if self.w_far > 0.0 and a.line != "GK" and da > self.far_radius:   # an outfield player far away from the play
@@ -393,6 +430,9 @@ class RLEnv:
                 self._acc("pass_prog", self.w_pass_prog * d_prog / n_learn)
                 self._acc("pass_fail", -self.w_pass_fail * d_fail / n_learn)
                 coop = self.w_pass_ok * max(d_ok - d_prog, 0) + self.w_key_pass * d_kp + self.w_xa * d_xa + self.w_recv * d_recv
+                if called and a.uid in called:
+                    coop += self.w_call_pass
+                    self._acc("call_pass", self.w_call_pass / n_learn)
                 if self.coop_cap > 0.0 and coop > 0.0:
                     coop = min(coop, max(self.coop_cap - self.coop_used, 0.0))
                     self.coop_used += coop
@@ -441,6 +481,8 @@ class RLEnv:
             for i, a in enumerate(all_agents):
                 d = DIRS[min(max(int(actions[i * w]), 0), 8)]           # a move in the agent's own frame (+x: towards the goal)
                 intent = INTENTS[min(max(int(actions[i * w + 2]), 0), len(INTENTS) - 1)] if w == 3 else a.intent
+                if intent in ("open", "run") and i < len(self.agents):
+                    self.called_at[a.uid] = (self.steps, intent)
                 sim.act(a.uid, Act(normalized(complex(d.real * sim.attack_dir(a.team), d.imag)), int(actions[i * w + 1]) != 0,
                                    intent, ""))
         for _ in range(REPEAT):

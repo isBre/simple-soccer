@@ -29,7 +29,9 @@ Not rewards but loss terms and settings that proved essential:
 ## 1b. Being tested now
 | Term | Weight | What it does | Evidence |
 |---|---|---|---|
-| (nothing at the moment) | | | `w_corner` moved to section 3 on 2026-11-25 |
+| `w_call_pass` (new, 2026-11-29) | 0.1 | passer and receiver of a completed pass whose receiver called for it within 2 s and truthfully (`open`: no opponent within 90 px; `run`: going forward); inside `coop_cap` | overnight runs `call_pass`, `sp_call*` vs `cur2_5v5h` (user: "we should reward the communication") |
+| `space_ball` 0 (new, 2026-11-29) | with `w_space` 0.006 | the spacing penalty also counts the clump around the ball (only our ball carrier left out); still only while we have the ball | runs `sp_ball`, `sp_call*`; the curriculum nets keep teammates 81 px apart vs 405 px for the rule players |
+| `ent_call` 0 (new, 2026-11-29; loss term) | | no entropy bonus on the call head, so calls can stop being random | run `call_ent` (alone) and inside `call_pass`, `sp_call*` |
 
 ## 2. Unsure (never tested alone on a stable line, or tested only inside a mix)
 Parked in `exp/parked/`; `xga` was retested first (2026-11-21, `anchor_xga`: worse, see section 3). The test belongs on the anchored line (start `kickstart` u600, KL on), one term per run against `anchor_ctrl`-style controls.

@@ -9,7 +9,8 @@ Two groups of env workers run side by side and feed ONE learner (shared policy o
 Extra reward terms (per player) push towards human-like play: completed progressive passes are paid, key passes
 (a pass whose receiver shoots) and the xA of those shots are paid, failed passes cost, teammates should not bunch up ("storm"), and kick must only be pressed when the ball is in reach.
 With --obs slots (76 numbers, every size) the net also makes a call to its teammates every decision (soccer.core.public.INTENTS, 5
-logits after the kick); calls carry no reward: what they come to mean is up to training. --start scratch = a fresh net.
+logits after the kick). Calls are unrewarded unless --w_call_pass pays passes that answer a truthful call (user, 2026-11-29);
+--ent_call sets the call head's own entropy bonus. --start scratch = a fresh net.
 
   python3 rl/selfplay.py --updates 1500
 """
@@ -102,7 +103,7 @@ def make_cfgs(args):
     base = {"pitch": "arena", "size": args.size, "own_team": "owls", "n_active": args.size, "with_keeper": True,
             "match_mode": True, "duration": 90.0, "max_steps": 3200,
             "w_pass_prog": args.w_pass_prog, "w_pass_ok": args.w_pass_ok, "w_pass_fail": args.w_pass_fail,
-            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
+            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
             "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
@@ -385,8 +386,10 @@ def main():
                     ratio = torch.exp(lp - f_lp[idx])
                     pg = -torch.min(ratio * f_adv[idx], torch.clamp(ratio, 0.8, 1.2) * f_adv[idx]).mean()
                     vl = 0.5 * (agent.value(x[:, L]) - f_ret[idx]).pow(2).mean()
-                    ent = dm.entropy().mean() + dk.entropy().mean() + (dc.entropy().mean() if dc is not None else 0.0)
+                    ent = dm.entropy().mean() + dk.entropy().mean()
                     loss = pg + 0.5 * vl - args.ent * ent
+                    if dc is not None:                              # the call head: its own coefficient (--ent_call), --ent by default
+                        loss = loss - (args.ent if args.ent_call is None else args.ent_call) * dc.entropy().mean()
                     if teacher is not None:                         # kickstarting: stay close to the teacher's moves (weight decays to 0)
                         with torch.no_grad():
                             zt = teacher.actor(x[:, T_cols])

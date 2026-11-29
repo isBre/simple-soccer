@@ -40,8 +40,15 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
 - **Phase D: one observation for every size, nets that call, a curriculum from scratch** (user, 2026-11-27; rl/README.md
   "Every team size, with calls"). Observation `slots` (76 numbers: me, 4 teammate slots with an on-the-pitch flag and their call,
   5 opponent slots with the flag, ball, kickoff on / ours, celebration), a function of the public view; the net has 15 outputs
-  (moves, kick, 5 calls), calls carry no reward. New nets train 1v0 -> 1v1 -> ... -> 5v5 from scratch, each stage from the
+  (moves, kick, 5 calls). New nets train 1v0 -> 1v1 -> ... -> 5v5 from scratch, each stage from the
   previous one's best checkpoint, judged by the estimated Elo at the stage's size; a stage stops on its budget or a plateau.
+- **Communication is rewarded** (user, 2026-11-29: "we should reward the communication"; replaces Phase D's "calls carry no
+  reward"). The curriculum nets bunched (teammates 81 px apart vs about 405 px for the rule players) and their calls stayed
+  near random (call entropy 1.55 of 1.61). New options, all off by default: `w_call_pass` (passer and receiver of a completed pass
+  whose receiver truthfully called for it: `open` and unmarked, or `run` and going forward, within 2 s; inside `coop_cap`),
+  `ent_call` (the call head's own entropy bonus; 0 lets calls settle) and `space_ball` (0: the spacing penalty also counts the
+  clump around the ball, leaving out only our ball carrier; still only while we have the ball). Evaluations now store
+  `nn_dist_px`, `close_pairs`, `calls_pct` and `pass_to_caller_pct` (rule players: about 80%).
 - **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
   normalised), a kickoff flag and a goal-celebration flag. No goal positions, no "ball relative to me", no score, no time.
 - **Reward terms come back one at a time** on top of the minimal set, each as its own experiment judged by a full evaluation (2026-11-16).

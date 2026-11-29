@@ -23,7 +23,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):   # be
     os.environ.setdefault(_v, "1")                                         # thread pools in every worker starve the simulation
 
 from soccer.game.data import database, res_path                            # noqa: E402
-from soccer.core.public import ENDED, PLAYING  # noqa: E402
+from soccer.core.public import ENDED, INTENTS, PLAYING  # noqa: E402
 from soccer.game import MatchConfig, new_match  # noqa: E402
 from soccer.core.stats import snapped                                      # noqa: E402
 from soccer.core.vec import roundi                                         # noqa: E402
@@ -290,6 +290,9 @@ def _bin(grid, pos, m, team):
     grid[int(fy * GY) * GX + int(fx * GX)] += 1.0
 
 
+CALL_WINDOW = 120   # ticks (2 s): a pass is "called for" when its receiver called `open` or `run` this recently
+
+
 class Behaviour:
     """The per-decision measurements of one match (behaviour_stats.gd _run), fed tick by tick."""
 
@@ -301,8 +304,9 @@ class Behaviour:
         self.st = [{k: 0 for k in ("n", "dir_change", "kick_rise", "kick_hold", "idle", "gk_n", "turn180")} for _ in range(2)]
         for s in self.st:
             s.update({k: 0.0 for k in ("near_ball", "spacing", "gk_dist", "speed", "near250", "nn_dist", "close_pairs", "passes",
-                                        "passes_ok", "key_passes", "xa", "shots")})
-        self.prev, self.prev_kick = {}, {}
+                                        "passes_ok", "key_passes", "xa", "shots", "recv", "recv_called")})
+            s.update({"call_" + c: 0 for c in INTENTS})              # decisions per call (what the players tell their teammates)
+        self.prev, self.prev_kick, self.prev_recv, self.prev_call = {}, {}, {}, {}
         self.heat = [[0.0] * (GX * GY) for _ in range(6)]       # RL team: one grid per slot, then the ball
         self.roles = [""] * 5
 
@@ -335,6 +339,15 @@ class Behaviour:
                     if not self.prev_kick.get(p.uid, False):
                         s["kick_rise"] += 1
                 self.prev_kick[p.uid] = p.input_kick
+                s["call_" + p.intent] = s.get("call_" + p.intent, 0) + 1
+                got = p.ps.passes_received - self.prev_recv.get(p.uid, p.ps.passes_received)
+                if got > 0:          # passes received since the last sample: called for? (the call before the ball arrived)
+                    s["recv"] += got
+                    if m.tick - self.prev_call.get(p.uid, -10 ** 9) <= CALL_WINDOW:
+                        s["recv_called"] += got
+                if p.intent in ("open", "run"):
+                    self.prev_call[p.uid] = m.tick                  # the last tick this player called for the ball
+                self.prev_recv[p.uid] = p.ps.passes_received
                 s["speed"] += abs(p.vel)
                 if abs(p.pos - m.ball.pos) < 120.0:
                     near += 1
@@ -570,7 +583,13 @@ def behaviour_report(results, summary=None):
         if summary is not None:
             summary.setdefault(["rl", "rule"][t], {}).update({
                 "passes_match": _f("%.1f", a["passes"] / len(results)), "shots_match": _f("%.1f", a["shots"] / len(results)),
-                "key_passes_match": _f("%.2f", a["key_passes"] / len(results)), "xa_match": _f("%.2f", a["xa"] / len(results))})
+                "key_passes_match": _f("%.2f", a["key_passes"] / len(results)), "xa_match": _f("%.2f", a["xa"] / len(results)),
+                "nn_dist_px": _f("%.0f", a["nn_dist"] / n_dec), "close_pairs": _f("%.2f", a["close_pairs"] / n_dec),
+                "calls_pct": {c: _f("%.1f", 100.0 * a.get("call_" + c, 0) / max(1.0, a["n"])) for c in INTENTS},
+                "pass_to_caller_pct": _f("%.0f", 100.0 * a.get("recv_called", 0) / a["recv"]) if a.get("recv") else None})
+        out.append("%s: calls %s | passes received after calling open / run %s" % (
+            ["RL Team", "rule-based"][t], " ".join("%s %.1f%%" % (c, 100.0 * a.get("call_" + c, 0) / max(1.0, a["n"])) for c in INTENTS),
+            "%.0f%%" % (100.0 * a.get("recv_called", 0) / a["recv"]) if a.get("recv") else "-"))
     # heatmaps (RL team): "HEAT <slot|ball> <role> <w> <h> v..." with v in per mille of that player's time, row by row from the top
     for k in range(6):
         cells = [0.0] * (GX * GY)

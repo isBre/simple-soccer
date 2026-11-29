@@ -38,7 +38,8 @@ The **`slots`** observation (76 numbers, `soccer/ai/nets/obs.py` `features_slots
 5 opponent slots nearest first (position and speed, *on the pitch*); the ball; kickoff on, *our* kickoff, goal celebration. A slot
 nobody fills is zeros with *on the pitch* 0, so one net plays every size and a stage's weights carry over to the next one.
 A net trained on it has **15 outputs** (9 moves, kick, 5 call logits) and calls to its teammates every decision; its file says
-`"obs": "slots76"`. Calls carry no reward: what they come to mean is up to training. The older 46-input nets stay 5v5 only and
+`"obs": "slots76"`. Calls are unrewarded by default; `--w_call_pass` pays passer and receiver when a pass answers a truthful
+`open` / `run` call, and `--ent_call` sets the call head's own entropy bonus (2026-11-29). The older 46-input nets stay 5v5 only and
 call nothing.
 
 `selfplay.py --obs slots --size N [--opp_mode none] [--start scratch]` trains at any size: against the rule teams (the first N

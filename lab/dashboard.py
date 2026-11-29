@@ -149,6 +149,7 @@ REWARD_INFO = {
     "w_pass_fail": ("Passing", "failed pass", "pass", "per failed pass"),
     "w_pass_ok": ("Cooperation", "completed pass", "pass", "per completed pass (not progressive)"),
     "w_recv": ("Cooperation", "pass received", "player", "per pass received (only with pass_individual 1)"),
+    "w_call_pass": ("Cooperation", "pass answering a call", "player", "per pass received after a truthful open / run call, passer and receiver (only with pass_individual 1)"),
     "w_key_pass": ("Cooperation", "key pass", "pass", "per key pass"),
     "w_xa": ("Cooperation", "expected assist", "pass", "per pass, by the xG of the shot it led to"),
     "w_xg": ("Shooting", "xG for", "player", "per shot, by its xG"),
@@ -168,7 +169,7 @@ REWARD_INFO = {
     "shaping": ("Shaping", "ball shaping", "team", "every decision"),
 }
 # the options that tune one term (shown on its row) or a whole group (shown on the group's row): option -> label
-TERM_PARAMS = {"w_space": {"space_radius": "radius px"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
+TERM_PARAMS = {"w_space": {"space_radius": "radius px", "space_ball": "ball zone px (0 = only the carrier)"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
                "w_compact": {"compact_len": "length px", "compact_wid": "width px"}, "w_keeper": {"keeper_free": "free zone px"},
                "w_xg": {"xg_cap": "cap / match"}, "w_tackle": {"def_cap": "cap / match"}}
 GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Cooperation": {"coop_cap": "cap / match"}}
