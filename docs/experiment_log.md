@@ -53,6 +53,12 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   **Call imitation** (user, 2026-11-29, after the overnight runs: "spacing, then calls"): `--call_coef` / `--call_decay` teach the
   call head the call its seat's rule player would make. The teacher decides from the same public view of its team (the
   fair-information rule holds) and only answers what it would call; it does not drive the player.
+- **Training situations** (user, 2026-11-29: nets should train in normal matches against random teams by Elo level, from
+  random positions, and as single players of a random team). Random positions were already in (`random_start` 0.6). New, off
+  by default: `--opp_elo_sigma` (the rule-team opponents are every placed team of the size in this machine's ratings, weighted
+  by closeness to the net's own Elo, `rl/opponents.py`; held-out and user-built teams excluded; before: a uniform draw from 16
+  teams by stale tiers) and `--mix_seats` (that share of rule-group matches: the net plays 1..size-1 random seats of a random
+  team, its own players the others, which train nothing but call and move as in a match).
 - **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
   normalised), a kickoff flag and a goal-celebration flag. No goal positions, no "ball relative to me", no score, no time.
 - **Reward terms come back one at a time** on top of the minimal set, each as its own experiment judged by a full evaluation (2026-11-16).

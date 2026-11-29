@@ -1,7 +1,7 @@
 """The training environment (rl/env.py) against stored runs (tests/golden/env_<name>.json).
 
 Runs every environment of tests/env_scenarios.json (every reward term, random layouts, curricula, self-play with a net,
-external opponents, the slots observation at 1v0 and 2v2 with calls, the call imitation teacher) for its number of steps with seeded random actions
+external opponents, the slots observation at 1v0 and 2v2 with calls, the call imitation teacher, mixed seats) for its number of steps with seeded random actions
 (and random calls where the observation has them) and compares: the reward of every step, every episode's end (step,
 outcome, return), every reward term's total, the observation after each reset and how often each call was heard; with the
 teacher, how often it picked each call, and that asking it leaves the play exactly as without it (`same_play_as`).
@@ -27,6 +27,8 @@ def run(sc_def):
     rnd = random.Random(7)
     e.reset()
     out = {"rewards": [], "episodes": [], "reset_obs": [e.observe()[:24]]}
+    if e.learner_col:                                       # mixed seats: how many seats the net drives, episode by episode
+        out["mixed"] = [len(e.net_uids)]
     for i in range(int(sc_def["steps"])):
         w = e.act_width()
         actions = [x for _ in range(e.n_agents()) for x in ((rnd.randrange(9), int(rnd.random() < 0.15)) + ((rnd.randrange(5),) if w == 3 else ()))]
@@ -41,6 +43,8 @@ def run(sc_def):
             out["episodes"].append([i, outcome, e.ep_return])
             e.reset()
             out["reset_obs"].append(e.observe()[:24])
+            if e.learner_col:
+                out["mixed"].append(len(e.net_uids))
     out["terms"] = dict(sorted(e.term_sums.items()))
     out["obs_dim"] = e.obs_dim()
     if e.act_width() == 3:                                  # the calls reach the teammates' observations

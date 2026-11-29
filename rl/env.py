@@ -36,7 +36,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 ball_speed=0.0, match_mode=False, duration=90.0, selfplay=0.0, shaping=1.0, opp_external=False,
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
-                w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
+                w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0)
 LANE_CLEAR = 45.0
@@ -63,6 +63,7 @@ class RLEnv:
         self.external_actions = False
         self.rng = RandomNumberGenerator()
         self.sim = None
+        self.net_uids = set()        # the agents the net drives this episode (all of them unless mixed seats)
         self.teachers = {}           # learner uid -> its seat's rule brain (teacher_calls: the call imitation target)
         self.agents = []
         self.opp_agents = []
@@ -99,7 +100,9 @@ class RLEnv:
         "both_rank" = rank then legacy (110), "slots" = every size with the teammates' calls (76; empty slots flagged off)."""
         d = {"legacy": OBS_LEGACY, "team": OBS_TEAM, "rank": OBS_RANK, "both": OBS_TEAM + OBS_LEGACY,
              "both_rank": OBS_RANK + OBS_LEGACY, "slots": OBS_SLOTS}[self.obs]
-        return d + 1 if self.teacher_calls and self.obs == "slots" else d   # + the teacher's call (not an input of the net)
+        if self.teacher_calls and self.obs == "slots":
+            d += 1                                      # + the teacher's call (not an input of the net)
+        return d + 1 if self.learner_col else d         # + 1 / 0: is this slot driven by the net (mixed seats)
 
     def act_width(self):
         """Numbers per agent in an action: move, kick (and the call, with the slots observation)."""
@@ -120,7 +123,11 @@ class RLEnv:
         opp_id = self.own_team
         if self.opp_pool:
             opp_id = self.opp_pool[self.rng.randi() % len(self.opp_pool)]
-        cfg.teams = [db.teams[self.own_team], db.teams[opp_id]]
+        own_id, mixed = self.own_team, False
+        if self.mix_seats > 0.0 and not self.opp_external and self.rng.randf() < self.mix_seats:   # mixed seats: the net is
+            pool = [x for x in self.mix_pool.split(",") if x] or self.opp_pool or [self.own_team]  # part of a random team
+            own_id, mixed = pool[self.rng.randi() % len(pool)], True
+        cfg.teams = [db.teams[own_id], db.teams[opp_id]]
         self.used_selfplay = self.opp_net is not None and self.rng.randf() < self.selfplay
         if self.used_selfplay:
             cfg.nets[1] = self.opp_net
@@ -139,13 +146,25 @@ class RLEnv:
                 ordered.insert(0, p)
             else:
                 ordered.append(p)
+        n_seats = min(self.n_active, len(ordered))
+        net_idx = set(range(n_seats))
+        if mixed and n_seats > 1:                       # the net plays 1..n-1 random seats, the team's own players the others
+            k = 1 + self.rng.randi() % (n_seats - 1)
+            idx = list(range(n_seats))
+            for j in range(n_seats - 1, 0, -1):         # seeded shuffle (the env's own random numbers)
+                q = self.rng.randi() % (j + 1)
+                idx[j], idx[q] = idx[q], idx[j]
+            net_idx = set(idx[:k])
+        self.net_uids = set()
         for p in ordered:
             is_gk = p.line == "GK"
             if len(self.agents) < self.n_active and (self.with_keeper or not is_gk):
-                self.agents.append(p)
-                if self.teacher_calls and p.brain is not None:
-                    self.teachers[p.uid] = p.brain      # call imitation: the seat's rule player, asked what it would call
-                sim.seat(p.uid, None)                   # a learner: driven by the trainer (act())
+                if len(self.agents) in net_idx:
+                    if self.teacher_calls and p.brain is not None:
+                        self.teachers[p.uid] = p.brain  # call imitation: the seat's rule player, asked what it would call
+                    sim.seat(p.uid, None)               # a learner: driven by the trainer (act())
+                    self.net_uids.add(p.uid)
+                self.agents.append(p)                   # (a mixed seat keeps its own brain: an agent slot the trainer drops)
             elif is_gk and self.own_keeper and not self.with_keeper:
                 pass                                    # stays a rule-based keeper
             else:
@@ -478,6 +497,8 @@ class RLEnv:
                     if self.teacher_calls:                 # the call the seat's rule player would make now (-1: none)
                         t = self.teachers.get(a.uid) if ps is self.agents else None
                         out.append(float(INTENTS.index(t.decide(v, v.bodies[a.uid]).intent)) if t is not None else -1.0)
+                    if self.learner_col:
+                        out.append(1.0 if ps is self.agents and a.uid in self.net_uids else 0.0)
             return out
         for v, ps in groups:
             out += features_many(v, [v.bodies[a.uid] for a in ps], team=o != "legacy", rank=o in ("rank", "both_rank"),
@@ -492,6 +513,8 @@ class RLEnv:
         if not self.external_actions:
             w = self.act_width()
             for i, a in enumerate(all_agents):
+                if i < len(self.agents) and a.uid not in self.net_uids:
+                    continue                                            # a mixed seat: its own brain plays it
                 d = DIRS[min(max(int(actions[i * w]), 0), 8)]           # a move in the agent's own frame (+x: towards the goal)
                 intent = INTENTS[min(max(int(actions[i * w + 2]), 0), len(INTENTS) - 1)] if w == 3 else a.intent
                 sim.act(a.uid, Act(normalized(complex(d.real * sim.attack_dir(a.team), d.imag)), int(actions[i * w + 1]) != 0,

@@ -41,7 +41,9 @@ A net trained on it has **15 outputs** (9 moves, kick, 5 call logits) and calls 
 `"obs": "slots76"`. Calls are unrewarded by default; `--w_call_pass` pays passer and receiver when a pass answers a truthful
 `open` / `run` call, and `--ent_call` sets the call head's own entropy bonus (2026-11-29). `--call_coef` / `--call_decay` add call imitation: the
 call head learns the call its seat's rule player would make from the same public view (the env keeps that brain and asks it
-every decision; it does not drive the player), fading out by `--call_decay`. The older 46-input nets stay 5v5 only and
+every decision; it does not drive the player), fading out by `--call_decay`. `--opp_elo_sigma S` picks the rule-team opponents
+by Elo level (every placed team of the size, weighted by closeness to the net's rating; `rl/opponents.py`), `--mix_seats P`
+makes that share of matches mixed: the net plays 1..size-1 seats of a random team, that team's own players the rest. The older 46-input nets stay 5v5 only and
 call nothing.
 
 `selfplay.py --obs slots --size N [--opp_mode none] [--start scratch]` trains at any size: against the rule teams (the first N

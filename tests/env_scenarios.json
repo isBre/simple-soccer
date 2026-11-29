@@ -196,6 +196,24 @@
     "teacher_calls": true
    },
    "same_play_as": "slots_2v2_calls"
+  },
+  {
+   "name": "slots_5v5_mixed",
+   "steps": 3000,
+   "cfg": {
+    "pitch": "arena",
+    "size": 5,
+    "n_active": 5,
+    "with_keeper": true,
+    "opp": "aurora,tide,dune",
+    "match_mode": true,
+    "duration": 20.0,
+    "obs": "slots",
+    "own_team": "owls",
+    "mix_seats": 1.0,
+    "learner_col": true,
+    "mix_pool": "rose,cobalt"
+   }
   }
  ]
 }

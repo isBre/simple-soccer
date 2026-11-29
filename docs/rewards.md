@@ -18,6 +18,9 @@ no hand-made positioning for defence or keeper (decided by the user, 2026-11-14 
 
 Seed noise (2026-11-23): one recipe over three seeds spans **65 Elo** (1682-1747). A single run that differs by less cannot be read; test a term over 2-3 seeds.
 
+Training situations (2026-11-29, not rewards): `random_start` 0.6 (random layouts, in the minimal set), `opp_elo_sigma` (opponents by
+Elo level instead of the tier pools) and `mix_seats` (the net as some seats of a random team), both new.
+
 Not rewards but loss terms and settings that proved essential:
 - **Teacher KL (kickstarting)**, `kl_coef` 0.2-0.5 towards jit8: the only thing that stopped the 46-number net drifting down. Unanchored runs (`minimal`, `wall`, `strong_opponents`) all declined; anchored ones stayed at 2.8-2.9.
 - **Batch size** (2026-11-24, 3 seeds each): rollout 256 / 512 rate about +36 / +40 Elo over rollout 128 (z 2.1 / 2.4) and shrink the seed spread from sd 32 to 10 / 5. 512 costs twice the time of 256 for no extra gain. **Rollout 256 is the default since 2026-11-24** (user yes).

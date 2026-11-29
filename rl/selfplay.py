@@ -97,20 +97,28 @@ def pts(o):
     return 3.0 if o == OUT_WIN else (1.0 if o == OUT_DRAW else 0.0)
 
 
-def make_cfgs(args):
+def make_cfgs(args, log=None):
     P = team_pools()
     pool = ",".join(P["weak"] + P["average"] + P["strong"] + P["elite"])
+    if args.opp_elo_sigma > 0 and args.opp_mode != "none":         # opponents by Elo level (rl/opponents.py)
+        from rl import opponents
+        level = opponents.net_level(args.start, args.size, args.tag)
+        lst, info = opponents.elo_pool(args.size, level, args.opp_elo_sigma)
+        if lst:
+            pool = ",".join(lst)
+        if log:
+            log("opponents by Elo: %s" % json.dumps(info) if lst else "opponents by Elo: no rated teams, the tier pools instead")
     base = {"pitch": "arena", "size": args.size, "own_team": "owls", "n_active": args.size, "with_keeper": True,
             "match_mode": True, "duration": 90.0, "max_steps": 3200,
             "w_pass_prog": args.w_pass_prog, "w_pass_ok": args.w_pass_ok, "w_pass_fail": args.w_pass_fail,
-            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
+            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "learner_col": args.mix_seats > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
             "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
             "compact_len": args.compact_len, "compact_wid": args.compact_wid}
     if args.opp_mode == "none":                                    # the 1v0 stage: an empty pitch, first-goal episodes
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
-    return {**base, "opp": pool}, {**base, "opp": "owls", "opp_external": True}
+    return {**base, "opp": pool, "mix_seats": args.mix_seats}, {**base, "opp": "owls", "opp_external": True}
 
 
 def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
@@ -182,7 +190,9 @@ def main():
     assert not both or args.obs in ("team", "rank"), "a teacher / 54-input opponents need --obs team or rank"
     env_obs = ("both" if args.obs == "team" else "both_rank") if both else args.obs
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs --obs slots"
-    D_env = obs_dim + N_LEGACY if both else obs_dim + (1 if args.call_coef > 0 else 0)   # + the teacher's call (call imitation)
+    T_COL = obs_dim if args.call_coef > 0 else None                # extra env columns after the net's: the teacher's call,
+    M_COL = obs_dim + (1 if args.call_coef > 0 else 0) if args.mix_seats > 0 else None   # then "the net drives this slot"
+    D_env = obs_dim + N_LEGACY if both else obs_dim + (T_COL is not None) + (M_COL is not None)
     L = slice(0, obs_dim)                                           # the learner's columns of the environment observation
     for _, n in strong:
         for p in n.parameters():
@@ -251,7 +261,7 @@ def main():
 
     assign_slots()
 
-    cfg_rule, cfg_self = make_cfgs(args)
+    cfg_rule, cfg_self = make_cfgs(args, log)
     cfg_rule["obs"] = env_obs
     if cfg_self is not None:
         cfg_self["obs"] = env_obs
@@ -368,11 +378,16 @@ def main():
             f_obs = b_obs.reshape(-1, D)
             f_m, f_k, f_c, f_lp = b_m.reshape(-1), b_k.reshape(-1), b_c.reshape(-1), b_lp.reshape(-1)
             f_adv, f_ret = adv.reshape(-1), ret.reshape(-1)
+            if M_COL is not None:                                   # mixed seats: only the slots the net drove are learned from
+                keep = f_obs[:, M_COL] > 0.5
+                f_obs, f_m, f_k, f_c, f_lp, f_adv, f_ret = (y[keep] for y in (f_obs, f_m, f_k, f_c, f_lp, f_adv, f_ret))
             f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
             n = f_obs.shape[0]
             t1 = time.time()
             torch.set_num_threads(args.learn_threads)
             f_val = b_val.reshape(-1)
+            if M_COL is not None:
+                f_val = f_val[keep]
             health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "ce_call": [], "call_agree": []}
             kl_w = args.kl_coef * max(0.0, 1.0 - upd / max(args.kl_decay, 1)) if teacher is not None else 0.0
             call_w = args.call_coef * (max(0.0, 1.0 - upd / args.call_decay) if args.call_decay > 0 else 1.0) if args.call_coef > 0 else 0.0
@@ -402,7 +417,7 @@ def main():
                         if kl_w > 0:
                             loss = loss + kl_w * klt
                     if args.call_coef > 0 and dc is not None:         # call imitation: the call the seat's rule player would make
-                        tgt = x[:, D_env - 1].long()
+                        tgt = x[:, T_COL].long()
                         mk = tgt >= 0
                         if bool(mk.any()):
                             ce = F.cross_entropy(z[mk, 10:15], tgt[mk])

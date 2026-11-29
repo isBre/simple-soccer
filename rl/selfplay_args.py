@@ -120,6 +120,8 @@ def parser():
     ap.add_argument("--kl_coef", type=float, default=0.0, help="weight of KL(teacher || learner) in the loss at update 0, decaying linearly")
     ap.add_argument("--kl_decay", type=int, default=300, help="update at which the teacher term reaches 0")
     ap.add_argument("--call_coef", type=float, default=0.0, help="call imitation (slots): weight of the cross-entropy between the call head and the call the seat's rule player would make (its own public view); >0 turns the teacher on")
+    ap.add_argument("--opp_elo_sigma", type=float, default=0.0, help="rule-team opponents by Elo level: every team of the size from this machine's ratings, weighted exp(-((elo - net's elo) / sigma)^2 / 2) (rl/opponents.py; held-out and user-built teams excluded); 0 = the tier pools of rl/teams_info.json, uniform")
+    ap.add_argument("--mix_seats", type=float, default=0.0, help="share of rule-group episodes in which the net plays 1..size-1 random seats of a random team (from the opponent pool) and that team's own players the others; their slots are dropped from the update")
     ap.add_argument("--call_decay", type=int, default=0, help="update at which the call imitation weight reaches 0 (0 = constant)")
     ap.add_argument("--opp_models", default="", help="comma-separated strong opponents for the self-play group (.pt or game-model .json, 46 or 54 inputs)")
     ap.add_argument("--pfsp", type=float, default=0.5, help="share of the self-play slots 1-3 given to --opp_models, each picked more often the more it wins (PFSP)")

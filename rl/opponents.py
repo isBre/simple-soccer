@@ -1,0 +1,74 @@
+"""Training opponents by Elo level (rl/selfplay.py --opp_elo_sigma): every team of the size from this machine's ratings (elo/,
+local/elo.db), weighted by how close its rating is to the net's own, as the comma list RLEnv draws from uniformly (a team is
+repeated in it as often as its weight says). Held-out teams (rl/teams_info.json) stay out, so evaluations remain fair, and so
+do the teams people built in the game (league "mine").
+Standard library and the ratings only (no torch)."""
+import json
+import math
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPEATS = 20          # the closest team appears this often in the list, the farthest at least once
+
+
+def held_out():
+    try:
+        return {t["id"] for t in json.load(open(os.path.join(ROOT, "rl", "teams_info.json"))) if t.get("held_out")}
+    except (OSError, ValueError):
+        return set()
+
+
+def team_ratings(size):
+    """{team id: Elo} of every placed team that can play `size` (players per side)."""
+    from elo import api
+    from soccer.game.data import database
+    teams = database().teams
+    out = {}
+    for r in api.table(size):
+        if r.get("entry") != "team" or not r["id"].startswith("team:") or not r.get("placed"):
+            continue
+        tid = r["id"][5:]
+        if tid in teams and teams[tid].can_play(size) and teams[tid].league != "mine":
+            out[tid] = float(r["elo"])
+    return out
+
+
+def net_level(start, size, tag=""):
+    """The net's Elo at `size`: its own rating if the start checkpoint is rated (net:<file stem>), else the runner's estimate of
+    the start net (exp/elo_estimates.jsonl, update 0 of `tag`), else None."""
+    if start and start not in ("scratch",):
+        stem = os.path.splitext(os.path.basename(start))[0]
+        try:
+            from elo import api
+            for r in api.table(size):
+                if r["id"] == "net:" + stem and r.get("placed"):
+                    return float(r["elo"])
+        except Exception:
+            pass
+    try:
+        with open(os.path.join(ROOT, "exp", "elo_estimates.jsonl")) as f:
+            est = [json.loads(l) for l in f if l.strip()]
+        e0 = [e for e in est if e.get("tag") == tag and e.get("update") == 0 and e.get("size", 5) == size]
+        if e0:
+            return float(e0[-1]["elo"])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def elo_pool(size, level, sigma):
+    """(pool list, info): team ids repeated by the weight exp(-((elo - level) / sigma)^2 / 2), every team at least once.
+    level None: the median team rating (so the pool still covers every level)."""
+    rat = {t: e for t, e in team_ratings(size).items() if t not in held_out()}
+    if not rat:
+        return [], {"teams": 0}
+    if level is None:
+        vals = sorted(rat.values())
+        level = vals[len(vals) // 2]
+    w = {t: math.exp(-0.5 * ((e - level) / sigma) ** 2) for t, e in rat.items()}
+    top = max(w.values())
+    reps = {t: max(1, int(round(REPEATS * x / top))) for t, x in w.items()}
+    pool = [t for t in sorted(reps) for _ in range(reps[t])]
+    near = sorted(rat, key=lambda t: abs(rat[t] - level))[:5]
+    return pool, {"teams": len(rat), "level": round(level), "sigma": sigma, "entries": len(pool),
+                  "nearest": [(t, round(rat[t])) for t in near]}
