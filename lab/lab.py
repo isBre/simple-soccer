@@ -3,14 +3,15 @@ so it works even when the dashboard is down. Every command prints one JSON objec
 --pretty indents it. Exit code 1 on errors ({"error", "hint"}). The dashboard serves the same data under /api/v1/ (read-only).
 
   python3 lab/lab.py status                          machine, runner, running experiment (progress, ETA, stalled?), last reboot
-  python3 lab/lab.py runs [--state done]             one row per run: settings changed, progress, verdict, cost
+  python3 lab/lab.py runs [--state done]             one row per run: settings changed, progress, cost, its player and its Elo
   python3 lab/lab.py run NAME [--tail 20]            one run: status, evaluations (summaries), training / PPO tail
   python3 lab/lab.py evals [--run R] [--kind full] [--protocol full/g1/d90]
   python3 lab/lab.py best [--protocol full/g1/d90] [--k 5]       checkpoints ranked by the lower 95% bound of league points
   python3 lab/lab.py compare A B [--kind full] [--group league|greedy|h2h]   paired difference, z, p, MDE, verdict (same protocol only)
   python3 lab/lab.py ablation [--kind full]          every run vs its reference, Holm-corrected over the batch
   python3 lab/lab.py events [--since 2026-11-16T20:00]   runs started/resumed/finished, evaluations, reboots
-  python3 lab/lab.py ranking [--size 5] [--league rl]  ratings of one size (elo/, this machine): players, teams, checkpoints, 95% intervals
+  python3 lab/lab.py ranking [--size 5] [--league rl]  ratings of one size (elo/, this machine): players (in random sides) and teams, 95% intervals
+  python3 lab/lab.py players [sync [--yes]]          every run is a player: who is whose; sync = the backfill (lab/players.py)
   python3 lab/lab.py estimates [--run NAME]          estimated Elo of the checkpoints during training (lab/ladder.py estimate)
   python3 lab/lab.py queue list | validate F | add F [--position N] | cancel NAME | move NAME N
   python3 lab/lab.py schema                          what every metric means (unit, direction, protocol)
@@ -254,7 +255,31 @@ def run_row(name, rows):
             "restarts": len(st.get("restarts", [])), "verdict": st.get("verdict"), "cost_hours": st.get("cost_hours"),
             "started": iso(st.get("started")), "finished": iso(st.get("finished")),
             "latest_full": eval_row(full) if full else None, "latest_fast": eval_row(fast) if fast else None,
-            "elo_estimate": est_row(est[-1]) if est else None, "elo_estimates": len(est)}
+            "elo_estimate": est_row(est[-1]) if est else None, "elo_estimates": len(est),
+            "player": player_info(name, st, spec.get("size", 5))}
+
+
+_player_rows = {}
+
+
+def player_info(name, st, size=5):
+    """The run's player (every finished run's best checkpoint is a net player, lab/players.py) and its Elo in random pickup sides
+    at the run's size: {id, name, elo, se, lo, hi, games, placed, agf, aga}, or None (no player yet, or no ratings here)."""
+    try:
+        from elo import roster
+        from lab import ladder
+        if size not in _player_rows:
+            _player_rows[size] = ladder.rows(size)
+        rows = _player_rows[size]
+        ids = [roster.get().by_run.get(name), "net:" + tag_of(name, st) + "_best"]
+        if name.startswith("start:"):
+            ids.append("net:" + name[6:])
+        r = next((rows[i] for i in ids if i and i in rows), None)
+    except Exception:                                  # no numpy, no database yet
+        return None
+    if r is None:
+        return None
+    return {"id": r.get("via") or r["id"], "name": r["name"], **{k: r.get(k) for k in ("elo", "se", "lo", "hi", "games", "placed", "agf", "aga")}}
 
 
 def est_row(e, matches=False):
@@ -447,7 +472,7 @@ def cmd_ranking(a):
     r = ladder.ranking(getattr(a, "size", None) or 5)
     rows = r["rows"] if not a.league else [x for x in r["rows"] if x["league"] == a.league]
     keep = ("rank", "id", "name", "entry", "league", "kind", "elo", "lo", "hi", "games", "w", "d", "l", "agf", "aga", "agf_se", "aga_se",
-            "gf", "ga", "bonus", "via", "placed")
+            "gf", "ga", "run", "placed")
     return {"protocol": r["protocol"], "size": r["size"], "matches": r["matches"], "stale": r["stale"], "last": r["last"], "rounds_off": r["off"],
             "rows": [{k: x.get(k) for k in keep} for x in rows]}
 
@@ -468,13 +493,37 @@ def cmd_ladder(a):
     return {"archived": info}
 
 
+def cmd_players(a):
+    """Every run is a player. `players`: who is whose (run -> net player, with its 5v5 Elo in random sides); `players sync`: the
+    backfill (a player for every finished run with a best checkpoint and every models/ net without one); without --yes only
+    what it would do."""
+    from lab import players
+    if a.action == "sync":
+        out = players.sync(dry_run=not a.yes)
+        made = [x for x in out if x["action"] != "same"]
+        if a.yes and made:
+            audit("players_sync", created=sum(1 for x in made if x["action"] == "created"), updated=sum(1 for x in made if x["action"] == "updated"))
+        return {"dry_run": not a.yes, "changes": made, "unchanged": len(out) - len(made),
+                **({"hint": "add --yes to write them (data/players/nets/, models/)"} if not a.yes and made else {})}
+    rows = players.table()
+    for x in rows:
+        p = None
+        try:
+            from lab import ladder
+            p = ladder.rows(5).get("player:" + x["player"])
+        except Exception:
+            pass
+        x["elo_5v5"] = None if not p else {k: p.get(k) for k in ("elo", "lo", "hi", "games", "placed")}
+    return rows
+
+
 def cmd_schema(_a):
     return json.load(open(os.path.join(EXP, "schema.json")))
 
 
 COMMANDS = {"status": cmd_status, "runs": cmd_runs, "run": cmd_run, "evals": cmd_evals, "best": cmd_best, "compare": cmd_compare,
             "ablation": cmd_ablation, "events": cmd_events, "queue": cmd_queue, "schema": cmd_schema, "ranking": cmd_ranking,
-            "estimates": cmd_estimates, "ladder": cmd_ladder}
+            "estimates": cmd_estimates, "ladder": cmd_ladder, "players": cmd_players}
 
 
 def envelope(data):
@@ -519,6 +568,9 @@ def parser():
     p = sub.add_parser("ranking")
     p.add_argument("--league", help="rules | rl | mixed | mine")
     p.add_argument("--size", type=int, default=5, help="team size 1-5 (default 5)")
+    p = sub.add_parser("players", help="players [sync [--yes]]: every run's player (sync: the backfill)")
+    p.add_argument("action", nargs="?", choices=["list", "sync"], default="list")
+    p.add_argument("--yes", action="store_true", help="really write the new players (without it: only show them)")
     p = sub.add_parser("ladder", help="ladder archive [--label NAME] [--yes]: start the Elo ranking over (only when the user asks)")
     p.add_argument("action", choices=["archive"])
     p.add_argument("--label", help="a word for the archive folder, e.g. before_v2_rewards")

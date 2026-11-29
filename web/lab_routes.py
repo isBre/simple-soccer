@@ -195,12 +195,13 @@ class Handler(BaseHTTPRequestHandler):
         from urllib.parse import parse_qsl
         parts = [p for p in path[len("/api/v1"):].split("/") if p]
         if not parts:
-            body = {"commands": ["status", "runs", "run/<name>", "evals", "best", "compare?a=&b=", "ablation", "events?since=", "queue", "schema", "ranking?league="],
+            body = {"commands": ["status", "runs", "run/<name>", "evals", "best", "compare?a=&b=", "ablation", "events?since=", "queue", "schema", "ranking?league=", "players"],
                     "docs": "AGENTS.md, exp/schema.json", "cli": "python3 lab/lab.py -h"}
             return self.send(json.dumps(lab.envelope(body)).encode(), "application/json")
         cmd, pos = parts[0], parts[1:]
         q = dict(parse_qsl(qs))
-        if cmd not in lab.COMMANDS or cmd == "queue" and q.get("action", "list") != "list":
+        if cmd not in lab.COMMANDS or cmd == "queue" and q.get("action", "list") != "list" or cmd == "ladder" \
+                or cmd == "players" and (pos[:1] not in ([], ["list"]) or "yes" in q):
             return self.send(json.dumps({"error": "unknown or not allowed: %s" % cmd, "hint": "GET /api/v1 lists the commands (read-only)"}).encode(), "application/json", 404)
         argv = [cmd] + ([q.pop("a", ""), q.pop("b", "")] if cmd == "compare" else ["list"] if cmd == "queue" else pos)
         q.pop("action", None)

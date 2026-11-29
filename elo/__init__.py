@@ -1,9 +1,11 @@
-"""Ratings: Elo for every player and team, per team size (1v1 ... 5v5), from matches played on this machine.
+"""Ratings: Elo for every player and every team, per team size (1v1 ... 5v5), from matches played on this machine. Two
+ratings that never mix: a player's Elo comes only from pickup matches (random players in random sides), a team's only from
+its own team-vs-team matches.
 
-  db.py        the local SQLite database (local/elo.db, never pushed): every match result, rating snapshots
-  roster.py    who is rated: players, mixed teams and training checkpoints, with the files their results depend on
-  model.py     the fit: player strengths and a small team bonus per size, a pinned scale, a Poisson goals model
-  schedule.py  which matches to play next (placement first, then the most informative)
+  db.py        the local SQLite database (local/elo.db, never pushed): team results, pickup results, rating snapshots
+  roster.py    who is rated: players and teams, with the files their results depend on
+  model.py     the fits: player Elo from pickups, team Elo from team matches, a pinned scale each, a Poisson goals model
+  schedule.py  which matches to play next (pickups: random sides, uncertain players first; teams: placement, then informative)
   play.py      plays a batch of matches on a pool of niced workers
   api.py       cached ratings and the ranking tables the game and the Lab show
   __main__.py  python3 -m elo init | round | rank | status | roster | refine | archive
@@ -20,15 +22,19 @@ SIZES = (1, 2, 3, 4, 5)           # team sizes that are rated; the pitch is alwa
 PITCH = "arena"
 DURATION = 90.0                   # seconds of a rated match
 MAX_TICKS = int(DURATION * 60 * 4)    # the clock stops until a kickoff is taken: a team that never touches the ball would hang
-PLACEMENT = 6                     # games before an entry counts as placed
+PLACEMENT = 6                     # games before a team counts as placed
+PLAYER_CI = 200.0                 # a player counts as placed once its 95% interval is within this (Elo, ±)
+INIT_CI = 150.0                   # `init` plays until every player is within this (--full: FULL_CI)
+FULL_CI = 100.0
+TEAM_SHARE = 0.2                  # share of the background rounds that are team rounds (the rest are pickups)
 
 # Bump when the behaviour of the game changes on purpose (the same moment the golden tests in tests/golden/ are re-recorded):
 # results played with another ENGINE no longer count (they stay in the database).
 ENGINE = 2
 
 BASE = 1500.0                     # the average rule-based player of a size is pinned here
-PRIOR_SD = 400.0                  # Elo: prior of a player's strength (keeps a player with few games finite)
-BONUS_SD = 50.0                   # Elo: prior of a team's bonus over the average of its players (synergy): close to 0 unless results show it
+PRIOR_SD = 400.0                  # Elo: prior of a strength (keeps a player or a team with few games finite)
 K = 400.0 / math.log(10.0)        # Elo points per unit of the logistic scale
 GOAL_PRIOR_SD = 1.0               # attack / defence strengths ~ N(0, 1) on the log scale
-PROTOCOL = "arena/d%d/engine%d" % (DURATION, ENGINE)
+RATING = 2                        # the rating model: 2 = player Elo from pickups, team Elo of its own (1: five copies, team = players + bonus)
+PROTOCOL = "arena/d%d/engine%d/rating%d" % (DURATION, ENGINE, RATING)

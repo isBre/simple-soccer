@@ -5,22 +5,26 @@ import random
 import threading
 import time
 
-from . import LOCAL, PLACEMENT, PROTOCOL, ROOT, SIZES, db, model, play, roster, schedule
+from . import INIT_CI, LOCAL, PLAYER_CI, PROTOCOL, ROOT, SIZES, TEAM_SHARE, db, model, play, roster, schedule
 
 _lock = threading.Lock()
 _cache = {}                                         # (db path, size) -> (db version, roster, Ratings)
 
 
 class Ratings:
-    """The fit of one size: `rat` {entry id: rating dict}, `goals` {id: adjusted goals}, `gm` (the goals model), `groups` (the
-    valid pairings) and `ros` (the roster it was fitted against)."""
+    """The fits of one size: `rat` {entry id: rating dict} (players from pickups, teams from team matches: two scales that are
+    never compared), `goals` {id: adjusted goals}, `gm` / `gm_teams` (the goals models), `groups` (the valid team pairings),
+    `pickups` (the valid pickup pairings) and `ros` (the roster it was fitted against)."""
 
-    def __init__(self, ros, size, groups):
-        self.ros, self.size, self.groups = ros, size, groups
-        self.rat = model.fit(ros, size, groups)
-        self.gm = model.goal_model(ros, size, groups)
-        self.goals = model.goal_table(self.gm)
-        self.matches = sum(g["n"] for g in groups)
+    def __init__(self, ros, size, groups, pickups):
+        self.ros, self.size, self.groups, self.pickups = ros, size, groups, pickups
+        self.rat = {**model.fit_players(ros, size, pickups), **model.fit_teams(ros, size, groups)}
+        self.gm = model.goal_model(ros.players_at(size), size, pickups, teams=False)
+        self.gm_teams = model.goal_model(ros.teams_at(size), size, groups, teams=True)
+        self.goals = {**model.goal_table(self.gm), **model.goal_table(self.gm_teams)}
+        self.team_matches = sum(g["n"] for g in groups)
+        self.pickup_matches = sum(g["n"] for g in pickups)
+        self.matches = self.team_matches + self.pickup_matches
 
 
 def ratings(size, conn=None, ros=None):
@@ -35,7 +39,8 @@ def ratings(size, conn=None, ros=None):
             hit = _cache.get(key)
             if hit and hit[0] == ver and hit[1] is ros:
                 return hit[2]
-        r = Ratings(ros, size, model.valid_groups(ros, size, db.pairings(conn, size)))
+        r = Ratings(ros, size, model.valid_groups(ros, size, db.pairings(conn, size)),
+                    model.valid_pickups(ros, size, db.pairings(conn, size, "pickups")))
         with _lock:
             _cache[key] = (ver, ros, r)
         return r
@@ -45,56 +50,59 @@ def ratings(size, conn=None, ros=None):
 
 
 def row(e, r, g):
-    """One table row of an entry: identity, rating with its interval, record, opponent-adjusted goals."""
+    """One table row of an entry: identity, rating with its interval, record, opponent-adjusted goals. A player's games, record
+    and goals are those of the pickup sides it played in."""
     gl = g or {}
+    origin = (e.players[0].origin or {}) if e.unit and e.players else {}
     return {"id": e.id, "name": e.name, "entry": e.kind, "kind": e.sub if e.unit else "team", "sub": e.sub, "league": e.league,
-            "model": e.model, "sizes": e.sizes(), "placed": r["placed"], "games": r["games"], "w": r["w"], "d": r["d"], "l": r["l"],
-            "elo": r["elo"], "se": r["se"], "lo": r["lo"], "hi": r["hi"], "bonus": r["bonus"],
+            "model": e.model, "run": origin.get("run") if e.sub == "net" else None, "sizes": e.sizes(), "placed": r["placed"],
+            "games": r["games"], "w": r["w"], "d": r["d"], "l": r["l"],
+            "elo": r["elo"], "se": r["se"], "lo": r["lo"], "hi": r["hi"], "bonus": None,
             "gf": r["gf"] / r["games"] if r["games"] else None, "ga": r["ga"] / r["games"] if r["games"] else None,
             "agf": gl.get("gf"), "aga": gl.get("ga"), "agf_se": gl.get("gf_se"), "aga_se": gl.get("ga_se")}
 
 
 def table(size, conn=None):
-    """Every rated entry of a size as rows sorted by Elo, with rank. A team that is one player five times is a row of its own
-    (kind "team", `via` = the player's entry) with the player's numbers."""
+    """Every rated entry of a size as rows sorted by Elo, ranked within its kind (players among players, teams among teams:
+    the two ratings are separate scales)."""
     r = ratings(size, conn)
-    ros = r.ros
-    rows = [row(e, r.rat[i], r.goals.get(i)) for i, e in ros.at(size).items()]
-    from soccer.game.data import database
-    teams = database().teams
-    for tid, eid in ros.alias.items():
-        e = ros.entries[eid]
-        if eid in r.rat and tid in teams:
-            x = row(e, r.rat[eid], r.goals.get(eid))
-            x.update({"id": "team:" + tid, "name": teams[tid].name, "entry": "team", "kind": "team", "league": teams[tid].league,
-                      "via": eid, "sizes": [n for n in SIZES if teams[tid].can_play(n)]})
-            rows.append(x)
+    rows = [row(e, r.rat[i], r.goals.get(i)) for i, e in r.ros.at(size).items()]
     rows.sort(key=lambda x: (-x["elo"], x["id"]))
-    for k, x in enumerate(rows):
-        x["rank"] = k + 1
+    seen = {}
+    for x in rows:
+        seen[x["entry"]] = seen.get(x["entry"], 0) + 1
+        x["rank"] = seen[x["entry"]]
     return rows
 
 
+def _side_names(ros, side):
+    return " + ".join(ros.entries["player:" + p].name if "player:" + p in ros.entries else p for p in model.split_side(side))
+
+
 def ranking(size=5, conn=None):
-    """The table of the Ranking pages and of `lab.py ranking`: rows plus the history, the matches counted and the latest ones."""
+    """The table of the Ranking pages and of `lab.py ranking`: rows plus the history, the matches counted and the latest ones
+    (team matches and pickups; a pickup side's name is its players' names)."""
     own = conn is None
     conn = conn or db.connect()
     try:
         r = ratings(size, conn)
         rows = table(size, conn)
-        cnt = db.counts(conn).get(size, (0, 0))
+        total = sum(sum(db.counts(conn, t).get(size, (0, 0))) for t in db.TABLES)
         names = {x["id"]: x["name"] for x in rows}
-        return {"protocol": PROTOCOL, "size": size, "matches": r.matches, "stale": cnt[0] + cnt[1] - r.matches, "entries": len(rows),
-                "rows": rows, "history": db.history(conn, size), "off": rounds_off(), "last": db.last_time(conn, size),
-                "recent": [{"t": m["t"], "a": m["a"], "b": m["b"], "ga": m["ga"], "gb": m["gb"]} for m in db.recent(conn, size)],
-                "names": names}
+        recent = [{"t": m["t"], "a": m["a"], "b": m["b"], "ga": m["ga"], "gb": m["gb"], "kind": "team"} for m in db.recent(conn, size)]
+        recent += [{"t": m["t"], "a": _side_names(r.ros, m["a"]), "b": _side_names(r.ros, m["b"]), "ga": m["ga"], "gb": m["gb"], "kind": "pickup"}
+                   for m in db.recent(conn, size, table="pickups")]
+        recent = sorted(recent, key=lambda m: m["t"])[-30:]
+        return {"protocol": PROTOCOL, "size": size, "matches": r.matches, "team_matches": r.team_matches, "pickups": r.pickup_matches,
+                "stale": total - r.matches, "entries": len(rows), "rows": rows, "history": db.history(conn, size), "off": rounds_off(),
+                "last": db.last_time(conn, size), "recent": recent, "names": names}
     finally:
         if own:
             conn.close()
 
 
 def elo_by_team(conn=None):
-    """{team id: {size: {elo, se, games, placed}}} for the game: every team (aliases included) and every player id as "player:<id>"."""
+    """{entry id: {size: {elo, se, games, placed, rank}}} for the game: every team as "team:<id>", every player as "player:<id>"."""
     out = {}
     for size in SIZES:
         for x in table(size, conn):
@@ -125,67 +133,143 @@ def rounds_off():
 # ---------------------------------------------------------------- playing
 
 
-def _summary(conn, ros):
+def _summary(conn, ros, kind):
+    """{size: (entries, unplaced, unsettledness)} of players (unsettledness: the median 95% interval) or teams (-games per team)."""
     out = {}
     for s in SIZES:
         r = ratings(s, conn, ros)
-        ids = list(ros.at(s))
-        out[s] = (len(ids), sum(1 for i in ids if r.rat[i]["games"] < PLACEMENT), sum(r.rat[i]["games"] for i in ids))
+        ids = list(ros.players_at(s) if kind == "pickup" else ros.teams_at(s))
+        rat = [r.rat[i] for i in ids]
+        unplaced = sum(1 for v in rat if not v["placed"])
+        if kind == "pickup":
+            ci = sorted(1.96 * v["se"] for v in rat)
+            out[s] = (len(ids), unplaced, ci[len(ci) // 2] if ci else 0.0)
+        else:
+            out[s] = (len(ids), unplaced, -sum(v["games"] for v in rat) / max(1, len(ids)))
     return out
 
 
-def play_round(pairs=8, workers=3, size=None, seed=None, conn=None, min_games=0):
-    """One round: placement and the most informative pairs of one size (chosen if not given), two matches each. min_games: an entry
-    below it counts as unplaced when the size is chosen. Returns {size, matches, seconds, pairs}."""
+def _need(kind):
+    return (lambda s: 2 * s) if kind == "pickup" else 2
+
+
+def pickup_jobs(ros, rat, size, k, rng, focus=None, pool=None):
+    """k pickup jobs for elo.play: sides of player entries (focus: a player entry id, or a descriptor dict of a checkpoint that
+    is no player, in every match)."""
+    ids = list(ros.players_at(size))
+    fid = focus["id"] if isinstance(focus, dict) else focus
+    jobs = []
+    for A, B in schedule.pickup_batch(ids, rat, size, k, rng, focus=fid, pool=pool):
+        def side(sid, members):
+            ps = [focus if isinstance(focus, dict) and m == fid else roster.desc(ros.entries[m].players[0]) for m in members]
+            return roster.side_spec(sid, ps)
+        jobs.append((side("pick:A", A), side("pick:B", B), size, rng.randrange(1, 1 << 31), A, B))
+    return jobs
+
+
+def play_pickups(conn, ros, jobs, workers):
+    """Plays pickup jobs and stores them (both legs): a side is stored as its players' ids and file versions."""
+    recs = play.play([j[:4] for j in jobs], workers)
+    rows = []
+    for k, j in enumerate(jobs):
+        A, B = j[4], j[5]
+        for rec in recs[2 * k:2 * k + 2]:
+            rows.append({**rec, "a": ",".join(ros.entries[i].pid for i in A), "b": ",".join(ros.entries[i].pid for i in B),
+                         "a_sha": ",".join(ros.entries[i].sha for i in A), "b_sha": ",".join(ros.entries[i].sha for i in B)})
+    db.add_results(conn, rows, "pickups")
+    return rows
+
+
+def play_round(pairs=8, workers=3, size=None, seed=None, conn=None, kind=None, focus=None):
+    """One round of one size: `pairs` jobs of two matches each. kind: "pickup" (random sides of players: player Elo) or "team"
+    (placement and the most informative team pairs: team Elo); chosen if not given (a team still being placed first, else
+    TEAM_SHARE of the rounds are team rounds). focus: a player entry id in every pickup. Returns {size, kind, matches, seconds, pairs}."""
     own = conn is None
     conn = conn or db.connect()
     try:
         t0 = time.time()
         rng = random.Random(seed)
         ros = roster.get()
+        if kind is None:
+            teams = _summary(conn, ros, "team")
+            todo = [s for s in SIZES if teams[s][0] >= 2 and teams[s][1] > 0 and (size is None or s == size)]
+            kind = "team" if todo or rng.random() < TEAM_SHARE else "pickup"
         if size is None:
-            summ = _summary(conn, ros)
-            if min_games:
-                summ = {s: (n, sum(1 for i in ros.at(s) if ratings(s, conn, ros).rat[i]["games"] < min_games), g) for s, (n, _, g) in summ.items()}
-            size = schedule.pick_size(SIZES, summ)
+            size = schedule.pick_size(SIZES, _summary(conn, ros, kind), _need(kind))
             if size is None:
-                return {"size": None, "matches": 0, "seconds": 0.0, "pairs": []}
+                return {"size": None, "kind": kind, "matches": 0, "seconds": 0.0, "pairs": []}
         r = ratings(size, conn, ros)
-        ids = list(ros.at(size))
-        rat = r.rat
-        if min_games:
-            rat = {i: {**v, "games": min(v["games"], PLACEMENT - 1) if v["games"] < min_games else v["games"]} for i, v in rat.items()}
-        ps = schedule.choose_pairs(ids, rat, schedule.pair_games(r.groups), pairs, rng)
-        jobs = [(ros.entries[a].spec(), ros.entries[b].spec(), size, rng.randrange(1, 1 << 31)) for a, b in ps]
-        recs = play.play(jobs, workers)
-        db.add_results(conn, recs)
+        if kind == "pickup":
+            jobs = pickup_jobs(ros, r.rat, size, pairs, rng, focus=focus)
+            recs = play_pickups(conn, ros, jobs, workers) if jobs else []
+            ps = [(j[4], j[5]) for j in jobs]
+        else:
+            ids = list(ros.teams_at(size))
+            ps = schedule.choose_pairs(ids, r.rat, schedule.pair_games(r.groups), pairs, rng) if len(ids) >= 2 else []
+            jobs = [(ros.entries[a].spec(), ros.entries[b].spec(), size, rng.randrange(1, 1 << 31)) for a, b in ps]
+            recs = play.play(jobs, workers) if jobs else []
+            db.add_results(conn, recs)
         snap = ratings(size, conn, ros)
-        db.add_history(conn, size, snap.matches, {i: round(v["elo"], 1) for i, v in snap.rat.items() if v["games"]})
-        return {"size": size, "matches": len(recs), "seconds": round(time.time() - t0, 1), "pairs": ps}
+        if recs:
+            db.add_history(conn, size, snap.matches, {i: round(v["elo"], 1) for i, v in snap.rat.items() if v["games"]})
+        return {"size": size, "kind": kind, "matches": len(recs), "seconds": round(time.time() - t0, 1), "pairs": ps}
     finally:
         if own:
             conn.close()
 
 
-def init(games=30, pairs=8, workers=3, minutes=None, log=print, conn=None):
-    """The setup: rounds until every entry has `games` games at every size it can play (or the time is up). `quick` is 30 games
-    per entry, `full` 100."""
+def init(ci=INIT_CI, team_games=30, pairs=12, workers=3, minutes=None, log=print, conn=None):
+    """The setup: rounds until every player is within ±ci (95%) at every size it can play and every team has `team_games` games
+    at every size it can play (or the time is up). The default is INIT_CI (150) and 30 team games; --full FULL_CI (100) and 100."""
     own = conn is None
     conn = conn or db.connect()
     t0 = time.time()
+    todo = {}
     try:
         while True:
             ros = roster.get()
-            low = {s: [i for i in ros.at(s) if ratings(s, conn, ros).rat[i]["games"] < games] for s in SIZES if len(ros.at(s)) >= 2}
-            todo = {s: v for s, v in low.items() if v}
+            todo = {}
+            for s in SIZES:
+                r = ratings(s, conn, ros)
+                if len(ros.players_at(s)) >= 2 * s:
+                    todo[("pickup", s)] = sum(1 for i in ros.players_at(s) if 1.96 * r.rat[i]["se"] > ci)
+                if len(ros.teams_at(s)) >= 2:
+                    todo[("team", s)] = sum(1 for i in ros.teams_at(s) if r.rat[i]["games"] < team_games)
+            todo = {k: v for k, v in todo.items() if v}
             if not todo or (minutes and time.time() - t0 > minutes * 60):
                 break
-            r = play_round(pairs, workers, conn=conn, min_games=games)
-            if r["size"] is None:
-                break
-            log("%dv%d: %d matches in %.0f s   (still below %d games: %s)" % (r["size"], r["size"], r["matches"], r["seconds"], games,
-                                                                          ", ".join("%dv%d %d" % (s, s, len(v)) for s, v in sorted(todo.items()))))
+            teams = [k for k in todo if k[0] == "team"]
+            kind, size = max(teams, key=lambda k: todo[k]) if teams else max(todo, key=lambda k: todo[k])
+            r = play_round(pairs, workers, size=size, kind=kind, conn=conn)
+            log("%dv%d %s: %d matches in %.0f s   (still to settle: %s)" % (size, size, "pickups" if kind == "pickup" else "teams", r["matches"], r["seconds"],
+                ", ".join("%dv%d %s %d" % (s, s, "players" if k == "pickup" else "teams", v) for (k, s), v in sorted(todo.items(), key=lambda x: (x[0][1], x[0][0])))))
         return {"seconds": round(time.time() - t0), "done": not todo}
+    finally:
+        if own:
+            conn.close()
+
+
+def place(pid, size, ci=PLAYER_CI, max_matches=800, pairs=12, workers=3, log=None, conn=None):
+    """Placement of one player (a run's new player): pickups of `size` with it in every match until its 95% interval is within
+    ±ci or max_matches are played. Returns its rating row."""
+    own = conn is None
+    conn = conn or db.connect()
+    try:
+        played = 0
+        while played < max_matches:
+            r = ratings(size, conn)
+            if pid not in r.rat:
+                return None
+            if 1.96 * r.rat[pid]["se"] <= ci:
+                break
+            out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn)
+            if not out["matches"]:
+                break
+            played += out["matches"]
+            if log:
+                v = ratings(size, conn).rat[pid]
+                log("placing %s at %dv%d: %d matches, %.0f ± %.0f" % (pid, size, size, played, v["elo"], 1.96 * v["se"]))
+        return ratings(size, conn).rat.get(pid)
     finally:
         if own:
             conn.close()

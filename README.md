@@ -115,9 +115,10 @@ its teammates' calls and anything it computes from that. Never the match engine,
 ## Ratings
 
 Every player and team has an Elo **per team size** (1v1 to 5v5) from matches played on **this machine** (`local/elo.db`, never
-pushed). `python3 -m elo init` builds them once (about 10 minutes on a MacBook Air; `--full` about 35); after that the web app keeps
-refining them while the machine is idle. A team is rated as the average of its players on the pitch plus a small bonus; the
-average rule-based player of a size is pinned at 1500. Details: [docs/ratings.md](docs/ratings.md).
+pushed). `python3 -m elo init` builds them once (a few hours on a MacBook Air: a player is a fifth of a 5v5 side); after that the web app
+keeps refining them while the machine is idle. Two separate ratings: a player's Elo comes from pickup matches in random sides
+with random players, a team's only from its own matches against other teams (never the average of its players). The average
+rule-based player (and the average all-rule team) of a size is pinned at 1500. Every finished Lab run is a net player. Details: [docs/ratings.md](docs/ratings.md).
 
 ## Project layout
 

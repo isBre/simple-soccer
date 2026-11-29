@@ -1,6 +1,13 @@
-# Ratings: Elo for every player and team, per team size
+# Ratings: Elo for every player and every team, per team size
 
 Every player and every team has an Elo rating **per team size** (1v1 to 5v5), measured from matches played **on this machine**.
+They are **two separate ratings** that never mix:
+
+- **Player Elo** comes only from **pickup matches**: random players in random sides. A player's rating says how much it helps
+  whatever side it plays in.
+- **Team Elo** comes only from a team's **own matches against other teams**. It is not the average of its players: a team is a
+  line-up that plays together, and its rating moves only when it plays.
+
 The results live in a local database (`local/elo.db`, git-ignored, never pushed); a fresh clone builds its ratings once and
 keeps refining them in the background. The code is `elo/`; `tests/test_elo.py` checks the model.
 
@@ -10,67 +17,107 @@ keeps refining them in the background. The code is `elo/`; `tests/test_elo.py` c
 python3 -m elo init
 ```
 
-`init` plays until every entry has 30 games at every size it can play (about 10 minutes on a MacBook Air M4);
-`--full` goes on to 100 games (about 35 minutes), `--minutes M` stops earlier and can be run again later. After
-that the web app refines the ratings by itself whenever the machine is idle (see Background).
+`init` plays pickups until every player is within ±150 Elo (95%) at every size it can play, and team matches until every team
+has 30 games at every size (`--full`: ±100 and 100 games; `--ci E` sets the players' target). This takes **hours**, not minutes
+(see "How many games"); `--minutes M` stops earlier and can be run again later. After that the web app refines the ratings by
+itself whenever the machine is idle (see Background).
 
 ## What is rated
 
-| Entry | Id | What it is |
+| Entry | Id | Rated from |
 |---|---|---|
-| Player | `player:<id>` | every player of `data/players`, played as a team of five copies of itself, at every size it can play |
-| Team | `team:<id>` | every team with at least two different players (curated, mixed, built in the game) |
-| Checkpoint | `net:<stem>` | the Lab's training checkpoints: `models/*.json` that is no player's net, and the best checkpoint of every finished run (5v5) |
+| Player | `player:<id>` | every player of `data/players` (rule-based or a net), at every size it can play: pickups only |
+| Team | `team:<id>` | every team (curated, mixed, one player five times, built in the game), at every size it can play: team matches only |
 
-A team made of one player five times *is* that player's entry: it is listed under its own name with the player's numbers.
-Nets that only understand 5v5 (every net so far) appear only in the 5v5 ratings.
+**Every Lab run is a player.** When a run finishes, its best checkpoint becomes a net player with a name of its own
+(`lab/players.py`: `data/players/nets/<id>.json` with `origin.run`, the net copied to `models/`) and is placed right away (pickups
+with it in every match until ±200). `python3 lab/lab.py players` lists who is whose; `players sync --yes` gives every earlier run
+(and every net in `models/` without a player) its player. Nets that only understand 5v5 appear only in the 5v5 ratings.
 
 ## The model (`elo/model.py`)
 
-- **Strength.** Every player (and checkpoint) has a strength per size. A team's strength is the **average strength of the players
-  on the pitch** at that size (the first N of its line-up who can play it) **plus a small team bonus** (synergy). The chance that A
-  beats B is a logistic of the difference (400 Elo points = 10:1 odds); a draw counts half.
-- **Fit.** One fit per size over all results at once (the order of the matches does not matter): maximum a posteriori with
-  Gaussian priors, a player's strength ~ N(0, 400 Elo) and a team bonus ~ N(0, 50 Elo), so a bonus stays near 0 unless the
-  results clearly show it. Players and teams come out of the same fit.
-- **Pinned scale.** At every size the **average rule-based player is 1500**. Adding entries does not move the scale, so numbers
-  stay comparable over time on this machine.
-- **Intervals.** "± N" is the 95% interval of a rating relative to that average (from the covariance of the fit). An entry with
-  fewer than 6 games is **provisional**.
-- **Goals.** A Poisson model of the goals (every entry has an attack and a defence strength) gives the goals scored and conceded
-  per 90 s match against the average opponent (`agf`, `aga`), adjusted for who was met: a strong team that only meets strong
-  teams scores fewer raw goals.
-- **Cost.** The fit uses the results summed per pairing, so a refit costs the same with a thousand games as with a million.
+- **Player Elo.** Every player has a strength θ per size. In a pickup, a side is an ad-hoc group, not a rated team, so its
+  expected result uses the **mean of its players' strengths**: P(A beats B) = logistic(mean θ_A − mean θ_B) (400 Elo points =
+  10:1 odds), a draw counts half. A win lifts everyone on the winning side, a loss lowers everyone on the losing side, and a
+  surprising result moves them more, like ordinary Elo in team games.
+- **Team Elo.** Every team has one strength of its own per size: P(A beats B) = logistic(θ_A − θ_B). Its players' ratings do not
+  enter it.
+- **Fit.** Each rating is one fit per size over all its results at once (maximum a posteriori, Gaussian prior N(0, 400 Elo),
+  Newton's method), refitted after every round. That is the order-free form of match-by-match Elo updates: no K-factor to tune,
+  and every rating has an honest interval.
+- **Pinned scales.** At every size the **average rule-based player is 1500** (player Elo) and the **average team made only of
+  rule-based players is 1500** (team Elo). Adding entries does not move a scale. A player's 1500 and a team's 1500 are different
+  things: never compare a player with a team.
+- **Intervals.** "± N" is the 95% interval of a rating relative to its pinned average (from the covariance of the fit). A player
+  is **provisional** until its interval is within ±200; a team until it has 6 games.
+- **Goals.** A Poisson model of the goals with an attack and a defence strength per player (a pickup side's are the mean of its
+  players') and per team. `agf` / `aga` are the goals scored and conceded per 90 s match against the average opponent, adjusted
+  for who was met: for a team, against the average team; for a player, a side of it and average players against a side of
+  average players.
+- **Cost.** A fit takes the results summed per pairing and its design is sparse (a pickup row touches only the 2N players of that
+  match), so it stays fast with hundreds of players and many thousands of pickups.
 
-Matches: arena, 90 s, draws allowed, every pair twice with the same seed, once from each side.
+Matches: arena, 90 s, draws allowed, every pickup and every team pair twice with the same seed, once from each side.
+
+## How many games
+
+A player is one N-th of its side, so one match tells about (1/N)² as much about one player as a one-against-one match does.
+With about 37% draws (measured at 5v5), a player needs roughly this many pickups (in which it plays) for a 95% interval of:
+
+| Size | ±200 | ±150 | ±100 | ±50 |
+|---|---|---|---|---|
+| 1v1 | 15 | 26 | 57 | 228 |
+| 2v2 | 57 | 102 | 228 | 911 |
+| 3v3 | 129 | 228 | 513 | 2049 |
+| 4v4 | 228 | 405 | 911 | 3642 |
+| 5v5 | 356 | 633 | 1423 | 5690 |
+
+A 5v5 pickup rates 10 players at once and a 1v1 pickup 2, so at ±150 the setup is about 13k matches at 5v5 (~200 players) and
+14k over the smaller sizes together; this machine plays about 65k matches a day in the background, so the ratings settle within a
+day of idle time and keep sharpening. Teams are few (about 30 per size) and need only a few hundred matches each round of `init`.
 
 ## Which matches are played (`elo/schedule.py`)
 
-- **Placement first:** an entry with fewer than 6 games plays opponents spread over the ranking (a random quantile each time).
-- **Then the most informative pairs:** close ratings, uncertain ratings, pairs that rarely met.
-- **The size** that needs it most: the one with the most unplaced entries, else the one with the fewest games per entry.
-- A team you build in the game gets its placement games from the next rounds.
+- **Pickups** (most rounds): every match draws 2N distinct players of the size, weighted by how uncertain their rating still is
+  (se²: a new player is in most matches until it settles, a settled one now and then), and splits them into two random sides.
+  A **focus** player (a run's new player being placed, a checkpoint being estimated) is in every match.
+- **Team rounds** (a team still being placed first, else 20% of the rounds): placement first (a team with fewer than 6 games
+  meets opponents spread over the ranking), then the most informative pairs (close ratings, uncertain ratings, pairs that rarely
+  met).
+- **The size** that needs it most: the one with the most provisional entries, else the least settled one.
+- A team you build in the game gets its placement games from the next team rounds; its players' ratings say nothing about it.
+
+## Estimated Elo during training (`lab/ladder.py estimate`)
+
+Every check of a training run plays the checkpoint in pickups of the run's size (it is in every match, the other 2N−1 players are
+drawn evenly from the placed players) until its 95% interval is within ±200 (`est_ci`, at most 800 matches): about 360 matches at
+5v5, 60 at 2v2. Only its own rating and goal strengths are fitted, everyone else's held fixed; nothing is stored in the ratings.
+It is on the scale of player Elo: the run's final number is its player's Elo after placement.
 
 ## When results stop counting
 
-- **A file changes:** every entry carries a hash of the files its play depends on (a player's file or its net; a
-  team's line-up and its players). A changed file makes the old results of every entry it takes part in stop counting (they
-  stay in the database, marked stale on the Ranking page).
+- **A file changes:** every entry carries a hash of the files its play depends on (a player's file or its net; a team's line-up
+  and its players). A changed file makes the old results it took part in stop counting: that player's pickups (every side it was
+  in) and the matches of every team it plays in. They stay in the database, marked stale on the Ranking page.
 - **The game changes:** `elo.ENGINE` is bumped together with a re-recording of the golden tests (`tests/golden/`) for an
   intended change of behaviour; results of another engine stop counting.
+- **The rating model changed on 2026-11-29** (`elo.RATING` 2): matches of a player as five copies of itself no longer count (they
+  stay in the database); the older team-vs-team matches still count for the teams.
 - **Starting over** is a decision of the user: `python3 -m elo archive --yes` (or `python3 lab/lab.py ladder archive --yes`)
   moves the database to `local/elo_archive/<date>.db`.
 
 ## Background
 
-The web app (`web/app.py`, unless `--no-helpers`) runs `elo.api.refine`: a round of 4 pairs on 2 niced workers whenever the load
-average is low (no training run, no other heavy work), nothing while `local/refine_off` exists (it also stops the runner's rounds), one refiner per machine. The
-training runner plays rounds when its queue is empty and places a finished run's best checkpoint at 5v5 right away (`lab/ladder.py`).
+The web app (`web/app.py`, unless `--no-helpers`) runs `elo.api.refine`: a round of 4 pickups or team pairs on 2 niced workers
+whenever the load average is low (no training run, no other heavy work), nothing while `local/refine_off` exists (it also stops
+the runner's rounds), one refiner per machine. The training runner plays rounds when its queue is empty and places a finished
+run's player right away (`lab/ladder.py place`).
 
 ## Storage (`elo/db.py`)
 
-SQLite in WAL mode (the web app, the runner and a terminal can write at once): `results` (one row per match: time, size, both
-entries and their file hashes, the side, goals, seed, engine, machine), `history` (a snapshot of a size's ratings after every
+SQLite in WAL mode (the web app, the runner and a terminal can write at once): `results` (one row per team match: time, size,
+both teams and their file hashes, the side, goals, seed, engine, machine), `pickups` (one row per pickup match, the same columns:
+a side is its players' ids, comma-joined, and their file hashes in the same order), `history` (a snapshot of a size's ratings after every
 round, thinned to one per hour after 6 hours), `meta`.
 
 ## Commands
@@ -84,16 +131,16 @@ python3 -m elo rank --size 3
 ```
 
 ```bash
-python3 -m elo round --pairs 8 --rounds 5
+python3 -m elo round --pairs 8 --rounds 5 --kind pickup
 ```
 
 `roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal. The game shows the
-**Rankings** (`#/game/rankings/<size>`: players and teams) and every team's and player's Elo per size; the Lab's **Ranking** page
-shows every entry of a size, the checkpoints included (`python3 lab/lab.py ranking --size 5`).
+**Rankings** (`#/game/rankings/<size>`: players and teams, two lists) and every team's and player's Elo per size; the Lab's
+**Ranking** page shows the players (with the run each Lab net came from) and the teams of a size (`python3 lab/lab.py ranking --size 5`).
 
 ## Reading the numbers
 
-- Two ratings differ when their 95% intervals do not overlap.
+- Two ratings of the same kind differ when their 95% intervals do not overlap; a player's and a team's are not comparable.
 - Ratings are **this machine's**: another machine has its own database and its own numbers, close but not identical.
 - The old team ladder (`exp/ladder.jsonl`, before players existed) is archived and not on this scale; so are the estimated Elo
   values of training runs before 2026-11-27 (`exp/elo_estimates.jsonl`).

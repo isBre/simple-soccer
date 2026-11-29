@@ -1,25 +1,21 @@
-"""Who is rated. Three kinds of entry, each with an id that never changes while its files stay the same:
+"""Who is rated. Two kinds of entry, each with an id that never changes while its files stay the same, and two ratings that
+never mix (elo/model.py):
 
-  player:<id>   a player of data/players, as a team of five copies of itself (so every player has its own rating, also those
-                that only appear in mixed teams). A team whose line-up is one player five times IS that entry (an alias)
-  team:<id>     a team with at least two different players (curated, mixed or built in the game): its rating is the average of
-                the players on the pitch plus a small team bonus (elo/model.py)
-  net:<stem>    a training checkpoint (models/*.json that is no player's net, and the best checkpoint of every finished run of
-                out_5v5/ckpt/): a net, 5v5 only, for the Lab's experiments
+  player:<id>   a player of data/players (rule-based or a net; every finished Lab run is a net player, lab/players.py). It is
+                rated from pickup matches only: it takes the pitch in random sides with random other players, never as copies
+  team:<id>     a team (curated, mixed, one player five times, or built in the game): one rating of its own, from team-vs-team
+                matches only
 
-Every entry knows the sizes it can play, who takes the pitch at each size (`compose`, weights that sum to 1 over the units) and
-the version of the files its results depend on (`sha`): when a player's file or its net changes, the results of every entry it
-takes part in stop counting. Code is not hashed: a change of behaviour bumps elo.ENGINE (with the golden tests), so a change
-that keeps every match identical (a speed-up, a comment) keeps the ratings. A *unit* is an entry that has a strength of its own (a player or a checkpoint)."""
+Every entry knows the sizes it can play and the version of the files its results depend on (`sha`): when a player's file or
+its net changes, the results it took part in stop counting (its pickups, and the team results of every team it plays in). Code
+is not hashed: a change of behaviour bumps elo.ENGINE (with the golden tests), so a change that keeps every match identical (a
+speed-up, a comment) keeps the ratings."""
 import glob
 import hashlib
-import json
 import os
 import threading
-from collections import Counter
 
 from soccer.game import data as sd
-from soccer.game.players import PlayerDef
 from soccer.game.teams import Team
 
 from . import ROOT, SIZES
@@ -40,69 +36,65 @@ def file_sha(*paths):
     return h.hexdigest()[:10]
 
 
-def _label(stem):
-    """x_kickstart_persist_best -> 'run kickstart_persist (best)'; t48_u100 -> 't48_u100'."""
-    return "run %s (best)" % stem[2:-5] if stem.startswith("x_") and stem.endswith("_best") else stem
-
-
-def _finished(run):
-    try:
-        st = json.load(open(os.path.join(ROOT, "exp", "runs", run, "status.json")))
-    except (OSError, ValueError):
-        return False
-    return st.get("state") not in ("running", "queued", None)
-
-
 class Entry:
-    """One rated thing. `units` are the entries (itself for a unit) whose strengths make its rating; `bonus` is True for a team
-    that has a bonus parameter of its own."""
+    """One rated thing: a player (`unit`: rated from pickups) or a team (rated from team matches)."""
 
     def __init__(self, eid, kind, name, league, team, sha, sub, model=None):
         self.id, self.kind, self.name, self.league, self.team, self.sha = eid, kind, name, league, team, sha
         self.sub = sub                      # "rules" | "net" | "mixed" (what drives it)
-        self.model = model                  # a net's model path from the project root
-        self.unit = kind != "team"
-        self.bonus = kind == "team"
-        self.players = []                   # PlayerDef of the line-up (a unit: itself five times)
-        self.aliases = []                   # ids of uniform teams that are this entry
+        self.model = model                  # a net player's model path from the project root
+        self.unit = kind == "player"
+        self.players = []                   # PlayerDef of the line-up (a player: itself)
+        self.pid = eid.split(":", 1)[1]     # the player's or team's own id
 
     def sizes(self):
         return [n for n in SIZES if self.team.can_play(n)]
 
-    def compose(self, size):
-        """{unit id: weight} of who takes the pitch at this size (the weights sum to 1), {} if it cannot play this size."""
-        if not self.team.can_play(size):
-            return {}
-        if self.unit:
-            return {self.id: 1.0}
-        c = Counter("player:" + p.id for p, _, _, _ in self.team.lineup(size))
-        return {u: k / size for u, k in c.items()}
-
     def spec(self):
-        """What a worker process needs to field this entry (a plain dict): the line-up as player descriptors."""
-        def desc(p):
-            return {"id": p.id, "model": p.model} if p.kind == "net" and p.id.startswith("ckpt:") else {"id": p.id}
+        """What a worker process needs to field this team (a plain dict): the line-up as player descriptors."""
         return {"id": self.id, "name": self.name, "sha": self.sha, "lineup": [desc(p) for p in self.players]}
 
 
+def desc(p):
+    """A player as a worker needs it: its id (a checkpoint that is no player also its model)."""
+    return {"id": p.id, "model": p.model} if p.kind == "net" and p.id.startswith("ckpt:") else {"id": p.id}
+
+
+def side_spec(sid, players, sha=""):
+    """An ad-hoc side of a pickup match (players = PlayerDef or descriptor dicts) for elo.play."""
+    return {"id": sid, "name": "pickup", "sha": sha, "lineup": [p if isinstance(p, dict) else desc(p) for p in players]}
+
+
 class Roster:
-    def __init__(self, entries, aliases):
+    def __init__(self, entries):
         self.entries = entries              # {id: Entry}
-        self.alias = aliases                # {team id: entry id} uniform teams
-        self.by_model = {}
+        self.by_model = {}                  # {model stem: player entry id} of every net player
         for e in entries.values():
-            if e.model:
+            if e.model and e.unit:
                 self.by_model[os.path.splitext(os.path.basename(e.model))[0]] = e.id
+        self.by_run = {}                    # {Lab run name: player entry id} (a net player's origin.run)
+        for e in entries.values():
+            run = e.unit and e.players and (e.players[0].origin or {}).get("run")
+            if run:
+                self.by_run[run] = e.id
+        self._at = {}
 
     def at(self, size):
-        """The entries that can play this size."""
-        return {i: e for i, e in self.entries.items() if size in e.sizes()}
+        """The entries (players and teams) that can play this size."""
+        if size not in self._at:
+            self._at[size] = {i: e for i, e in self.entries.items() if size in e.sizes()}
+        return self._at[size]
+
+    def players_at(self, size):
+        return {i: e for i, e in self.at(size).items() if e.unit}
+
+    def teams_at(self, size):
+        return {i: e for i, e in self.at(size).items() if not e.unit}
 
 
 def _signature():
     sig = []
-    for pat in ("data/players/**/*.json", "data/teams/*.json", "models/*.json", "data/models/*.json",
-                "out_5v5/ckpt/x_*_best.json", "exp/runs/*/status.json"):
+    for pat in ("data/players/**/*.json", "data/teams/*.json", "models/*.json", "data/models/*.json"):
         for f in sorted(glob.glob(os.path.join(ROOT, pat), recursive=True)):
             st = os.stat(f)
             sig.append((f, st.st_mtime_ns, st.st_size))
@@ -131,60 +123,28 @@ def _solo_team(eid, name, players):
 
 def _build():
     db = sd.database()
-    entries, aliases, units_sha = {}, {}, {}
-    owned = set()
+    entries, units_sha = {}, {}
     for p in sorted(db.players.values(), key=lambda p: p.id):
         if p.hidden:
             continue
         eid = "player:" + p.id
-        files = [p.path]
-        if p.kind == "net":
-            files.append(p.model_path)
-        if p.kind == "net":
-            owned.add(os.path.normpath(p.model))
+        files = [p.path] + ([p.model_path] if p.kind == "net" else [])
         e = Entry(eid, "player", p.name, "rl" if p.kind == "net" else "rules", None, file_sha(*files), p.kind, p.model or None)
-        e.players = [p] * 5
-        e.team = _solo_team(eid, p.name, e.players)
+        e.players = [p]
+        e.team = _solo_team(eid, p.name, [p] * 5)          # only to ask which sizes it can play
         entries[eid] = e
-        units_sha[eid] = e.sha
-    # training checkpoints: nets that are no player's net
-    nets = sorted(glob.glob(os.path.join(ROOT, "models", "*.json")))
-    nets += [f for f in sorted(glob.glob(os.path.join(ROOT, "out_5v5", "ckpt", "x_*_best.json"))) if _finished(os.path.basename(f)[2:-10])]
-    seen = set()
-    for f in nets:
-        stem = os.path.basename(f)[:-5]
-        rel = os.path.relpath(f, ROOT)
-        if stem in seen or os.path.normpath(rel) in owned:
-            continue
-        try:
-            with open(f) as fh:
-                if "sizes" not in json.load(fh):
-                    continue
-        except (OSError, ValueError):
-            continue
-        seen.add(stem)
-        eid = "net:" + stem
-        pd = PlayerDef({"id": "ckpt:" + stem, "name": _label(stem), "kind": "net", "model": rel}, ROOT)
-        e = Entry(eid, "net", _label(stem), "rl", None, file_sha(f), "net", rel)
-        e.players = [pd] * 5
-        e.team = _solo_team(eid, e.name, e.players)
-        entries[eid] = e
-        units_sha[eid] = e.sha
+        units_sha[p.id] = e.sha
     for t in sorted(db.teams.values(), key=lambda t: t.id):
         ids = [p.id for p in t.players]
-        if not all("player:" + i in entries for i in ids):
+        if not ids or not all(i in units_sha for i in ids):
             continue                                                    # a player that is not rated (hidden): the team is not either
-        if len(set(ids)) == 1:                                          # five copies of one player: that player's entry
-            solo = entries["player:" + ids[0]]
-            solo.aliases.append(t.id)
-            aliases[t.id] = solo.id
-            continue
         eid = "team:" + t.id
         kinds = {p.kind for p in t.players}
-        e = Entry(eid, "team", t.name, t.league, t, _sha_of(units_sha["player:" + i] for i in ids), "mixed" if len(kinds) > 1 else kinds.pop())
+        e = Entry(eid, "team", t.name, t.league, t, _sha_of(units_sha[i] for i in ids),   # the line-up's player files in order (as before: old results keep counting)
+                  "mixed" if len(kinds) > 1 else kinds.pop())
         e.players = list(t.players)
         entries[eid] = e
-    return Roster(entries, aliases)
+    return Roster(entries)
 
 
 def _sha_of(parts):

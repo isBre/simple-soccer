@@ -1,6 +1,8 @@
 """The local database (SQLite, WAL mode: the web server, the training runner and the background rounds can write at once).
 
-  results   one row per match: size, the two entries (ids and file versions), the side the first one played, goals, seed, engine
+  results   one row per team match: size, the two teams (ids and file versions), the side the first one played, goals, seed, engine
+  pickups   one row per pickup match (random players in random sides): the same columns, a side being the comma-joined ids of its
+            players (a, b) and their file versions (a_sha, b_sha) in the same order
   history   a snapshot of the ratings of one size after a round (the Ranking page's chart), thinned as it ages
   meta      small facts (the machine's name, when the database was created)
 
@@ -20,6 +22,11 @@ CREATE TABLE IF NOT EXISTS results (
   a_sha TEXT NOT NULL, b_sha TEXT NOT NULL, a_side INTEGER NOT NULL, ga INTEGER NOT NULL, gb INTEGER NOT NULL,
   seed INTEGER NOT NULL, engine INTEGER NOT NULL, machine TEXT, stalled INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS results_pair ON results(size, engine, a, b);
+CREATE TABLE IF NOT EXISTS pickups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, size INTEGER NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL,
+  a_sha TEXT NOT NULL, b_sha TEXT NOT NULL, a_side INTEGER NOT NULL, ga INTEGER NOT NULL, gb INTEGER NOT NULL,
+  seed INTEGER NOT NULL, engine INTEGER NOT NULL, machine TEXT, stalled INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS pickups_size ON pickups(size, engine);
 CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, size INTEGER NOT NULL, matches INTEGER NOT NULL, elo TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS history_t ON history(size, t);
@@ -55,48 +62,60 @@ def connect(path=None):
     return conn
 
 
-def add_results(conn, rows):
-    """rows: dicts with size, a, b, a_sha, b_sha, a_side, ga, gb, seed (and optionally stalled, t)."""
+TABLES = ("results", "pickups")
+
+
+def add_results(conn, rows, table="results"):
+    """rows: dicts with size, a, b, a_sha, b_sha, a_side, ga, gb, seed (and optionally stalled, t). table: results | pickups."""
+    assert table in TABLES
     conn.executemany(
-        "INSERT INTO results (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine, machine, stalled) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO " + table + " (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine, machine, stalled) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [(r.get("t") or now(), r["size"], r["a"], r["b"], r["a_sha"], r["b_sha"], r["a_side"], r["ga"], r["gb"], r["seed"],
           r.get("engine", ENGINE), r.get("machine") or machine(), 1 if r.get("stalled") else 0) for r in rows])
     conn.commit()
 
 
 def version(conn):
-    """A number that changes whenever a result is added (the cache key of the ratings)."""
-    return conn.execute("SELECT COALESCE(MAX(id), 0) FROM results").fetchone()[0]
+    """A value that changes whenever a result is added (the cache key of the ratings)."""
+    return tuple(conn.execute("SELECT COALESCE(MAX(id), 0) FROM " + t).fetchone()[0] for t in TABLES)
 
 
-def pairings(conn, size):
-    """The results of one size of the current engine, summed per pairing (and per file version of the two entries): the model
-    fits these, so a refit costs the same with a thousand games as with a million. [{a, b, a_sha, b_sha, n, score, w, d, ga, gb}]  (w / d: wins and draws of a)"""
+def pairings(conn, size, table="results"):
+    """The results of one size of the current engine, summed per pairing (and per file version of the two sides): the model
+    fits these. [{a, b, a_sha, b_sha, n, score, w, d, ga, gb}]  (w / d: wins and draws of a). table: results | pickups (a pickup
+    pairing is one line-up against another: both legs of a pickup, sides swapped, sum into one)."""
+    assert table in TABLES
     cur = conn.execute(
         "SELECT a, b, a_sha, b_sha, COUNT(*) AS n, SUM(CASE WHEN ga > gb THEN 1.0 WHEN ga = gb THEN 0.5 ELSE 0.0 END) AS score, "
         "SUM(ga > gb) AS w, SUM(ga = gb) AS d, SUM(ga) AS ga, SUM(gb) AS gb "
-        "FROM results WHERE size = ? AND engine = ? GROUP BY a, b, a_sha, b_sha", (size, ENGINE))
+        "FROM " + table + " WHERE size = ? AND engine = ? GROUP BY a, b, a_sha, b_sha", (size, ENGINE))
     return [dict(r) for r in cur]
 
 
-def counts(conn):
+def counts(conn, table="results"):
     """{size: (matches of this engine, matches of other engines)}"""
+    assert table in TABLES
     out = {}
-    for r in conn.execute("SELECT size, SUM(engine = ?) AS cur, SUM(engine != ?) AS old FROM results GROUP BY size", (ENGINE, ENGINE)):
+    for r in conn.execute("SELECT size, SUM(engine = ?) AS cur, SUM(engine != ?) AS old FROM " + table + " GROUP BY size", (ENGINE, ENGINE)):
         out[r["size"]] = (int(r["cur"] or 0), int(r["old"] or 0))
     return out
 
 
-def recent(conn, size, n=30):
+def recent(conn, size, n=30, table="results"):
+    assert table in TABLES
     return [dict(r) for r in conn.execute(
-        "SELECT t, a, b, a_sha, b_sha, ga, gb FROM results WHERE size = ? AND engine = ? ORDER BY id DESC LIMIT ?", (size, ENGINE, n))][::-1]
+        "SELECT t, a, b, a_sha, b_sha, ga, gb FROM " + table + " WHERE size = ? AND engine = ? ORDER BY id DESC LIMIT ?", (size, ENGINE, n))][::-1]
 
 
 def last_time(conn, size=None):
-    q, args = "SELECT MAX(t) FROM results WHERE engine = ?", [ENGINE]
-    if size:
-        q, args = q + " AND size = ?", args + [size]
-    return conn.execute(q, args).fetchone()[0]
+    best = None
+    for t in TABLES:
+        q, args = "SELECT MAX(t) FROM " + t + " WHERE engine = ?", [ENGINE]
+        if size:
+            q, args = q + " AND size = ?", args + [size]
+        v = conn.execute(q, args).fetchone()[0]
+        best = v if best is None or (v and v > best) else best
+    return best
 
 
 def add_history(conn, size, matches, elo):

@@ -80,15 +80,27 @@ def elo_table(size=5, ttl=60):
 
 
 def elo_of(name, rows, st=None):
-    """The ladder entry of a run: its best checkpoint (net:x_<run>_best), the net it imports (start:<stem>, old_<tag>), its team."""
+    """The rating of a run: its player's Elo in random pickup sides (every finished run's best checkpoint is a net player,
+    lab/players.py; found by origin.run, else by its net: net:x_<run>_best, start:<stem>, old_<tag>), or its team's (team:<name>)."""
     if name.startswith("team:"):
         ids = [k for k, r in rows.items() if r["kind"] == "team" and r["name"] == name[5:]]
     elif name.startswith("start:"):
         ids = ["net:" + name[6:]]
     else:
-        ids = ["net:" + lab.tag_of(name, st) + "_best", "net:" + name]
-    r = next((rows[i] for i in ids if i in rows), None)
-    return {k: r.get(k) for k in ("id", "elo", "se", "lo", "hi", "rank", "games", "placed", "w", "d", "l", "gf", "ga", "agf", "aga", "agf_se", "aga_se", "stored")} if r else None
+        try:
+            from elo import roster
+            by_run = roster.get().by_run.get(name)
+        except Exception:
+            by_run = None
+        ids = [by_run, "net:" + lab.tag_of(name, st) + "_best", "net:" + name]
+    r = next((rows[i] for i in ids if i and i in rows), None)
+    if not r:
+        return None
+    out = {k: r.get(k) for k in ("id", "elo", "se", "lo", "hi", "rank", "games", "placed", "w", "d", "l", "gf", "ga", "agf", "aga", "agf_se", "aga_se", "stored")}
+    pid = r.get("via") or r.get("id")
+    if pid and pid.startswith("player:"):
+        out.update({"player": pid, "player_name": r.get("name")})
+    return out
 
 
 OPERATIONAL = ("ckpt_every", "fast_every", "elo_pairs", "fast_rules", "learn_threads", "envs_per_worker", "trainer_fg")   # how fast it trains, not what it learns

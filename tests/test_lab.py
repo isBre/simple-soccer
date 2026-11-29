@@ -6,9 +6,16 @@
   setup        the run page's Setup tab (lab/dashboard.py training_setup) tells the truth: each observation layout's blocks
                (rl/selfplay_args.py OBS_LAYOUT) add up to the numbers the real features give, block by block; every reward option
                has its group, who gets it and when; every tuning setting is a real option
+  players      every run is a player (lab/players.py): a finished run's best checkpoint becomes a named net player (model copied
+               to models/), promoting it again keeps the name and swaps the net, a running run gets none, names never collide,
+               and a dry run writes nothing
 
   python3 tests/test_lab.py"""
+import json
+import os
+import shutil
 import sys
+import tempfile
 
 from lab import tracker
 
@@ -42,6 +49,7 @@ def main():
     ok &= check("validation", not errs and all(bad), "stages valid together%s; refused: %s" % (
         " (" + "; ".join(errs) + ")" if errs else "", " | ".join(b[0] for b in bad if b)))
     ok &= setup_check()
+    ok = test_players() and ok
     print("TOTAL -> %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -79,6 +87,49 @@ def setup_check():
     bad += ["unknown options " + ", ".join(params + keys)] if params or keys else []
     bad += ["unknown groups " + ", ".join(groups)] if groups else []
     return check("setup", not bad, "; ".join(bad) or "%d layouts match their features, %d reward terms described" % (len(sa.OBS_LAYOUT), len(dashboard.REWARD_INFO)))
+
+
+def test_players():
+    from lab import players
+    root = tempfile.mkdtemp(prefix="lab_players_")
+    bad = []
+    try:
+        def put(rel, d):
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w") as f:
+                json.dump(d, f)
+        put("data/players/nets/anton_richter.json", {"id": "anton_richter", "name": "Anton Richter", "kind": "net",
+                                                     "model": "models/x_old_best.json", "origin": {"run": "old"}})
+        put("models/x_old_best.json", {"sizes": [46, 10], "v": 1})
+        put("models/t48_u100.json", {"sizes": [46, 10]})
+        for run, state, v in (("alpha", "done", 1), ("beta", "regressed", 2), ("gamma", "running", 3), ("old", "done", 1)):
+            put("exp/runs/%s/status.json" % run, {"state": state, "spec": {"size": 3 if run == "alpha" else 5, "notes": "why " + run, "start": "x.pt"}})
+            put("out_5v5/ckpt/x_%s_best.json" % run, {"sizes": [46, 10], "v": v})
+        dry = players.sync(root, dry_run=True)
+        made = {x["run"] or x["model"]: x for x in dry}
+        if os.path.exists(os.path.join(root, "models", "x_alpha_best.json")) or len(players.players(root)) != 1:
+            bad.append("the dry run wrote files")
+        if set(made) != {"alpha", "beta", "old", "models/t48_u100.json"} or made["old"]["action"] != "same":
+            bad.append("candidates %s" % {k: v["action"] for k, v in made.items()})
+        real = players.sync(root, dry_run=False)
+        if [(x["run"], x["name"]) for x in real] != [(x["run"], x["name"]) for x in dry]:
+            bad.append("the dry run promised other names")
+        ps = {p["id"]: p for p in players.players(root)}
+        alpha = ps.get(made["alpha"]["id"], {})
+        if alpha.get("model") != "models/x_alpha_best.json" or not os.path.exists(os.path.join(root, "models", "x_alpha_best.json")) \
+                or alpha.get("origin", {}).get("run") != "alpha" or alpha.get("origin", {}).get("size") != 3 or "why alpha" not in alpha.get("description", ""):
+            bad.append("alpha's player %s" % alpha)
+        if len({p["name"] for p in ps.values()}) != len(ps) or players.player_of("alpha", root) != alpha.get("id") or players.player_of("gamma", root):
+            bad.append("names or player_of")
+        put("out_5v5/ckpt/x_alpha_best.json", {"sizes": [46, 10], "v": 9})
+        again = players.promote("alpha", root=root)
+        with open(os.path.join(root, "models", "x_alpha_best.json")) as f:
+            swapped = json.load(f).get("v") == 9
+        if again["action"] != "updated" or again["id"] != alpha.get("id") or not swapped or len(players.players(root)) != len(ps):
+            bad.append("promoting again %s" % again)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return check("players", not bad, "; ".join(bad) or "%d players made, names unique, promoting again swaps the net" % sum(1 for x in real if x["action"] == "created"))
 
 
 if __name__ == "__main__":

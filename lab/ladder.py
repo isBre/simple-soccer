@@ -1,27 +1,28 @@
-"""The Lab's view of the ratings (elo/, docs/ratings.md): the experiment ladder is this machine's 5v5 ratings. The ratings
-themselves (who is rated, the model, the database in local/elo.db, the rounds) live in elo/; this module keeps what the Lab, the
-runner and lab.py ask for:
+"""The Lab's view of the ratings (elo/, docs/ratings.md). The ratings themselves (who is rated, the model, the database in
+local/elo.db, the rounds) live in elo/; this module keeps what the Lab, the runner and lab.py ask for:
 
-  rows()           the 5v5 ratings by entry id (also under "net:<stem>" for a net that is a player's: jit8_best is Jasper Klein)
+  rows()           the ratings of a size by entry id (also under "net:<stem>" for a player's net: x_<run>_best is the run's player)
   ranking()        the Ranking page's table (lab/dashboard.py /api/ranking, lab.py ranking)
-  estimate()       the estimated Elo of a checkpoint during training: it plays placed entries of the size it trains (default 5v5)
-                   and only its own rating and goal strengths are fitted, everyone else's held fixed (not stored in the
-                   ratings): one line in exp/elo_estimates.jsonl (with its size)
+  estimate()       the estimated Elo of a checkpoint during training, on the player-Elo scale: it plays pickups of the size it
+                   trains (it is in every match, the others are placed players) until its 95% interval is within ±EST_CI, and
+                   only its own rating and goal strengths are fitted, everyone else's held fixed (not stored in the ratings):
+                   one line in exp/elo_estimates.jsonl (with its size)
   estimates()      the stored estimates
-  round            python3 lab/ladder.py round [--size 5] [--pairs 8] [--workers 3]: rounds of the ratings (elo.api.play_round)
+  round            python3 lab/ladder.py round [--size 5] [--kind pickup|team] [--pairs 8] [--workers 3]: rounds of the ratings
 
-Entries: player:<id> (every player, rule-based or net), team:<id> (teams; one player five times = that player's numbers),
-net:<stem> (training checkpoints: models/*.json that is no player's net, the best checkpoint of every finished run).
-Estimates before 2026-11-27 were made against the old team ladder (exp/ladder.jsonl, archived): another scale.
+Entries: player:<id> (every player, rule-based or a net; every finished run is a net player, lab/players.py), rated from pickups
+(random sides); team:<id> (every team), rated from its own team matches. Estimates before 2026-11-27 were made against the old team
+ladder, those before 2026-11-29 as five copies against the ratings of that time: other scales.
 
-  python3 lab/ladder.py roster | round | ratings | estimate --model M --tag T --update U [--pairs 12] [--size 5]"""
+  python3 lab/ladder.py roster | round | ratings | estimate --model M --tag T --update U [--ci 200] [--size 5]"""
 import argparse
 import json
+import math
 import os
 import random
 import time
 
-from elo import DURATION, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, roster as elo_roster
+from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, roster as elo_roster
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -29,12 +30,16 @@ EXP = os.path.join(ROOT, "exp")
 SIZE = 5                          # the experiments are 5v5 (the curriculum will add sizes)
 PROTOCOL = "ladder/5v5/" + ELO_PROTOCOL
 ESTIMATES = os.path.join(EXP, "elo_estimates.jsonl")
-EST_PAIRS = 12                    # pairs per estimate (2 matches each): about ±140 Elo at 95%
+EST_CI = 200.0                    # an estimate plays until its 95% interval is within ± this (Elo) ...
+EST_MAX = 800                     # ... or this many matches are played (5v5: ~360 matches for ±200, est_matches)
+EST_BATCH = 24                    # pickups per batch (2 matches each) between two looks at the interval
+PLACE_CI = 200.0                  # a run's new player is placed until its 95% interval is within ± this ...
+PLACE_MAX = 800                   # ... or this many matches
 __all__ = ["DURATION", "MAX_TICKS", "PLACEMENT", "rows", "ranking", "estimate", "estimates"]
 
 
 def rows(size=SIZE):
-    """{entry id: table row} of the ratings (elo.api.table), with aliases: a uniform team's id and "net:<stem>" for players' nets."""
+    """{entry id: table row} of the ratings (elo.api.table), with "net:<stem>" aliases for the players' nets (x_<run>_best: the run's player)."""
     out = {x["id"]: x for x in elo_api.table(size)}
     ros = elo_roster.get()
     for stem, eid in ros.by_model.items():
@@ -50,66 +55,94 @@ def ranking(size=SIZE):
     return r
 
 
-def _summarise(recs, r):
-    opp = [(x["b"], x["ga"], x["gb"]) for x in recs]
-    rat, gm = r.rat, r.gm
-    elo, se = model.rating_vs_fixed([rat[o]["elo"] for o, _, _ in opp], [1.0 if gf > ga else 0.5 if gf == ga else 0.0 for _, gf, ga in opp])
-    att = model.strength_vs_fixed([gm["mu"] - gm["def"][o][0] for o, _, _ in opp], [gf for _, gf, _ in opp], +1)
-    dfn = model.strength_vs_fixed([gm["mu"] + gm["att"][o][0] for o, _, _ in opp], [ga for _, _, ga in opp], -1)
-    w = sum(1 for _, gf, ga in opp if gf > ga)
-    d = sum(1 for _, gf, ga in opp if gf == ga)
+def _summarise(games, r, size):
+    """The estimate from pickups the checkpoint played with everyone else's ratings held fixed. games: [(mates, opps, gf, ga)]
+    (player entry ids; gf / ga: goals of the checkpoint's side). Its Elo (logit of a match = (x + mates - opps) / N on the
+    pinned scale) and its attack / defence (a side's are the mean of its players')."""
+    rat, gm, w = r.rat, r.gm, 1.0 / size
+    th = {i: (v["elo"] - BASE) / K for i, v in rat.items()}
+    offs = [(sum(th[m] for m in mates) - sum(th[o] for o in opps)) * w for mates, opps, _, _ in games]
+    scores = [1.0 if gf > ga else 0.5 if gf == ga else 0.0 for _, _, gf, ga in games]
+    elo, se = model.rating_with_offsets(offs, scores, w)
+    att = model.strength_vs_fixed([gm["mu"] + w * (sum(gm["att"][m][0] for m in mates) - sum(gm["def"][o][0] for o in opps)) for mates, opps, _, _ in games],
+                                  [gf for _, _, gf, _ in games], +1, w)
+    dfn = model.strength_vs_fixed([gm["mu"] + w * (sum(gm["att"][o][0] for o in opps) - sum(gm["def"][m][0] for m in mates)) for mates, opps, _, _ in games],
+                                  [ga for _, _, _, ga in games], -1, w)
+    nw = sum(1 for s in scores if s == 1.0)
+    nd = sum(1 for s in scores if s == 0.5)
+    n = len(games)
     return {"elo": round(elo, 1), "se": round(se, 1), "lo": round(elo - 1.96 * se, 1), "hi": round(elo + 1.96 * se, 1),
-            **{k: (round(v, 3) if v is not None else None) for k, v in model.adjusted_goals(gm, att, dfn).items()},
-            "games": len(opp), "w": w, "d": d, "l": len(opp) - w - d,
-            "raw_gf": round(sum(gf for _, gf, _ in opp) / len(opp), 3), "raw_ga": round(sum(ga for _, _, ga in opp) / len(opp), 3)}
+            **{k: (round(v, 3) if v is not None else None) for k, v in model.adjusted_goals(gm, att, dfn, w=w).items()},
+            "games": n, "w": nw, "d": nd, "l": n - nw - nd,
+            "raw_gf": round(sum(g[2] for g in games) / n, 3), "raw_ga": round(sum(g[3] for g in games) / n, 3)}
 
 
-def checkpoint_spec(model_path, eid, name):
-    """A net checkpoint as an entry spec for elo.play (five copies of the net)."""
+def checkpoint_desc(model_path):
+    """A net checkpoint that is no player, as a player descriptor for elo.play."""
     full = model_path if os.path.isabs(model_path) else os.path.join(ROOT, model_path)
     rel = os.path.relpath(full, ROOT)
-    return {"id": eid, "name": name, "sha": elo_roster.file_sha(full), "lineup": [{"id": "ckpt:" + os.path.basename(rel)[:-5], "model": rel}] * 5}
+    return {"id": "ckpt:" + os.path.basename(rel)[:-5], "model": rel}
 
 
-def estimate(model_path, tag, update, pairs=EST_PAIRS, workers=3, seed=None, path=ESTIMATES, size=SIZE):
-    """Estimated Elo of a checkpoint during training: it plays `pairs` placed entries of `size` (2 matches each, sides swapped) and only
-    its own rating is fitted, everyone else's held at their current ratings (nothing is stored in the ratings). Opponents are mixed:
-    the first half spread over the whole ranking (one random entry from each slice), the second half near the rating that first
-    half gave (drawn with weight p(1-p): close games tell the most). Goals are adjusted with the ratings' goal model."""
+def est_matches(ci, size, draws=0.37):
+    """About how many pickups it takes to estimate one player of a side of `size` to ±ci (95%): a match tells (1/N)^2 p(1-p) about
+    it (p ~ 1/2, a draw a little less)."""
+    info = (1.96 * K / ci) ** 2
+    return int(math.ceil(info / ((1.0 / size) ** 2 * 0.25 * (1 - draws / 2))))
+
+
+def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3, seed=None, path=ESTIMATES, size=SIZE):
+    """Estimated Elo of a checkpoint during training, on the scale of player Elo: it plays pickups of `size` (random sides; it is
+    in every match, the 2N-1 others drawn evenly from the placed players) until its 95% interval is within ±ci or max_matches
+    are played, and only its own rating is fitted, everyone else's held at their current ratings (nothing is stored in the
+    ratings). A player is a fifth of a 5v5 side, so this takes hundreds of matches at 5v5 (est_matches) and few at 1v1 or 2v2."""
     t0 = time.time()
     r = elo_api.ratings(size)
     ros = r.ros
-    placed = sorted([i for i, v in r.rat.items() if v["games"] >= PLACEMENT], key=lambda i: r.rat[i]["elo"])
-    if not placed:
-        raise SystemExit("the %dv%d ratings have no placed entries yet: python3 -m elo init" % (size, size))
-    me = checkpoint_spec(model_path, "est:%s_u%d" % (tag, update), "%s u%d" % (tag, update))
+    placed = sorted(i for i in ros.players_at(size) if r.rat[i]["placed"])
+    if len(placed) < 2 * size - 1:
+        raise SystemExit("the %dv%d ratings have too few placed players for pickups: python3 -m elo init" % (size, size))
+    me = checkpoint_desc(model_path)
     rng = random.Random(seed if seed is not None else hash((tag, update)) & 0xFFFFFFFF)
-    pairs = min(pairs, len(placed))
-    n1 = max(1, pairs // 2)
-    first = list(dict.fromkeys(placed[min(len(placed) - 1, int((k + rng.random()) * len(placed) / n1))] for k in range(n1)))
-    recs = play.play([(me, ros.entries[o].spec(), size, rng.randrange(1, 1 << 31)) for o in first], workers)
-    if pairs > len(first):
-        mid = _summarise(recs, r)["elo"]
-        left = [o for o in placed if o not in first]
-        chosen = []
-        while left and len(first) + len(chosen) < pairs:
-            wts = [max(1e-6, (lambda p: p * (1 - p))(1.0 / (1.0 + 10 ** ((r.rat[o]["elo"] - mid) / 400.0)))) for o in left]
-            x, acc = rng.random() * sum(wts), 0.0
-            for o, wgt in zip(left, wts):
-                acc += wgt
-                if acc >= x:
-                    break
-            chosen.append(o)
-            left.remove(o)
-        recs += play.play([(me, ros.entries[o].spec(), size, rng.randrange(1, 1 << 31)) for o in chosen], workers)
-    out = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "protocol": "estimate/ladder/%dv%d/%s" % (size, size, ELO_PROTOCOL), "tag": tag,
-           "run": tag[2:] if tag.startswith("x_") else tag, "update": update, "size": size, "model": me["lineup"][0]["model"], "sha": me["sha"], **_summarise(recs, r),
-           "seconds": round(time.time() - t0, 1), "ladder_matches": r.matches,
-           "matches": [{"opp": x["b"], "opp_elo": round(r.rat[x["b"]]["elo"]), "gf": x["ga"], "ga": x["gb"], "side": x["a_side"], "seed": x["seed"]} for x in recs]}
+    even = {i: {"se": 1.0} for i in placed}
+    games, log_matches, out = [], [], None
+    while len(games) < max_matches:
+        k = max(1, min(EST_BATCH, (max_matches - len(games) + 1) // 2))
+        jobs = elo_api.pickup_jobs(ros, even, size, k, rng, focus=me, pool=placed)
+        recs = play.play([j[:4] for j in jobs], workers)
+        for q, j in enumerate(jobs):
+            A, B = j[4], j[5]
+            mine, other = (A, B) if me["id"] in A else (B, A)
+            mates = [m for m in mine if m != me["id"]]
+            for x in recs[2 * q:2 * q + 2]:
+                gf, ga = (x["ga"], x["gb"]) if mine is A else (x["gb"], x["ga"])
+                games.append((mates, other, gf, ga))
+                side = x["a_side"] if mine is A else 1 - x["a_side"]
+                log_matches.append({"mates": mates, "opps": other, "opp": " + ".join(ros.entries[o].name for o in other),
+                                    "opp_elo": round(sum(r.rat[o]["elo"] for o in other) / len(other)),
+                                    "mates_elo": round(sum(r.rat[m]["elo"] for m in mates) / len(mates)) if mates else None,
+                                    "gf": gf, "ga": ga, "side": side, "seed": x["seed"]})
+        out = _summarise(games, r, size)
+        if 1.96 * out["se"] <= ci:
+            break
+    out = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "protocol": "estimate/pickup/%dv%d/%s" % (size, size, ELO_PROTOCOL), "tag": tag,
+           "run": tag[2:] if tag.startswith("x_") else tag, "update": update, "size": size, "model": me["model"],
+           "sha": elo_roster.file_sha(os.path.join(ROOT, me["model"])), **out, "ci_target": ci,
+           "seconds": round(time.time() - t0, 1), "ladder_matches": r.matches, "matches": log_matches}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a") as f:
         f.write(json.dumps(out) + "\n")
     return out
+
+
+def place(run, size=SIZE, ci=PLACE_CI, max_matches=PLACE_MAX, workers=3):
+    """A finished run: promote() its best checkpoint to its player, then pickups of `size` with it in every match until its 95%
+    interval is within ±ci (elo.api.place). {"player": promote's answer, elo, se, games} (no elo if it cannot play the size)."""
+    from lab import players
+    pr = players.promote(run)
+    elo_roster.get(force=True)
+    v = elo_api.place("player:" + pr["id"], size, ci, max_matches, workers=workers) or {}
+    return {"player": pr, "elo": v.get("elo"), "se": v.get("se"), "games": v.get("games")}
 
 
 def estimates(path=ESTIMATES, run=None):
@@ -137,14 +170,23 @@ def main():
     p.add_argument("--pairs", type=int, default=8)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--size", type=int, default=None, help="default: the size that needs it most")
+    p.add_argument("--kind", choices=["pickup", "team"], default=None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--rounds", type=int, default=1)
     sub.add_parser("ratings")
+    p = sub.add_parser("place", help="a finished run: its best checkpoint becomes its player (lab/players.py), placed by pickups")
+    p.add_argument("--run", required=True)
+    p.add_argument("--size", type=int, default=SIZE)
+    p.add_argument("--ci", type=float, default=PLACE_CI)
+    p.add_argument("--max-matches", type=int, default=PLACE_MAX)
+    p.add_argument("--workers", type=int, default=3)
     p = sub.add_parser("estimate", help="estimated Elo of one checkpoint (not added to the ratings)")
     p.add_argument("--model", required=True)
     p.add_argument("--tag", required=True)
     p.add_argument("--update", type=int, required=True)
-    p.add_argument("--pairs", type=int, default=EST_PAIRS)
+    p.add_argument("--ci", type=float, default=EST_CI, help="stop once the 95%% interval is within ± this (Elo)")
+    p.add_argument("--max-matches", type=int, default=EST_MAX)
+    p.add_argument("--pairs", type=int, default=0, help="ignored (callers from before the pickup estimate)")
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--out", default=ESTIMATES)
@@ -155,10 +197,14 @@ def main():
             print("%-40s %-7s sizes %s %s" % (i, e.kind, "".join(map(str, e.sizes())), e.model or ""))
     elif a.cmd == "round":
         for k in range(a.rounds):
-            r = elo_api.play_round(a.pairs, a.workers, a.size, None if a.seed is None else a.seed + k)
+            r = elo_api.play_round(a.pairs, a.workers, a.size, None if a.seed is None else a.seed + k, kind=a.kind)
             print("round %d: %s %d matches in %.0f s" % (k + 1, "%dv%d" % (r["size"], r["size"]) if r["size"] else "-", r["matches"], r["seconds"]), flush=True)
+    elif a.cmd == "place":
+        r = place(a.run, a.size, a.ci, a.max_matches, a.workers)
+        print(("%(action)s %(name)s (%(id)s): " % r["player"]) + ("%.0f ± %.0f at %dv%d after %d games" % (r["elo"], 1.96 * r["se"], a.size, a.size, r["games"])
+                                                               if r.get("elo") is not None else "not rated at %dv%d" % (a.size, a.size)))
     elif a.cmd == "estimate":
-        r = estimate(a.model, a.tag, a.update, a.pairs, a.workers, a.seed, os.path.abspath(a.out), a.size)
+        r = estimate(a.model, a.tag, a.update, a.ci, a.max_matches, a.workers, a.seed, os.path.abspath(a.out), a.size)
         print(json.dumps({k: v for k, v in r.items() if k != "matches"}))
     else:
         print(json.dumps(ranking(), indent=1, default=float))

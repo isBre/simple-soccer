@@ -230,7 +230,8 @@ def team_list():
 
 
 def rankings(size):
-    """The Rankings page of one size: players and teams of the game (training checkpoints are the Lab's), rated on this machine."""
+    """The Rankings page of one size: players (their Elo in random pickup sides; every finished Lab run is a net player) and teams
+    (their own Elo from team matches), rated on this machine: two separate lists."""
     from elo import api as elo_api
     rk = elo_api.ranking(size)
     pl, tm = [], []
@@ -243,13 +244,14 @@ def rankings(size):
         rows.sort(key=lambda r: (r["games"] == 0, -r["elo"], r["name"]))      # rated first, unrated by name at the end
         for k, r in enumerate(rows):
             r["rank"] = k + 1
-    return {"size": size, "matches": rk["matches"], "last": rk["last"], "players": pl, "teams": tm}
+    return {"size": size, "matches": rk["matches"], "pickups": rk.get("pickups"), "team_matches": rk.get("team_matches"), "last": rk["last"],
+            "players": pl, "teams": tm}
 
 
 def _page_row(x):
     return {"name": x["name"], "elo": round(x["elo"]), "pm": round(1.96 * x["se"]), "games": x["games"], "placed": x["placed"],
             "w": x["w"], "d": x["d"], "l": x["l"], "agf": None if x["agf"] is None else round(x["agf"], 2),
-            "aga": None if x["aga"] is None else round(x["aga"], 2), "bonus": None if x["bonus"] is None else round(x["bonus"])}
+            "aga": None if x["aga"] is None else round(x["aga"], 2), "run": x.get("run")}
 
 
 def players_algorithms():

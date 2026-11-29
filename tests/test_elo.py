@@ -1,14 +1,15 @@
 """The ratings (elo/) on made-up results drawn from known strengths (no match is simulated; a few seconds):
 
-  players     the fit recovers the players' strengths on the pinned scale (the average rule-based player = 1500)
-  bonus       a team's bonus over the average of its players is recovered when it is real, and stays near 0 when it is not
+  players     player Elo from pickups (random sides of 3): strengths recovered on the pinned scale (rule-based average 1500)
+  teams       team Elo from team matches: recovered, and nothing a player does in pickups changes it (separate ratings)
   intervals   intervals shrink with more games and do not carry the uncertainty of where the whole scale sits
-  pinned      adding a new entry with its games does not move the scale (the rule-based average stays 1500, the others barely move)
-  stale       results whose files changed (another sha) stop counting
-  goals       the goals model recovers attack / defence strengths; adjusted goals do not depend on who an entry happened to meet
-  estimate    rating_vs_fixed / strength_vs_fixed (the estimated Elo during training) recover a rating and goals
+  pinned      adding a strong new player with its pickups does not move the scale
+  stale       pickups and team results whose files changed (another sha) stop counting
+  goals       the goals model recovers attack / defence strengths of players (from pickups) and of teams
+  estimate    rating_with_offsets / strength_vs_fixed (the estimated Elo during training: one player in pickups) recover it
   database    two processes writing at once lose nothing; the rating history is thinned as it ages
-  schedule    an entry without games is paired first (placement)
+  schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
+              without games is paired first
 
   python3 tests/test_elo.py"""
 import math
@@ -21,6 +22,7 @@ import tempfile
 from elo import BASE, db, model, schedule
 
 FAILS = []
+N = 3                              # the team size of the made-up pickups
 
 
 def check(name, ok, detail=""):
@@ -30,18 +32,13 @@ def check(name, ok, detail=""):
 
 
 class FakeEntry:
-    def __init__(self, eid, sub, comp=None, bonus=False, sha="x"):
-        self.id, self.sub, self.sha = eid, sub, sha
-        self.unit = comp is None
-        self.bonus = bonus
-        self.kind = "team" if bonus else "player"
-        self._comp = comp
-
-    def compose(self, size):
-        return {self.id: 1.0} if self.unit else dict(self._comp)
+    def __init__(self, eid, sub, kind="player", sha="x"):
+        self.id, self.sub, self.sha, self.kind = eid, sub, sha, kind
+        self.unit = kind == "player"
+        self.pid = eid.split(":", 1)[1]
 
     def sizes(self):
-        return [3]
+        return [N]
 
 
 class FakeRoster:
@@ -51,20 +48,50 @@ class FakeRoster:
     def at(self, size):
         return dict(self.entries)
 
+    def players_at(self, size):
+        return {i: e for i, e in self.entries.items() if e.unit}
 
-def made_up(strength, bonus, entries, pairs, seed=1, draws=0.15):
-    """Summed pairings drawn from true strengths (Elo) and team bonuses: [{a, b, a_sha, b_sha, n, score, w, d, ga, gb}]."""
+    def teams_at(self, size):
+        return {i: e for i, e in self.entries.items() if not e.unit}
+
+
+def outcome(rng, d_elo, draws):
+    p = 1.0 / (1.0 + 10 ** (-d_elo / 400.0))
+    if rng.random() < draws:
+        return 0.5
+    return 1.0 if rng.random() < (p - draws / 2) / (1 - draws) else 0.0
+
+
+def made_up_pickups(strength, matches, seed=1, draws=0.3, focus=None):
+    """Summed pickup pairings ({a, b: comma-joined player ids, a_sha, b_sha, n, score, w, d, ga, gb}) from true player strengths:
+    random sides of N, P(A wins) from the mean strengths of the sides."""
     rng = random.Random(seed)
-    true = {}
-    for e in entries:
-        true[e.id] = sum(w * strength[u] for u, w in e.compose(3).items()) + bonus.get(e.id, 0.0)
-    ids = [e.id for e in entries]
+    ids = sorted(strength)
     agg = {}
-    for _ in range(pairs):
+    for _ in range(matches):
+        pick = rng.sample([i for i in ids if i != focus], 2 * N - (1 if focus else 0)) + ([focus] if focus else [])
+        rng.shuffle(pick)
+        A, B = sorted(pick[:N]), sorted(pick[N:])
+        s = outcome(rng, sum(strength[i] for i in A) / N - sum(strength[i] for i in B) / N, draws)
+        key = (",".join(A), ",".join(B))
+        g = agg.setdefault(key, {"a": key[0], "b": key[1], "a_sha": ",".join("x" * N), "b_sha": ",".join("x" * N),
+                                 "n": 0, "score": 0.0, "w": 0, "d": 0, "ga": 0, "gb": 0})
+        g["n"] += 1
+        g["score"] += s
+        g["w"] += s == 1.0
+        g["d"] += s == 0.5
+        g["ga"] += 1 if s == 1.0 else 0
+        g["gb"] += 1 if s == 0.0 else 0
+    return list(agg.values())
+
+
+def made_up_teams(strength, matches, seed=1, draws=0.15):
+    rng = random.Random(seed)
+    ids = sorted(strength)
+    agg = {}
+    for _ in range(matches):
         a, b = rng.sample(ids, 2)
-        p = 1.0 / (1.0 + 10 ** ((true[b] - true[a]) / 400.0))
-        r = rng.random()
-        s = 0.5 if r < draws else (1.0 if rng.random() < (p - draws / 2) / (1 - draws) else 0.0)
+        s = outcome(rng, strength[a] - strength[b], draws)
         g = agg.setdefault((a, b), {"a": a, "b": b, "a_sha": "x", "b_sha": "x", "n": 0, "score": 0.0, "w": 0, "d": 0, "ga": 0, "gb": 0})
         g["n"] += 1
         g["score"] += s
@@ -72,61 +99,93 @@ def made_up(strength, bonus, entries, pairs, seed=1, draws=0.15):
         g["d"] += s == 0.5
         g["ga"] += 1 if s == 1.0 else 0
         g["gb"] += 1 if s == 0.0 else 0
-    return list(agg.values()), true
+    return list(agg.values())
 
 
-def world(extra_bonus=80.0):
-    strength = {"p%d" % i: 1300.0 + 50.0 * i for i in range(10)}           # rule-based players, mean 1525
-    units = [FakeEntry(u, "rules") for u in strength]
-    teams = [FakeEntry("t_plus", "mixed", {"p2": 0.4, "p5": 0.3, "p8": 0.3}, bonus=True),
-             FakeEntry("t_zero", "mixed", {"p1": 0.5, "p6": 0.5}, bonus=True)]
-    return strength, {"t_plus": extra_bonus}, units + teams
+def players_world(n=24):
+    strength = {"p%d" % i: 1200.0 + 600.0 * i / (n - 1) for i in range(n)}      # rule-based players
+    return strength, [FakeEntry("player:" + i, "rules") for i in strength]
 
 
-def test_players_and_bonus():
-    strength, bonus, entries = world()
-    groups, true = made_up(strength, bonus, entries, 20000)
-    rat = model.fit(FakeRoster(entries), 3, groups)
+def teams_world():
+    strength = {"team:t%d" % i: 1300.0 + 60.0 * i for i in range(8)}
+    return strength, [FakeEntry(i, "rules", kind="team") for i in strength]
+
+
+def test_players():
+    strength, ents = players_world()
+    ros = FakeRoster(ents)
+    pk = model.valid_pickups(ros, N, made_up_pickups(strength, 30000))
+    rat = model.fit_players(ros, N, pk)
     centre = sum(strength.values()) / len(strength)
-    err = max(abs(rat[u]["elo"] - (strength[u] - centre + BASE)) for u in strength)
-    check("players: strengths recovered on the pinned scale", err < 40, "max error %.0f Elo" % err)
-    mean = sum(rat[u]["elo"] for u in strength) / len(strength)
+    err = max(abs(rat["player:" + u]["elo"] - (strength[u] - centre + BASE)) for u in strength)
+    check("players: strengths recovered from random sides", err < 60, "max error %.0f Elo" % err)
+    mean = sum(rat["player:" + u]["elo"] for u in strength) / len(strength)
     check("players: the rule-based average is pinned at 1500", abs(mean - BASE) < 1e-6, "%.3f" % mean)
-    check("bonus: a real team bonus is recovered", 40 < rat["t_plus"]["bonus"] < 120, "%.0f (true 80)" % rat["t_plus"]["bonus"])
-    check("bonus: no bonus stays near 0", abs(rat["t_zero"]["bonus"]) < 30, "%.0f (true 0)" % rat["t_zero"]["bonus"])
+    games = rat["player:p5"]["games"]
+    check("players: a player's games are the pickups it played in", 0.8 * 30000 * 2 * N / 24 < games < 1.2 * 30000 * 2 * N / 24, "%d" % games)
+
+
+def test_teams():
+    ts, tents = teams_world()
+    ps, pents = players_world()
+    ros = FakeRoster(tents + pents)
+    groups = model.valid_groups(ros, N, made_up_teams(ts, 6000))
+    rat = model.fit_teams(ros, N, groups)
+    centre = sum(ts.values()) / len(ts)
+    err = max(abs(rat[t]["elo"] - (ts[t] - centre + BASE)) for t in ts)
+    check("teams: their own ratings recovered", err < 40, "max error %.0f Elo" % err)
+    pk = model.valid_pickups(ros, N, made_up_pickups(ps, 3000))
+    again = model.fit_teams(ros, N, groups)
+    moved = max(abs(again[t]["elo"] - rat[t]["elo"]) for t in ts)
+    check("teams: pickups do not enter the team ratings", moved == 0 and not set(model.fit_players(ros, N, pk)) & set(ts), "moved %.1f" % moved)
 
 
 def test_intervals():
-    strength, bonus, entries = world()
-    few = model.fit(FakeRoster(entries), 3, made_up(strength, bonus, entries, 600)[0])
-    many = model.fit(FakeRoster(entries), 3, made_up(strength, bonus, entries, 6000)[0])
-    a, b = 1.96 * few["p5"]["se"], 1.96 * many["p5"]["se"]
-    check("intervals: shrink with more games", b < 0.5 * a, "±%.0f (600 games) -> ±%.0f (6000 games)" % (a, b))
-    check("intervals: no level-of-the-scale uncertainty in them", b < 60, "±%.0f" % b)
+    strength, ents = players_world()
+    ros = FakeRoster(ents)
+    few = model.fit_players(ros, N, model.valid_pickups(ros, N, made_up_pickups(strength, 1500)))
+    many = model.fit_players(ros, N, model.valid_pickups(ros, N, made_up_pickups(strength, 15000)))
+    a, b = 1.96 * few["player:p5"]["se"], 1.96 * many["player:p5"]["se"]
+    check("intervals: shrink with more games", b < 0.5 * a, "±%.0f (1500 pickups) -> ±%.0f (15000 pickups)" % (a, b))
+    check("intervals: no level-of-the-scale uncertainty in them", b < 120, "±%.0f" % b)
+    tiny = model.fit_players(ros, N, model.valid_pickups(ros, N, made_up_pickups(strength, 100)))
+    check("intervals: placed once within PLAYER_CI", many["player:p5"]["placed"] and not tiny["player:p5"]["placed"],
+          "±%.0f after 100 pickups" % (1.96 * tiny["player:p5"]["se"]))
 
 
 def test_pinned():
-    strength, bonus, entries = world()
-    groups, _ = made_up(strength, bonus, entries, 8000, seed=2)
-    before = model.fit(FakeRoster(entries), 3, groups)
-    strength2 = dict(strength, newnet=1900.0)
-    entries2 = entries + [FakeEntry("newnet", "net")]
-    extra, _ = made_up(strength2, bonus, entries2, 3000, seed=3)
-    extra = [g for g in extra if "newnet" in (g["a"], g["b"])]
-    after = model.fit(FakeRoster(entries2), 3, groups + extra)
-    moved = max(abs(after[u]["elo"] - before[u]["elo"]) for u in strength)
-    mean = sum(after[u]["elo"] for u in strength) / len(strength)
-    check("pinned: a strong new entry does not move the scale", abs(mean - BASE) < 1e-6 and moved < 15,
+    strength, ents = players_world()
+    ros = FakeRoster(ents)
+    pk = made_up_pickups(strength, 12000, seed=2)
+    before = model.fit_players(ros, N, model.valid_pickups(ros, N, pk))
+    strength2 = dict(strength, newnet=2100.0)
+    ros2 = FakeRoster(ents + [FakeEntry("player:newnet", "net")])
+    extra = made_up_pickups(strength2, 3000, seed=3, focus="newnet")
+    after = model.fit_players(ros2, N, model.valid_pickups(ros2, N, pk + extra))
+    moved = max(abs(after["player:" + u]["elo"] - before["player:" + u]["elo"]) for u in strength)
+    mean = sum(after["player:" + u]["elo"] for u in strength) / len(strength)
+    centre = sum(strength.values()) / len(strength)
+    check("pinned: a strong new player does not move the scale", abs(mean - BASE) < 1e-6 and moved < 25,
           "rule-based average %.1f, the others moved at most %.1f Elo" % (mean, moved))
+    est = after["player:newnet"]["elo"]
+    check("pinned: the new player lands near its strength", abs(est - (2100 - centre + BASE)) < 120, "%.0f (true %.0f)" % (est, 2100 - centre + BASE))
 
 
 def test_stale():
-    strength, bonus, entries = world()
-    groups, _ = made_up(strength, bonus, entries, 500)
-    groups[0] = dict(groups[0], a_sha="old")
-    ros = FakeRoster(entries)
-    ok = model.valid_groups(ros, 3, groups)
-    check("stale: results of a changed file stop counting", len(ok) == len(groups) - 1, "%d of %d count" % (len(ok), len(groups)))
+    strength, ents = players_world()
+    ts, tents = teams_world()
+    ros = FakeRoster(ents + tents)
+    pk = made_up_pickups(strength, 300)
+    pk[0] = dict(pk[0], a_sha="x,old,x")
+    ok = model.valid_pickups(ros, N, pk)
+    check("stale: a pickup with a changed player file stops counting", len(ok) == len(pk) - 1, "%d of %d count" % (len(ok), len(pk)))
+    gone = list(pk)
+    gone[1] = dict(gone[1], a=",".join(["nobody"] + model.split_side(gone[1]["a"])[1:]))
+    check("stale: a pickup with a player who is gone stops counting", len(model.valid_pickups(ros, N, gone)) == len(pk) - 2, "")
+    tg = made_up_teams(ts, 300)
+    tg[0] = dict(tg[0], b_sha="old")
+    check("stale: team results of a changed file stop counting", len(model.valid_groups(ros, N, tg)) == len(tg) - 1, "")
 
 
 def poisson(rng, lam):
@@ -141,30 +200,47 @@ def poisson(rng, lam):
 def test_goals():
     rng = random.Random(1)
     n = 12
-    ents = [FakeEntry("t%d" % i, "rules") for i in range(n)]
-    att = {"t%d" % i: -0.8 + 1.6 * i / (n - 1) for i in range(n)}
-    dfn = {"t%d" % i: -0.6 + 1.2 * i / (n - 1) for i in range(n)}
+    ids = ["team:t%d" % i for i in range(n)]
+    att = {k: -0.8 + 1.6 * i / (n - 1) for i, k in enumerate(ids)}
+    dfn = {k: -0.6 + 1.2 * i / (n - 1) for i, k in enumerate(ids)}
     agg = {}
     for _ in range(4000):
         a, b = rng.sample(range(n), 2)
         if abs(a - b) > 2 and rng.random() < 0.9:                    # strong teams mostly meet strong teams
             continue
-        ia, ib = "t%d" % a, "t%d" % b
+        ia, ib = ids[a], ids[b]
         ga, gb = poisson(rng, math.exp(att[ia] - dfn[ib])), poisson(rng, math.exp(att[ib] - dfn[ia]))
         g = agg.setdefault((ia, ib), {"a": ia, "b": ib, "a_sha": "x", "b_sha": "x", "n": 0, "score": 0.0, "w": 0, "d": 0, "ga": 0, "gb": 0})
         g["n"] += 1
         g["ga"] += ga
         g["gb"] += gb
         g["score"] += 1.0 if ga > gb else 0.5 if ga == gb else 0.0
-    groups = list(agg.values())
-    gm = model.goal_model(FakeRoster(ents), 3, groups)
+    gm = model.goal_model(ids, 3, list(agg.values()), teams=True)
     ca, cd = sum(att.values()) / n, sum(dfn.values()) / n
-    ma = sum(gm["att"][i][0] for i in att) / n
-    md = sum(gm["def"][i][0] for i in dfn) / n
-    err = max(max(abs(gm["att"][i][0] - ma - (att[i] - ca)), abs(gm["def"][i][0] - md - (dfn[i] - cd))) for i in att)
-    check("goals: attack and defence strengths recovered", err < 0.2, "max error %.3f" % err)
+    ma = sum(gm["att"][i][0] for i in ids) / n
+    md = sum(gm["def"][i][0] for i in ids) / n
+    err = max(max(abs(gm["att"][i][0] - ma - (att[i] - ca)), abs(gm["def"][i][0] - md - (dfn[i] - cd))) for i in ids)
+    check("goals: team attack and defence strengths recovered", err < 0.2, "max error %.3f" % err)
     tab = model.goal_table(gm)
-    check("goals: adjusted goals follow the true attack", tab["t11"]["gf"] > tab["t8"]["gf"], "%.2f > %.2f" % (tab["t11"]["gf"], tab["t8"]["gf"]))
+    check("goals: adjusted team goals follow the true attack", tab[ids[11]]["gf"] > tab[ids[8]]["gf"], "%.2f > %.2f" % (tab[ids[11]]["gf"], tab[ids[8]]["gf"]))
+    # players: a side's attack is the mean of its players'
+    pids = ["player:p%d" % i for i in range(18)]
+    patt = {k: -0.9 + 1.8 * i / 17 for i, k in enumerate(pids)}
+    groups = []
+    for _ in range(12000):
+        pick = rng.sample(pids, 2 * N)
+        A, B = pick[:N], pick[N:]
+        la = math.exp(0.2 + sum(patt[i] for i in A) / N)
+        lb = math.exp(0.2 + sum(patt[i] for i in B) / N)
+        ga, gb = poisson(rng, la), poisson(rng, lb)
+        groups.append({"A": A, "B": B, "n": 1, "ga": ga, "gb": gb})
+    gm = model.goal_model(pids, N, groups, teams=False)
+    m = sum(gm["att"][i][0] for i in pids) / len(pids)
+    cm = sum(patt.values()) / len(pids)
+    err = max(abs(gm["att"][i][0] - m - (patt[i] - cm)) for i in pids)
+    check("goals: player attack strengths recovered from pickups", err < 0.35, "max error %.3f" % err)
+    tab = model.goal_table(gm)
+    check("goals: adjusted player goals follow the true attack", tab[pids[17]]["gf"] > tab[pids[3]]["gf"], "%.2f > %.2f" % (tab[pids[17]]["gf"], tab[pids[3]]["gf"]))
 
 
 def test_estimate():
@@ -178,10 +254,23 @@ def test_estimate():
             scores.append((o, 1.0 if rng.random() < p else 0.0))
     elo, se = model.rating_vs_fixed([o for o, _ in scores], [s for _, s in scores])
     check("estimate: rating against fixed opponents", abs(elo - true_elo) < 30 and se < 15, "%.0f ± %.0f (true %.0f)" % (elo, 1.96 * se, true_elo))
+    # one player in pickups: logit = (x + sum of mates - sum of opponents) / N, everyone else fixed
+    K_ = 400.0 / math.log(10.0)
+    offs, sc = [], []
+    for _ in range(4000):
+        others = [rng.uniform(1200, 1800) for _ in range(2 * N - 1)]
+        d = (true_elo + sum(others[:N - 1]) - sum(others[N - 1:])) / N
+        sc.append(outcome(rng, d, 0.3))
+        offs.append((sum(o - BASE for o in others[:N - 1]) - sum(o - BASE for o in others[N - 1:])) / N / K_)
+    elo, se = model.rating_with_offsets(offs, sc, 1.0 / N)
+    check("estimate: one player in pickups with the others fixed", abs(elo - true_elo) < 3 * se + 10, "%.0f ± %.0f (true %.0f)" % (elo, 1.96 * se, true_elo))
     base = [0.1 * k - 0.5 for k in range(12)] * 200
     y = [poisson(rng, math.exp(b + 0.4)) for b in base]
     x, xse = model.strength_vs_fixed(base, y, +1)
     check("estimate: attack against fixed defences", abs(x - 0.4) < 0.05, "%.3f (true 0.4)" % x)
+    y = [poisson(rng, math.exp(b + 0.4 / N)) for b in base]
+    x, xse = model.strength_vs_fixed(base, y, +1, w=1.0 / N)
+    check("estimate: a player's attack in a side of N", abs(x - 0.4) < 3 * xse, "%.3f ± %.3f (true 0.4)" % (x, xse))
 
 
 def _writer(args):
@@ -209,18 +298,30 @@ def test_database():
 
 
 def test_schedule():
-    strength, bonus, entries = world()
-    groups, _ = made_up(strength, bonus, entries, 3000)
-    rat = model.fit(FakeRoster(entries), 3, groups)
-    rat["newcomer"] = {"elo": BASE, "se": 300.0, "games": 0}
-    pairs = schedule.choose_pairs(list(rat), rat, schedule.pair_games(groups), 6, random.Random(1))
-    check("schedule: a new entry is paired first", pairs and "newcomer" in pairs[0], "first pair %s" % (pairs[0],))
-    check("schedule: nobody plays more than two pairs a round",
-          all(sum(1 for p in pairs if i in p) <= 2 for i in rat), "%d pairs" % len(pairs))
+    strength, ents = players_world()
+    rat = {e.id: {"se": 60.0} for e in ents}
+    rat["player:p3"] = {"se": 400.0}
+    ids = list(rat)
+    batch = schedule.pickup_batch(ids, rat, N, 300, random.Random(1))
+    check("schedule: a pickup has 2N distinct players", all(len(set(A + B)) == 2 * N and len(A) == N for A, B in batch), "")
+    seen = sum(1 for A, B in batch if "player:p3" in A + B)
+    check("schedule: an uncertain player is drawn more", seen > 0.6 * len(batch), "in %d of %d pickups" % (seen, len(batch)))
+    foc = schedule.pickup_batch(ids, rat, N, 50, random.Random(2), focus="ckpt:new")
+    check("schedule: a focus player is in every pickup", all("ckpt:new" in A + B and len(set(A + B)) == 2 * N for A, B in foc), "")
+    ts, tents = teams_world()
+    groups = made_up_teams(ts, 3000)
+    ros = FakeRoster(tents)
+    trat = model.fit_teams(ros, N, groups)
+    trat["team:newcomer"] = {"elo": BASE, "se": 300.0, "games": 0}
+    pairs = schedule.choose_pairs(list(trat), trat, schedule.pair_games(groups), 6, random.Random(1))
+    check("schedule: a new team is paired first", pairs and "team:newcomer" in pairs[0], "first pair %s" % (pairs[0],))
+    check("schedule: no team plays more than two pairs a round",
+          all(sum(1 for p in pairs if i in p) <= 2 for i in trat), "%d pairs" % len(pairs))
 
 
 if __name__ == "__main__":
-    test_players_and_bonus()
+    test_players()
+    test_teams()
     test_intervals()
     test_pinned()
     test_stale()

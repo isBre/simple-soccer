@@ -12,8 +12,9 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - Players and teams: a player (`data/players/rules/<archetype>/`, `data/players/nets/`) is a brain with a name (a rule-based archetype with its own algorithm + skill, or a net) that decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
   is a line-up of 5 players (mixed allowed), with no tactic. No keeper role, golden-goal overtime, no shootouts (README "Players and
   teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md).
-- `docs/ratings.md`: **the ratings**: Elo per player and team, per size (1v1 to 5v5), in a local database (`local/elo.db`)
-  (`python3 -m elo init` once after cloning; the web app refines in the background).
+- `docs/ratings.md`: **the ratings**: Elo per player (from random pickup sides) and per team (from its own matches), two separate
+  scales, per size (1v1 to 5v5), in a local database (`local/elo.db`) (`python3 -m elo init` once after cloning, a few hours; the
+  web app refines in the background).
 - `docs/lab_design.md`: the Lab's look (tokens, components, page layouts); read it before changing a Lab page.
 - `docs/public_view.md`: **what a player may know**. Every agent (rule-based, net, anything new) decides from the same public view
   (`soccer/core/view.py`): anonymous bodies, their recent history, clock, score, kickoff, last touch, the pitch and the physics, plus
@@ -36,7 +37,8 @@ python3 lab/lab.py best                    # checkpoints ranked by the lower 95%
 python3 lab/lab.py compare A B             # paired difference A - B with se, z, p, MDE and a verdict (same protocol only)
 python3 lab/lab.py ablation                # each finished run vs its reference, Holm-corrected over the batch
 python3 lab/lab.py events --since 2026-11-16T20:00   # what happened (starts, resumes, stops, evaluations, reboots)
-python3 lab/lab.py ranking [--size 5]      # this machine's ratings of one size (elo/, docs/ratings.md): Elo ± 95%, adjusted goals agf / aga
+python3 lab/lab.py ranking [--size 5]      # this machine's ratings of one size (elo/, docs/ratings.md): players and teams, Elo ± 95%, agf / aga
+python3 lab/lab.py players                 # every run is a player: who is whose, with its 5v5 Elo (players sync [--yes]: the backfill)
 python3 -m elo status                      # matches and entries per size, what is still unplaced (python3 -m elo init after cloning)
 python3 lab/lab.py estimates --run NAME    # estimated Elo, GF, GA of a run's checkpoints during training (u0 = the start net)
 ```
@@ -67,23 +69,30 @@ A spec: `{"name": "xga", "start": "out_5v5/ckpt/t48_u100.pt", "updates": 300, "l
 (`"start": "best:<run>"`; the first `"scratch"`), on the `slots` observation; `"plateau": K` stops a stage after K estimated Elos
 without progress (after `min_updates`). A stage is rated and estimated at its own size.
 The runner (`lab/exp_runner.py`, started by `lab/run.sh`) trains the queue one spec at a time; every 50 updates it pauses for an **estimated Elo**
-(24 matches against mixed ladder entries, `elo_pairs`; the older rule-bot fast check only with `fast_rules: 1`); it stops early on
+(pickups with placed players until ±`est_ci` 200, on while `elo_pairs` > 0; the older rule-bot fast check only with `fast_rules: 1`); it stops early on
 divergence / regression (two estimates in a row clearly below the start net's) / cancel, then
 runs full evaluations (last checkpoint and the one with the highest estimated Elo: behaviour, scouting), keeps the better of the two by
-estimated Elo as `x_<run>_best` and places it in the 5v5 ratings (`elo/`). There is no better / worse verdict.
+estimated Elo as `x_<run>_best`, makes it the run's player (`lab/players.py`: a net player with a name, model copied to `models/`) and
+places it at the run's size (`elo/`). There is no better / worse verdict.
 
 ## Judge correctly
-1. **A run is judged by Elo, goals scored and goals conceded** (decided 2026-11-21): the 5v5 rating of its best checkpoint in this
-   machine's ratings (`elo/`, `docs/ratings.md`) and its opponent-adjusted goals (`agf` / `aga`: per 90 s match against the average
-   opponent). Points against the rule bots saturate near 3 and cannot rank good nets; there is no better / worse verdict. A new
-   entry is placed after the run and its rating keeps settling as more rounds are played: read it again later before concluding.
-2. The scale is pinned (the average rule-based player of a size is 1500) and the intervals are relative to it. Two ratings differ
-   when their 95% intervals do not overlap. Raw goals per match are not comparable between entries: strong entries meet strong opponents.
+1. **A run is judged by its player's Elo, goals scored and goals conceded** (decided 2026-11-21; since 2026-11-29 every run is a
+   player): every finished run's best checkpoint is a net player (`lab/players.py`, `lab.py players`), and the run is judged by
+   that player's rating in this machine's ratings (`elo/`, `docs/ratings.md`) at the run's size: its **Elo in random pickup sides**
+   (random players, random sides) and its opponent-adjusted goals (`agf` / `aga`: per 90 s match of a side of it and average
+   players against a side of average players). `lab.py runs` shows each run's `player`. Points against the rule bots saturate
+   near 3 and cannot rank good nets; there is no better / worse verdict. A new player is placed after the run (pickups with it
+   in every match until ±200) and keeps settling as more rounds are played: read it again later before concluding.
+2. **Player Elo and team Elo are separate scales**: a player's from pickups only, a team's from its own team matches only (never
+   the average of its players); never compare one with the other. Each is pinned (the average rule-based player, the average
+   all-rule team, of a size is 1500) and the intervals are relative to it. Two ratings differ when their 95% intervals do not
+   overlap. Raw goals per match are not comparable between entries: strong entries meet strong opponents.
 3. Ratings are **per machine**: the database is local (`local/elo.db`, never pushed; a fresh clone starts empty). Compare runs
    rated in this database; a number from another database is close but not the same. Results stop counting when a file they depend on changes or `elo.ENGINE`
    moves on (bumped with every intended behaviour change, together with the golden tests).
-4. The estimated Elo during training (`estimates`, about ±140) shows the trend of one run (is it improving, did it break?), not a
-   ranking. Estimates before 2026-11-27 were made against the old team ladder: another scale.
+4. The estimated Elo during training (`estimates`: pickups with placed players until ±200, `est_ci`; ~360 matches at 5v5) shows
+   the trend of one run (is it improving, did it break?), not a ranking. Estimates before 2026-11-29 were five copies against the
+   ratings of that time, before 2026-11-27 against the old team ladder: other scales.
 5. The full evaluation (`full/g1/d90`, matches against the rule teams) is kept for behaviour and scouting. Its league points (and
    the older `fast/g2/d60` checks) are not used to judge runs; if you compare them, only within one protocol and paired (`compare`, `ablation`).
 6. Training points (`train_pts_vs_rules`) are a trend signal from sampled play with random starts, not an evaluation.
@@ -105,5 +114,5 @@ code; pushes of results, notes or docs only are not held up.
 
 ## Live demo match
 The Live page plays the newest checkpoint of this machine's current run (started by the web app when the runner does not) against a **random opponent per match** (all handmade rule teams, RL Team 4/5, t48_u100, jit8 and the
-best checkpoint of every `x_*` run). The Live page also has a **puzzle mode** (random layout of all players and the ball, 60 s, over at the first goal; `POST /api/live/mode`). The dropdown on the page pins one opponent (`POST /api/live/opponent`, same-origin only, the dashboard's only
+best checkpoint of every `x_*` run, i.e. every run's player). The Live page also has a **puzzle mode** (random layout of all players and the ball, 60 s, over at the first goal; `POST /api/live/mode`). The dropdown on the page pins one opponent (`POST /api/live/opponent`, same-origin only, the dashboard's only
 write; state in `logs/live_opponent.json`). Agents do not need it.

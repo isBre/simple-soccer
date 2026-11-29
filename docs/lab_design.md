@@ -71,7 +71,7 @@ card's real width), so a wide card never makes a tall chart.
 | **Table** | lists | plain `<table>`; header on `--panel-2`; text left, numbers right (`.r`); row link = `tr.link` |
 | **Pager** | every list longer than one page | `pager(key, rows, size)` → `{rows, html}`; 25 rows by default, 5–10 inside small cards |
 | **Chart** | lines over updates or time | `lineChart(series, {size, xTitle, yTitle, …})`: grid, ticks, both axis titles, one legend row (click hides a series), hover tooltip |
-| **Elo** | any rating | `eloText(elo, pm, est)` (`~` and grey for an estimate, `±` the 95 % interval); label with `eloKind(entry)`: *player Elo* (a player as five copies of itself), *team Elo* (a line-up), *checkpoint Elo* (a training checkpoint, rated like a player) — never mix the three in one list |
+| **Elo** | any rating | `eloText(elo, pm, est)` (`~` and grey for an estimate, `±` the 95 % interval); label with `eloKind(entry)`: *player Elo* (a player in random pickup sides; every finished run is a net player), *team Elo* (a team in its own matches) — two separate scales, never mix them in one list |
 | **Timeline** | what happened in the last 24 h | `timeline(overview)`: the runs one after another on one track in their colours, marks for checks, finishes, stops and reboots |
 | **Notes** | a run's description | `notes(key, text, lines)`: clamped to 1–2 lines with a *more* toggle |
 | **Empty state** | no data | `.empty`: one sentence that says why and when data comes |

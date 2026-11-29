@@ -145,11 +145,13 @@ where they were recorded.
 - `test_players.py`: each archetype plays as it says (the sweeper is the deepest, the winger the widest, ...).
 - `test_env.py`: the training environments of `tests/env_scenarios.json` (every reward term, random layouts, curricula,
   self-play with a net, external opponents) with seeded random actions.
-- `test_lab.py`: the Lab's Setup tab tells the truth about observations, reward terms and options.
+- `test_lab.py`: the Lab's Setup tab tells the truth about observations, reward terms and options; every run is a player
+  (`lab/players.py`: names, the model copy, promoting again, the dry run).
 - `test_evaluate.py`: the league, head-to-head and behaviour / scouting reports of `rl/evaluate.py`, line for line (the Lab parses
   these lines), and `rl/teams_info.json` against `data/teams`.
-- `test_elo.py`: the ratings on made-up results from known strengths: players and team bonuses recovered, intervals, the pinned
-  scale, stale results, the goals model, two writers at once, placement first.
+- `test_elo.py`: the ratings on made-up results from known strengths: player Elo recovered from random pickup sides, team Elo
+  from team matches (untouched by pickups), intervals, the pinned scale, stale results, the goals model (players and teams), the
+  pickup estimate, two writers at once, the pickup draw and team placement.
 - `test_tournament.py`: tournaments of every format with made-up results: teams, fixtures, match seeds, standings, statistics.
 - `test_web.py`: the web app serves its pages and APIs, a match played live over the WebSocket ends exactly like the same setup
   simulated in one go, the keys move the player, a recorded match saves the right file, a tournament can be created and played.

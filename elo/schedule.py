@@ -1,11 +1,37 @@
-"""Which matches to play next, per size. A round is a list of pairs; every pair plays two matches (sides swapped, same seed).
+"""Which matches to play next, per size. Every job plays two matches (sides swapped, same seed).
 
-  placement   an entry with fewer than PLACEMENT games is paired first, with opponents spread over the ranking (a random
+Pickups (player Elo): `pickup_batch` draws 2N distinct players for every match, weighted by how uncertain their rating still is
+(se squared: a new player is in most matches of the next rounds, a settled one now and then), and splits them into two random
+sides. A `focus` player (just placed after its run, or a checkpoint being estimated) is in every match.
+
+Teams (team Elo): `choose_pairs`
+  placement   a team with fewer than PLACEMENT games is paired first, with opponents spread over the ranking (a random
               quantile each time), so it lands near its place quickly
   informative then the pairs that tell the most: close ratings (p * (1 - p)), uncertain ratings, and pairs that rarely met
-
-An entry plays in at most two pairs of a round."""
+A team plays in at most two pairs of a round."""
 from . import PLACEMENT
+
+
+def weighted_sample(ids, weight, k, rng):
+    """k distinct ids drawn with probability proportional to weight (Efraimidis-Spirakis)."""
+    keys = sorted(((rng.random() ** (1.0 / max(weight[i], 1e-9)), i) for i in ids), reverse=True)
+    return [i for _, i in keys[:k]]
+
+
+def pickup_batch(ids, rat, size, k, rng, focus=None, pool=None):
+    """k pickups [(side A ids, side B ids)] of `size` from the players `ids` (rat: {id: {se}}). focus: an id in every match
+    (it need not be in ids). pool: draw the others only from these (default ids)."""
+    pool = [i for i in (pool or ids) if i != focus]
+    weight = {i: max(rat[i]["se"] if i in rat else 400.0, 20.0) ** 2 for i in pool}
+    need = 2 * size - (1 if focus else 0)
+    if len(pool) < need:
+        return []
+    out = []
+    for _ in range(k):
+        chosen = weighted_sample(pool, weight, need, rng) + ([focus] if focus else [])
+        rng.shuffle(chosen)
+        out.append((chosen[:size], chosen[size:]))
+    return out
 
 
 def pair_games(groups):
@@ -52,13 +78,14 @@ def choose_pairs(ids, rat, games, k, rng):
     return pairs
 
 
-def pick_size(sizes, summary):
-    """The size to play next: one that still has unplaced entries (the most of them first), else the one with the fewest
-    games per entry. summary: {size: (entries, unplaced, games)}."""
-    todo = [s for s in sizes if summary[s][0] >= 2]
+def pick_size(sizes, summary, need=2):
+    """The size to play next: one that still has unplaced entries (the most of them first), else the one where the entries
+    are least settled. summary: {size: (entries, unplaced, unsettledness)}; teams: unsettledness = -games per team,
+    players: the median 95% interval. need: entries a size must have (2 teams, 2N players: a callable of the size)."""
+    todo = [s for s in sizes if summary[s][0] >= (need(s) if callable(need) else need)]
     if not todo:
         return None
     unplaced = [s for s in todo if summary[s][1] > 0]
     if unplaced:
         return max(unplaced, key=lambda s: summary[s][1])
-    return min(todo, key=lambda s: summary[s][2] / summary[s][0])
+    return max(todo, key=lambda s: summary[s][2])

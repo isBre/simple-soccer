@@ -125,7 +125,8 @@ def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
     """Evaluation of a snapshot while training is PAUSED: this call returns when it is done, the env workers just wait, so the
     evaluation gets the whole CPU (the viewer shows an "evaluation running" banner meanwhile).
       full: rl/eval_checkpoint.py (league, behaviour, scouting, head to head): logs/sp_eval/<tag>.txt
-      fast: the check every --fast_every updates: the estimated Elo (--elo_pairs, lab/ladder.py estimate) and, with --fast_rules 1,
+      fast: the check every --fast_every updates: the estimated Elo (on when --elo_pairs > 0; pickups until ±--est_ci, lab/ladder.py
+            estimate) and, with --fast_rules 1,
             the older fixed check against the rule bots (logs/sp_eval/<tag>_fast.txt)"""
     rules = mode == "full" or args.fast_rules
     elo = mode == "fast" and args.elo_pairs > 0
@@ -153,8 +154,8 @@ def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
 
 
 def elo_estimate(model_path, args, log):
-    """Estimated Elo of the snapshot (lab/ladder.py estimate: it plays placed ladder entries, its rating is fitted with theirs held
-    fixed; exp/elo_estimates.jsonl). The "evaluation running" flag is set meanwhile (the runner does not count it as training time,
+    """Estimated Elo of the snapshot (lab/ladder.py estimate: it plays pickups with placed players until its 95% interval is within
+    ±--est_ci, its rating is fitted with theirs held fixed; exp/elo_estimates.jsonl). The "evaluation running" flag is set meanwhile (the runner does not count it as training time,
     the Lab shows "evaluating"). A failure only costs the estimate."""
     upd = int(re.search(r"_u(\d+)\.json$", model_path).group(1))
     flag = os.path.join(ROOT, "logs", "%s_eval_running.json" % args.tag)
@@ -163,7 +164,7 @@ def elo_estimate(model_path, args, log):
         json.dump({"pid": os.getpid(), "checkpoint": os.path.basename(model_path)[:-5], "started": int(t0), "paused": True, "what": "elo estimate"}, fh)
     try:
         p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", model_path, "--tag", args.tag,
-                            "--update", str(upd), "--pairs", str(args.elo_pairs), "--workers", "3", "--size", str(args.size)], cwd=ROOT, stdout=subprocess.PIPE,
+                            "--update", str(upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.size)], cwd=ROOT, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True)
     finally:
         if os.path.exists(flag):

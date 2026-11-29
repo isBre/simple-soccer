@@ -3,7 +3,8 @@
 // and teams"). Every player decides alone.
 import { $, G, KIND_SHORT, eloSizes, esc, go, mount, shell, sizesText, table } from "./core.js";
 
-const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"]];
+const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"]];       // lab: nets made from the Lab's runs (origin.lab)
+const isLab = (p) => p.kind === "net" && !!(p.origin || {}).lab;
 const SIZE_F = [0, 1, 2, 3, 4, 5];
 const state = { kind: "", size: 0, q: "" };
 
@@ -28,7 +29,8 @@ export function playersList() {
     for (const b of v.querySelectorAll("#pl-kind button")) b.classList.toggle("on", b.dataset.k === state.kind);
     for (const b of v.querySelectorAll("#pl-size button")) b.classList.toggle("on", Number(b.dataset.n) === state.size);
     const q = state.q.trim().toLowerCase();
-    const rows = G.cat.players.filter((p) => (!state.kind || p.kind === state.kind) && (!state.size || p.sizes.includes(state.size))
+    const rows = G.cat.players.filter((p) => (!state.kind || (state.kind === "lab" ? isLab(p) : p.kind === state.kind && !(state.kind === "net" && isLab(p))))
+      && (!state.size || p.sizes.includes(state.size))
       && (!q || (p.name + " " + p.plays + " " + p.kind_label).toLowerCase().includes(q)));
     const cols = [{ t: "", w: 46 }, { t: "Player" }, { t: "Type", w: 120 }, { t: "Plays as", w: 150 }, { t: "Skill", w: 60, a: "r" }, { t: "Sizes", w: 110, a: "r" }, { t: "Teams", w: 64, a: "r" }];
     $("#pl-table", v).innerHTML = rows.length ? `<h2>${rows.length} player${rows.length === 1 ? "" : "s"}</h2>` + table(cols, rows.map((p) => ({
@@ -49,13 +51,17 @@ export function playersList() {
 }
 
 // ---------- one player: who it is, how it was made, how it plays, where it plays ----------
-const ORIGIN_LABEL = { made: "Added", from: "Made from", run: "Training run", line: "Line", team: "Was the net of", legacy_elo: "Old 5v5 Elo (team ladder)", checkpoint: "Checkpoint" };
+const ORIGIN_LABEL = { made: "Added", from: "Made from", run: "Training run", line: "Line", team: "Was the net of", legacy_elo: "Old 5v5 Elo (team ladder)", checkpoint: "Checkpoint",
+  size: "Trained at", start: "Started from", lab: "Lab", updated: "New net" };
+// how one origin value reads: a training run links to its page in the Lab, a size reads as NvN
+const originVal = (k, val) => k === "run" ? `<a class="pl-link" href="#/run/${encodeURIComponent(val)}">${esc(String(val))}</a>`
+  : k === "size" ? `${val}v${val}` : k === "lab" ? (val ? "made from a Lab run" : "–") : esc(String(val));
 
 export function playerPage(id) {
   const p = G.playerById[id];
   if (!p) { go("#/game/players"); return; }
   const al = algorithmOf(p.algorithm);
-  const origin = Object.entries(p.origin || {}).map(([k, val]) => `<div class="pl-kv"><span>${esc(ORIGIN_LABEL[k] || k)}</span><b>${esc(String(val))}</b></div>`).join("");
+  const origin = Object.entries(p.origin || {}).map(([k, val]) => `<div class="pl-kv"><span>${esc(ORIGIN_LABEL[k] || k)}</span><b>${originVal(k, val)}</b></div>`).join("");
   const bars = al ? Object.entries(p.settings || {}).map(([k, val]) => `<div class="pl-bar"><span>${esc(al.settings[k] || k)}</span><i><b style="width:${Math.round(100 * Math.max(0, Math.min(1, val)))}%"></b></i></div>`).join("") : "";
   const teams = teamsOf(p);
   const v = mount(shell(`<section class="gp-hero row pl-hero" style="--kc:${KIND_COL[p.kind] || "#888"}">${badge(p, 120)}

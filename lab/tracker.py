@@ -41,7 +41,7 @@ def minimal_for(started):
     return m
 
 DEFAULTS = {"lr": 5e-5, "updates": 300, "workers_rule": 2, "workers_self": 1, "envs_per_worker": 16, "rollout": 256, "minibatch": 4096,
-            "ckpt_every": 25, "fast_every": 50, "elo_pairs": 12, "fast_rules": 0, "learn_threads": 2, "seed": 7}
+            "ckpt_every": 25, "fast_every": 50, "elo_pairs": 12, "est_ci": 200, "fast_rules": 0, "learn_threads": 2, "seed": 7}
 ROLLOUT_ON = 1795503346          # since this moment (2026-11-24, user decision after the batch-size runs `anchor_bigbatch*`) the default rollout is 256; earlier runs had 128
 
 

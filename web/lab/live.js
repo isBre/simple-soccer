@@ -64,15 +64,17 @@ function liveLoop(ts) {
 }
 
 // ---------- who plays, and their ratings ----------
-// our side: the run's checkpoint (its own rating if it has one, else the run's newest estimate); the opponent: a player, a team or a
-// checkpoint of the ratings, found by its id or by its net file
+// our side: the run's checkpoint (its player's rating if it is one, else the run's newest estimate); the opponent: a player or a
+// team of the ratings, found by its id or by its net file (every run's best checkpoint is a player)
 function liveSides() {
   const m = live.meta; if (!m || !m.elo) return null;
-  const rows = rk.data?.rows || [], find = (e) => rows.find((r) => r.id === e.id && r.games) || (e.model ? rows.find((r) => r.model === e.model && r.games && r.entry !== "team") : null);
+  const stem = (p) => (p || "").split("/").pop().replace(/\.json$/, "");             // a net is the same player wherever its file lies
+  const rows = rk.data?.rows || [], find = (e) => rows.find((r) => r.id === e.id && r.games)
+    || rows.find((r) => r.entry === "player" && r.games && r.model && stem(r.model) === stem(e.model || (e.id || "").replace(/^net:/, "")));
   const run = m.tag && m.tag.startsWith("x_") ? m.tag.slice(2) : m.tag, row = (state.ov?.runs || []).find((r) => r.name === run), est = row?.elo_estimate;
   const own = find(m.elo[0]), opp = find(m.elo[1]);
   return [
-    { name: m.teams[0].name, run, kind: own ? eloKind(own.entry) : "checkpoint Elo", elo: own ? own.elo : est?.elo, pm: own ? 1.96 * own.se : est ? 1.96 * est.se : null, est: !own && !!est },
+    { name: m.teams[0].name, run, kind: own ? eloKind(own.entry) : "player Elo", elo: own ? own.elo : est?.elo, pm: own ? 1.96 * own.se : est ? 1.96 * est.se : null, est: !own && !!est },
     { name: m.teams[1].name, kind: opp ? eloKind(opp.entry) : "not rated", elo: opp?.elo, pm: opp ? 1.96 * opp.se : null, est: false },
   ];
 }

@@ -1,12 +1,12 @@
 // The Lab (web/lab/core.js has the overview): the Ranking page: this machine's ratings of one team size (elo/, local/elo.db;
-// lab/ladder.py ranking; docs/ratings.md). Three separate lists of one fit: players (each as five copies of itself), teams (line-ups;
-// a team of one player five times has that player's numbers) and the Lab's training checkpoints.
+// lab/ladder.py ranking; docs/ratings.md). Two separate ratings, never one list: players (their Elo in random pickup sides; every
+// finished run is a net player, linked to its run) and teams (their own Elo, from team matches only).
 "use strict";
 
 const LEAGUES = [["all", "All leagues"], ["rules", "Rule based"], ["rl", "Reinforcement learning"], ["mixed", "Mixed"], ["mine", "My teams"]];
 const LEAGUE_COLOR = { rules: "--c5", rl: "--c1", mixed: "--c3", mine: "--c4" };
 const LEAGUE_SHORT = { rules: "Rules", rl: "RL", mixed: "Mixed", mine: "Mine" };
-const WHAT = [["player", "Players", "Player"], ["team", "Teams", "Team"], ["net", "Checkpoints", "Checkpoint"]];
+const WHAT = [["player", "Players", "Player"], ["team", "Teams", "Team"]];
 const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false };
 function loadRanking(force) {
   if (pending._rk || (!force && rk.data && rk.data.size === rk.size && Date.now() - rk.t < POLL_MS)) return;
@@ -24,7 +24,7 @@ onSeg.rksearch = (v) => { rk.q = v; rkReset(); };
 function viewRanking() {
   loadRanking();
   const d = rk.data;
-  const head = (extra = "") => `<div class="head"><div><h1>Ranking · ${rk.size}v${rk.size}</h1><p>This machine's ratings: the average rule-based player is 1500, 400 points more means 10:1 odds, ± is the 95% interval.
+  const head = (extra = "") => `<div class="head"><div><h1>Ranking · ${rk.size}v${rk.size}</h1><p>This machine's ratings, two separate scales: a player's Elo comes from random pickup sides (the average rule-based player is 1500), a team's from its own team matches (the average all-rule team is 1500). 400 points more means 10:1 odds, ± is the 95% interval.
       <a href="#/docs/docs__ratings.md">About the ratings →</a></p></div>${seg("rksize", [1, 2, 3, 4, 5].map((n) => [n, `${n}v${n}`]), rk.size)}</div>${extra}`;
   if (!d) return head() + '<div class="empty">Loading…</div>';
   if (d.error) return head() + '<div class="empty">The ratings could not be computed (see the web app\'s log).</div>';
@@ -38,17 +38,17 @@ function viewRanking() {
       ${seg("rkleague", LEAGUES.filter(([k]) => k === "all" || group.some((r) => r.league === k)).map(([k, l]) => [k, l, group.filter((r) => k === "all" || r.league === k).length]), rk.league)}
       <input class="search" placeholder="Search a name…" value="${esc(rk.q)}" data-filter="rksearch">
       <label class="fchk ${rk.placed ? "on" : ""}"><input type="checkbox" data-sel="rkplaced" ${rk.placed ? "checked" : ""}> Placed only</label>
-      <span class="fcount">${d.matches.toLocaleString()} matches${d.stale ? ` · ${d.stale} no longer count` : ""} · last ${d.last ? esc(ago(d.last)) : "–"}${d.off ? " · rounds off" : ""}</span></div>`;
+      <span class="fcount">${(rk.what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${rk.what === "player" ? "pickups" : "team matches"}${d.stale ? ` · ${d.stale} no longer count` : ""} · last ${d.last ? esc(ago(d.last)) : "–"}${d.off ? " · rounds off" : ""}</span></div>`;
   const pg = pager("rank", rows, 25);
   const lo = Math.min(...rows.map((r) => r.lo)), hi = Math.max(...rows.map((r) => r.hi)), W = 140;
   const X = (v) => 6 + ((v - lo) / (hi - lo || 1)) * (W - 12);
   const bar = (r) => `<svg width="${W}" height="14" viewBox="0 0 ${W} 14" class="rkbar"><line x1="${X(r.lo)}" x2="${X(r.hi)}" y1="7" y2="7" stroke="${css(LEAGUE_COLOR[r.league] || "--muted")}" stroke-width="3" stroke-linecap="round" opacity="${r.placed ? 0.55 : 0.25}"/><circle cx="${X(r.elo)}" cy="7" r="4" fill="${css(LEAGUE_COLOR[r.league] || "--muted")}" opacity="${r.placed ? 1 : 0.5}"><title>${f(r.lo, 0)} – ${f(r.hi, 0)}</title></circle></svg>`;
-  const sub = (r) => ({ player: r.kind === "net" ? "net" : "rule-based", team: r.via ? "one player ×5" : r.sub === "mixed" ? "mixed" : "", net: "" }[r.entry] || "");
+  const sub = (r) => r.entry === "player" ? (r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based") : r.sub === "mixed" ? "mixed" : r.sub === "net" ? "nets" : "";
   const body = pg.rows.map((r) => `<tr class="${r.placed ? "" : "dim"}"><td class="r muted">${r.rank}</td><td title="${esc(r.kind === "rules" ? "handmade AI" : r.model || "")}"><b>${esc(r.name)}</b> <span class="muted small">${sub(r)}</span></td><td>${leagueChip(r.league)}</td>
     <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td>${bar(r)}</td><td class="r">${r.games}${r.placed ? "" : ' <span class="small muted">placing</span>'}</td>
     <td class="r nowrap">${r.w}–${r.d}–${r.l}</td><td class="r">${r.games && r.agf != null ? f(r.agf) : "–"}</td><td class="r">${r.games && r.aga != null ? f(r.aga) : "–"}</td><td class="r ${tone(r.agf - r.aga)}">${r.games && r.agf != null ? sgn(r.agf - r.aga) : "–"}</td></tr>`).join("");
   const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr><th class="r">#</th><th>${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span></th><th>League</th><th class="r">Elo</th><th><span class="small muted">${rows.length ? `${f(lo, 0)} … ${f(hi, 0)}` : ""}</span></th><th class="r">Games</th><th class="r">W–D–L</th>
-    <th class="r" title="goals scored per 90 s match against the average entry (adjusted for who was played)">GF</th><th class="r" title="goals conceded per 90 s match against the average entry (adjusted)">GA</th><th class="r">GD</th></tr></thead>
+    <th class="r" title="${rk.what === "player" ? "goals scored per 90 s match by a side of this player and average players against a side of average players (adjusted for who was played)" : "goals scored per 90 s match against the average team (adjusted for who was played)"}">GF</th><th class="r" title="goals conceded per 90 s match, adjusted the same way">GA</th><th class="r">GD</th></tr></thead>
     <tbody>${body || '<tr><td colspan="10" class="muted">nothing matches</td></tr>'}</tbody></table>${pg.html}</section>`;
   // history: the rating after each round, for the top 8 of the filtered list
   const top = rows.filter((r) => r.games).slice(0, 8);

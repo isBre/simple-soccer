@@ -86,9 +86,9 @@ const onSeg = {};
 function seg(name, options, value) {
   return `<div class="rseg">${options.map(([v, l, n]) => `<button class="${String(v) === String(value) ? "on" : ""}" data-seg="${esc(name)}" data-val="${esc(v)}">${esc(l)}${n != null ? ` <span>${n}</span>` : ""}</button>`).join("")}</div>`;
 }
-// what an Elo rates (docs/ratings.md): a player (as five copies of itself), a team (a line-up) or a training checkpoint (rated like a
-// player); the three are separate lists and never mixed
-const ELO_KIND = { player: "player Elo", team: "team Elo", net: "checkpoint Elo" };
+// what an Elo rates (docs/ratings.md): a player (in random pickup sides; every finished run is a net player) or a team (its own
+// matches): two separate scales, never one list
+const ELO_KIND = { player: "player Elo", team: "team Elo" };
 const eloKind = (entry) => ELO_KIND[entry] || "Elo";
 const eloText = (elo, pm, est) => (elo == null ? "–" : `<b class="${est ? "est" : ""}">${est ? "~" : ""}${f(elo, 0)}</b>${pm != null ? `<span class="pm">±${f(pm, 0)}</span>` : ""}`);
 // a pager over rows: {rows: this page's rows, html: the controls (empty when everything fits)}; the page lives in state.page[key]

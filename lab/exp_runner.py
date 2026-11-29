@@ -6,21 +6,24 @@ An experiment is one small JSON file (exp/queue/<NN>_<name>.json), run in file-n
 `rewards` overrides MINIMAL below (goals, passing, cooperation, spacing while attacking, kick discipline); any selfplay option can be given
 in "args" (e.g. {"workers_rule": 2}). Per experiment the runner:
   1. estimates the start net's Elo (update 0 of the run); with `fast_rules` 1 also its fixed rule-bot checks (fast + full, cached),
-  2. trains; every `fast_every` updates selfplay pauses for a check: an estimated Elo (lab/ladder.py estimate: `elo_pairs` pairs
-     of matches against mixed ladder entries, exp/elo_estimates.jsonl), plus the fixed rule-bot matches when `fast_rules` is 1,
+  2. trains; every `fast_every` updates selfplay pauses for a check: an estimated Elo (lab/ladder.py estimate, on while `elo_pairs`
+     > 0: pickups with placed players until its 95% interval is within ±`est_ci`, exp/elo_estimates.jsonl), plus the fixed
+     rule-bot matches when `fast_rules` is 1,
   3. stops early: `diverged` (training points vs the rule bots fall under 70% of their start value, for a run that starts at 1
      point per match or more; a spec with "diverge": false switches it off, e.g. to see whether a new size recovers from a dip)
      or `regressed`
      (two estimated Elos in a row below the start net's by more than 2 standard errors of the difference),
   4. otherwise runs a FULL evaluation (behaviour, scouting) of the last checkpoint and of the one with the highest estimated Elo,
-     keeps the better of the two by estimated Elo as the run's best checkpoint (x_<run>_best) and places it in the Elo ladder.
-     There is no better / worse verdict: a run is judged by its Elo in the ladder, which keeps updating as more matches are played.
+     keeps the better of the two by estimated Elo as the run's best checkpoint (x_<run>_best), makes it the run's player
+     (lab/players.py: a net player with a name of its own) and places it: pickups with it in every match until its Elo is within
+     ±200. There is no better / worse verdict: a run is judged by its player's Elo in random pickup sides, which keeps settling
+     as more matches are played.
 Curricula (phase D): a spec may train another team size ("size" 1..5, "obs": "slots"), on an empty pitch ("opp": "none", the 1v0
 stage), from a fresh net ("start": "scratch") or from an earlier run's best checkpoint ("start": "best:<run>"), and stop on a
 plateau ("plateau": K = stop once K estimated Elos in a row have not beaten the best one by PLATEAU_GAIN, after "min_updates").
 `lab.py queue add` turns a curriculum spec ({"name", "stages": [...]}) into one such spec per stage (tracker.expand). Below 5v5
 there is no full evaluation: the best checkpoint is the one with the highest estimated Elo at the stage's size (the last one on
-an empty pitch), and it is placed in that size's ratings.
+an empty pitch); it becomes the stage's player and is placed in that size's ratings.
 Everything is written to exp/ (see lab/tracker.py). After a reboot the runner resumes the running experiment from its last checkpoint.
 
   lab/run.sh                                         (the usual way: background QoS, health sampler, thermal guard; lab/SETUP.md)
@@ -163,12 +166,12 @@ def viewer_target():
     return (best[1], best[2]) if best else (None, None)
 
 
-def elo_estimate(model, tag, update, pairs, size=5):
-    """lab/ladder.py estimate of one checkpoint at a team size (blocking). The record, or None."""
+def elo_estimate(model, tag, update, pairs, size=5, ci=200.0):
+    """lab/ladder.py estimate of one checkpoint at a team size (blocking): pickups until ±ci. The record, or None. pairs <= 0: off."""
     if pairs <= 0:
         return None
     p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", os.path.join(ROOT, model), "--tag", tag,
-                        "--update", str(update), "--pairs", str(pairs), "--workers", "3", "--size", str(size)], cwd=ROOT, stdout=subprocess.PIPE,
+                        "--update", str(update), "--ci", str(ci), "--workers", "3", "--size", str(size)], cwd=ROOT, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True)
     try:
         return json.loads(p.stdout.strip().splitlines()[-1])
@@ -189,15 +192,19 @@ def keep_best(tag, update):
         json.dump({"checkpoint": "%s_u%d" % (tag, update), "update": update, "by": "estimated Elo", "model": os.path.relpath(src + ".json", ROOT)}, f)
 
 
-def place_in_ladder(tag, rounds=3, size=5):
-    """Plays rounds of the ratings of the run's size right after it until its best checkpoint is placed (PLACEMENT games):
-    otherwise a busy queue would leave it unrated. New entries are paired first (elo/schedule.py)."""
-    from lab import ladder
-    for _ in range(rounds):
-        rat = ladder.rows(size)
-        r = rat.get("net:%s_best" % tag)
-        if r is None or r["games"] >= ladder.PLACEMENT or not ladder_round(size=size, force=True):
-            return
+def place_in_ladder(name, size=5):
+    """Makes the run's best checkpoint its player (lab/players.py) and places it right away: pickups of the run's size with it in
+    every match until its Elo is within ±200 (at most 800 matches; lab/ladder.py place): otherwise a busy queue would leave it
+    unrated. Runs even while local/refine_off exists (a finished run is always placed)."""
+    t0 = time.time()
+    try:
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "place", "--run", name, "--size", str(size), "--workers", "3"],
+                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=3 * 3600)
+    except subprocess.TimeoutExpired:
+        log("%s: placing its player timed out" % name)
+        return
+    log("%s: %s (%.0f s)" % (name, (p.stdout.strip().splitlines() or ["placing failed"])[-1] if p.returncode == 0
+                              else "placing failed: " + p.stdout.strip()[-300:], time.time() - t0))
 
 
 def run_experiment(spec_path, viewer=False):
@@ -241,10 +248,11 @@ def run_experiment(spec_path, viewer=False):
     else:
         start, start_update = first, 0
     elo_pairs = int(args.get("elo_pairs", 0) or 0) if opp == "rules" else 0
+    est_ci = float(args.get("est_ci", 200) or 200)
     from lab import ladder
     if elo_pairs and start_json and not any(e.get("update") == 0 for e in ladder.estimates(run=name)):
         log("%s: estimated Elo of the start net at %dv%d" % (name, size, size))
-        elo_estimate(start_json, tag, 0, elo_pairs, size)
+        elo_estimate(start_json, tag, 0, elo_pairs, size, est_ci)
     commit, dirty = tracker.git_commit()
     tracker.set_status(name, state="running", spec=spec, baseline_run=base_name, started=st.get("started", int(time.time())), tag=tag,
                        target_updates=upd_end, effective_rewards=rewards, effective_args=args, seed=args.get("seed"), git_commit=commit,
@@ -334,7 +342,7 @@ def run_experiment(spec_path, viewer=False):
     if finished and final_ckpt and (size != 5 or opp != "rules"):   # a curriculum stage below 5v5: no full evaluation
         ests = {e["update"]: e for e in ladder.estimates(run=name) if e.get("update")}
         if elo_pairs and final_update not in ests:
-            rec = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size)
+            rec = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci)
             if rec:
                 ests[final_update] = rec
         have = [u for u in ests if os.path.exists(os.path.join(CKPT, "%s_u%d.json" % (tag, u)))]
@@ -364,7 +372,7 @@ def run_experiment(spec_path, viewer=False):
     if full_evals and elo_pairs:
         ests = {e["update"]: e for e in ladder.estimates(run=name)}
         if final_update not in ests:
-            ests[final_update] = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size)
+            ests[final_update] = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci)
         ok = [u for u in {r["update"] for r in full_evals} if ests.get(u)]
         if ok:
             best_u = max(ok, key=lambda u: ests[u]["elo"])
@@ -378,8 +386,8 @@ def run_experiment(spec_path, viewer=False):
     if os.path.exists(cancel_flag):
         os.remove(cancel_flag)
     log("%s finished: %s" % (name, state))
-    if state == "done" and opp == "rules":
-        place_in_ladder(tag, size=size)
+    if os.path.exists(os.path.join(CKPT, tag + "_best.json")) and state != "failed":
+        place_in_ladder(name, size=size)
 
 
 def next_spec():

@@ -88,26 +88,27 @@ function machineCard(o) {
     ${rb ? `<div class="vnote">Rebooted ${esc(ago(rb.back))}</div>` : ""}</section>`;
 }
 
-// ---------- ratings: the top 5 of one list (players, teams or checkpoints; never mixed) ----------
+// ---------- ratings: the top of one list (players or teams; never mixed: two separate scales) ----------
 state.nowRk = state.nowRk || "player";
 onSeg.nowrk = (v) => { state.nowRk = v; rerender(); };
 function ratingsCard(focus) {
   loadRanking();
-  const d = rk.data, what = state.nowRk;
-  const head = cardHead("Ratings · 5v5", `${seg("nowrk", [["player", "Players"], ["team", "Teams"], ["net", "Checkpoints"]], what)}<a href="#/ranking">all →</a>`);
+  const d = rk.data, what = state.nowRk === "net" ? "player" : state.nowRk;
+  if (state.nowRk === "net") state.nowRk = "player";
+  const head = cardHead("Ratings · 5v5", `${seg("nowrk", [["player", "Players"], ["team", "Teams"]], state.nowRk)}<a href="#/ranking">all →</a>`);
   if (!d) return `<section class="card s5">${head}<div class="empty">Loading…</div></section>`;
   if (d.error || !d.matches) return `<section class="card s5">${head}<div class="empty">${d.error ? "The ratings could not be computed" : "No rated matches yet"}</div></section>`;
   const list = d.rows.filter((r) => r.entry === what && r.games).sort((a, b) => b.elo - a.elo).map((r, i) => ({ ...r, rank: i + 1 }));
-  const mine = (r) => focus && (r.id === `net:x_${focus}_best` || r.id === `net:x_${focus}`);
+  const mine = (r) => focus && r.entry === "player" && r.run === focus;          // the run's player
   const rows = list.slice(0, 10).concat(list.slice(10).filter(mine));
   // the focus run before its checkpoint is rated: its estimate, placed where it would rank
   const run = (state.ov?.runs || []).find((r) => r.name === focus), est = run?.elo_estimate;
-  if (what === "net" && est && !list.some(mine)) rows.push({ name: focus + " · estimate", est: true, elo: est.elo, se: est.se, rank: "≈" + (list.filter((r) => r.elo > est.elo).length + 1), focus: true });
+  if (what === "player" && est && !list.some(mine)) rows.push({ name: focus + " · estimate", est: true, elo: est.elo, se: est.se, rank: "≈" + (list.filter((r) => r.elo > est.elo).length + 1), focus: true });
   const tr = (r) => `<tr class="${mine(r) || r.focus ? "focus" : ""}${r.placed === false ? " dim" : ""}"><td class="r muted">${r.rank}</td>
-    <td><div class="nm">${r.est ? runLink(focus) + ' <span class="muted small">estimate</span>' : esc(r.name)}</div></td><td>${r.league ? leagueChip(r.league) : ""}</td>
+    <td><div class="nm">${r.est ? runLink(focus) + ' <span class="muted small">estimate</span>' : esc(r.name) + (r.run ? ` <span class="muted small">${runLink(r.run)}</span>` : "")}</div></td><td>${r.league ? leagueChip(r.league) : ""}</td>
     <td class="r">${eloText(r.elo, 1.96 * r.se, r.est)}</td><td class="r muted small">${r.est ? "" : `${r.w}–${r.d}–${r.l}`}</td></tr>`;
   return `<section class="card s5">${head}<div class="fade"><table class="mini"><tbody>${rows.map(tr).join("")}</tbody></table></div>
-    <div class="muted small foot">${esc(eloKind(what))}: ${{ player: "a player as five copies of itself", team: "a line-up of players", net: "a training checkpoint, rated like a player" }[what]} · ${d.matches.toLocaleString()} matches</div></section>`;
+    <div class="muted small foot">${esc(eloKind(what))}: ${{ player: "a player in random pickup sides", team: "a team in its own matches" }[what]} · ${(what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${what === "player" ? "pickups" : "team matches"}</div></section>`;
 }
 
 // ---------- timeline of the last 24 h and the latest events ----------

@@ -319,10 +319,12 @@ def main():
         kinds = {r["kind"] for r in rows}
         gr = json.loads(get(port, "/api/game/rankings?size=3")[1])
         cat3 = json.loads(get(port, "/api/game/catalog")[1])
-        rated = [t for t in cat3["teams"] + cat3["players"] if t["ratings"].get("3", {}).get("games")]   # placement pairs players first
+        rated = [t for t in cat3["teams"] + cat3["players"] if t["ratings"].get("3", {}).get("games")]
+        lists = [[r for r in rows if r["entry"] == k] for k in ("player", "team")]       # two separate scales, each ranked on its own
         ok = rk.get("size") == 3 and rk.get("matches") == 12 and len(rows) >= 21 and {"rules", "team"} <= kinds \
-            and all(r["lo"] <= r["elo"] <= r["hi"] for r in rows) and [r["rank"] for r in rows] == list(range(1, len(rows) + 1)) \
-            and all(rows[i]["elo"] >= rows[i + 1]["elo"] for i in range(len(rows) - 1)) \
+            and all(r["lo"] <= r["elo"] <= r["hi"] for r in rows) and all(lst for lst in lists) \
+            and all([r["rank"] for r in lst] == list(range(1, len(lst) + 1)) for lst in lists) \
+            and all(lst[i]["elo"] >= lst[i + 1]["elo"] for lst in lists for i in range(len(lst) - 1)) \
             and len(gr["players"]) >= 20 and gr["teams"] and _rated_first(gr["players"]) and _rated_first(gr["teams"]) \
             and rated and os.path.exists(os.path.join(local_dir, "elo.db"))
         results.append(check("ranking", ok, "3v3: %d entries (%s), %d matches, game page %d players / %d teams, %d teams / players rated in the catalog" % (
