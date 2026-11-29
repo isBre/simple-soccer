@@ -74,7 +74,7 @@ def parser():
     ap.add_argument("--pass_individual", type=int, default=0, help="1: pass rewards go to the passer / receiver, not the whole team")
     ap.add_argument("--w_recv", type=float, default=0.0, help="reward for receiving a pass (cooperation: capped by --coop_cap)")
     ap.add_argument("--w_open", type=float, default=0.0, help="reward per decision for a teammate of the ball carrier who is open for a pass (120-450 px away, no opponent in the lane)")
-    ap.add_argument("--w_call_pass", type=float, default=0.0, help="reward to passer and receiver of a completed pass whose receiver called for it truthfully: `open` and unmarked (no opponent within 90 px), or `run` and moving towards the opponent goal (cooperation: capped by --coop_cap; slots observation)")
+    ap.add_argument("--w_call_pass", type=float, default=0.0, help="reward to passer and receiver of a completed pass whose receiver was calling for it when the pass was kicked, and truthfully: `open` and unmarked (no opponent within 90 px), or `run` and moving towards the opponent goal (cooperation: capped by --coop_cap; slots observation)")
     ap.add_argument("--w_key_pass", type=float, default=0.0, help="reward per key pass: a pass the receiver shoots from (cooperation: capped by --coop_cap)")
     ap.add_argument("--w_xa", type=float, default=0.0, help="reward per expected assist: the xG of the shot a pass led to (cooperation: capped by --coop_cap)")
     ap.add_argument("--w_space", type=float, default=0.006, help="penalty per decision for crowding a teammate (closer than --space_radius px) while our team has the ball")

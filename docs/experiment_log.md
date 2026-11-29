@@ -45,10 +45,11 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
 - **Communication is rewarded** (user, 2026-11-29: "we should reward the communication"; replaces Phase D's "calls carry no
   reward"). The curriculum nets bunched (teammates 81 px apart vs about 405 px for the rule players) and their calls stayed
   near random (call entropy 1.55 of 1.61). New options, all off by default: `w_call_pass` (passer and receiver of a completed pass
-  whose receiver truthfully called for it: `open` and unmarked, or `run` and going forward, within 2 s; inside `coop_cap`),
+  whose receiver was calling for it when the pass was kicked, and truthfully: `open` and unmarked, or `run` and going forward; inside `coop_cap`),
   `ent_call` (the call head's own entropy bonus; 0 lets calls settle) and `space_ball` (0: the spacing penalty also counts the
   clump around the ball, leaving out only our ball carrier; still only while we have the ball). Evaluations now store
-  `nn_dist_px`, `close_pairs`, `calls_pct` and `pass_to_caller_pct` (rule players: about 80%).
+  `nn_dist_px`, `close_pairs`, `calls_pct`, `pass_to_caller_pct` and `mates_calling_pct` (the receiver's call / every teammate's call at the
+  pass kick: rule players 60-80% vs 49-50%, the control net 28% vs 32%, i.e. no preference).
 - **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
   normalised), a kickoff flag and a goal-celebration flag. No goal positions, no "ball relative to me", no score, no time.
 - **Reward terms come back one at a time** on top of the minimal set, each as its own experiment judged by a full evaluation (2026-11-16).

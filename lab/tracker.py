@@ -279,7 +279,8 @@ def parse_eval(path):
         if m and not m.group(1):
             t, key = m.group(3), "behaviour" if m.group(2) == "RL Team" else "behaviour_rule"
             vals = {"nn_dist_px": _num(r"nearest-teammate dist (\d+) px", t), "close_pairs": _num(r"pairs closer than 110px ([\d.]+)", t),
-                    "pass_to_caller_pct": _num(r"after calling open / run (\d+)%", t)}
+                    "pass_to_caller_pct": _num(r"passes to a teammate calling open / run (\d+)%", t),
+                    "mates_calling_pct": _num(r"teammates calling at pass kicks (\d+)%", t)}
             if t.startswith("calls "):
                 vals["calls_pct"] = {c: float(v) for c, v in re.findall(r"(none|ball|open|run|cover) ([\d.]+)%", t.split("|")[0])}
             r.setdefault(key, {}).update({k: v for k, v in vals.items() if v is not None})

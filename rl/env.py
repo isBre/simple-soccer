@@ -73,7 +73,7 @@ class RLEnv:
         self.episode_id = 0
         self.used_selfplay = False
         self.coop_used = self.xg_used = self.def_used = 0.0
-        self.called_at = {}          # learner uid -> (decision, call) of its last `open` / `run` call (w_call_pass)
+        self.kick_key, self.kick_calls = None, {}   # the last pass kick (passer uid, tick) and its teammates' calls then (w_call_pass)
         self.prev_ps, self.prev_def, self.prev_dir, self.wall_streak = {}, {}, {}, {}
         self.prev_pass = [0, 0, 0, 0, 0.0]
         self.prev_opp_xg = 0.0
@@ -175,7 +175,7 @@ class RLEnv:
         self.prev_playing = True
         self.prev_pass = self._pass_totals()
         self.prev_ps = {}
-        self.called_at = {}
+        self.kick_key, self.kick_calls = None, {}
         self.prev_dir = {}
         self.wall_streak = {}
         self.prev_def = {}
@@ -308,12 +308,11 @@ class RLEnv:
         return 0.5 * (c((hi_x - lo_x - self.compact_len) / self.compact_len) + c((hi_y - lo_y - self.compact_wid) / self.compact_wid))
 
     CALL_UNMARKED = 90.0     # `open`: no opponent this close to the receiver when the pass arrives
-    CALL_WINDOW = 60         # decisions (2 s): the receiver called `open` / `run` this recently (it may call `ball` as the pass comes)
 
     def _called_passes(self):
-        """uids of the learners credited for a pass answering a truthful call this decision: each receiver whose last `open` / `run`
-        call is at most CALL_WINDOW decisions old and true now (`open`: no opponent within CALL_UNMARKED px; `run`: moving towards the
-        opponent goal), and the passers of this decision."""
+        """uids of the learners credited for a pass answering a truthful call this decision: each receiver whose call when the pass
+        was kicked (what the passer heard) was `open` or `run` and is true now (`open`: no opponent within CALL_UNMARKED px; `run`:
+        moving towards the opponent goal), and the passers of this decision."""
         sim = self.sim
         recv, passers = [], []
         for a in self.agents:
@@ -326,13 +325,13 @@ class RLEnv:
                 passers.append(a)
         out = set()
         for a in recv:
-            step, call = self.called_at.get(a.uid, (-10 ** 9, "none"))
-            if self.steps - step > self.CALL_WINDOW:
-                ok = False
-            elif call == "open":
+            call = self.kick_calls.get(a.uid, "none")
+            if call == "open":
                 ok = all(abs(o.pos - a.pos) >= self.CALL_UNMARKED for o in sim.team_lists[1])
-            else:                                                 # "run"
+            elif call == "run":
                 ok = a.vel.real * sim.attack_dir(0) > 0.5
+            else:
+                ok = False
             if ok:
                 out.add(a.uid)
                 out.update(p.uid for p in passers if p is not a)
@@ -365,7 +364,13 @@ class RLEnv:
         # with --space_ball 0 the spacing penalty leaves out only our player on the ball (the clump around it counts)
         on_ball = lt if self.space_ball <= 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0 else None
         # truthful calls answered with a pass this decision: receivers that called `open` (unmarked) or `run` (going forward)
-        called = self._called_passes() if credit and self.w_call_pass > 0.0 else set()
+        called = set()
+        if credit and self.w_call_pass > 0.0:
+            if lt is not None and lt in self.agents and sim.last_touch_kicked and sim.last_touch_kind == "pass" \
+                    and (lt.uid, sim.last_touch_tick) != self.kick_key:            # a new pass: the calls its passer heard
+                self.kick_key = (lt.uid, sim.last_touch_tick)
+                self.kick_calls = {b.uid: b.intent for b in self.agents if b is not lt}
+            called = self._called_passes()
         for i, a in enumerate(self.agents):
             da = abs(a.pos - bp)
             r = 0.0
@@ -481,8 +486,6 @@ class RLEnv:
             for i, a in enumerate(all_agents):
                 d = DIRS[min(max(int(actions[i * w]), 0), 8)]           # a move in the agent's own frame (+x: towards the goal)
                 intent = INTENTS[min(max(int(actions[i * w + 2]), 0), len(INTENTS) - 1)] if w == 3 else a.intent
-                if intent in ("open", "run") and i < len(self.agents):
-                    self.called_at[a.uid] = (self.steps, intent)
                 sim.act(a.uid, Act(normalized(complex(d.real * sim.attack_dir(a.team), d.imag)), int(actions[i * w + 1]) != 0,
                                    intent, ""))
         for _ in range(REPEAT):
