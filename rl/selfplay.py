@@ -103,7 +103,7 @@ def make_cfgs(args):
     base = {"pitch": "arena", "size": args.size, "own_team": "owls", "n_active": args.size, "with_keeper": True,
             "match_mode": True, "duration": 90.0, "max_steps": 3200,
             "w_pass_prog": args.w_pass_prog, "w_pass_ok": args.w_pass_ok, "w_pass_fail": args.w_pass_fail,
-            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
+            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
             "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
@@ -181,7 +181,8 @@ def main():
     both = teacher is not None or any(n[0].in_features == N_LEGACY for _, n in strong)
     assert not both or args.obs in ("team", "rank"), "a teacher / 54-input opponents need --obs team or rank"
     env_obs = ("both" if args.obs == "team" else "both_rank") if both else args.obs
-    D_env = obs_dim + N_LEGACY if both else obs_dim
+    assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs --obs slots"
+    D_env = obs_dim + N_LEGACY if both else obs_dim + (1 if args.call_coef > 0 else 0)   # + the teacher's call (call imitation)
     L = slice(0, obs_dim)                                           # the learner's columns of the environment observation
     for _, n in strong:
         for p in n.parameters():
@@ -372,8 +373,9 @@ def main():
             t1 = time.time()
             torch.set_num_threads(args.learn_threads)
             f_val = b_val.reshape(-1)
-            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": []}
+            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "ce_call": [], "call_agree": []}
             kl_w = args.kl_coef * max(0.0, 1.0 - upd / max(args.kl_decay, 1)) if teacher is not None else 0.0
+            call_w = args.call_coef * (max(0.0, 1.0 - upd / args.call_decay) if args.call_decay > 0 else 1.0) if args.call_coef > 0 else 0.0
             ev = 1.0 - float((f_ret - f_val).var() / (f_ret.var() + 1e-8))      # explained variance of the critic (before this update)
             for _ in range(args.epochs):
                 perm = torch.randperm(n)
@@ -399,6 +401,15 @@ def main():
                         health["kl_teacher"].append(float(klt.detach()))
                         if kl_w > 0:
                             loss = loss + kl_w * klt
+                    if args.call_coef > 0 and dc is not None:         # call imitation: the call the seat's rule player would make
+                        tgt = x[:, D_env - 1].long()
+                        mk = tgt >= 0
+                        if bool(mk.any()):
+                            ce = F.cross_entropy(z[mk, 10:15], tgt[mk])
+                            health["ce_call"].append(float(ce.detach()))
+                            health["call_agree"].append(float((z[mk, 10:15].argmax(-1) == tgt[mk]).float().mean()))
+                            if call_w > 0:
+                                loss = loss + call_w * ce
                     opt.zero_grad()
                     loss.backward()
                     gn = nn.utils.clip_grad_norm_(agent.parameters(), 0.5)
@@ -414,7 +425,7 @@ def main():
                         health["ent_call"].append(float(dc.entropy().mean().detach()))
             t_learn = time.time() - t1
             with open(os.path.join(ROOT, "logs", args.tag + "_ppo.jsonl"), "a") as pf:      # PPO health, shown by the viewer's TRAINING page
-                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
+                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "call_w": call_w, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
 
             if upd % args.log_every == 0 or upd == args.start_update + 1:
                 f = lambda d: ("%.2f(%d)" % (np.mean(d), len(d))) if d else "-"

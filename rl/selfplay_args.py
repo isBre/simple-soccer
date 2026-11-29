@@ -119,6 +119,8 @@ def parser():
     ap.add_argument("--teacher", default="", help="kickstarting: a checkpoint (.pt/.json, e.g. the 54-input jit8) whose moves the learner is pulled towards")
     ap.add_argument("--kl_coef", type=float, default=0.0, help="weight of KL(teacher || learner) in the loss at update 0, decaying linearly")
     ap.add_argument("--kl_decay", type=int, default=300, help="update at which the teacher term reaches 0")
+    ap.add_argument("--call_coef", type=float, default=0.0, help="call imitation (slots): weight of the cross-entropy between the call head and the call the seat's rule player would make (its own public view); >0 turns the teacher on")
+    ap.add_argument("--call_decay", type=int, default=0, help="update at which the call imitation weight reaches 0 (0 = constant)")
     ap.add_argument("--opp_models", default="", help="comma-separated strong opponents for the self-play group (.pt or game-model .json, 46 or 54 inputs)")
     ap.add_argument("--pfsp", type=float, default=0.5, help="share of the self-play slots 1-3 given to --opp_models, each picked more often the more it wins (PFSP)")
     ap.add_argument("--eval_games", type=int, default=1, help="league games per team and side (1 = 32 matches)")

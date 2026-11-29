@@ -39,7 +39,9 @@ The **`slots`** observation (76 numbers, `soccer/ai/nets/obs.py` `features_slots
 nobody fills is zeros with *on the pitch* 0, so one net plays every size and a stage's weights carry over to the next one.
 A net trained on it has **15 outputs** (9 moves, kick, 5 call logits) and calls to its teammates every decision; its file says
 `"obs": "slots76"`. Calls are unrewarded by default; `--w_call_pass` pays passer and receiver when a pass answers a truthful
-`open` / `run` call, and `--ent_call` sets the call head's own entropy bonus (2026-11-29). The older 46-input nets stay 5v5 only and
+`open` / `run` call, and `--ent_call` sets the call head's own entropy bonus (2026-11-29). `--call_coef` / `--call_decay` add call imitation: the
+call head learns the call its seat's rule player would make from the same public view (the env keeps that brain and asks it
+every decision; it does not drive the player), fading out by `--call_decay`. The older 46-input nets stay 5v5 only and
 call nothing.
 
 `selfplay.py --obs slots --size N [--opp_mode none] [--start scratch]` trains at any size: against the rule teams (the first N

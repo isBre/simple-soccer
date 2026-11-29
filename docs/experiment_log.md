@@ -50,6 +50,9 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   clump around the ball, leaving out only our ball carrier; still only while we have the ball). Evaluations now store
   `nn_dist_px`, `close_pairs`, `calls_pct`, `pass_to_caller_pct` and `mates_calling_pct` (the receiver's call / every teammate's call at the
   pass kick: rule players 60-80% vs 49-50%, the control net 28% vs 32%, i.e. no preference).
+  **Call imitation** (user, 2026-11-29, after the overnight runs: "spacing, then calls"): `--call_coef` / `--call_decay` teach the
+  call head the call its seat's rule player would make. The teacher decides from the same public view of its team (the
+  fair-information rule holds) and only answers what it would call; it does not drive the player.
 - **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
   normalised), a kickoff flag and a goal-celebration flag. No goal positions, no "ball relative to me", no score, no time.
 - **Reward terms come back one at a time** on top of the minimal set, each as its own experiment judged by a full evaluation (2026-11-16).
