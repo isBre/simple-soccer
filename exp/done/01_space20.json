@@ -1,0 +1,24 @@
+{
+ "name": "space20",
+ "start": "best:cur2_5v5e",
+ "updates": 600,
+ "lr": 3e-05,
+ "plateau": 0,
+ "min_updates": 0,
+ "size": 5,
+ "obs": "slots",
+ "opp": "rules",
+ "rewards": {
+  "shaping": 0.5,
+  "w_space": 0.02
+ },
+ "args": {
+  "seed": 11,
+  "elo_pairs": 12,
+  "fast_every": 50,
+  "fast_rules": 0,
+  "space_ball": 0
+ },
+ "control": "cur2_5v5h",
+ "notes": "Overnight 2026-11-29 (user: players bunch and do not cooperate; \"we should reward the communication\"). Same as the control cur2_5v5h (start x_cur2_5v5e_best, lr 3e-5, 600 updates, rule teams + self-play, ball shaping 0.5, no plateau rule) except: space_ball 0: the spacing penalty also counts the clump around the ball (only our ball carrier left out). Does the team spread out (spacing_px 81 now, rule players 405) and at what Elo cost? Supervision 2026-11-29 04:10: sp_ball (space_ball 0 at w_space 0.006) left the clump almost as it was (spacing 88-90 px vs 82-85 for the control, nearest teammate 48 vs 46 px, rule players 405 / 214 px): w_space 0.02 here."
+}

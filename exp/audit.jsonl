@@ -88,3 +88,33 @@
 {"t": "2026-11-28T16:47:24", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
 {"t": "2026-11-28T18:12:21", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
 {"t": "2026-11-29T01:29:23", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
+{"t": "2026-11-29T01:48:32", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
+{"t": "2026-11-29T02:08:30", "action": "queue_add", "name": "sp_ball", "stages": null, "position": null}
+{"t": "2026-11-29T02:08:30", "action": "queue_add", "name": "call_pass", "stages": null, "position": null}
+{"t": "2026-11-29T02:08:30", "action": "queue_add", "name": "sp_call", "stages": null, "position": null}
+{"t": "2026-11-29T02:08:30", "action": "queue_add", "name": "sp_call_s23", "stages": null, "position": null}
+{"t": "2026-11-29T02:08:30", "action": "queue_add", "name": "call_ent", "stages": null, "position": null}
+{"t": "2026-11-29T02:08:30", "action": "queue_add", "name": "sp_call_s7", "stages": null, "position": null}
+{"t": "2026-11-29T03:04:02", "action": "park", "name": "call_pass"}
+{"t": "2026-11-29T03:04:02", "action": "park", "name": "sp_call"}
+{"t": "2026-11-29T03:04:02", "action": "park", "name": "sp_call_s23"}
+{"t": "2026-11-29T03:04:02", "action": "park", "name": "call_ent"}
+{"t": "2026-11-29T03:04:02", "action": "park", "name": "sp_call_s7"}
+{"t": "2026-11-29T03:04:02", "action": "queue_add", "name": "call_pass25", "stages": null, "position": null}
+{"t": "2026-11-29T03:04:02", "action": "queue_add", "name": "sp_call25", "stages": null, "position": null}
+{"t": "2026-11-29T03:04:02", "action": "queue_add", "name": "sp_call25_s23", "stages": null, "position": null}
+{"t": "2026-11-29T03:04:02", "action": "queue_add", "name": "call_ent2", "stages": null, "position": null}
+{"t": "2026-11-29T03:04:02", "action": "queue_add", "name": "sp_call25_s7", "stages": null, "position": null}
+{"t": "2026-11-29T04:06:12", "action": "park", "name": "sp_call25"}
+{"t": "2026-11-29T04:06:13", "action": "park", "name": "sp_call25_s23"}
+{"t": "2026-11-29T04:06:13", "action": "park", "name": "call_ent2"}
+{"t": "2026-11-29T04:06:13", "action": "park", "name": "sp_call25_s7"}
+{"t": "2026-11-29T04:06:13", "action": "queue_add", "name": "space20", "stages": null, "position": null}
+{"t": "2026-11-29T04:06:13", "action": "queue_add", "name": "space20_call25", "stages": null, "position": null}
+{"t": "2026-11-29T04:06:13", "action": "queue_add", "name": "space20_call25_s23", "stages": null, "position": null}
+{"t": "2026-11-29T04:06:19", "action": "queue_add", "name": "callent_only", "stages": null, "position": null}
+{"t": "2026-11-29T05:54:25", "action": "park", "name": "space20_call25"}
+{"t": "2026-11-29T05:54:26", "action": "park", "name": "space20_call25_s23"}
+{"t": "2026-11-29T05:54:26", "action": "queue_add", "name": "space12_call25", "stages": null, "position": null}
+{"t": "2026-11-29T05:54:26", "action": "queue_add", "name": "space12_call25_s23", "stages": null, "position": null}
+{"t": "2026-11-29T05:54:26", "action": "queue_move", "name": "callent_only", "position": 3}

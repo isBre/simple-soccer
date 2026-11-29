@@ -29,14 +29,15 @@ Not rewards but loss terms and settings that proved essential:
 ## 1b. Being tested now
 | Term | Weight | What it does | Evidence |
 |---|---|---|---|
-| `w_call_pass` (new, 2026-11-29) | 0.25 | passer and receiver of a completed pass whose receiver was calling for it when the pass was kicked, and truthfully (`open`: no opponent within 90 px; `run`: going forward); inside `coop_cap` | overnight runs `call_pass25`, `sp_call25*` vs `cur2_5v5h`; about one rewarded pass per match for the control net (user: "we should reward the communication") |
-| `space_ball` 0 (new, 2026-11-29) | with `w_space` 0.006 | the spacing penalty also counts the clump around the ball (only our ball carrier left out); still only while we have the ball | runs `sp_ball`, `sp_call25*`; the curriculum nets keep teammates 81 px apart vs 405 px for the rule players |
-| `ent_call` 0 (new, 2026-11-29; loss term) | | no entropy bonus on the call head, so calls can stop being random | run `call_ent` (alone) and inside `call_pass25`, `sp_call25*` |
+| (nothing at the moment) | | | the communication and spacing runs of 2026-11-29 moved to section 2 |
 
 ## 2. Unsure (never tested alone on a stable line, or tested only inside a mix)
 Parked in `exp/parked/`; `xga` was retested first (2026-11-21, `anchor_xga`: worse, see section 3). The test belongs on the anchored line (start `kickstart` u600, KL on), one term per run against `anchor_ctrl`-style controls.
 | Term | Idea | What we know |
 |---|---|---|
+| `w_call_pass` (2026-11-29) | passer and receiver of a completed pass whose receiver was calling `open` (unmarked) / `run` (going forward) when the pass was kicked; 0.25, inside `coop_cap` | about one rewarded pass per match; no Elo cost (`call_pass25` 1910 vs control 1886, overlapping); no call gained meaning (the receiver's call says nothing about who gets the ball). Too sparse alone |
+| `space_ball` 0 with `w_space` (2026-11-29) | the spacing penalty also counts the clump around the ball | 0.006: no change (88-90 px vs 82-85); 0.012: 98 px on seed 11, 83-89 on seed 23; 0.02: crowding -12% but diverged at u360. Does not undo the curriculum's bunching (rule players 405 px) |
+| `ent_call` 0 (2026-11-29, loss term) | no entropy bonus on the call head | calls collapse onto one or two (entropy 1.5 -> 0.8-1.3) without becoming informative; with or without `w_call_pass` |
 | `w_draw` | bonus for a draw at the end of the match | only inside the full mix (`w_win` alone tested 2026-11-26, section 3) |
 | `w_opp_half` | opponent has the ball in our half | only inside the full mix |
 | `w_far`, `w_keeper`, `shaping`, `w_jitter` | too far from the ball / keeper strays / dense ball shaping / direction-change penalty | `w_jitter` helped the old 54-number line (jit7/jit8: 11 -> 2 direction changes/s) but was not tested on the 46-number net |

@@ -500,3 +500,42 @@ the stage's settings (rule teams + self-play, ball shaping 0.5, 600 updates, no 
 - Setup: the lab's state (runs, 3,910 checkpoints, logs) was copied from the `rl-experiment-mac-8618e7` worktree into the main checkout and
   the two rating databases merged (110,064 matches; backups in `local/backup_20261129_before_merge/`); the main checkout had LFS pointer
   files for the nets (now real files). From now on every lab tool started in a worktree runs in the main checkout (`lab/home.py`).
+
+### Review 2026-11-29 09:40: spacing around the ball and rewarded communication, overnight (MacBook Air, judged by Elo and goals)
+The user saw the curriculum nets bunch and not cooperate, and decided "we should reward the communication". Seven runs from
+`x_cur2_5v5e_best` (lr 3e-5, 600 updates, rule teams + self-play, ball shaping 0.5), control `cur2_5v5h` (the same, nothing else).
+5v5 ratings after about 25,000 matches, 150-210 games per entry (`callent_only` 88):
+
+| run | change | Elo (95%) | agf | aga | spacing / nearest mate px | call info | calls |
+|---|---|---|---|---|---|---|---|
+| `cur2_5v5h` (control) | none | 1886 (1821-1951) | 1.42 | 1.02 | 82-85 / 45-46 | 6.6 | near random (entropy 1.49 -> 1.56) |
+| `sp_ball` | `space_ball 0` (w_space 0.006) | 1930 (1869-1991) | 1.30 | 0.70 | 88-90 / 48 | 11.7 | near random |
+| `call_pass25` | `w_call_pass 0.25`, `ent_call 0` | 1910 (1847-1973) | 1.36 | 0.86 | 86-99 / 47-52 | 9.9 | `ball` 30-43%, `run` 2-6% |
+| `space20` | `space_ball 0`, w_space 0.02 | diverged at u360 | | | crowding -12% in training | | |
+| `space12_call25` | `space_ball 0`, w_space 0.012, `w_call_pass 0.25`, `ent_call 0`, seed 11 | **2020** (1962-2078) | 1.13 | **0.53** | 98 / 52 | 11.7 | `cover` 73-76% |
+| `space12_call25_s23` | the same, seed 23 | **1748** (1690-1806) | 1.05 | 1.17 | 83-89 / 46-47 | 8.7 | `none` / `cover` 35% each |
+| `callent_only` | `ent_call 0` only | 1818 (1740-1897) | 1.27 | 1.03 | 93-96 / 48-51 | 7.1 | `ball` 41-62% |
+| rule players (same matches) | | | | | ~405 / 214 | 9.5-20.5 | `open` x1.2-1.5, `run` x1.5-1.7 |
+
+"Call info": how much the receiver's call when the pass was kicked differs from all teammates' calls then (total variation in
+percentage points over 40 matches; 0 = the calls say nothing about who gets the ball, about 5-10 is sampling noise at 90-160 receptions).
+"x" = lift: how much more often a teammate making that call receives the pass.
+
+- **No change is reliably better or worse than the control.** The one recipe run on two seeds gave the best and one of the worst nets
+  of the night: `space12_call25` +134 (intervals apart), its seed 23 -138 (intervals apart), mean 1884 = the control. Seed noise in this
+  stage is about ±135, twice the 65 of the 46-number line; one seed per recipe cannot be read here.
+- **Spacing: the penalty does not break the clump.** At 0.006 counting the clump around the ball changes nothing (88-90 px vs 82-85);
+  at 0.012 seed 11 reaches 98 px, seed 23 stays at 83-89; at 0.02 crowding falls 12% by u300 but training points vs the rule teams
+  fall 1.85 -> 1.18 and the run diverges. The rule players keep 405 px, the 46-number nets kept 325-488 px: the bunching came with
+  the curriculum (1v0 / 1v1 stages, nearest-player ball shaping), and a penalty strong enough to undo it breaks the team.
+- **Communication: calls lose their randomness but gain no meaning.** Without the entropy bonus (`ent_call 0`) the call head
+  collapses onto one or two calls (entropy 1.5 -> 0.8-1.3), with the call reward or without it. The receiver's call says nothing
+  about who gets the pass in any net (info 7-12, inside the noise; the control 6.6); the rule players' calls do (`open` / `run`
+  callers receive 1.2-1.7 times as often). `w_call_pass` pays about one pass per match: too rare to shape the passer and the
+  callers, who are the same net and must learn both ends at once. The weight 0.25 cost nothing (`call_pass25` = control).
+- Setup: no thermal pause, no stall, no restart; the queue was adapted twice during the night (the call reward and metric moved from
+  a 2 s window to the call at the pass kick, `3a409fc`; w_space 0.012 / 0.02 after `sp_ball`). Parked unused specs: `exp/parked/`.
+- Next, for the user: (1) the bunching is a curriculum problem more than a reward one: retrain the 4v4 / 5v5 stages with
+  `space_ball 0` and w_space 0.012 from the start, or without the nearest-player ball shaping; (2) for calls, a denser signal
+  than one rewarded pass per match, e.g. imitating the rule players' calling (they call `open` when unmarked in a support spot,
+  a function of the public view) for the call head, then the pass reward on top; (3) any recipe needs three seeds here.
