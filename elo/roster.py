@@ -46,9 +46,14 @@ class Entry:
         self.unit = kind == "player"
         self.players = []                   # PlayerDef of the line-up (a player: itself)
         self.pid = eid.split(":", 1)[1]     # the player's or team's own id
+        self._sizes = None
 
     def sizes(self):
-        return [n for n in SIZES if self.team.can_play(n)]
+        """The sizes it can play, worked out once (asking the players is slow, and a pickup check asks it for every player of
+        every match)."""
+        if self._sizes is None:
+            self._sizes = [n for n in SIZES if self.team.can_play(n)]
+        return self._sizes
 
     def spec(self):
         """What a worker process needs to field this team (a plain dict): the line-up as player descriptors."""

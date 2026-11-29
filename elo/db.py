@@ -75,9 +75,12 @@ def add_results(conn, rows, table="results"):
     conn.commit()
 
 
-def version(conn):
-    """A value that changes whenever a result is added (the cache key of the ratings)."""
-    return tuple(conn.execute("SELECT COALESCE(MAX(id), 0) FROM " + t).fetchone()[0] for t in TABLES)
+def version(conn, size=None):
+    """A value that changes whenever a result is added (of `size`, if given): the cache key of the ratings, so a round of one
+    size does not refit the others."""
+    if size is None:
+        return tuple(conn.execute("SELECT COALESCE(MAX(id), 0) FROM " + t).fetchone()[0] for t in TABLES)
+    return tuple(conn.execute("SELECT COALESCE(MAX(id), 0) FROM " + t + " WHERE size = ?", (size,)).fetchone()[0] for t in TABLES)
 
 
 def pairings(conn, size, table="results"):

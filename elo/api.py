@@ -34,7 +34,7 @@ def ratings(size, conn=None, ros=None):
     try:
         ros = ros or roster.get()
         key = (conn.execute("PRAGMA database_list").fetchone()[2], size)
-        ver = db.version(conn)
+        ver = db.version(conn, size)
         with _lock:
             hit = _cache.get(key)
             if hit and hit[0] == ver and hit[1] is ros:
