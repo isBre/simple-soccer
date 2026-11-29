@@ -1,0 +1,14 @@
+{
+ "id": "gustav_unger",
+ "name": "Gustav Unger",
+ "kind": "net",
+ "model": "models/x_b256_corner_s11_best.json",
+ "description": "Neural net from the Lab run b256_corner_s11 (5v5, from out_5v5/ckpt/x_kickstart_best.pt): w_corner 0.04 (penalty while our team has put the ball in a corner) over three seeds: as single runs it cut corner play (ours-in-corner 14.4% -> 10.0%) with no clear cost, but never over seeds. One term at a time (standing decision). Base recipe = the anchor recipe on the new def…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "b256_corner_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

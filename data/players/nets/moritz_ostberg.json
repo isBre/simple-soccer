@@ -1,0 +1,14 @@
+{
+ "id": "moritz_ostberg",
+ "name": "Moritz Ostberg",
+ "kind": "net",
+ "model": "models/x_anchor_pfsp_best.json",
+ "description": "Neural net from the Lab run anchor_pfsp (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Opponents only: anchor recipe + the persist line's strong opponents (jit8, RL4, RL5) with PFSP 0.75. The persist runs rate 60-80 below the anchor line and differ in opponents and in the KL schedule; this isolates the opponents. Base recipe = anchor_wall_strong (rule bots + self-p…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_pfsp",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

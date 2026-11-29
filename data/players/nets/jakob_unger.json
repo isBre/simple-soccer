@@ -1,0 +1,14 @@
+{
+ "id": "jakob_unger",
+ "name": "Jakob Unger",
+ "kind": "net",
+ "model": "models/x_cur2_3v3b_best.json",
+ "description": "Neural net from the Lab run cur2_3v3b (3v3, from best:cur2_2v2b): Supervision (2026-11-27 20:05): cur2_3v3 was stopped as 'diverged' at u92 by a check meant for strong nets (training points 0.28 -> 0.17, noise near 0); the check now needs a start of 1 point per match or more. Same stage again. Supervision (2026-11-27 19:30): lr 1e-4 and plateau…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "cur2_3v3b",
+  "size": 3,
+  "start": "best:cur2_2v2b"
+ }
+}

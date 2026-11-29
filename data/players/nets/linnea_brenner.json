@@ -1,0 +1,14 @@
+{
+ "id": "linnea_brenner",
+ "name": "Linnea Brenner",
+ "kind": "net",
+ "model": "models/x_anchor_bb_klconst_s23_best.json",
+ "description": "Neural net from the Lab run anchor_bb_klconst_s23 (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Third seed (23). Both promising changes together: rollout 256 and constant teacher KL 0.15 (never fades), 600 updates. anchor_bigbatch was provisionally ahead on both seeds, anchor_klconst kept its level to u600 where anchor_long collapsed. Read only together with the single-chan…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_bb_klconst_s23",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

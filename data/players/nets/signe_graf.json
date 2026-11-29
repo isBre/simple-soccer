@@ -1,0 +1,14 @@
+{
+ "id": "signe_graf",
+ "name": "Signe Graf",
+ "kind": "net",
+ "model": "models/x_anchor_marathon_best.json",
+ "description": "Neural net from the Lab run anchor_marathon (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Much longer training (the user's call, 2026-11-25): 3000 updates (184M player decisions, ten times a normal run, about 5 h on the Mac) of the default anchor recipe (rollout 256, w_wall 0.02, lr 5e-5, start x_kickstart_best), with the teacher KL 0.3 fading slowly over the whole ru…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_marathon",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "id": "lars_mohr",
+ "name": "Lars Mohr",
+ "kind": "net",
+ "model": "models/x_sp_ball_best.json",
+ "description": "Neural net from the Lab run sp_ball (5v5, from best:cur2_5v5e): Overnight 2026-11-29 (user: players bunch and do not cooperate; \"we should reward the communication\"). Same as the control cur2_5v5h (start x_cur2_5v5e_best, lr 3e-5, 600 updates, rule teams + self-play, ball shaping 0.5, no plateau rule) except: space_ball 0: the spacing penalty…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "sp_ball",
+  "size": 5,
+  "start": "best:cur2_5v5e"
+ }
+}

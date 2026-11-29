@@ -1,0 +1,14 @@
+{
+ "id": "linnea_aalto",
+ "name": "Linnea Aalto",
+ "kind": "net",
+ "model": "models/x_cur2_4v4b_best.json",
+ "description": "Neural net from the Lab run cur2_4v4b (4v4, from best:cur2_4v4): Supervision (2026-11-27 22:20): the stages with ball shaping 0.5 improved (2v2b, 3v3b), 4v4 at 0.25 went flat then worse and 5v5 without shaping collapsed (estimated Elo 1782 -> 1470, training points 1.18 -> 0.72, stopped as diverged at u130): 4v4 and 5v5 again with shaping 0.5. …",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "cur2_4v4b",
+  "size": 4,
+  "start": "best:cur2_4v4"
+ }
+}

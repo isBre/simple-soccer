@@ -1,0 +1,12 @@
+{
+ "id": "oskar_jung",
+ "name": "Oskar Jung",
+ "kind": "net",
+ "model": "models/team46_w256.json",
+ "description": "Neural net from the Lab checkpoint team46_w256.",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "checkpoint": "team46_w256"
+ }
+}

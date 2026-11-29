@@ -1,0 +1,14 @@
+{
+ "id": "tove_hagen",
+ "name": "Tove Hagen",
+ "kind": "net",
+ "model": "models/x_kickstart_best.json",
+ "description": "Neural net from the Lab run kickstart (5v5, from out_5v5/ckpt/t48_u100.pt): Kickstarting: minimal rewards plus KL(jit8 teacher || learner) with weight 0.5 decaying to 0 by update 600, lr 1e-4. Can the role-free 46-input net close the gap to the 54-input jit8 (2.94) when it is pulled towards it while learning?",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "kickstart",
+  "size": 5,
+  "start": "out_5v5/ckpt/t48_u100.pt"
+ }
+}

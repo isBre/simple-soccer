@@ -1,0 +1,14 @@
+{
+ "id": "jonas_engel",
+ "name": "Jonas Engel",
+ "kind": "net",
+ "model": "models/x_dist_klconst_s11_best.json",
+ "description": "Neural net from the Lab run dist_klconst_s11 (5v5, from out_5v5/ckpt/team46_long.pt): Constant teacher KL 0.15 to jit8 (never fades) from the long distillation team46_long (1584, the best start so far). dist_team46* (same start, KL 0.3 -> 0 by u300) collapsed late in five of six runs once the KL reached 0 (goals conceded 0.9-1.1 at u300) and settled at 1649, level…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "dist_klconst_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/team46_long.pt"
+ }
+}

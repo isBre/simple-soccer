@@ -1,0 +1,14 @@
+{
+ "id": "rune_lindgren",
+ "name": "Rune Lindgren",
+ "kind": "net",
+ "model": "models/x_anchor_batch512_s11_best.json",
+ "description": "Neural net from the Lab run anchor_batch512_s11 (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Dose response of the batch size: rollout 512 (four times the plain recipe, twice anchor_bigbatch), KL 0.3 -> 0 by u300, 300 updates. If larger batches help, 512 should be at least as good as 256. Base recipe = anchor recipe (start kickstart u600 = x_kickstart_best, rule bots + se…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_batch512_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

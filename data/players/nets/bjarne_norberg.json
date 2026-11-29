@@ -1,0 +1,14 @@
+{
+ "id": "bjarne_norberg",
+ "name": "Bjarne Norberg",
+ "kind": "net",
+ "model": "models/x_anchor_wall_s31_best.json",
+ "description": "Neural net from the Lab run anchor_wall_s31 (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Fourth seed (31) of the plain anchor recipe (rollout 128, KL 0.3 -> 0 by u300, w_wall 0.02, lr 5e-5, start x_kickstart_best): seeds 7 / 11 / 23 spread 65 Elo, one more seed makes the noise band and the mean of the control firmer for every variant. Trained on the MacBook Air, nigh…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_wall_s31",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

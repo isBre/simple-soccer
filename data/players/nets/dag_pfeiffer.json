@@ -1,0 +1,14 @@
+{
+ "id": "dag_pfeiffer",
+ "name": "Dag Pfeiffer",
+ "kind": "net",
+ "model": "models/x_cur2_4v4_best.json",
+ "description": "Neural net from the Lab run cur2_4v4 (4v4, from best:cur2_3v3b): Supervision (2026-11-27 19:30): lr 1e-4 and plateau 6 after 600 updates (cur2_2v2 at lr 3e-4 peaked and slid). Phase D, first curriculum (user: train 1v0 -> 5v5 from scratch, 2026-11-27), replacing cur1 (its 1v0 stage never scored: the minimal reward set has no ball shaping, whic…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "cur2_4v4",
+  "size": 4,
+  "start": "best:cur2_3v3b"
+ }
+}

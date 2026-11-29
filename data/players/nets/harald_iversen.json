@@ -1,0 +1,14 @@
+{
+ "id": "harald_iversen",
+ "name": "Harald Iversen",
+ "kind": "net",
+ "model": "models/x_persist_lr_best.json",
+ "description": "Neural net from the Lab run persist_lr (5v5, from out_5v5/ckpt/x_kickstart_u600.pt): Same as kickstart_persist (the control) but lr 1e-4 instead of 5e-5: the teacher anchor (KL 0.2 -> 0.12) is what made a higher rate safe; does the faster rate converge further in 400 updates? [w_wall pinned to 0 so it stays comparable with its control; the default became 0.02 on …",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "persist_lr",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_u600.pt"
+ }
+}

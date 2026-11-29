@@ -1,0 +1,14 @@
+{
+ "id": "astrid_hedlund",
+ "name": "Astrid Hedlund",
+ "kind": "net",
+ "model": "models/x_wide_b256_best.json",
+ "description": "Neural net from the Lab run wide_b256 (5v5, from out_5v5/ckpt/x_wide_kickstart_best.pt): Net size: the anchor recipe on the wide net 46-256-256-10, from wide_kickstart's best (the 256-wide distillation of jit8; it rated about 100 Elo above the 128-wide kickstart start). The 2026-11-25 review found that recipe tuning does not move the 128-wide net (best runs 70-90 bel…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "wide_b256",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_wide_kickstart_best.pt"
+ }
+}

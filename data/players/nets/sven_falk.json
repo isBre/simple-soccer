@@ -1,0 +1,12 @@
+{
+ "id": "sven_falk",
+ "name": "Sven Falk",
+ "kind": "net",
+ "model": "models/t46_best.json",
+ "description": "Neural net from the Lab checkpoint t46_best.",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "checkpoint": "t46_best"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "id": "alva_holm",
+ "name": "Alva Holm",
+ "kind": "net",
+ "model": "models/x_anchor_wall_s11_best.json",
+ "description": "Neural net from the Lab run anchor_wall_s11 (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Seed replicate of anchor_wall_repro (seed 11 instead of 7): the Elo spread of one recipe between seeds, needed to read every single-run difference. Base recipe = anchor_wall_strong (rule bots + self-play, KL 0.3 to jit8 decaying to 0 at u300, w_wall 0.02, lr 5e-5, start kickstart…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_wall_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

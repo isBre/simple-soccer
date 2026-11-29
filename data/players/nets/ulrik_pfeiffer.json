@@ -1,0 +1,14 @@
+{
+ "id": "ulrik_pfeiffer",
+ "name": "Ulrik Pfeiffer",
+ "kind": "net",
+ "model": "models/x_rank_persist_best.json",
+ "description": "Neural net from the Lab run rank_persist (5v5, from out_5v5/ckpt/x_rank_start.pt): First run with role-free derived observation features (user OK 2026-11-21): obs 'rank' = the 46-number team observation + 10 ranks (me and my 4 teammates nearest first: rank in our team by distance to the ball and by depth). Start = kickstart_persist u400 with zero weights on the…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "rank_persist",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_rank_start.pt"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "id": "bjarne_zimmer",
+ "name": "Bjarne Zimmer",
+ "kind": "net",
+ "model": "models/x_b256_win_s23_best.json",
+ "description": "Neural net from the Lab run b256_win_s23 (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Bonus 0.5 for winning the match on top of the goal rewards. Only ever tested inside the full mix. Does valuing the result (not only goals) change Elo? One term on the anchor recipe with rollout 256 (the default), seed 23; compared with anchor_bigbatch_s23 (same recipe and seed, w…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "b256_win_s23",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

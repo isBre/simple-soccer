@@ -1,0 +1,14 @@
+{
+ "id": "bjarne_trapp",
+ "name": "Bjarne Trapp",
+ "kind": "net",
+ "model": "models/x_anchor_wall_repro_best.json",
+ "description": "Neural net from the Lab run anchor_wall_repro (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Exact re-run of anchor_wall_strong (same spec, seed 7) on the current Python match core. anchor_wall_strong (1806) was trained on the Pi's old core; its same-seed descendants on the Python core (anchor_corner2 1738, anchor_corner_strong 1735) rate about 70 lower. This is the prop…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_wall_repro",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

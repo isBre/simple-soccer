@@ -1,0 +1,12 @@
+{
+ "id": "vera_brenner",
+ "name": "Vera Brenner",
+ "kind": "net",
+ "model": "models/rank56_long.json",
+ "description": "Neural net from the Lab checkpoint rank56_long.",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "checkpoint": "rank56_long"
+ }
+}

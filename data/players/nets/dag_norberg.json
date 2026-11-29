@@ -1,0 +1,14 @@
+{
+ "id": "dag_norberg",
+ "name": "Dag Norberg",
+ "kind": "net",
+ "model": "models/x_anchor_long_best.json",
+ "description": "Neural net from the Lab run anchor_long (5v5, from out_5v5/ckpt/x_kickstart_best.pt): Length: the anchor recipe over 900 updates with the KL schedule stretched to match (0.3 decaying to 0 at u900). Does longer anchored training add Elo, or does the anchor line also plateau? Base recipe = anchor_wall_strong (rule bots + self-play, KL 0.3 to jit8 decaying to 0 at u3…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_long",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

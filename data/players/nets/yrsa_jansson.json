@@ -1,0 +1,14 @@
+{
+ "id": "yrsa_jansson",
+ "name": "Yrsa Jansson",
+ "kind": "net",
+ "model": "models/x_anchor_xga_best.json",
+ "description": "Neural net from the Lab run anchor_xga (5v5, from out_5v5/ckpt/x_kickstart_best.pt): First parked reward term back, one at a time (docs/rewards.md: xga goes first, on the anchored line). Exactly the anchor_wall_strong recipe (the highest-rated net of ours in the Elo ladder, 1828, above every persist run at 1744-1765) plus w_xga 2.0: penalty for the xG of the oppo…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_xga",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

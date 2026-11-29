@@ -1,0 +1,14 @@
+{
+ "id": "felix_dietrich",
+ "name": "Felix Dietrich",
+ "kind": "net",
+ "model": "models/x_anchor_klslow_best.json",
+ "description": "Neural net from the Lab run anchor_klslow (5v5, from out_5v5/ckpt/x_kickstart_best.pt): KL schedule only: anchor recipe with the persist line's slow decay (kl_decay 1000: KL 0.3 is still 0.21 at u300). Isolates the second difference between the anchor and persist lines. Base recipe = anchor_wall_strong (rule bots + self-play, KL 0.3 to jit8 decaying to 0 at u300, w_…",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_klslow",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}
