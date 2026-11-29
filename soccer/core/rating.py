@@ -2,7 +2,6 @@
 stats). There are no player grades: a player's strength is measured by its Elo (lab/ladder.py)."""
 import math
 
-from .stats import snapped
 from .vec import clamp
 
 

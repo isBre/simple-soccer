@@ -16,7 +16,7 @@ collected in one place that both people and the agent can read, and a web page o
 | Evaluation | `rl/eval_checkpoint.py` (`--mode fast|full`, `--seed`) | paired seeds, ladder of fixed opponents, goal difference with error |
 | Tracker | `lab/tracker.py`, `exp/` | one record per run and per evaluation, readable by humans, the agent and the web page |
 | Runner | `lab/exp_runner.py` (started by `lab/run.sh`) | takes the next spec from `exp/queue/`, trains, evaluates, decides, repeats; resumes after reboot |
-| Dashboard | `lab/dashboard.py` (API), `web/` (pages, server) | the Lab area of the web app on port 8080, reachable from the local network (`web/app.py`) |
+| Dashboard | `lab/dashboard.py` (the API's data), `web/lab_routes.py` (its routes), `web/` (pages, server) | the Lab area of the web app on port 8080, reachable from the local network (`web/app.py`) |
 | Agent loop | scheduled wake-ups | the agent reads `exp/results.md`, writes the next spec, leaves a summary |
 
 ## Experiment spec (`exp/queue/<NN>_<name>.json`)

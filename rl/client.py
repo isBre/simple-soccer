@@ -1,5 +1,5 @@
 """A vector of RL environments (rl/env.py, on the Python match core) spread over several worker processes.
-Interface: configure / step / terms / set_opponent / close (the same as when the workers were Godot processes)."""
+Interface: configure / step / terms / set_opponent / close."""
 import multiprocessing as mp
 import os
 import sys

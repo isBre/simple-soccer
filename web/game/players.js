@@ -1,6 +1,6 @@
 // The Game (web/game.js has the overview): the players. A player is a brain with a name (a rule-based archetype with its own
-// algorithm, settings and skill, or a trained net); teams are line-ups of players (data/players, data/teams; README "Players,
-// teams and kickoff"). Every player decides alone.
+// algorithm, settings and skill, or a trained net); teams are line-ups of players (data/players, data/teams; README "Players
+// and teams"). Every player decides alone.
 import { $, G, KIND_SHORT, eloSizes, esc, go, mount, shell, sizesText, table } from "./core.js";
 
 const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"]];

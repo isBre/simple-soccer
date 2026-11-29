@@ -17,7 +17,8 @@ import multiprocessing as mp
 from soccer.game import data as sd
 from soccer import game as sg
 from soccer.game import humans as sc
-from soccer.game.data import database, resolve_kits, team_colors
+from soccer.game.data import database, resolve_kits, team_colors   # resolve_kits: also api.resolve_kits for session.py
+from elo.roster import file_sha
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 
@@ -52,12 +53,6 @@ def stars(strength):
 
 
 # ---------- the teams of the game: every team of data/teams (line-ups of data/players) ----------
-def _sha(path):
-    import hashlib
-    with open(path, "rb") as f:
-        return hashlib.sha1(f.read()).hexdigest()[:10]
-
-
 def teams():
     """{id: Team}: the teams of data/teams."""
     return database().teams
@@ -77,7 +72,7 @@ def team_sha(t):
         files.append(p.path)
         if p.kind == "net":
             files.append(p.model_path)
-    parts = [_sha(f) for f in files if os.path.exists(f)]
+    parts = [file_sha(f) for f in files if os.path.exists(f)]
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10] if parts else ""
 
 

@@ -1,5 +1,5 @@
-"""Tournaments: fixtures, results, standings, player statistics. A port of the Godot game's Tournament
-(scripts/tournament/tournament.gd); with Godot's random generator (soccer/core/rng.py) the same seed gives the same fixtures.
+"""Tournaments: fixtures, results, standings, player statistics. With the match's random generator (soccer/core/rng.py) the
+same seed gives the same fixtures.
 
 A tournament is plain JSON (the browser keeps it); the functions here take it, change it and return it:
   create(...)          a new tournament          view(t)            what the pages show (standings, round, top players)
@@ -36,8 +36,7 @@ def _round_robin(ids):
 
 
 def _ko_name(count):
-    """Name of a knockout round of `count` matches. (The Godot game mapped 2 matches to "Final" and so called the real final
-    "Round of 2"; fixed here.)"""
+    """Name of a knockout round of `count` matches."""
     return {1: "Final", 2: "Semi-finals", 4: "Quarter-finals"}.get(count, "Round of %d" % (count * 2))
 
 
@@ -47,7 +46,7 @@ def _ko_round(ids):
 
 
 def create(fmt, ids, user, pitch, size, duration, seed):
-    """Tournament.create: the teams are shuffled with the seed (Godot's generator), then the fixtures are drawn."""
+    """Tournament.create: the teams are shuffled with the seed (soccer/core/rng.py), then the fixtures are drawn."""
     rng = RandomNumberGenerator()
     rng.seed = seed
     order = list(ids)
@@ -101,7 +100,7 @@ def user_eliminated(t):
 
 
 def setup_for(t, index):
-    """The match setup of fixture `index` of the current round (Tournament.config_for: the same seed as the Godot game)."""
+    """The match setup of fixture `index` of the current round (its seed comes from the tournament's seed)."""
     f = current_round(t)["fixtures"][index]
     return {"home": f["home"], "away": f["away"], "pitch": t["pitch_id"], "size": t["team_size"], "duration": t["duration"],
             "seed": t["t_seed"] * 1000 + t["round_index"] * 37 + max(index, 0), "allow_draw": f["stage"] != "ko", "control": "none"}

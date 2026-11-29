@@ -10,8 +10,8 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - `docs/experiment_log.md`: history, **standing decisions** (do not violate them without asking the user), conclusions, reviews.
 - `exp/schema.json`: what every metric means, its unit and direction, the evaluation protocols and the comparison rules.
 - Players and teams: a player (`data/players/rules/<archetype>/`, `data/players/nets/`) is a brain with a name (a rule-based archetype with its own algorithm + skill, or a net) that decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
-  is a line-up of 5 players (mixed allowed), with no tactic. No keeper role, golden-goal overtime, no shootouts (README "Players,
-  teams and kickoff"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md).
+  is a line-up of 5 players (mixed allowed), with no tactic. No keeper role, golden-goal overtime, no shootouts (README "Players and
+  teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md).
 - `docs/ratings.md`: **the ratings**: Elo per player and team, per size (1v1 to 5v5), in a local database (`local/elo.db`)
   (`python3 -m elo init` once after cloning; the web app refines in the background).
 - `docs/lab_design.md`: the Lab's look (tokens, components, page layouts); read it before changing a Lab page.
@@ -19,12 +19,12 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   (`soccer/core/view.py`): anonymous bodies, their recent history, clock, score, kickoff, last touch, the pitch and the physics, plus
   anything it computes from that; never the match engine or another team's inside. A new observation or agent is a function of the
   view; `tests/test_view.py` enforces the rule.
-- The game is `soccer/` in three layers (README "Architecture"): `soccer/core/` (rules, physics, the public view; every player is a
+- The game is `soccer/` in three layers (`docs/architecture.md`): `soccer/core/` (rules, physics, the public view; every player is a
   seat and any brain plugs in), `soccer/ai/` (rule-based and net brains) and `soccer/game/` (a match between teams:
   `soccer.game.new_match(make_config(...))`); training (`rl/env.py`) and evaluations (`rl/evaluate.py`) and the Live demo match
   (`lab/live.py`) run on it. The web app (`web/app.py`, port 8080) has two areas: Game (the playable game, back end
   `web/backend/`) and Lab (this pipeline's dashboard). There is no Godot any more; `python3 tests/run_all.py` runs
-  the regression tests (README "Tests"; re-record `tests/golden/` with `--update` only for an intended change of behaviour).
+  the regression tests (`docs/architecture.md` "Tests"; re-record `tests/golden/` with `--update` only for an intended change of behaviour).
 
 ## Look (read-only, compact JSON)
 ```
@@ -100,7 +100,7 @@ estimated Elo as `x_<run>_best` and places it in the 5v5 ratings (`elo/`). There
 
 ## Commit
 Results, specs and the notebook are versioned: commit them with the repository owner's identity (the one of the existing commits)
-and a `Co-Authored-By` line, then `git push`. The test hook (`.githooks/`, README "Tests") runs the tests before a push that changes
+and a `Co-Authored-By` line, then `git push`. The test hook (`.githooks/`, `docs/architecture.md` "Tests") runs the tests before a push that changes
 code; pushes of results, notes or docs only are not held up.
 
 ## Live demo match

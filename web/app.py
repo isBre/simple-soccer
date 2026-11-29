@@ -1,13 +1,13 @@
 """The web app: one server for both areas of the page.
 
   Game   play Simple Soccer in the browser: quick match, teams, players, rankings, tournaments, match report (game/: the back end)
-  Lab    the experiment pipeline of this machine: runs, live demo match, comparisons, docs (lab/dashboard.py: the back end)
+  Lab    the experiment pipeline of this machine: runs, live demo match, comparisons, docs (lab/dashboard.py: the data, web/lab_routes.py: its routes)
 
   python3 web/app.py [--port 8080]       then open http://<this machine>:8080  (#/game = Game, #/ = Lab)
 
 Pages: web/index.html (shell), web/style.css, web/lab/*.js (the Lab, plain scripts), web/game.js + web/game/*.js (the Game, ES modules),
 web/game.css, web/draw.js, web/sound.js (every sound, synthesised), web/music.js (the menu songs, synthesised).
-Routes: everything of lab/dashboard.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
+Routes: everything of web/lab_routes.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
 /ws/match (a live match over a WebSocket, web/backend/session.py). The game needs numpy (net teams); without it the Lab still works.
 Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db).
 No login: use it on a trusted network only."""
@@ -24,7 +24,7 @@ if __name__ == "__main__":      # started in a git worktree: the same command in
 for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):   # tiny matrix products: no BLAS thread pools
     os.environ.setdefault(_v, "1")
 
-from lab import dashboard as lab_api   # noqa: E402
+from web import lab_routes            # noqa: E402
 import ws                              # noqa: E402  (web/ws.py, next to this script)
 
 _game = None
@@ -39,7 +39,7 @@ def game():
     return _game
 
 
-class Handler(lab_api.Handler):
+class Handler(lab_routes.Handler):
     def _same_origin(self):
         origin, host = self.headers.get("Origin", ""), self.headers.get("Host", "")
         return not origin or origin.split("://")[-1] == host
@@ -115,10 +115,10 @@ def main():
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = the local network can open it; 127.0.0.1 = this machine only")
     ap.add_argument("--no-helpers", action="store_true", help="no health sampler, no live demo match and no background ratings from this server (tests)")
     a = ap.parse_args()
-    threading.Thread(target=lab_api.Live.listen, daemon=True).start()
+    threading.Thread(target=lab_routes.Live.listen, daemon=True).start()
     if not a.no_helpers:
-        threading.Thread(target=lab_api.health_sampler, daemon=True).start()
-        threading.Thread(target=lab_api.follow_live, daemon=True).start()
+        threading.Thread(target=lab_routes.health_sampler, daemon=True).start()
+        threading.Thread(target=lab_routes.follow_live, daemon=True).start()
         threading.Thread(target=_refine, daemon=True).start()
     server = ThreadingHTTPServer((a.host, a.port), Handler)
     server.daemon_threads = True

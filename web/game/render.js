@@ -8,7 +8,7 @@ export const BASE_W = 1280, BASE_H = 720, TOP = 64, CAM_ZOOM = 1.15, CAM_SMOOTH 
 export let FAMILY = "";
 export const FONT = (px, wt = 400) => { if (!FAMILY) FAMILY = getComputedStyle(document.documentElement).getPropertyValue("--g-font").trim() || "sans-serif"; return `${wt} ${px}px ${FAMILY}`; };
 export const ACC = [1, 213 / 255, 74 / 255];
-// Godot's draw_string: (x, y) = baseline start; align c / r inside [x, x + w]
+// text at (x, y) = baseline start; align c / r inside [x, x + w]
 export function text(ctx, s, x, y, align, w, px, color, outline = 0, outCol = "rgba(0,0,0,0.9)", wt = 400) {
   ctx.font = FONT(px, wt); ctx.textBaseline = "alphabetic";
   let tx = x;
@@ -125,7 +125,7 @@ export function drawParticles(ctx, M) {
 export function drawMatch(M, ts) {
   const cv = M.cv, dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
   if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
-  const u = Math.min(cw / BASE_W, ch / BASE_H), W = cw / u, H = ch / u;     // Godot's "canvas_items / expand" stretch: a 1280x720 base, extended
+  const u = Math.min(cw / BASE_W, ch / BASE_H), W = cw / u, H = ch / u;     // a 1280x720 base, extended
   M.size = [W, H];
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr * u, 0, 0, dpr * u, 0, 0);

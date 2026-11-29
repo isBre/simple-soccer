@@ -19,7 +19,7 @@ Server -> page:
   {"k": "r", "result": {...}}   once, after the final whistle ("humans": [{team, mode, played: [uids]}, ...] per person)
   {"k": "e", "error": "..."}    the match could not start
 
-Kickoff intro (as the Godot game): at every kickoff the match is held for INTRO_TICKS while the page zooms in (KickoffIntro).
+Kickoff intro: at every kickoff the match is held for INTRO_TICKS while the page zooms in.
 The Lab's live demo match (lab/live.py) streams the same meta / frames with the same intro, drawn by the same renderer."""
 import random
 import time

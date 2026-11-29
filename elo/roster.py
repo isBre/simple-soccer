@@ -28,7 +28,8 @@ _lock = threading.Lock()
 _cache = {"sig": None, "roster": None}
 
 
-def _sha(*paths):
+def file_sha(*paths):
+    """The first 10 hex digits of the SHA-1 of the files' contents, one after another (a missing file counts as "?")."""
     h = hashlib.sha1()
     for p in paths:
         try:
@@ -141,7 +142,7 @@ def _build():
             files.append(p.model_path)
         if p.kind == "net":
             owned.add(os.path.normpath(p.model))
-        e = Entry(eid, "player", p.name, "rl" if p.kind == "net" else "rules", None, _sha(*files), p.kind, p.model or None)
+        e = Entry(eid, "player", p.name, "rl" if p.kind == "net" else "rules", None, file_sha(*files), p.kind, p.model or None)
         e.players = [p] * 5
         e.team = _solo_team(eid, p.name, e.players)
         entries[eid] = e
@@ -164,7 +165,7 @@ def _build():
         seen.add(stem)
         eid = "net:" + stem
         pd = PlayerDef({"id": "ckpt:" + stem, "name": _label(stem), "kind": "net", "model": rel}, ROOT)
-        e = Entry(eid, "net", _label(stem), "rl", None, _sha(f), "net", rel)
+        e = Entry(eid, "net", _label(stem), "rl", None, file_sha(f), "net", rel)
         e.players = [pd] * 5
         e.team = _solo_team(eid, e.name, e.players)
         entries[eid] = e

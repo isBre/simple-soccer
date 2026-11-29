@@ -1,0 +1,11 @@
+{
+  "name": "simple-soccer-capture",
+  "private": true,
+  "description": "Re-captures the README screenshots and GIFs from the browser game (tools/capture/capture.mjs)",
+  "type": "module",
+  "scripts": { "capture": "node capture.mjs" },
+  "dependencies": {
+    "gifenc": "1.0.3",
+    "playwright": "1.49.1"
+  }
+}

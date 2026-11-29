@@ -38,5 +38,5 @@ for k, v in pitches.items():
     dump(os.path.join(ROOT, "pitches", k + ".json"), v)
 
 # Teams and players are curated by hand since 2026-11-27 (data/teams: line-ups; data/players: rules/<archetype>/ and
-# nets/, see README "Players, teams and kickoff"); this script only writes the pitches.
+# nets/, see README "Players and teams"); this script only writes the pitches.
 print("generated", len(pitches), "pitches (teams and players: edit data/teams and data/players)")

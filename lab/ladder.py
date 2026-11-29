@@ -16,7 +16,6 @@ Estimates before 2026-11-27 were made against the old team ladder (exp/ladder.js
 
   python3 lab/ladder.py roster | round | ratings | estimate --model M --tag T --update U [--pairs 12] [--size 5]"""
 import argparse
-import hashlib
 import json
 import os
 import random
@@ -32,11 +31,6 @@ PROTOCOL = "ladder/5v5/" + ELO_PROTOCOL
 ESTIMATES = os.path.join(EXP, "elo_estimates.jsonl")
 EST_PAIRS = 12                    # pairs per estimate (2 matches each): about ±140 Elo at 95%
 __all__ = ["DURATION", "MAX_TICKS", "PLACEMENT", "rows", "ranking", "estimate", "estimates"]
-
-
-def _sha(path):
-    with open(path, "rb") as f:
-        return hashlib.sha1(f.read()).hexdigest()[:10]
 
 
 def rows(size=SIZE):
@@ -74,7 +68,7 @@ def checkpoint_spec(model_path, eid, name):
     """A net checkpoint as an entry spec for elo.play (five copies of the net)."""
     full = model_path if os.path.isabs(model_path) else os.path.join(ROOT, model_path)
     rel = os.path.relpath(full, ROOT)
-    return {"id": eid, "name": name, "sha": _sha(full), "lineup": [{"id": "ckpt:" + os.path.basename(rel)[:-5], "model": rel}] * 5}
+    return {"id": eid, "name": name, "sha": elo_roster.file_sha(full), "lineup": [{"id": "ckpt:" + os.path.basename(rel)[:-5], "model": rel}] * 5}
 
 
 def estimate(model_path, tag, update, pairs=EST_PAIRS, workers=3, seed=None, path=ESTIMATES, size=SIZE):

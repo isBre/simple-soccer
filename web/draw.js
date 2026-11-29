@@ -1,10 +1,10 @@
-// Drawing shared by the game pages: colours, team logos and kits (a port of the Godot game's LogoDraw), star ratings.
+// Drawing shared by the game pages: colours, team logos and kits, star ratings.
 // Logos are procedural: {shape: shield|circle|hex|diamond, pattern: solid|stripes|halves|chevron|band|quarters,
 // symbol: none|star|bolt|crown|ring|cross, c1, c2, c3}.
 "use strict";
 
 const Draw = (() => {
-  // ---------- colours (Godot Color semantics, components 0..1) ----------
+  // ---------- colours (components 0..1) ----------
   const rgb = (hex) => { const v = parseInt(String(hex).replace("#", "").slice(0, 6), 16); return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
   const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
   const darkened = (c, k) => c.map((x) => x * (1 - k));

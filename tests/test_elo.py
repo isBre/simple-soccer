@@ -18,7 +18,7 @@ import random
 import sys
 import tempfile
 
-from elo import BASE, K, PLACEMENT, db, model, schedule
+from elo import BASE, db, model, schedule
 
 FAILS = []
 
