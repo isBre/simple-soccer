@@ -4,14 +4,15 @@
 //   menus:  D-pad / left stick = arrows (held: repeat), A = Enter (or clicks the focused button / link), B = Esc,
 //           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play).
 //           An arrow a page does not use moves the focus to the nearest button / link in that direction.
-//   match:  left stick / D-pad = move, A / X / RT = kick (held), Y = ask for the ball (held), LB / RB = switch player, Start = pause,
-//           View = speed (paused: quit), right stick click = sound; Y on the pause / full-time card = restart / rematch;
+//   match:  left stick = move, A / X / RT = kick (held), D-pad = a call for the teammates (↓ on ball, ↑ free, → running, ← cover;
+//           again: drop it), LB / RB = switch player, Start = pause, View = speed (paused: quit), right stick click = sound;
+//           Y on the pause / full-time card = restart / rematch;
 //           on the pause / full-time / error card: A = Enter (or resume), B = Esc.
 // Every connected controller is read. The keys it fires carry its index (e.padIndex), so a page can tell the devices apart
 // (web/game/sides.js, local multiplayer); in a multiplayer match each controller moves only its own person (match.js p.devices),
 // and a controller of the match that disconnects pauses it.
 import { G } from "./core.js";
-import { act, devName, humanOf, overlayKind, sendAll, sendInput } from "./match.js";
+import { act, devName, humanOf, overlayKind, sendAll, sendCall, sendInput } from "./match.js";
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.3, MENU_DEAD = 0.5, REPEAT_FIRST = 380, REPEAT_EVERY = 110, STEPS = 32;
@@ -105,20 +106,18 @@ function menus(g, now, edge) {
 }
 function inMatch(M, g, edge) {
   const f = M.frames[M.frames.length - 1], card = overlayKind(M, f);
-  // movement: D-pad (8 ways) or the left stick (analog, in STEPS directions so the page sends only real changes)
-  let x = (pressed(g, B.RIGHT) ? 1 : 0) - (pressed(g, B.LEFT) ? 1 : 0), y = (pressed(g, B.DOWN) ? 1 : 0) - (pressed(g, B.UP) ? 1 : 0);
-  if (!x && !y) {
-    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
-    if (Math.hypot(ax, ay) >= DEAD) {
-      const a = Math.round(Math.atan2(ay, ax) / (2 * Math.PI / STEPS)) * (2 * Math.PI / STEPS);
-      x = Math.round(Math.cos(a) * 1000) / 1000; y = Math.round(Math.sin(a) * 1000) / 1000;
-    }
+  // movement: the left stick (analog, in STEPS directions so the page sends only real changes); the D-pad makes the calls
+  let x = 0, y = 0;
+  const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
+  if (Math.hypot(ax, ay) >= DEAD) {
+    const a = Math.round(Math.atan2(ay, ax) / (2 * Math.PI / STEPS)) * (2 * Math.PI / STEPS);
+    x = Math.round(Math.cos(a) * 1000) / 1000; y = Math.round(Math.sin(a) * 1000) / 1000;
   }
   const kickHeld = pressed(g, B.A) || pressed(g, B.X) || pressed(g, B.RT), i = g.index;
   if (card) P.kickLock[i] = true; else if (!kickHeld) P.kickLock[i] = false;   // the A that closed a card does not kick
-  const kick = !card && !P.kickLock[i] && kickHeld, call = !card && pressed(g, B.Y);
+  const kick = !card && !P.kickLock[i] && kickHeld;
   const stick = card ? null : (x || y ? [x, y] : null), was = M.pads[i] || {};
-  if (String(stick) !== String(was.stick) || kick !== !!was.kick || call !== !!was.call) { M.pads[i] = { stick, kick, call }; sendInput(M, humanOf(M, "pad:" + i)); }
+  if (String(stick) !== String(was.stick) || kick !== !!was.kick) { M.pads[i] = { stick, kick }; sendInput(M, humanOf(M, "pad:" + i)); }
   if (card) {
     if (edge(B.A)) { if (card === "pause") act(M, "pause"); else tap("Enter", "Enter"); }
     if (edge(B.B)) tap("Escape", "Escape");
@@ -128,6 +127,7 @@ function inMatch(M, g, edge) {
     return;
   }
   if (edge(B.START)) tap("Escape", "Escape");
+  for (const [btn, call] of [[B.DOWN, "ball"], [B.UP, "open"], [B.RIGHT, "run"], [B.LEFT, "cover"]]) if (edge(btn)) sendCall(M, humanOf(M, "pad:" + i), call);
   if (edge(B.LB) || edge(B.RB)) tap("q", "KeyQ");
   if (edge(B.VIEW)) tap("t", "KeyT");
   if (edge(B.RS)) tap("n", "KeyN");

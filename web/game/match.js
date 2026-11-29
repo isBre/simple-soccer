@@ -22,6 +22,9 @@ export const humanOf = (M, dev) => (M.p.devices ? M.p.devices.indexOf(dev) : 0);
 export const devOfEvent = (e) => (e && e.padIndex != null ? "pad:" + e.padIndex : "kb");
 export const devName = (dev) => (dev === "kb" ? "Keyboard" : "Controller " + (Number(dev.slice(4)) + 1));
 export const HUMAN_COLORS = ["#ef5350", "#42a5f5", "#aed581", "#ffb74d"];   // P1 red, P2 blue, P3, P4: rings, the side picker
+// the calls a person picks for the teammates (soccer/ai/person.py): keys 1-4, the controller's D-pad (web/game/pad.js)
+export const CALL_KEYS = { Digit1: "ball", Digit2: "open", Digit3: "run", Digit4: "cover", Numpad1: "ball", Numpad2: "open", Numpad3: "run", Numpad4: "cover" };
+export function sendCall(M, h, call) { if (h >= 0) wsSend(M, M.p.devices ? { call, h } : { call }); }
 export const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 export function match(p) {
   document.body.classList.add("g-playing");
@@ -55,30 +58,28 @@ export function match(p) {
 }
 export function wsSend(M, obj) { try { if (M.ws.readyState === 1) M.ws.send(JSON.stringify(obj)); } catch (e) {} }
 // the keys of person h (default the one human): the keyboard's arrows / WASD first, else a controller's stick (web/game/pad.js sets
-// M.pads[index] = {stick, kick, call}); call = E / pad Y held, ask for the ball (soccer/ai/person.py); sent only when they change
+// M.pads[index] = {stick, kick}); sent only when they change
 export function sendInput(M, h = 0) {
   if (h < 0) return;
   const mine = (dev) => !M.p.devices || M.p.devices[h] === dev;
-  let dx = 0, dy = 0, kick = 0, call = 0;
+  let dx = 0, dy = 0, kick = 0;
   if (mine("kb")) {
     for (const k of M.held) if (KEYS[k]) { dx += KEYS[k][0]; dy += KEYS[k][1]; }
     dx = Math.sign(dx); dy = Math.sign(dy);
     if (M.held.has("KeyX") || M.held.has("Space")) kick = 1;
-    if (M.held.has("KeyE")) call = 1;
   }
   for (const [i, q] of Object.entries(M.pads)) {
     if (!mine("pad:" + i)) continue;
     if (!dx && !dy && q.stick) [dx, dy] = q.stick;
     if (q.kick) kick = 1;
-    if (q.call) call = 1;
   }
-  const s = `${dx},${dy},${kick},${call}`;
-  if (s !== M.sentIn[h]) { M.sentIn[h] = s; wsSend(M, M.p.devices ? { in: [dx, dy, kick, call], h } : { in: [dx, dy, kick, call] }); }
+  const s = `${dx},${dy},${kick}`;
+  if (s !== M.sentIn[h]) { M.sentIn[h] = s; wsSend(M, M.p.devices ? { in: [dx, dy, kick], h } : { in: [dx, dy, kick] }); }
 }
 export function sendAll(M) { for (let h = 0; h < (M.p.devices ? M.p.devices.length : 1); h++) sendInput(M, h); }
 export function onKey(M, e, down) {
   const c = e.code;
-  if (KEYS[c] || c === "KeyX" || c === "Space" || c === "KeyE") {
+  if (KEYS[c] || c === "KeyX" || c === "Space") {
     e.preventDefault();
     if (down) M.held.add(c); else M.held.delete(c);
     sendInput(M, humanOf(M, "kb")); return;
@@ -91,6 +92,7 @@ export function onKey(M, e, down) {
   else if (M.paused && c === "KeyM") act(M, "quit");
   else if (M.paused && c === "KeyR" && !M.p.session) act(M, "restart");
   else if (c === "KeyT") { M.speed = M.speed === 1 ? 2 : M.speed === 2 ? 4 : M.speed === 4 ? 8 : 1; wsSend(M, { speed: M.speed }); }
+  else if (CALL_KEYS[c] && !M.paused) sendCall(M, humanOf(M, devOfEvent(e)), CALL_KEYS[c]);
   else if (c === "KeyQ") { const h = humanOf(M, devOfEvent(e)); if (h >= 0) wsSend(M, M.p.devices ? { switch: 1, h } : { switch: 1 }); }
   else if (c === "KeyN") { Sound.unlock(); M.toast = { text: Sound.toggle() ? "Sound on" : "Sound off", at: performance.now() }; }
   else if (c === "KeyC" && !e.metaKey && !e.ctrlKey) act(M, "calls");
@@ -127,8 +129,8 @@ export function syncOverlay(M, f) {
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
       ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button>
       <button type="button" class="ks-btn2" data-act="calls">${M.hideCalls ? "Show" : "Hide"} the calls ${k("C")}</button></div>
-    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("E")} ask for the ball</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
-    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("Y")} ask for the ball</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
+    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("1")} ${k("2")} ${k("3")} ${k("4")} call: on ball / free / running / cover (again: drop it)</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
+    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("D-pad")} call: ↓ on ball, ↑ free, → running, ← cover</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
     <div class="mo-keys"><span>Paused:</span><span>${k("A")} resume</span>${M.p.session ? "" : `<span>${k("Y")} restart</span>`}<span>${k("⧉")} quit</span></div>` : ""}${who}</div>`;
   else {
     const res = M.result, w = f.w, ev = res ? res.events : [];

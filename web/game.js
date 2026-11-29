@@ -8,7 +8,7 @@
 //         · #/game/sounds (every sound and song on its own button; not linked)
 // Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab; menu clicks, the two sound
 // buttons in the top bar and the M (music) / N (all sound) keys are set up at the bottom of this file. In a match, C shows / hides
-// the players' calls drawn on the pitch (web/game/render.js drawCalls) and E (pad Y) asks for the ball.
+// the players' calls drawn on the pitch (web/game/render.js drawCalls); 1-4 (pad D-pad) pick your own call.
 // The Lab's router (web/lab/app.js) calls Game.show(parts) for #/game/... ; the tournament is kept in this browser (localStorage).
 // The screens are ES modules in web/game/ (core.js: state and helpers; one module per screen; render.js: the canvas).
 // This entry module routes #/game/... to them and exposes window.Game for the Lab's router (web/lab/app.js waits for "game-ready").

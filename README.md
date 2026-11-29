@@ -50,7 +50,7 @@ The screenshots and GIFs are made by `tools/capture/capture.mjs` (headless Chrom
 |---|---|---|
 | Move | Arrows / WASD | left stick |
 | Kick | X / Space | A, X or RT |
-| Ask for the ball (standing: to my feet, moving: ahead of me) | E (hold) | Y |
+| Call to your teammates: on ball / free / running / cover (same again: drop it) | 1 / 2 / 3 / 4 | D-pad ↓ / ↑ / → / ← |
 | Switch player (whole-team control) | Q | LB / RB |
 | Pause / quit (while paused) | Esc or P / M | Start |
 | Simulation speed x1 / x2 / x4 / x8 | T | |

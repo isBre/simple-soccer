@@ -310,6 +310,10 @@ export function drawScorebug(ctx, M, m, f) {
   };
   if (m.rec && f.cu >= 0 && f.st !== 2) chip("REC", "#ef6a5b", Math.floor(performance.now() / 700) % 2 ? "#ef6a5b" : "#b8463b");
   if (M.speed > 1) chip(`×${M.speed}`, "#ffd54a");
+  (f.hu || []).forEach((q, k) => {                            // the call each person is making now (picked with 1-4 / the D-pad)
+    const pl = m.byUid[q[0]], call = pl && f.c ? m.intents[f.c[pl.i]] : "none";
+    if (call && call !== "none" && CALL_COL[call]) chip(((f.hu.length > 1 ? `P${k + 1} ` : "") + CALL_WORD[call]).toUpperCase(), CALL_COL[call], CALL_COL[call]);
+  });
 }
 // the calls (docs/public_view.md): soft shapes painted on the ground under the players (fills, so they never fight the selection
 // rings, which are lines): "on ball" = a dotted line to the ball (who is chasing it), "free" = a disc of space around the player,
@@ -319,6 +323,7 @@ export function drawScorebug(ctx, M, m, f) {
 // Playing: only the people's own side(s); watching: both. C / Quick match "More" / the pause card hide them (prefs.calls); the
 // small Live card (M.noHud) has none.
 const CALL_COL = { ball: "#ffd54a", open: "#62d26f", run: "#4fc3f7", cover: "#ba8cff" };
+const CALL_WORD = { ball: "on ball", open: "free", run: "running", cover: "cover" };
 const CALL_IN = 150, CALL_SHOW = 1600, CALL_OUT = 600, CALL_AGAIN = 1500;
 const callEnv = (age) => (age < CALL_IN ? age / CALL_IN : age < CALL_SHOW ? 1 : Math.max(0, 1 - (age - CALL_SHOW) / CALL_OUT));
 function callVel(M, m) {                                     // every player's velocity (px/tick), smoothed over the last frames

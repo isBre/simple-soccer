@@ -109,32 +109,36 @@ def humans_rules():
 
 
 def human_calls():
-    """A person's ask-for-the-ball button (soccer/ai/person.py): "open" standing still, "run" moving, a released tap lasts CALL_MIN
-    ticks, and the teammates' view hears it. True if all of that holds."""
-    from soccer.ai.person import CALL_MIN
+    """A person's call (soccer/ai/person.py): picked with call(), heard by the teammates, kept until another one, the same one
+    again, a switch of player or a kickoff. True if all of that holds."""
     cfg = make_config("cobalt", "aurora", "arena", 3, 60.0, 5)
-    cfg.control, cfg.human_team = SINGLE, 0
+    cfg.control, cfg.human_team = TEAM, 0
     g = new_game(cfg)
     m, ppl = g.match, g.people
-    me = ppl.controlled
-    heard = lambda: m.views[0].refresh(m).bodies[me.uid].intent
+    heard = lambda: m.views[0].refresh(m).bodies[ppl.controlled.uid].intent
 
-    def hold(d, call, n):
+    def step(n, call=None):
+        if call:
+            ppl.call(call)
         for _ in range(n):
-            ppl.press(d, False, call=call)
+            ppl.press(0j, False)
             m.step()
 
-    hold(0j, False, 5)
-    got = [me.intent]
-    hold(0j, True, 3)
-    got += [me.intent, heard()]
-    hold(1 + 0j, True, 3)
-    got.append(me.intent)
-    hold(0j, False, CALL_MIN - 10)
-    got.append(me.intent)
-    hold(0j, False, 20)
-    got.append(me.intent)
-    want = ["none", "open", "open", "run", "open", "none"]
+    step(5)
+    got = [ppl.controlled.intent]
+    step(3, "open")
+    got += [ppl.controlled.intent, heard()]
+    step(120)
+    got.append(ppl.controlled.intent)                  # it stays
+    step(3, "cover")
+    got.append(ppl.controlled.intent)
+    step(3, "cover")
+    got.append(ppl.controlled.intent)                  # the same again: dropped
+    step(3, "run")
+    ppl.switch_controlled()
+    step(3)
+    got.append(ppl.controlled.intent)                  # a new player: nothing said yet
+    want = ["none", "open", "open", "open", "cover", "none", "none"]
     ok = got == want
     print("%-24s %s    %s" % ("human_calls", "OK" if ok else "FAIL", " ".join(got) if ok else "got %s, want %s" % (got, want)))
     return ok

@@ -173,7 +173,7 @@ class RuleAgent:
         scale = min(s.hw / 370.0, 1.2)
         for b in s.mates:
             dist = abs(b.pos - bp)
-            if dist < 50.0 or dist > max_d * scale or b.is_human and b.intent == "none" and dist > 300.0:   # a calling person takes long ones
+            if dist < 50.0 or dist > max_d * scale or b.is_human and b.intent not in ("open", "run") and dist > 300.0:   # a person asking for it takes long ones
                 continue
             lead = b.vel * min(kit.ball_time(dist), 40.0) * 0.8
             if b.intent == "run":

@@ -43,16 +43,18 @@ On its own bodies a team also sees:
 
 | Call | Means | Typical use |
 |---|---|---|
-| `none` | nothing to say | the default; the nets of this generation; a person not pressing the call button |
+| `none` | nothing to say | the default; the nets of this generation; a person who has not picked a call |
 | `ball` | "mine": I'm going for the ball, or I have it | two teammates do not chase the same ball |
-| `open` | "pass to me": I'm free, give it to my feet | the carrier looks for whoever calls; a person holding the call button standing still |
-| `run` | "I'm running": play it into the space ahead of me | through balls; a person holding the call button while moving |
+| `open` | "pass to me": I'm free, give it to my feet | the carrier looks for whoever calls |
+| `run` | "I'm running": play it into the space ahead of me | through balls |
 | `cover` | "I've got the back": I stay between the ball and our goal | the others push up; nobody else needs to guard |
 
 - `is_human`: the player is controlled by a person (the bots leave the ball to them and do not run into them;
-  `View.human_mates` lists them). A person calls only `open` / `run`, with the ask-for-the-ball button (E, controller Y;
-  `soccer/ai/person.py`: standing still `open`, moving `run`, a tap lasts 1 s); the bots then pass to them like to any caller,
-  long passes included.
+  `View.human_mates` lists them). A person picks a call like any other player, to tell the teammates what they mean to do:
+  keys 1 / 2 / 3 / 4 = `ball` / `open` / `run` / `cover`, the controller's D-pad ↓ / ↑ / → / ← (`soccer/ai/person.py`). It
+  stays until they pick another, press the same one again, switch player or a kickoff comes; the bots read it like any
+  call (they pass to a person calling `open` / `run`, long passes included, leave the ball to one calling `ball` and stop
+  guarding the goal for one calling `cover`). The game shows a person's own call in a chip next to the scorebug.
 
 `View.kickoff_go` (the tick your kickoff taker kicks) is set only on the kicking team's view. The opponents' calls are never in
 a team's view: on their bodies `intent` stays `"none"` and `is_human` `False`.
