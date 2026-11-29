@@ -1,0 +1,26 @@
+{
+ "name": "imit_s23",
+ "start": "best:space12_call25",
+ "updates": 600,
+ "lr": 3e-05,
+ "plateau": 0,
+ "min_updates": 0,
+ "size": 5,
+ "obs": "slots",
+ "opp": "rules",
+ "rewards": {
+  "shaping": 0.5,
+  "w_space": 0.012
+ },
+ "args": {
+  "seed": 23,
+  "elo_pairs": 12,
+  "fast_every": 50,
+  "fast_rules": 0,
+  "space_ball": 0,
+  "call_coef": 1.0,
+  "call_decay": 300
+ },
+ "control": "space12_call25",
+ "notes": "Phase 3 of the plan of 2026-11-29 (user: spacing, then calls). Call imitation: the call head learns the call its seat's rule player would make from the same public view (call_coef 1.0 fading to 0 by u300), on the spacing line (space_ball 0, w_space 0.012), at 5v5 (lr 3e-5, 600 updates, ball shaping 0.5). Start: x_space12_call25_best (2020, teammates 98 px apart, the same spacing settings; spc_s7_4v4 regressed, so the planned spc_s7_5v5 base does not exist); the 16:00 review may move it to a better spaced spc net. Question: do the calls stay meaningful after the imitation fades (call info >= 15, lift >= 1.3 for the calls used, tools/call_lift.py), does the passer use them, and at what Elo?"
+}
