@@ -45,8 +45,11 @@ class Sit:
         self.mate_t = {b: t for b, (t, _) in kit.reach_times(v, self.mates, path).items()}
         self._path = path
         self.calls = {}
-        for b in self.mates:
-            self.calls.setdefault("human" if b.is_human else b.intent, []).append(b)
+        for b in self.mates:                     # a person is listed as "human" and, while calling, under the call too
+            if b.is_human:
+                self.calls.setdefault("human", []).append(b)
+            if not b.is_human or b.intent != "none":
+                self.calls.setdefault(b.intent, []).append(b)
         self.danger = self.ball.real * -self.ax > self.hw * 0.4
 
     @property
@@ -170,7 +173,7 @@ class RuleAgent:
         scale = min(s.hw / 370.0, 1.2)
         for b in s.mates:
             dist = abs(b.pos - bp)
-            if dist < 50.0 or dist > max_d * scale or b.is_human and dist > 300.0:
+            if dist < 50.0 or dist > max_d * scale or b.is_human and b.intent == "none" and dist > 300.0:   # a calling person takes long ones
                 continue
             lead = b.vel * min(kit.ball_time(dist), 40.0) * 0.8
             if b.intent == "run":

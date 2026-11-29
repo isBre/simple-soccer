@@ -108,12 +108,44 @@ def humans_rules():
     return not bad
 
 
+def human_calls():
+    """A person's ask-for-the-ball button (soccer/ai/person.py): "open" standing still, "run" moving, a released tap lasts CALL_MIN
+    ticks, and the teammates' view hears it. True if all of that holds."""
+    from soccer.ai.person import CALL_MIN
+    cfg = make_config("cobalt", "aurora", "arena", 3, 60.0, 5)
+    cfg.control, cfg.human_team = SINGLE, 0
+    g = new_game(cfg)
+    m, ppl = g.match, g.people
+    me = ppl.controlled
+    heard = lambda: m.views[0].refresh(m).bodies[me.uid].intent
+
+    def hold(d, call, n):
+        for _ in range(n):
+            ppl.press(d, False, call=call)
+            m.step()
+
+    hold(0j, False, 5)
+    got = [me.intent]
+    hold(0j, True, 3)
+    got += [me.intent, heard()]
+    hold(1 + 0j, True, 3)
+    got.append(me.intent)
+    hold(0j, False, CALL_MIN - 10)
+    got.append(me.intent)
+    hold(0j, False, 20)
+    got.append(me.intent)
+    want = ["none", "open", "open", "run", "open", "none"]
+    ok = got == want
+    print("%-24s %s    %s" % ("human_calls", "OK" if ok else "FAIL", " ".join(got) if ok else "got %s, want %s" % (got, want)))
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     update = "--update" in sys.argv
     spec = json.load(open(os.path.join(ROOT, "tests", "scenarios.json")))
     todo = [s for s in spec["scenarios"] if not args or s["name"] in args]
-    ok_all = humans_rules() if not args else True
+    ok_all = humans_rules() & human_calls() if not args else True
     for s in todo:
         got = play(s, spec["pitches"])
         ok = golden.check("match_" + s["name"], got, update, s["name"], show=3)

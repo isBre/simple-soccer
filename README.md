@@ -27,7 +27,7 @@ Running experiments on this machine: [lab/SETUP.md](lab/SETUP.md).
 | | |
 |---|---|
 | ![Main menu](docs/screenshots/menu.png)<br>**Main menu** | ![Quick match](docs/screenshots/quick_match.png)<br>**Quick match**: two leagues, two teams, their Elo and how they play |
-| ![Kickoff](docs/screenshots/match_kickoff.png)<br>**Kickoff**: the camera zooms in before the whistle | ![Live match](docs/screenshots/match_play.png)<br>**A match**: RL Team vs Aurora FC, 5v5 on the arena pitch; the calls in the corners |
+| ![Kickoff](docs/screenshots/match_kickoff.png)<br>**Kickoff**: the camera zooms in before the whistle | ![Live match](docs/screenshots/match_play.png)<br>**A match**: RL Team vs Aurora FC, 5v5 on the arena pitch |
 | ![Teams](docs/screenshots/teams.png)<br>**Teams**: crest, kit, Elo, play style and line-up | ![Players](docs/screenshots/players.png)<br>**Players**: every rule-based and net player |
 | ![Rankings](docs/screenshots/rankings.png)<br>**Rankings**: Elo per team size, players and teams | ![Tournament](docs/screenshots/tournament_setup.png)<br>**Tournament**: league, knockout or groups + knockout |
 | ![Team builder](docs/screenshots/builder.png)<br>**Build a team**: five players, colours, kit and crest | ![Match report](docs/screenshots/report.png)<br>**Match report**: scorers, team and player statistics |
@@ -50,6 +50,7 @@ The screenshots and GIFs are made by `tools/capture/capture.mjs` (headless Chrom
 |---|---|---|
 | Move | Arrows / WASD | left stick |
 | Kick | X / Space | A, X or RT |
+| Ask for the ball (standing: to my feet, moving: ahead of me) | E (hold) | Y |
 | Switch player (whole-team control) | Q | LB / RB |
 | Pause / quit (while paused) | Esc or P / M | Start |
 | Simulation speed x1 / x2 / x4 / x8 | T | |

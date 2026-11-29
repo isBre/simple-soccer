@@ -4,8 +4,8 @@
 //   menus:  D-pad / left stick = arrows (held: repeat), A = Enter (or clicks the focused button / link), B = Esc,
 //           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play).
 //           An arrow a page does not use moves the focus to the nearest button / link in that direction.
-//   match:  left stick / D-pad = move, A / X / RT = kick (held), LB / RB = switch player, Start = pause,
-//           View = speed (paused: quit), Y = restart / rematch, right stick click = sound;
+//   match:  left stick / D-pad = move, A / X / RT = kick (held), Y = ask for the ball (held), LB / RB = switch player, Start = pause,
+//           View = speed (paused: quit), right stick click = sound; Y on the pause / full-time card = restart / rematch;
 //           on the pause / full-time / error card: A = Enter (or resume), B = Esc.
 // Every connected controller is read. The keys it fires carry its index (e.padIndex), so a page can tell the devices apart
 // (web/game/sides.js, local multiplayer); in a multiplayer match each controller moves only its own person (match.js p.devices),
@@ -116,9 +116,9 @@ function inMatch(M, g, edge) {
   }
   const kickHeld = pressed(g, B.A) || pressed(g, B.X) || pressed(g, B.RT), i = g.index;
   if (card) P.kickLock[i] = true; else if (!kickHeld) P.kickLock[i] = false;   // the A that closed a card does not kick
-  const kick = !card && !P.kickLock[i] && kickHeld;
+  const kick = !card && !P.kickLock[i] && kickHeld, call = !card && pressed(g, B.Y);
   const stick = card ? null : (x || y ? [x, y] : null), was = M.pads[i] || {};
-  if (String(stick) !== String(was.stick) || kick !== !!was.kick) { M.pads[i] = { stick, kick }; sendInput(M, humanOf(M, "pad:" + i)); }
+  if (String(stick) !== String(was.stick) || kick !== !!was.kick || call !== !!was.call) { M.pads[i] = { stick, kick, call }; sendInput(M, humanOf(M, "pad:" + i)); }
   if (card) {
     if (edge(B.A)) { if (card === "pause") act(M, "pause"); else tap("Enter", "Enter"); }
     if (edge(B.B)) tap("Escape", "Escape");

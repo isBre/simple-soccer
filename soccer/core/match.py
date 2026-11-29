@@ -382,11 +382,14 @@ class Match:
         update = self.tick % AI_PERIOD == 0
         due = False
         for p in self.players:
-            if p.is_human:                          # a person every tick: the buttons held now
+            if p.is_human:                          # a person every tick: the buttons held now and the call
                 v = self.views[p.team]
                 a = p.brain.decide(v, v.bodies[p.uid])
                 p.input_dir = a.dir
                 p.input_kick = a.kick
+                intent = a.intent if a.intent in INTENTS else "none"
+                if intent != p.intent:
+                    p.intent, p.intent_tick = intent, self.tick
             elif p.brain is not None and (self.tick + p.slot) % AI_PERIOD == 0:
                 due = True
         if update or due:

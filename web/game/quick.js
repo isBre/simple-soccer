@@ -75,16 +75,21 @@ export function playControls(onSync = () => {}) {
   function sync() { rec.hidden = control() === "none"; onSync(control()); }
   return { els: [ctl.el, rec], control, sync, human: () => ({ control: control(), record: control() !== "none" && !!prefs.record }) };
 }
-// one toggle: record my play for the dataset (imitation learning), remembered in prefs
-export function recToggle() {
-  const rec = document.createElement("button");
-  rec.type = "button"; rec.className = "ks-rec"; rec.title = "Save my play to the dataset (imitation learning)";
-  const paint = () => { rec.classList.toggle("on", !!prefs.record); rec.setAttribute("aria-pressed", String(!!prefs.record)); rec.innerHTML = `<i></i>Record ${prefs.record ? "on" : "off"}`; };
-  rec.addEventListener("mousedown", (e) => e.preventDefault());
-  rec.onclick = () => { prefs.record = !prefs.record; savePrefs(); paint(); };
+// an on / off toggle remembered in prefs[key] (`dflt` while unset)
+function prefToggle(key, label, title, dflt) {
+  const b = document.createElement("button");
+  const on = () => (prefs[key] === undefined ? dflt : !!prefs[key]);
+  b.type = "button"; b.className = "ks-rec"; b.title = title;
+  const paint = () => { b.classList.toggle("on", on()); b.setAttribute("aria-pressed", String(on())); b.innerHTML = `<i></i>${label} ${on() ? "on" : "off"}`; };
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.onclick = () => { prefs[key] = !on(); savePrefs(); paint(); };
   paint();
-  return rec;
+  return b;
 }
+// record my play for the dataset (imitation learning)
+export const recToggle = () => prefToggle("record", "Record", "Save my play to the dataset (imitation learning)", true);
+// the players' calls drawn on the pitch (web/game/render.js drawCalls); C or the pause card switch them in a match too
+export const callsToggle = () => prefToggle("calls", "Calls", "Show the players' calls on the pitch for a moment when they make them (C in a match)", true);
 export const youPill = '<span class="you-pill">You</span>';
 export function teamSelect() {
   const C = G.cat, P = C.pitches, L = C.leagues;
@@ -174,7 +179,7 @@ export function teamSelect() {
   });
   const info = document.createElement("span"); info.className = "ks-info";
   const pitchInfo = () => { const p = P[pitchIdx]; info.textContent = `${Math.round(p.half_w * 2)} x ${Math.round(p.half_h * 2)}, goal ${Math.round(p.goal_half * 2)} wide`; };
-  $("#ks-more", v).append(pitch.el, info); pitchInfo();
+  $("#ks-more", v).append(pitch.el, info, callsToggle()); pitchInfo();
   const moreBtn = $("#ks-more-btn", v);
   moreBtn.addEventListener("mousedown", (e) => e.preventDefault());
   moreBtn.onclick = () => { const m = $("#ks-more", v); m.hidden = !m.hidden; moreBtn.setAttribute("aria-expanded", String(!m.hidden)); moreBtn.classList.toggle("on", !m.hidden); };

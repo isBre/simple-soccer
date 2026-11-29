@@ -8,14 +8,16 @@ Page -> server (JSON):
                                            after the first goal (or at the final whistle); setup "player": "random" = the human
                                            controls a random player of their team (keeper included). The Puzzle page plays rounds of
                                            these back to back.
-  {"in": [dx, dy, kick], "h": n?}         the keys of person n (default 0: local multiplayer has one per device, in the order of the
-                                           setup's "humans"; direction normalised by the page), sent when they change
+  {"in": [dx, dy, kick, call?], "h": n?}  the keys of person n (default 0: local multiplayer has one per device, in the order of the
+                                           setup's "humans"; direction normalised by the page; call = the ask-for-the-ball button,
+                                           soccer/ai/person.py), sent when they change
   {"switch": 1, "h": n?}                   TEAM control: the teammate nearest the ball; again within 1 s: the next nearest (soccer.game.humans People.switch_controlled)
   {"pause": true|false}  {"speed": 1|2|4|8}  {"quit": 1}
 Server -> page:
   {"k": "m", ...}   once: teams (kits, logos), players, pitch, statics, "intents" (the calls, soccer.core.public.INTENTS)
   {"k": "f", ...}   every tick while playing (see frame(); "hu": [[controlled uid, next-Q uid, in the Q window], ...] per person;
-                    "c": every player's call as an index of "intents", in the order of "p"; the game shows them at the sides)
+                    "c": every player's call as an index of "intents", in the order of "p"; the game draws them on the pitch,
+                    web/game/render.js drawCalls)
   {"k": "r", "result": {...}}   once, after the final whistle ("humans": [{team, mode, played: [uids]}, ...] per person)
   {"k": "e", "error": "..."}    the match could not start
 
@@ -138,7 +140,7 @@ def _run(ws, rec):
         rec.append(recorder.Recorder(g, {**first["setup"], "puzzle": first.get("puzzle")}, min_rows=30 if puzzle else recorder.MIN_ROWS))
     ws.send({**meta(g), "rec": bool(rec)})
     paused, speed, clock = False, 1, 0                      # clock: frames played (the Q window)
-    keys = [(0j, False) for _ in ppl.humans]                # every person's keys (local multiplayer: one per device)
+    keys = [(0j, False, False) for _ in ppl.humans]         # every person's keys: direction, kick, call (local multiplayer: one per device)
     switch = set()                                          # who pressed Q since the last frame
     intro, result_sent = KickoffIntro(PUZZLE_READY if puzzle else 0), False
     goal_end = None
@@ -154,9 +156,9 @@ def _run(ws, rec):
             who = x.get("h", 0)
             who = who if isinstance(who, int) and 0 <= who < len(keys) else None
             if "in" in x and who is not None:
-                dx, dy, k = (list(x["in"]) + [0, 0, 0])[:3]
+                dx, dy, k, c = (list(x["in"]) + [0, 0, 0, 0])[:4]
                 d = complex(float(dx), float(dy))
-                keys[who] = (d / abs(d) if abs(d) > 1e-9 else 0j, bool(k))
+                keys[who] = (d / abs(d) if abs(d) > 1e-9 else 0j, bool(k), bool(c))
             if x.get("switch") and who is not None:
                 switch.add(who)
             if "pause" in x:
@@ -178,18 +180,18 @@ def _run(ws, rec):
         clock += 1
         held = intro.hold(m)
         for k in sorted(switch):                            # at once, also during the kickoff intro (picks the kickoff taker)
-            ppl.press(*keys[k], k)
+            ppl.press(*keys[k][:2], k, call=keys[k][2])
             ppl.switch_controlled(clock, k)
         switch.clear()
         if not held:
             for k, ks in enumerate(keys):
-                ppl.press(*ks, k)
+                ppl.press(*ks[:2], k, call=ks[2])
             n_ev = len(m.events)
             for _ in range(speed):
                 if m.state == ENDED:
                     break
                 if rec and rec[0].due():
-                    rec[0].sample(*keys[0], speed)
+                    rec[0].sample(*keys[0][:2], speed)
                 m.step()
                 if puzzle and goal_end is None and m.state == GOAL:
                     goal_end = m.tick + PUZZLE_GOAL_TICKS

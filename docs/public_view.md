@@ -43,21 +43,25 @@ On its own bodies a team also sees:
 
 | Call | Means | Typical use |
 |---|---|---|
-| `none` | nothing to say | the default; the nets of this generation; a player a person controls |
+| `none` | nothing to say | the default; the nets of this generation; a person not pressing the call button |
 | `ball` | "mine": I'm going for the ball, or I have it | two teammates do not chase the same ball |
-| `open` | "pass to me": I'm free, give it to my feet | the carrier looks for whoever calls |
-| `run` | "I'm running": play it into the space ahead of me | through balls |
+| `open` | "pass to me": I'm free, give it to my feet | the carrier looks for whoever calls; a person holding the call button standing still |
+| `run` | "I'm running": play it into the space ahead of me | through balls; a person holding the call button while moving |
 | `cover` | "I've got the back": I stay between the ball and our goal | the others push up; nobody else needs to guard |
 
 - `is_human`: the player is controlled by a person (the bots leave the ball to them and do not run into them;
-  `View.human_mates` lists them).
+  `View.human_mates` lists them). A person calls only `open` / `run`, with the ask-for-the-ball button (E, controller Y;
+  `soccer/ai/person.py`: standing still `open`, moving `run`, a tap lasts 1 s); the bots then pass to them like to any caller,
+  long passes included.
 
 `View.kickoff_go` (the tick your kickoff taker kicks) is set only on the kicking team's view. The opponents' calls are never in
 a team's view: on their bodies `intent` stays `"none"` and `is_human` `False`.
 
-The game shows every player's call while a match is on (both teams, a column of shirt numbers in each bottom corner with a tab for every call but `none`; `C` hides them): the frames carry them
-as `"c"` (`web/backend/session.py`), drawn by `web/game/render.js` `drawCalls`. That is only for the people watching; no agent
-sees the other team's calls.
+The game paints the calls on the ground under the players for a moment when they make them (about two seconds, then they
+fade out): `ball` a dotted line to the ball, `open` a disc of space around the player, `run` a wedge ahead of it, `cover` a
+crescent on the side of its own goal. Playing, you see only your own side's calls (both sides if people play on both);
+watching (no people, the Lab's Live page), both teams'. `C`, the Quick match "More" panel and the pause card hide them. The frames carry them as `"c"` (`web/backend/session.py`), drawn by
+`web/game/render.js` `drawCalls`. That is only for the people watching; no agent sees the other team's calls.
 
 ## The agent interface
 

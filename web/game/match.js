@@ -55,28 +55,30 @@ export function match(p) {
 }
 export function wsSend(M, obj) { try { if (M.ws.readyState === 1) M.ws.send(JSON.stringify(obj)); } catch (e) {} }
 // the keys of person h (default the one human): the keyboard's arrows / WASD first, else a controller's stick (web/game/pad.js sets
-// M.pads[index] = {stick, kick}); sent only when they change
+// M.pads[index] = {stick, kick, call}); call = E / pad Y held, ask for the ball (soccer/ai/person.py); sent only when they change
 export function sendInput(M, h = 0) {
   if (h < 0) return;
   const mine = (dev) => !M.p.devices || M.p.devices[h] === dev;
-  let dx = 0, dy = 0, kick = 0;
+  let dx = 0, dy = 0, kick = 0, call = 0;
   if (mine("kb")) {
     for (const k of M.held) if (KEYS[k]) { dx += KEYS[k][0]; dy += KEYS[k][1]; }
     dx = Math.sign(dx); dy = Math.sign(dy);
     if (M.held.has("KeyX") || M.held.has("Space")) kick = 1;
+    if (M.held.has("KeyE")) call = 1;
   }
   for (const [i, q] of Object.entries(M.pads)) {
     if (!mine("pad:" + i)) continue;
     if (!dx && !dy && q.stick) [dx, dy] = q.stick;
     if (q.kick) kick = 1;
+    if (q.call) call = 1;
   }
-  const s = `${dx},${dy},${kick}`;
-  if (s !== M.sentIn[h]) { M.sentIn[h] = s; wsSend(M, M.p.devices ? { in: [dx, dy, kick], h } : { in: [dx, dy, kick] }); }
+  const s = `${dx},${dy},${kick},${call}`;
+  if (s !== M.sentIn[h]) { M.sentIn[h] = s; wsSend(M, M.p.devices ? { in: [dx, dy, kick, call], h } : { in: [dx, dy, kick, call] }); }
 }
 export function sendAll(M) { for (let h = 0; h < (M.p.devices ? M.p.devices.length : 1); h++) sendInput(M, h); }
 export function onKey(M, e, down) {
   const c = e.code;
-  if (KEYS[c] || c === "KeyX" || c === "Space") {
+  if (KEYS[c] || c === "KeyX" || c === "Space" || c === "KeyE") {
     e.preventDefault();
     if (down) M.held.add(c); else M.held.delete(c);
     sendInput(M, humanOf(M, "kb")); return;
@@ -91,11 +93,12 @@ export function onKey(M, e, down) {
   else if (c === "KeyT") { M.speed = M.speed === 1 ? 2 : M.speed === 2 ? 4 : M.speed === 4 ? 8 : 1; wsSend(M, { speed: M.speed }); }
   else if (c === "KeyQ") { const h = humanOf(M, devOfEvent(e)); if (h >= 0) wsSend(M, M.p.devices ? { switch: 1, h } : { switch: 1 }); }
   else if (c === "KeyN") { Sound.unlock(); M.toast = { text: Sound.toggle() ? "Sound on" : "Sound off", at: performance.now() }; }
-  else if (c === "KeyC" && !e.metaKey && !e.ctrlKey) { M.hideCalls = !M.hideCalls; prefs.calls = !M.hideCalls; savePrefs(); M.ovKind = null; M.toast = { text: M.hideCalls ? "Calls hidden" : "Calls shown", at: performance.now() }; }
+  else if (c === "KeyC" && !e.metaKey && !e.ctrlKey) act(M, "calls");
 }
 // what a key or a card button does: pause / resume, restart (same teams, new seed), quit, the report after the final whistle
 export function act(M, a) {
   if (a === "pause") { M.paused = !M.paused; wsSend(M, { pause: M.paused }); Sound.pause(M.paused); }
+  else if (a === "calls") { M.hideCalls = !M.hideCalls; prefs.calls = !M.hideCalls; savePrefs(); M.ovKind = null; M.toast = { text: M.hideCalls ? "Calls hidden" : "Calls shown", at: performance.now() }; }
   else if (a === "restart") { const p = { ...M.p, setup: { ...M.p.setup, seed: Math.floor(Math.random() * 2147483647) } }; G.pending = null; stopMatch(); G.pending = p; match(p); }
   else if (a === "quit") { const q = M.p.quit; G.pending = null; stopMatch(); q(); }
   else if (a === "report" && M.result) { const res = M.result, done = M.p.done; G.pending = null; stopMatch(); done(res); }
@@ -122,9 +125,10 @@ export function syncOverlay(M, f) {
   else if (kind === "pause") ov.innerHTML = `<div class="mo-card"><div class="mo-k">Paused · ${f.ot ? "overtime " + clockText(f.ots) : clockText(f.tl) + " left"}</div>
     <div class="mo-sc small">${esc(m.teams[0].name)} <b>${f.sc[0]} – ${f.sc[1]}</b> ${esc(m.teams[1].name)}</div>
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
-      ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button></div>
-    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span><span>${k("C")} calls ${M.hideCalls ? "hidden" : "shown"}</span></div>
-    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
+      ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button>
+      <button type="button" class="ks-btn2" data-act="calls">${M.hideCalls ? "Show" : "Hide"} the calls ${k("C")}</button></div>
+    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("E")} ask for the ball</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
+    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("Y")} ask for the ball</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
     <div class="mo-keys"><span>Paused:</span><span>${k("A")} resume</span>${M.p.session ? "" : `<span>${k("Y")} restart</span>`}<span>${k("⧉")} quit</span></div>` : ""}${who}</div>`;
   else {
     const res = M.result, w = f.w, ev = res ? res.events : [];

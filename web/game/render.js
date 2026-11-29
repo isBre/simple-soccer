@@ -158,6 +158,7 @@ export function drawMatch(M, ts) {
   ctx.save();
   ctx.translate(centre[0] - cam[0] * zoom, centre[1] - cam[1] * zoom); ctx.scale(zoom, zoom);
   drawPitch(ctx, m);
+  drawCalls(ctx, M, m, a, b, L, f);
   drawPlayers(ctx, M, m, a, b, L, f);
   drawNets(ctx, m);
   ctx.restore();
@@ -310,52 +311,72 @@ export function drawScorebug(ctx, M, m, f) {
   if (m.rec && f.cu >= 0 && f.st !== 2) chip("REC", "#ef6a5b", Math.floor(performance.now() / 700) % 2 ? "#ef6a5b" : "#b8463b");
   if (M.speed > 1) chip(`×${M.speed}`, "#ffd54a");
 }
-// the calls (docs/public_view.md): a column of shirt numbers in each bottom corner (home left, away right), white for both; while a
-// player calls, a tab in the call's colour sticks out of its number with the word (a silent player, "none", is only a dimmed
-// number). People make no calls: their tab says you / P1... C hides / shows the columns (prefs.calls).
-const CALLS = { ball: ["on ball", "#ffd54a", "#412402"], open: ["free", "#62d26f", "#173404"], run: ["running", "#4fc3f7", "#042c53"],
-  cover: ["cover", "#ba8cff", "#26215c"] };
-export function drawCalls(ctx, M, m, f, W, H) {
-  if (M.viewer || M.hideCalls || !f.c || !m.intents) return;
-  const now = performance.now(), seen = M.callSeen || (M.callSeen = {}), many = multi(m), hu = f.hu || [];
-  const nw = 26, th = 22, gap = 6, edge = 12;
-  for (let t = 0; t < 2; t++) {
-    const rows = m.players.filter((pl) => pl.team === t);
-    const y0 = H - 16 - rows.length * (th + gap) + gap;        // the column ends 16 px above the bottom edge
-    if (y0 < 72) continue;
-    rows.forEach((pl, k) => {
-      const call = m.intents[f.c[pl.i]] || "none", s = seen[pl.uid] || (seen[pl.uid] = { call, at: -1e9 });
-      if (s.call !== call) { s.call = call; s.at = now; }
-      const y = y0 + k * (th + gap), nx = t === 0 ? edge : W - edge - nw;
-      const who = many ? hu.findIndex((q) => q[0] === pl.uid) : (f.h[pl.i] & 1 ? 0 : -1);
-      let tab = call !== "none" ? CALLS[call] : null;
-      if (who >= 0) tab = [many ? "P" + (who + 1) : "you", many ? HUMAN_COLORS[who % 4] : "#dee2e8", "#12161d"];
-      ctx.font = FONT(11, 700);
-      const tw = tab ? ctx.measureText(tab[0]).width + 16 : 0;
-      ctx.save();
-      if (!tab) ctx.globalAlpha = 0.55;
-      ctx.beginPath();                                          // the number: square towards its tab, round elsewhere
-      ctx.roundRect(nx, y, nw, th, tab ? (t === 0 ? [6, 0, 0, 6] : [0, 6, 6, 0]) : 6);
-      ctx.fillStyle = "#f2f4f7"; ctx.fill();
-      ctx.lineWidth = 1; ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.stroke();
-      text(ctx, String(pl.number), nx, y + 15.5, "c", nw, 12, "#12161d", 0, "", 800);
-      ctx.restore();
-      if (tab) {
-        const tx = t === 0 ? nx + nw : nx - tw, pop = Math.min(1, (now - s.at) / 140);
-        ctx.save(); ctx.globalAlpha = pop;
-        ctx.beginPath(); ctx.roundRect(tx, y, tw, th, t === 0 ? [0, 6, 6, 0] : [6, 0, 0, 6]);
-        ctx.fillStyle = tab[1]; ctx.fill();
-        text(ctx, tab[0], tx, y + 15, "c", tw, 11, tab[2], 0, "", 700);
-        ctx.restore();
+// the calls (docs/public_view.md): soft shapes painted on the ground under the players (fills, so they never fight the selection
+// rings, which are lines): "on ball" = a dotted line to the ball (who is chasing it), "free" = a disc of space around the player,
+// "running" = a wedge ahead of it (its velocity plus a bit towards the goal it attacks, the way the bots lead a pass to a runner),
+// "cover" = a crescent on the side of its own goal. A call is a moment, not a state: when a player starts one it fades in, stays
+// CALL_SHOW ms and fades out; a call it already made in the last CALL_AGAIN ms (bots flicker between calls) shows nothing again.
+// Playing: only the people's own side(s); watching: both. C / Quick match "More" / the pause card hide them (prefs.calls); the
+// small Live card (M.noHud) has none.
+const CALL_COL = { ball: "#ffd54a", open: "#62d26f", run: "#4fc3f7", cover: "#ba8cff" };
+const CALL_IN = 150, CALL_SHOW = 1600, CALL_OUT = 600, CALL_AGAIN = 1500;
+const callEnv = (age) => (age < CALL_IN ? age / CALL_IN : age < CALL_SHOW ? 1 : Math.max(0, 1 - (age - CALL_SHOW) / CALL_OUT));
+function callVel(M, m) {                                     // every player's velocity (px/tick), smoothed over the last frames
+  const fr = M.frames, n = fr.length, d = fr[n - 1], c = fr[n - 2];
+  const V = M.callVel || (M.callVel = {});
+  if (!c || d.t === M.callVelT || d.t <= c.t || c.p.length !== d.p.length) return V;
+  M.callVelT = d.t;
+  const dt = d.t - c.t;
+  m.players.forEach((pl, i) => {
+    const vx = (d.p[2 * i] - c.p[2 * i]) / dt, vy = (d.p[2 * i + 1] - c.p[2 * i + 1]) / dt, o = V[pl.uid];
+    V[pl.uid] = o ? [o[0] + (vx - o[0]) * 0.25, o[1] + (vy - o[1]) * 0.25] : [vx, vy];
+  });
+  return V;
+}
+export function drawCalls(ctx, M, m, a, b, L, f) {
+  if (M.hideCalls || M.noHud || !f.c || !m.intents) return;
+  const sides = (m.humans || []).length ? new Set(m.humans.map((h) => h.team)) : new Set([0, 1]);
+  const now = performance.now(), seen = M.callSeen || (M.callSeen = {}), V = callVel(M, m);
+  const bx = L(a.b[0], b.b[0]), by = L(a.b[1], b.b[1]), P = m.pitch;
+  m.players.forEach((pl, i) => {
+    if (!sides.has(pl.team) || 2 * i + 1 >= b.p.length) return;
+    const call = m.intents[f.c[i]] || "none";
+    const s = seen[pl.uid] || (seen[pl.uid] = { call: "none", shown: "", at: -1e9, last: {} });
+    if (call !== s.call) {                                   // a new call: show it, unless it made the same one a moment ago
+      if (CALL_COL[call] && now - (s.last[call] ?? -1e9) > CALL_AGAIN) { s.shown = call; s.at = now; }
+      s.call = call;
+    }
+    if (call !== "none") s.last[call] = now;
+    const env = s.shown ? callEnv(now - s.at) : 0;
+    if (env <= 0) return;
+    const x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]), r = pl.r, col = CALL_COL[s.shown];
+    const grow = 0.7 + 0.3 * Math.min(1, (now - s.at) / CALL_IN);
+    ctx.save(); ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineCap = "round";
+    if (s.shown === "open") {
+      ctx.globalAlpha = 0.38 * env; ctx.beginPath(); ctx.arc(x, y, (r + 15) * grow, 0, 2 * Math.PI); ctx.fill();
+    } else if (s.shown === "run") {
+      const v = V[pl.uid] || [0, 0], fwd = pl.team === 0 ? 1 : -1;
+      const ang = Math.atan2(v[1] * 25, v[0] * 25 + fwd * 40), R = r + 4, tip = (r + 50) * grow;
+      ctx.translate(x, y); ctx.rotate(ang); ctx.globalAlpha = 0.45 * env;
+      ctx.beginPath(); ctx.moveTo(0, -R); ctx.lineTo(tip, 0); ctx.lineTo(0, R); ctx.arc(0, 0, R, Math.PI / 2, 3 * Math.PI / 2); ctx.fill();
+    } else if (s.shown === "cover") {
+      const ang = Math.atan2(-y, (pl.team === 0 ? -1 : 1) * P.half_w - x);     // towards the middle of its own goal
+      ctx.globalAlpha = 0.7 * env; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(x, y, (r + 13) * grow, ang - 1.15, ang + 1.15); ctx.stroke();
+    } else {
+      const d = Math.hypot(bx - x, by - y), start = r + 4, end = (d - (m.ball_r || 6) - 6) * grow;
+      if (end > start) {
+        const ux = (bx - x) / d, uy = (by - y) / d;
+        ctx.globalAlpha = 0.9 * env; ctx.lineWidth = 3; ctx.setLineDash([1, 8]);
+        ctx.beginPath(); ctx.moveTo(x + ux * start, y + uy * start); ctx.lineTo(x + ux * end, y + uy * end); ctx.stroke();
       }
-    });
-  }
+    }
+    ctx.restore();
+  });
 }
 export function drawHud(ctx, M, m, f, W, H, intro) {
   if (f.st === 1) drawGoalBanner(ctx, M, f, W, H);
   else if (intro > 0 && !M.p.session && f.st !== 2) drawKickoff(ctx, m, f, W, H, intro);
   drawParticles(ctx, M);
-  drawCalls(ctx, M, m, f, W, H);
   drawScorebug(ctx, M, m, f);
   if (M.p.session && !M.error) drawPuzzleHud(ctx, M, f, W, H, intro);
   const ta = M.toast ? 1 - (performance.now() - M.toast.at) / 1400 : 0;                  // "Sound on / off" after N

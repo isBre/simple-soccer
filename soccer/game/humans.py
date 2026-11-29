@@ -101,10 +101,10 @@ class People:
         """The first human's player (None without humans): the one-human view the recorder and older callers read."""
         return self.humans[0].controlled if self.humans else None
 
-    def press(self, d: complex, kick: bool, h=0):
-        """The buttons human `h` holds now (the match reads them on its next tick)."""
+    def press(self, d: complex, kick: bool, h=0, call=False):
+        """The buttons human `h` holds now (the match reads them on its next tick); `call`: the ask-for-the-ball button."""
         if self.humans:
-            self.human(h).person.press(d, kick)
+            self.human(h).person.press(d, kick, call)
 
     def set_controlled(self, p, h=0):
         """Hands player `p` to human `h` (not one another human drives); the seat it leaves gets its bot back."""
