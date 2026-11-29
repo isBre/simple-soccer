@@ -51,7 +51,7 @@ On its own bodies a team also sees:
 
 - `is_human`: the player is controlled by a person (the bots leave the ball to them and do not run into them;
   `View.human_mates` lists them). A person picks a call like any other player, to tell the teammates what they mean to do:
-  keys 1 / 2 / 3 / 4 = `ball` / `open` / `run` / `cover`, the controller's D-pad ↓ / ↑ / → / ← (`soccer/ai/person.py`). It
+  keys 1 / 2 / 3 / 4 = `ball` / `open` / `run` / `cover`, the controller's right stick flicked ↓ / ↑ / → / ← (`soccer/ai/person.py`). It
   stays until they pick another, press the same one again, switch player or a kickoff comes; the bots read it like any
   call (they pass to a person calling `open` / `run`, long passes included, leave the ball to one calling `ball` and stop
   guarding the goal for one calling `cover`). The game shows a person's own call in a chip next to the scorebug.

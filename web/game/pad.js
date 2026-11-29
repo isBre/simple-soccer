@@ -4,8 +4,9 @@
 //   menus:  D-pad / left stick = arrows (held: repeat), A = Enter (or clicks the focused button / link), B = Esc,
 //           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play).
 //           An arrow a page does not use moves the focus to the nearest button / link in that direction.
-//   match:  left stick = move, A / X / RT = kick (held), D-pad = a call for the teammates (↓ on ball, ↑ free, → running, ← cover;
-//           again: drop it), LB / RB = switch player, Start = pause, View = speed (paused: quit), right stick click = sound;
+//   match:  left stick / D-pad = move, A / X / RT = kick (held), right stick flicked = a call for the teammates (↓ on ball, ↑ free,
+//           → running, ← cover; the same again: drop it), LB / RB = switch player, Start = pause, View = speed (paused: quit),
+//           right stick click = sound;
 //           Y on the pause / full-time card = restart / rematch;
 //           on the pause / full-time / error card: A = Enter (or resume), B = Esc.
 // Every connected controller is read. The keys it fires carry its index (e.padIndex), so a page can tell the devices apart
@@ -16,7 +17,8 @@ import { act, devName, humanOf, overlayKind, sendAll, sendCall, sendInput } from
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.3, MENU_DEAD = 0.5, REPEAT_FIRST = 380, REPEAT_EVERY = 110, STEPS = 32;
-const P = { raf: 0, prev: {}, dir: {}, dirNext: {}, kickLock: {}, cur: null };   // per controller index; cur: the one being read
+const FLICK = 0.7, FLICK_BACK = 0.35;     // the right stick makes a call past FLICK, and the next one after coming back under FLICK_BACK
+const P = { raf: 0, prev: {}, dir: {}, dirNext: {}, kickLock: {}, flick: {}, cur: null };   // per controller index; cur: the one being read
 export const padConnected = () => [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
 
 const pressed = (g, i) => { const b = g.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
@@ -106,12 +108,14 @@ function menus(g, now, edge) {
 }
 function inMatch(M, g, edge) {
   const f = M.frames[M.frames.length - 1], card = overlayKind(M, f);
-  // movement: the left stick (analog, in STEPS directions so the page sends only real changes); the D-pad makes the calls
-  let x = 0, y = 0;
-  const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
-  if (Math.hypot(ax, ay) >= DEAD) {
-    const a = Math.round(Math.atan2(ay, ax) / (2 * Math.PI / STEPS)) * (2 * Math.PI / STEPS);
-    x = Math.round(Math.cos(a) * 1000) / 1000; y = Math.round(Math.sin(a) * 1000) / 1000;
+  // movement: D-pad (8 ways) or the left stick (analog, in STEPS directions so the page sends only real changes)
+  let x = (pressed(g, B.RIGHT) ? 1 : 0) - (pressed(g, B.LEFT) ? 1 : 0), y = (pressed(g, B.DOWN) ? 1 : 0) - (pressed(g, B.UP) ? 1 : 0);
+  if (!x && !y) {
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
+    if (Math.hypot(ax, ay) >= DEAD) {
+      const a = Math.round(Math.atan2(ay, ax) / (2 * Math.PI / STEPS)) * (2 * Math.PI / STEPS);
+      x = Math.round(Math.cos(a) * 1000) / 1000; y = Math.round(Math.sin(a) * 1000) / 1000;
+    }
   }
   const kickHeld = pressed(g, B.A) || pressed(g, B.X) || pressed(g, B.RT), i = g.index;
   if (card) P.kickLock[i] = true; else if (!kickHeld) P.kickLock[i] = false;   // the A that closed a card does not kick
@@ -127,7 +131,12 @@ function inMatch(M, g, edge) {
     return;
   }
   if (edge(B.START)) tap("Escape", "Escape");
-  for (const [btn, call] of [[B.DOWN, "ball"], [B.UP, "open"], [B.RIGHT, "run"], [B.LEFT, "cover"]]) if (edge(btn)) sendCall(M, humanOf(M, "pad:" + i), call);
+  const rx = g.axes[2] || 0, ry = g.axes[3] || 0, rm = Math.hypot(rx, ry);   // the right stick flicked: a call (one per flick)
+  if (rm < FLICK_BACK) P.flick[i] = false;
+  else if (rm > FLICK && !P.flick[i]) {
+    P.flick[i] = true;
+    sendCall(M, humanOf(M, "pad:" + i), Math.abs(rx) > Math.abs(ry) ? (rx > 0 ? "run" : "cover") : (ry > 0 ? "ball" : "open"));
+  }
   if (edge(B.LB) || edge(B.RB)) tap("q", "KeyQ");
   if (edge(B.VIEW)) tap("t", "KeyT");
   if (edge(B.RS)) tap("n", "KeyN");

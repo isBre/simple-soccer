@@ -22,7 +22,7 @@ export const humanOf = (M, dev) => (M.p.devices ? M.p.devices.indexOf(dev) : 0);
 export const devOfEvent = (e) => (e && e.padIndex != null ? "pad:" + e.padIndex : "kb");
 export const devName = (dev) => (dev === "kb" ? "Keyboard" : "Controller " + (Number(dev.slice(4)) + 1));
 export const HUMAN_COLORS = ["#ef5350", "#42a5f5", "#aed581", "#ffb74d"];   // P1 red, P2 blue, P3, P4: rings, the side picker
-// the calls a person picks for the teammates (soccer/ai/person.py): keys 1-4, the controller's D-pad (web/game/pad.js)
+// the calls a person picks for the teammates (soccer/ai/person.py): keys 1-4, the controller's right stick (web/game/pad.js)
 export const CALL_KEYS = { Digit1: "ball", Digit2: "open", Digit3: "run", Digit4: "cover", Numpad1: "ball", Numpad2: "open", Numpad3: "run", Numpad4: "cover" };
 export function sendCall(M, h, call) { if (h >= 0) wsSend(M, M.p.devices ? { call, h } : { call }); }
 export const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
@@ -130,7 +130,7 @@ export function syncOverlay(M, f) {
       ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button>
       <button type="button" class="ks-btn2" data-act="calls">${M.hideCalls ? "Show" : "Hide"} the calls ${k("C")}</button></div>
     <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("1")} ${k("2")} ${k("3")} ${k("4")} call: on ball / free / running / cover (again: drop it)</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
-    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("D-pad")} call: ↓ on ball, ↑ free, → running, ← cover</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
+    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("Right stick")} call: ↓ on ball, ↑ free, → running, ← cover</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
     <div class="mo-keys"><span>Paused:</span><span>${k("A")} resume</span>${M.p.session ? "" : `<span>${k("Y")} restart</span>`}<span>${k("⧉")} quit</span></div>` : ""}${who}</div>`;
   else {
     const res = M.result, w = f.w, ev = res ? res.events : [];

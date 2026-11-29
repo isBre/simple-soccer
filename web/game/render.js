@@ -310,7 +310,7 @@ export function drawScorebug(ctx, M, m, f) {
   };
   if (m.rec && f.cu >= 0 && f.st !== 2) chip("REC", "#ef6a5b", Math.floor(performance.now() / 700) % 2 ? "#ef6a5b" : "#b8463b");
   if (M.speed > 1) chip(`×${M.speed}`, "#ffd54a");
-  (f.hu || []).forEach((q, k) => {                            // the call each person is making now (picked with 1-4 / the D-pad)
+  (f.hu || []).forEach((q, k) => {                            // the call each person is making now (picked with 1-4 / the right stick)
     const pl = m.byUid[q[0]], call = pl && f.c ? m.intents[f.c[pl.i]] : "none";
     if (call && call !== "none" && CALL_COL[call]) chip(((f.hu.length > 1 ? `P${k + 1} ` : "") + CALL_WORD[call]).toUpperCase(), CALL_COL[call], CALL_COL[call]);
   });
