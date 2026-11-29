@@ -558,3 +558,23 @@ percentage points over 40 matches; 0 = the calls say nothing about who gets the 
   `space_ball 0` and w_space 0.012 from the start, or without the nearest-player ball shaping; (2) for calls, a denser signal
   than one rewarded pass per match, e.g. imitating the rule players' calling (they call `open` when unmarked in a support spot,
   a function of the public view) for the call head, then the pass reward on top; (3) any recipe needs three seeds here.
+
+### Note 2026-11-29 19:00: spacing curricula (Phase 1 of the plan to 2026-11-30 18:00)
+From `x_cur2_3v3b_best`, a 4v4 stage then a 5v5 stage, the spacing on from 4v4 (`space_ball 0`, `w_space` 0.012):
+- **lr 1e-4 at 4v4 fails:** the team spreads (crowding -30% for `spc_s7_4v4`, -15% for `spc_s11_4v4`), but strength falls
+  (estimates about 1800 -> 1450). Seed 7 was stopped as regressed at u450 and seed 11 as diverged at u388, and neither 5v5 stage
+  could start.
+- **lr 3e-5 at 4v4 works** (`spc3_s23`): crowding -18% by u800, training points vs the rule teams 1.27 -> 1.8-2.0, and vs its start
+  1.47 -> 1.84. Its 5v5 stage keeps **twice the space**: teammates 172-175 px apart, nearest 76-79 px, 0.8 close pairs, against
+  82-98 / 45-52 / 1.4-1.6 for every earlier 5v5 net (rule players 405 / 214 / 0.2). It passes less (7-8 per match vs 9-12) and
+  scored fewer training points vs the rule teams at 5v5 (0.65-1.0). Its rating is still to come. That stage and the 4v4 stage
+  ran without estimates (see below), so they had no regression check, and the 4v4 ran its full 2000 updates.
+- **Setup:** another session rebuilt the ratings at 10:28-10:36 ("every run is a player": player Elo from random pickup sides, a
+  team Elo of its own, 85 net players). Every estimate failed until `elo init --full` had placed the players, 5v5 around 17:50.
+  The Mac ran on battery and slept 12:30-15:50 (gaps of 7-18 min); on AC from 18:20. As a pickup player, `x_space12_call25_best`
+  rates 1261, the lowest of last night's nets (1440-1600, ±140), so the overnight runs start from `x_spc3_s23_5v5_best` instead.
+- **Queued for the night:**
+  - `mixc_s11`: the new training setup (Elo-weighted opponents, mixed seats 30%) without imitation.
+  - `imt_s7/s11/s23`: + call imitation.
+  - `imtp_s7/s11/s23`: + call imitation + `w_call_pass` 0.25.
+  - Then two more seeds of the working curriculum, `spc3_s7` and `spc3_s11`.
