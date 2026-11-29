@@ -453,3 +453,42 @@ v6 was merged in the evening (origin/main) and given 480 extra ladder games here
   before) and gives the rule players only the bodies on the pitch (`in_play`). Only the `curriculum_keeper` and `curriculum_rules` env scenarios changed
   (re-recorded). The runner's runs are not affected: selfplay trains with `n_active = size`, and the phase D `1v0` stages have no
   rule players. Matches, evaluations and ratings are unchanged (no `elo.ENGINE` bump).
+
+### Review 2026-11-28 21:30: the curriculum's 5v5 stage at lr 3e-5, `cur2_5v5e` and `cur2_5v5f` (MacBook Air, judged by Elo and goals)
+The 5v5 stage from `x_cur2_4v4b_best` had fallen four times at lr 1e-4 (`cur2_5v5`, `5v5b`, `5v5c` with self-play, `5v5d` rule teams
+only: estimated Elo about 1750 at the start, about 1480 by u350-400, stopped as diverged / regressed). Two runs at lr 3e-5, otherwise
+the stage's settings (rule teams + self-play, ball shaping 0.5, 600 updates, no plateau rule). 5v5 ratings after extra rounds
+(`python3 -m elo round`, 8 pairs):
+
+| entry | Elo (95%) | games | agf | aga |
+|---|---|---|---|---|
+| `x_cur2_5v5f_best` (u50 of a second stage from `x_cur2_5v5e_best`, seed 11) | **1794** (1712-1875) | 84 | 1.44 | 1.43 |
+| `x_cur2_5v5e_best` (u350, from `x_cur2_4v4b_best`, seed 7) | 1736 (1664-1808) | 104 | 1.17 | 1.48 |
+| `x_cur2_4v4b_best` (the start, a 4v4 net) | 1638 (1574-1702) | 128 | 0.84 | 1.88 |
+| `x_cur2_3v3b_best` | 1615 (1551-1678) | 128 | 0.74 | 1.71 |
+
+- **At lr 3e-5 the 5v5 stage no longer collapses.** `cur2_5v5e` estimates: 1792, 1646, 1577, 1695, 1651, 1733, 1907, 1674, 1851, 1816,
+  1825, 1591 (u50-u600); the second half averaged about 1795 against about 1665 in the first. The lr 1e-4 runs were at about 1480 by u400.
+- **Two 5v5 stages together are clearly better than the 4v4 start:** `x_cur2_5v5f_best` +156 over `x_cur2_4v4b_best`, intervals apart;
+  more goals scored (1.44 vs 0.84) and fewer conceded (1.43 vs 1.88). `x_cur2_5v5e_best` alone is +98 (intervals overlap by about 40),
+  and `5v5f` over `5v5e` is +58 (overlap): neither single step is established on its own.
+- **The second stage was flat in training:** estimates 1874 (u50), then 1690-1770 to u600; the kept checkpoint is u50, chosen on its one
+  high estimate, which the rating then confirmed. So most of `5v5f`'s gain came in its first 50 updates.
+- **Training points vs the rule teams keep rising** (`5v5e`: 1.27 -> 1.84) while the estimates against mixed ladder entries move far
+  less, and the frozen-benchmark points fell (1.41 -> 1.03 by u200): the stage still pulls toward beating the rule bots in particular;
+  the smaller step only slows it.
+- Still about 500 below the top nets in this database (RL Team 5 2307, ±75): ratings here are on another scale from the 2026-11-26 table.
+- Setup: the lab ran from the `rl-experiment-mac-8618e7` worktree (its runs, checkpoints and ratings live there); the dashboard on 8080
+  was moved to the main checkout by another session at 17:09 / 17:29 and does not see these runs. No thermal pause, no restart.
+- Next: a third 5v5 stage at lr 3e-5 from `x_cur2_5v5f_best` (does it keep stacking?), or lr 1e-5 for the late drift; first, the lab's
+  state belongs in the main checkout (one runner, one dashboard, one ratings database).
+
+### Note 2026-11-29 01:50: `cur2_5v5g` stopped as diverged; the lab moved to the main checkout
+- Third 5v5 stage at lr 3e-5 from `x_cur2_5v5f_best` (seed 23): estimated Elo 1956 (u50), 1672 (u100); training points vs the rule teams
+  fell steadily 2.12 -> 1.36 by u136, so the divergence check (below 70% of the start's 2.05) stopped it at u126. No checkpoint kept.
+- Not a single-variable test against `5v5e` / `5v5f`: it was the first run on `main` after "Players in folders, 20 new rule-based
+  players, six mixed teams" (1c40176), so its rule-team opponents changed (the net started at 2.05 points against them, the old rule
+  teams gave it about 1.27). Whether the third stage fails because of the stacking or because of the new opponents is open.
+- Setup: the lab's state (runs, 3,910 checkpoints, logs) was copied from the `rl-experiment-mac-8618e7` worktree into the main checkout and
+  the two rating databases merged (110,064 matches; backups in `local/backup_20261129_before_merge/`); the main checkout had LFS pointer
+  files for the nets (now real files). From now on every lab tool started in a worktree runs in the main checkout (`lab/home.py`).

@@ -1,0 +1,110 @@
+{
+ "state": "diverged",
+ "spec": {
+  "name": "cur2_5v5g",
+  "start": "best:cur2_5v5f",
+  "updates": 600,
+  "lr": 3e-05,
+  "plateau": 0,
+  "min_updates": 0,
+  "size": 5,
+  "obs": "slots",
+  "opp": "rules",
+  "curriculum": "cur2",
+  "stage": "5v5",
+  "rewards": {
+   "shaping": 0.5
+  },
+  "args": {
+   "seed": 23,
+   "elo_pairs": 12,
+   "fast_every": 50,
+   "fast_rules": 0
+  },
+  "control": "cur2_5v5f",
+  "notes": "Supervision (2026-11-29 01:30, user: continue): third 5v5 stage at lr 3e-5. cur2_5v5e (from the 4v4 net) and cur2_5v5f (from 5v5e's best) together rate +156 over the start x_cur2_4v4b_best (1794 vs 1638, intervals apart; each step alone +98 / +58, overlapping). Same settings as cur2_5v5f (rule teams + self-play, ball shaping 0.5, 600 updates, no plateau rule), seed 23, from x_cur2_5v5f_best (u50). Question: does a third stage keep stacking? First run of the lab from the main checkout on the current code (pluggable core, origin/main a916c93)."
+ },
+ "baseline_run": "start:x_cur2_5v5f_best",
+ "started": 1795912209,
+ "tag": "x_cur2_5v5g",
+ "target_updates": 600,
+ "effective_rewards": {
+  "pass_individual": 1,
+  "w_recv": 0.1,
+  "w_open": 0.003,
+  "w_key_pass": 0.25,
+  "w_xa": 2.5,
+  "coop_cap": 8,
+  "random_start": 0.6,
+  "shaping": 0.5,
+  "w_keeper": 0,
+  "w_jitter": 0,
+  "w_far": 0,
+  "w_xg": 0,
+  "w_xga": 0,
+  "w_win": 0,
+  "w_draw": 0,
+  "w_tackle": 0,
+  "w_goalside": 0,
+  "w_opp_half": 0,
+  "w_compact": 0,
+  "w_wall": 0.02,
+  "w_corner": 0
+ },
+ "effective_args": {
+  "lr": 3e-05,
+  "updates": 600,
+  "workers_rule": 2,
+  "workers_self": 1,
+  "envs_per_worker": 16,
+  "rollout": 256,
+  "minibatch": 4096,
+  "ckpt_every": 25,
+  "fast_every": 50,
+  "elo_pairs": 12,
+  "fast_rules": 0,
+  "learn_threads": 2,
+  "seed": 23
+ },
+ "seed": 23,
+ "git_commit": "a354430",
+ "git_dirty": false,
+ "boot_id": "6af34260",
+ "restarts": [],
+ "control": "cur2_5v5f",
+ "net": {
+  "sizes": [
+   76,
+   128,
+   128,
+   15
+  ],
+  "label": "76-128-128-15",
+  "params": 28303
+ },
+ "size": 5,
+ "opp": "rules",
+ "curriculum": "cur2",
+ "stage": "5v5",
+ "name": "cur2_5v5g",
+ "updated": 1795913028,
+ "update": 126,
+ "train_pts": 1.42,
+ "base_train": 2.05,
+ "bad_checks": 0,
+ "recorded": [],
+ "recorded_est": [
+  50,
+  100
+ ],
+ "train_s": 697,
+ "no_gain": 1,
+ "stop_reason": "diverged",
+ "finished": 1795913028,
+ "final_update": 125,
+ "verdict": null,
+ "cost_hours": {
+  "train": 0.19,
+  "eval": 0.0
+ }
+}

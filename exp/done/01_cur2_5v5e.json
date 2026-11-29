@@ -1,0 +1,24 @@
+{
+ "name": "cur2_5v5e",
+ "start": "best:cur2_4v4b",
+ "updates": 600,
+ "lr": 3e-05,
+ "plateau": 0,
+ "min_updates": 0,
+ "size": 5,
+ "obs": "slots",
+ "opp": "rules",
+ "curriculum": "cur2",
+ "stage": "5v5",
+ "rewards": {
+  "shaping": 0.5
+ },
+ "args": {
+  "seed": 7,
+  "elo_pairs": 12,
+  "fast_every": 50,
+  "fast_rules": 0
+ },
+ "control": "cur2_5v5b",
+ "notes": "Supervision (2026-11-28 16:50, user: run a training): the 5v5 stage from cur2_4v4b fell four times at lr 1e-4 (5v5, 5v5b, 5v5c with self-play; 5v5d rules only: estimated Elo 1754 -> 1640 by u100-300 -> 1480 by u350-400), although the start already plays 5v5 at about 1750 (two estimates). Same as cur2_5v5b except lr 3e-5 instead of 1e-4 and a 600-update budget without the plateau rule (default opponents: rule teams + self-play, ball shaping 0.5, seed 7). Question: do smaller steps keep or improve the start's 5v5 level, or is the fall independent of the step size?"
+}

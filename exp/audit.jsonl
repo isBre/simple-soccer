@@ -84,3 +84,7 @@
 {"t": "2026-11-27T20:05:24", "action": "queue_add", "name": "cur2_3v3b", "stages": ["cur2_3v3b", "cur2_4v4", "cur2_5v5"], "why": "supervision: cur2_3v3 stopped by the divergence check meant for strong nets (fixed in beef28d)"}
 {"t": "2026-11-27T22:20:00", "action": "queue_add", "name": "cur2_4v4b", "stages": ["cur2_4v4b", "cur2_5v5b"], "why": "supervision: 4v4 (shaping 0.25) flat and 5v5 (no shaping) diverged; again with shaping 0.5"}
 {"t": "2026-11-27T23:39:22", "action": "queue_add", "name": "cur2_5v5c", "why": "supervision: 5v5 diverged twice; once more without the divergence check, at least 1000 updates"}
+{"t": "2026-11-28T08:26:43", "action": "queue_add", "name": "cur2_5v5d", "why": "5v5 diagnosis: rule teams only"}
+{"t": "2026-11-28T16:47:24", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
+{"t": "2026-11-28T18:12:21", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
+{"t": "2026-11-29T01:29:23", "action": "queue_add", "name": "cur2", "stages": null, "position": null}
