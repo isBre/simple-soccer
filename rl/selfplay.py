@@ -417,18 +417,23 @@ def main():
                         health["kl_teacher"].append(float(klt.detach()))
                         if kl_w > 0:
                             loss = loss + kl_w * klt
+                    ce = None
                     if args.call_coef > 0 and dc is not None:         # call imitation: the call the seat's rule player would make
                         tgt = x[:, T_COL].long()
                         mk = tgt >= 0
                         if bool(mk.any()):
-                            ce = F.cross_entropy(z[mk, 10:15], tgt[mk])
+                            # only the call outputs learn it: the last layer's call rows on features detached from the trunk,
+                            # so the imitation cannot move the moves or the kick (at weight 1.0 through the whole net it made
+                            # imt_s7 stop kicking)
+                            zc = agent.actor[-1](agent.actor[:-1](x[mk][:, L]).detach())[:, 10:15]
+                            ce = F.cross_entropy(zc, tgt[mk])
                             health["ce_call"].append(float(ce.detach()))
-                            health["call_agree"].append(float((z[mk, 10:15].argmax(-1) == tgt[mk]).float().mean()))
-                            if call_w > 0:
-                                loss = loss + call_w * ce
+                            health["call_agree"].append(float((zc.argmax(-1) == tgt[mk]).float().mean()))
                     opt.zero_grad()
                     loss.backward()
                     gn = nn.utils.clip_grad_norm_(agent.parameters(), 0.5)
+                    if ce is not None and call_w > 0:                 # added after the clip: it does not shrink the PPO step
+                        (call_w * ce).backward()
                     opt.step()
                     health["kl"].append(float((f_lp[idx] - lp).mean().detach()))                  # approx KL(old || new)
                     health["clipfrac"].append(float(((ratio - 1.0).abs() > 0.2).float().mean().detach()))
