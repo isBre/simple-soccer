@@ -10,8 +10,13 @@
   archive [--label L] [--yes]                          ONLY when the user asks: starts the ratings over (the database is moved aside)
 """
 import argparse
+import os
 import sys
 import time
+
+if __name__ == "__main__":      # started in a git worktree: the same command in the main checkout (lab/home.py)
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lab", "home.py"))["to_main_checkout"](__file__, module="elo")
 
 from . import SIZES, PLACEMENT, api, db, roster
 

@@ -134,6 +134,7 @@ def main():
     os.environ["SOCCER_MY_TEAMS"] = my_dir                  # the teams built in the game: a temporary folder, here and in the server
     local_dir = tempfile.mkdtemp(prefix="soccer_local_")
     os.environ["SOCCER_LOCAL"] = local_dir                  # the ratings database: a temporary one
+    os.environ["SOCCER_LAB_HERE"] = "1"                     # the server and `-m elo` of this checkout, even in a worktree (lab/home.py)
     srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "app.py"), "--port", str(port), "--host", "127.0.0.1", "--no-helpers"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "SOCCER_HUMAN_DIR": rec_dir})
     results = []

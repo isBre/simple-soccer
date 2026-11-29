@@ -17,6 +17,9 @@ import signal
 import subprocess
 import time
 
+if __name__ == "__main__":      # started in a git worktree: the same command in the main checkout (lab/home.py)
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "home.py"))["to_main_checkout"](__file__)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEALTH = os.path.join(ROOT, "logs", "health.log")
 STATE = os.path.join(ROOT, "logs", "thermal_guard.json")

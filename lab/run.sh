@@ -10,6 +10,13 @@
 # Stop: pkill -f lab/exp_runner.py   (the guard resumes any paused process and exits on its own)
 set -e
 cd "$(dirname "$0")/.."
+if [ "${SOCCER_LAB_HERE:-}" != 1 ]; then              # started in a git worktree: the lab lives in the main checkout (lab/home.py)
+    MAIN=$(python3 lab/home.py --main 2>/dev/null || true)
+    if [ -n "$MAIN" ] && [ "$(cd "$MAIN" && pwd -P)" != "$(pwd -P)" ]; then
+        echo "lab: $(pwd) is a worktree; the lab lives in the main checkout, running there: lab/run.sh $* (SOCCER_LAB_HERE=1 to run here)" >&2
+        SOCCER_LAB_HERE=1 exec "$MAIN/lab/run.sh" "$@"
+    fi
+fi
 MAX=${1:-33}
 RESUME=${2:-32}
 mkdir -p logs

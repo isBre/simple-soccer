@@ -41,6 +41,9 @@ import subprocess
 import sys
 import time
 
+if __name__ == "__main__":      # started in a git worktree: the same command in the main checkout (lab/home.py)
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "home.py"))["to_main_checkout"](__file__)
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
 from lab import tracker

@@ -18,6 +18,9 @@ import threading
 from http.server import ThreadingHTTPServer
 from urllib.parse import unquote
 
+if __name__ == "__main__":      # started in a git worktree: the same command in the main checkout (lab/home.py)
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lab", "home.py"))["to_main_checkout"](__file__)
 for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):   # tiny matrix products: no BLAS thread pools
     os.environ.setdefault(_v, "1")
 

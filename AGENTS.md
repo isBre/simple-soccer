@@ -94,6 +94,9 @@ estimated Elo as `x_<run>_best` and places it in the 5v5 ratings (`elo/`). There
 - Processes, not services: `lab/run.sh` starts the runner (`logs/runner.out`), the health sampler and the thermal guard
   (`lab/thermal_guard.py`: pauses the run while the machine is too warm); `python3 web/app.py` serves the dashboard on port 8080.
   After a reboot or sleep nothing restarts by itself: run `lab/run.sh` again and the runner resumes the running experiment.
+- **The lab lives in the main checkout** (lab/SETUP.md "One home"): its runs, checkpoints, logs and ratings are files there. Started in a
+  git worktree, every lab command above runs in the main checkout instead (`lab/home.py`, a note on stderr), so the commands here give
+  the same answers from any session; `SOCCER_LAB_HERE=1` only for a preview of changed code on the worktree's own data.
 
 ## Commit
 Results, specs and the notebook are versioned: commit them with the repository owner's identity (the one of the existing commits)

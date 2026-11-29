@@ -19,6 +19,14 @@ Checkpoints (`out_5v5/`), logs (`logs/`) and the ratings database (`local/`) are
 lab/run.sh                     # the runner (background QoS, no idle sleep), the health sampler and the thermal guard (.venv/bin/python)
 python3 web/app.py             # the dashboard and the game: http://localhost:8080 (#/ = Lab, #/game = Game)
 ```
+**One home: the main checkout.** The lab's state is plain files next to the code (`exp/`, `logs/`, `out_5v5/`, `local/elo.db`), so
+a git worktree has copies of its own. Every lab entry point (`lab/run.sh`, `lab/exp_runner.py`, `lab/lab.py`, `lab/health_log.py`,
+`lab/thermal_guard.py`, `web/app.py`, `python3 -m elo`) started in a worktree runs the same command in the main checkout instead, with
+its `.venv` (`lab/home.py`; it says so on stderr): whatever folder, session or port, one runner, one ratings database, and every
+dashboard shows the latest training. `SOCCER_LAB_HERE=1` runs in the worktree after all (a preview of changed code, on that worktree's
+own data). Code changes still go through a worktree branch; the lab runs them once they are merged and the main checkout is pulled.
+The main checkout needs the real LFS files (`git lfs checkout`): pointer files hash differently and the nets' ratings would go stale.
+
 Stop the runner with `pkill -f lab/exp_runner.py`. Nothing restarts after a reboot or a sleep: start `lab/run.sh` again and the runner
 resumes the running experiment from its last checkpoint. `lab/run.sh` runs the queue once and exits; `lab/exp_runner.py --loop` keeps
 waiting for specs and plays Elo ladder rounds while the queue is empty (`touch local/refine_off` stops them and the web app's refining).
