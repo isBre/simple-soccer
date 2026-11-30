@@ -645,3 +645,17 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   calls at all, even if only for a while.
 - The queue is empty. Players for `imfcp_s11` and `imfc_s11` were added (`lab.py players sync`); like the other new entries they need
   more rating games before their pickup Elo can be compared.
+
+### Note 2026-11-30 19:05: spacing seeds, keeping the last 4v4 checkpoint (the review's point 1, the user's choice)
+- New spec option `"keep": "last"` (`4497e4b`): a stage below 5v5 keeps its last checkpoint as its best instead of the one with the
+  highest estimated Elo. Estimates and the regression stop still run. Only the pick changes, because the pick by Elo took early,
+  unspread checkpoints (seed 7's u700).
+- Queued, all the `spc3_s*` recipe (from `x_cur2_3v3b_best`, `w_space` 0.012, `space_ball` 0, lr 3e-5, ball shaping 0.5), with the 4v4
+  stage at 2000 updates, no plateau, `keep: last`:
+  1. `spc3_s7l_5v5`: seed 7's 5v5 stage again, from its last 4v4 checkpoint (u1200) instead of u700 (control `spc3_s7_5v5`).
+  2. `spl_s31` (4v4, 5v5): the 4th seed.
+  3. `spl_s43`: the 5th seed.
+  4. `spl16_s31`: `w_space` 0.016 at 4v4 only, the same seed as `spl_s31` (its pair; the dashboard control is `spc3_s23_*`, since a
+     control must exist when a run is queued).
+- About 16-18 h in total. To compare: spacing at 5v5 (`nn_dist_px`, `close_pairs`) against `spc3_s*`, and the players' pickup Elo
+  once they have enough games.
