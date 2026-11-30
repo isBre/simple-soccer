@@ -714,4 +714,8 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
     it gains.
   - A lower temperature is baked into a model (the 9 move rows of the output layer divided by T), since the game samples at the match's
     temperature.
-- Placement of the six new players (pickups until ±200) and team matches for the All-Stars are running (`logs/place_il2.log`).
+- Placed (5v5 pickups, player scale, 2026-11-30 23:30): Johan Olsen 1668 [1485-1849], Johan Seidel 1661 [1487-1835], Astrid Wolff
+  1611 [1422-1800], Einar Bauer 1598 [1420-1776], Karin Wolff 1581 [1387-1775], Erik Moller 1418 [1218-1617], Bastian Berger 1409
+  [1212-1604]. The top five overlap: not separable yet; the ensemble and the won-only net are the lowest, as in the team check.
+  Teams (team scale): Imitation All-Stars 1503 [1376-1629] (32 games), Imitation Team 1473 [1373-1573] (54 games). Both concede a lot
+  (aga 2.4): five imitations leave the goal empty.
