@@ -20,6 +20,7 @@ class Team:
         # part of the RL evaluation league (rl/evaluate.py: the 16 original rule teams); teams added later set "rl_eval": false
         # so the RL protocol and every earlier evaluation stay comparable
         self.rl_eval = bool(d.get("rl_eval", False))
+        self.made = str(d.get("made", ""))         # the day it was created (YYYY-MM-DD; "" if unknown)
         self.players = []                     # PlayerDef per lineup entry (Database fills it)
         self.custom = False                   # built in the game (local/my_teams, this machine only)
 

@@ -49,7 +49,8 @@ def main():
     if a.team:
         team = json.load(open(os.path.join(ROOT, "data", "teams", "rl_team_5.json")))
         name = a.team_name or a.name + " XI"
-        team.update({"id": a.team, "name": name, "short": name[:3].upper(), "lineup": [a.id] * 5, "league": "rl", "rl_eval": False})
+        team.update({"id": a.team, "name": name, "short": name[:3].upper(), "lineup": [a.id] * 5, "league": "rl", "rl_eval": False,
+                     "made": time.strftime("%Y-%m-%d")})
         with open(os.path.join(ROOT, "data", "teams", a.team + ".json"), "w") as f:
             json.dump(team, f, indent=2)
             f.write("\n")

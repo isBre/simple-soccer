@@ -7,6 +7,7 @@ A "setup" is the page's description of one match: {"home", "away", "pitch", "siz
 of {"team": 0 | 1, "control": "single" | "team", "player": slot or ""}, one per person, in the order of their inputs; it replaces
 control / human_team / player; a side with two or more people plays "single" only, each on a player of their own)}. Teams have no tactic or formation:
 every team takes the same kickoff spots for a size and every player decides alone with its own algorithm."""
+import datetime
 import json
 import math
 import os
@@ -251,7 +252,7 @@ def rankings(size):
 def _page_row(x):
     return {"name": x["name"], "elo": round(x["elo"]), "pm": round(1.96 * x["se"]), "games": x["games"], "placed": x["placed"],
             "w": x["w"], "d": x["d"], "l": x["l"], "agf": None if x["agf"] is None else round(x["agf"], 2),
-            "aga": None if x["aga"] is None else round(x["aga"], 2), "run": x.get("run")}
+            "aga": None if x["aga"] is None else round(x["aga"], 2), "run": x.get("run"), "made": x.get("made")}
 
 
 def players_algorithms():
@@ -322,16 +323,18 @@ def save_team(d):
     if bad:
         raise Invalid("unknown players: %s" % ", ".join(bad))
     tid = str(d.get("id") or "")
+    made = datetime.date.today().isoformat()
     if tid:
         if tid not in db.teams or not db.teams[tid].custom:
             raise Invalid("only teams built in the game can be changed (copy %s to make your own)" % tid)
+        made = db.teams[tid].made or made                                     # an edit keeps the day it was created
     else:
         base = tid = "my_" + _slug(name)
         k = 2
         while tid in db.teams:
             tid, k = "%s_%d" % (base, k), k + 1
     out = {"id": tid, "name": name, "short": short, "colors": {"primary": c1, "secondary": c2}, "kit": kit, "logo": logo,
-           "lineup": lineup, "league": sd.MY_LEAGUE}
+           "lineup": lineup, "league": sd.MY_LEAGUE, "made": made}
     folder = sd.my_teams_dir()
     os.makedirs(folder, exist_ok=True)
     tmp = os.path.join(folder, tid + ".json.tmp")

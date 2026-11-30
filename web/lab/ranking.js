@@ -15,6 +15,7 @@ function loadRanking(force) {
     .catch(() => { rk.data = { error: true }; rk.t = Date.now(); render(); }).finally(() => { delete pending._rk; });
 }
 const leagueChip = (lg) => `<span class="chip" title="${esc((LEAGUES.find((l) => l[0] === lg) || [lg, lg])[1])} league" style="border-color:${css(LEAGUE_COLOR[lg] || "--muted")};color:${css(LEAGUE_COLOR[lg] || "--muted")}">${esc(LEAGUE_SHORT[lg] || lg)}</span>`;
+const madeText = (iso) => iso ? `<span title="${esc(iso)}">${esc(new Date(iso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</span>` : '<span class="muted">–</span>';
 const rkReset = () => { state.page.rank = 0; rerender(); };
 onSeg.rksize = (v) => { rk.size = +v; state.page.rank = 0; loadRanking(true); };
 onSeg.rkwhat = (v) => { rk.what = v; rk.league = "all"; rkReset(); };
@@ -44,12 +45,12 @@ function viewRanking() {
   const X = (v) => 6 + ((v - lo) / (hi - lo || 1)) * (W - 12);
   const bar = (r) => `<svg width="${W}" height="14" viewBox="0 0 ${W} 14" class="rkbar"><line x1="${X(r.lo)}" x2="${X(r.hi)}" y1="7" y2="7" stroke="${css(LEAGUE_COLOR[r.league] || "--muted")}" stroke-width="3" stroke-linecap="round" opacity="${r.placed ? 0.55 : 0.25}"/><circle cx="${X(r.elo)}" cy="7" r="4" fill="${css(LEAGUE_COLOR[r.league] || "--muted")}" opacity="${r.placed ? 1 : 0.5}"><title>${f(r.lo, 0)} – ${f(r.hi, 0)}</title></circle></svg>`;
   const sub = (r) => r.entry === "player" ? (r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based") : r.sub === "mixed" ? "mixed" : r.sub === "net" ? "nets" : "";
-  const body = pg.rows.map((r) => `<tr class="${r.placed ? "" : "dim"}"><td class="r muted">${r.rank}</td><td title="${esc(r.kind === "rules" ? "handmade AI" : r.model || "")}"><b>${esc(r.name)}</b> <span class="muted small">${sub(r)}</span></td><td>${leagueChip(r.league)}</td>
+  const body = pg.rows.map((r) => `<tr class="${r.placed ? "" : "dim"}"><td class="r muted">${r.rank}</td><td title="${esc(r.kind === "rules" ? "handmade AI" : r.model || "")}"><b>${esc(r.name)}</b> <span class="muted small">${sub(r)}</span></td><td>${leagueChip(r.league)}</td><td class="nowrap small">${madeText(r.made)}</td>
     <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td>${bar(r)}</td><td class="r">${r.games}${r.placed ? "" : ' <span class="small muted">placing</span>'}</td>
     <td class="r nowrap">${r.w}–${r.d}–${r.l}</td><td class="r">${r.games && r.agf != null ? f(r.agf) : "–"}</td><td class="r">${r.games && r.aga != null ? f(r.aga) : "–"}</td><td class="r ${tone(r.agf - r.aga)}">${r.games && r.agf != null ? sgn(r.agf - r.aga) : "–"}</td></tr>`).join("");
-  const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr><th class="r">#</th><th>${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span></th><th>League</th><th class="r">Elo</th><th><span class="small muted">${rows.length ? `${f(lo, 0)} … ${f(hi, 0)}` : ""}</span></th><th class="r">Games</th><th class="r">W–D–L</th>
+  const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr><th class="r">#</th><th>${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span></th><th>League</th><th title="the day this ${noun[2].toLowerCase()} was created${rk.what === "player" ? " (a net player: the day its run finished)" : ""}">Created</th><th class="r">Elo</th><th><span class="small muted">${rows.length ? `${f(lo, 0)} … ${f(hi, 0)}` : ""}</span></th><th class="r">Games</th><th class="r">W–D–L</th>
     <th class="r" title="${rk.what === "player" ? "goals scored per 90 s match by a side of this player and average players against a side of average players (adjusted for who was played)" : "goals scored per 90 s match against the average team (adjusted for who was played)"}">GF</th><th class="r" title="goals conceded per 90 s match, adjusted the same way">GA</th><th class="r">GD</th></tr></thead>
-    <tbody>${body || '<tr><td colspan="10" class="muted">nothing matches</td></tr>'}</tbody></table>${pg.html}</section>`;
+    <tbody>${body || '<tr><td colspan="11" class="muted">nothing matches</td></tr>'}</tbody></table>${pg.html}</section>`;
   // history: the rating after each round, for the top 8 of the filtered list
   const top = rows.filter((r) => r.games).slice(0, 8);
   const series = top.map((r, i) => ({ name: r.name, color: css(PALETTE[i % PALETTE.length]), points: d.history.filter((h) => h.elo[r.id] != null).map((h) => ({ x: parseT(h.t), y: h.elo[r.id] })) }));

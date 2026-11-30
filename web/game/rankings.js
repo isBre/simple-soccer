@@ -5,6 +5,7 @@ import { badge } from "./players.js";
 
 const SIZES = [1, 2, 3, 4, 5];
 const st = { tab: "players" };
+const made = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 export async function rankingsPage(size) {
   size = SIZES.includes(size) ? size : 5;
@@ -27,7 +28,7 @@ export async function rankingsPage(size) {
     const n = st.tab === "players" ? d.pickups ?? d.matches : d.team_matches ?? d.matches;
     $("#rk-meta", v).textContent = d.matches ? `${n.toLocaleString()} ${st.tab === "players" ? "pickup matches" : "team matches"} · last ${d.last ? d.last.replace("T", " ") : "–"}` : "No matches yet: run python3 -m elo init";
     const rows = st.tab === "players" ? d.players : d.teams;
-    const cols = [{ t: "#", w: 40 }, { t: "", w: 40 }, { t: st.tab === "players" ? "Player" : "Team" }, { t: "Elo", w: 110, a: "r" }, { t: "Games", w: 70, a: "r" },
+    const cols = [{ t: "#", w: 40 }, { t: "", w: 40 }, { t: st.tab === "players" ? "Player" : "Team" }, { t: "Created", w: 110 }, { t: "Elo", w: 110, a: "r" }, { t: "Games", w: 70, a: "r" },
       { t: "W-D-L", w: 100, a: "r" }, { t: "Scored", w: 70, a: "r" }, { t: "Conceded", w: 80, a: "r" }];
     const elo = (r) => `<b>${r.elo}</b> <span class="g-caption">±${r.pm}</span>${r.placed ? "" : ` <span class="g-caption" title="${st.tab === "players" ? "the 95% range is still wider than ±200" : "fewer than 6 games"}">prov.</span>`}`;
     $("#rk-table", v).innerHTML = rows.length ? table(cols, rows.map((r) => ({
@@ -35,6 +36,7 @@ export async function rankingsPage(size) {
       cells: [{ text: r.rank, color: "var(--g-muted)" },
         st.tab === "players" ? (G.playerById[r.player] ? badge(G.playerById[r.player], 28) : "") : Draw.logoTag(r.team, 28),
         st.tab === "players" ? playerLink(r.player, r.name) : `<a class="pl-link" href="#/game/teams/${encodeURIComponent(r.team)}">${esc(r.name)}</a>`,
+        r.made ? { text: made(r.made), color: "var(--g-muted)" } : { text: "–", color: "var(--g-muted)" },
         r.games ? elo(r) : { text: "unrated", color: "var(--g-muted)" }, r.games, r.games ? `${r.w}-${r.d}-${r.l}` : "–",
         r.agf ?? "–", r.aga ?? "–"] })))
       : `<p class="gh-empty">Nobody here can play ${size}v${size}.</p>`;

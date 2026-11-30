@@ -3,6 +3,7 @@
 import glob
 import json
 import os
+import time
 
 from ..core.pitch import Pitch
 
@@ -113,6 +114,11 @@ class Database:
                                                               else "is empty"))
                 if d == mine:
                     t.custom, t.league, t.rl_eval = True, MY_LEAGUE, False
+                    if not t.made:                   # built before teams kept their day: the file's
+                        try:
+                            t.made = time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(os.path.join(d, t.id + ".json"))))
+                        except OSError:
+                            pass
                 t.players = [self.players[i] for i in t.lineup_ids]
                 self.teams[t.id] = t
 
