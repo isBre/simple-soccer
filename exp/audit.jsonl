@@ -209,3 +209,7 @@
 {"t": "2026-11-30T14:15:43", "action": "players_sync", "created": 9, "updated": 0}
 {"t": "2026-11-30T15:21:17", "action": "players_sync", "created": 1, "updated": 0}
 {"t": "2026-11-30T17:47:53", "action": "players_sync", "created": 1, "updated": 0}
+{"t": "2026-11-30T19:04:55", "action": "queue_add", "name": "spc3_s7l_5v5", "stages": null, "position": null}
+{"t": "2026-11-30T19:04:55", "action": "queue_add", "name": "spl_s31", "stages": ["spl_s31_4v4", "spl_s31_5v5"], "position": null}
+{"t": "2026-11-30T19:04:55", "action": "queue_add", "name": "spl_s43", "stages": ["spl_s43_4v4", "spl_s43_5v5"], "position": null}
+{"t": "2026-11-30T19:04:55", "action": "queue_add", "name": "spl16_s31", "stages": ["spl16_s31_4v4", "spl16_s31_5v5"], "position": null}
