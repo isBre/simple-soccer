@@ -1,7 +1,8 @@
 """The tournaments (soccer/game/tournament.py) against stored ones (tests/golden/tournament.json): 8 tournaments of every format
 (league with an odd number of teams, knockout of 4 / 8 / 16, groups + knockout) played with made-up results; the shuffled
 teams, every fixture, every match seed, the results, standings and player statistics must be identical. Also checks the
-knockout round names.
+knockout round names, home and away (two legs: mirrored league rounds, a knockout tie on aggregate, away goals, a replay) and the
+made-up teams of a random-teams tournament (web/backend/api.py random_teams: a match can be set up from them).
 
   python3 tests/test_tournament.py [--update]"""
 import sys
@@ -64,6 +65,58 @@ def play_python_names():
     return t["rounds"]
 
 
+def result(fix, hg, ag):
+    """A result with these goals (no players): the winner is decided by the goals, a level replay never happens."""
+    return {"teams": [fix["home"], fix["away"]], "scores": [hg, ag], "winner": 0 if hg > ag else 1 if ag > hg else -1, "events": [],
+            "players": []}
+
+
+def check_legs():
+    """Two legs: a league plays every pair twice (home and away swapped); a 4-team knockout: tie 0 won on aggregate, tie 1 level on
+    aggregate and on away goals (a replay is added), the final won on away goals."""
+    ids = sorted(t.id for t in database().teams.values() if t.rl_eval)
+    lg = tn.create(tn.LEAGUE, ids[:4], ids[0], "arena", 3, 60.0, 5, legs=2)
+    pairs = [(f["home"], f["away"]) for r in lg["rounds"] for f in r["fixtures"]]
+    ok = len(lg["rounds"]) == 6 and len(set(pairs)) == 12 and all((b, a) in pairs for a, b in pairs) and lg["legs"] == 2
+    one = tn.create(tn.LEAGUE, ids[:4], ids[0], "arena", 3, 60.0, 5)
+    ok = ok and "legs" not in one and len(one["rounds"]) == 3
+    t = tn.create(tn.KNOCKOUT, ids[:4], ids[0], "arena", 3, 60.0, 9, legs=2)
+    r = t["rounds"][0]
+    ok = ok and [f["leg"] for f in r["fixtures"]] == [1, 1, 2, 2] and tn.setup_for(t, 0)["allow_draw"]
+    goals = {(0, 1): (2, 0), (1, 1): (1, 1), (0, 2): (1, 1), (1, 2): (1, 1)}   # (tie, leg): tie 0 3-1 on aggregate, tie 1 2-2 and away 1-1
+    for i, f in enumerate(list(r["fixtures"])):
+        tn.record(t, i, result(f, *goals[(f["tie"], f["leg"])]))
+    replay = [i for i, f in enumerate(r["fixtures"]) if f["leg"] == 0]
+    ok = ok and t["round_index"] == 0 and len(replay) == 1 and not tn.setup_for(t, replay[0])["allow_draw"]
+    tie0 = [f for f in r["fixtures"] if f["tie"] == 0]
+    ok = ok and tie0[1]["agg"] == [1, 3]
+    rf = r["fixtures"][replay[0]]
+    tn.record(t, replay[0], result(rf, 0, 1))
+    final = tn.current_round(t)
+    ok = ok and t["round_index"] == 1 and final["name"] == "Final" and {final["fixtures"][0]["home"], final["fixtures"][0]["away"]} == {
+        tie0[0]["home"], rf["away"]}
+    tn.record(t, 0, result(final["fixtures"][0], 0, 1))            # 1st leg: H 0-1 A
+    tn.record(t, 1, result(final["fixtures"][1], 1, 2))            # 2nd leg: A 1-2 H: 2-2 on aggregate, H scored 2 away, A 1
+    ok = ok and t["finished"] and t["champion"] == final["fixtures"][0]["home"] and final["fixtures"][1]["agg_note"] == "away goals"
+    print("%-24s %s" % ("home and away", "OK  " if ok else "FAIL"))
+    return ok
+
+
+def check_random_teams():
+    """Made-up teams: five different players who can play the size, names not repeated; a match is set up from the dicts."""
+    import random as rnd
+    from web.backend import api
+    teams = api.random_teams(6, 3, rnd.Random(4))
+    ok = len({d["name"] for d in teams}) == 6 and all(len(set(d["lineup"])) == 5 for d in teams)
+    ok = ok and all(api.team_from(d).can_play(3) for d in teams)
+    c = api.config({"home": teams[0], "away": teams[1], "size": 3, "duration": 30, "seed": 3})
+    ok = ok and [x.id for x in c.teams] == [teams[0]["id"], teams[1]["id"]]
+    g = api.config({"home": teams[0], "away": "aurora", "size": 3, "guest": {"team": 0, "slot": 1, "name": "Ada Pitch", "id": "you"}})
+    ok = ok and [p.name for p, _, _, _ in g.teams[0].lineup(3)][1] == "Ada Pitch"
+    print("%-24s %s" % ("random teams", "OK  " if ok else "FAIL"))
+    return ok
+
+
 def main():
     python = play_python()
     labels = ["%s %d teams seed %d" % (tn.FORMAT_NAMES[fmt], n, seed) for fmt, n, seed in CASES]
@@ -73,6 +126,8 @@ def main():
     good = names == ["Round of 16", "Quarter-finals", "Semi-finals", "Final"]
     print("%-24s %s  %s" % ("knockout round names", "OK  " if good else "FAIL", names))
     ok = ok and good
+    ok = check_legs() and ok
+    ok = check_random_teams() and ok
     print("TOTAL ->", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

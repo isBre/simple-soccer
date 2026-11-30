@@ -368,6 +368,10 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .gf .sc { text-align: center; background: var(--g-bg); border-radius: 6px; padding: 4px 0; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .gf .sc small { display: block; font-size: 11px; font-weight: 400; color: var(--g-muted); }
 .gf .vs { color: var(--g-muted); font-weight: 400; }
+.gf-leg { color: var(--g-muted); font-size: 12.5px; text-align: center; margin: -2px 0 4px; }
+.gh-new { margin-left: auto; flex: none; display: inline-grid; place-items: center; text-decoration: none; }
+.gh-champ .gh-acts { justify-content: center; }
+.gh-champ .gh-acts a { text-decoration: none; display: inline-grid; place-items: center; }
 .gf-d { text-align: center; font-size: 12.5px; color: var(--g-muted); margin: -2px 0 8px; }
 .g-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .7); z-index: 60; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; font-size: 32px; color: #fff; text-align: center; }
 .g-overlay .bar2 { width: 420px; height: 26px; border-radius: 6px; background: var(--g-panel2); overflow: hidden; }

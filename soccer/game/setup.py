@@ -27,11 +27,11 @@ class MatchConfig:
 
 
 def make_config(team_a, team_b, pitch_id="arena", size=5, duration=180.0, seed=1, db=None) -> MatchConfig:
-    """A match between two teams of data/teams."""
+    """A match between two teams: ids of data/teams, or Team objects (teams made for one tournament or career)."""
     db = db or database()
     c = MatchConfig()
     c.pitch = db.pitches.get(pitch_id) or next(iter(db.pitches.values()))
-    c.teams = [db.teams[team_a], db.teams[team_b]]
+    c.teams = [t if not isinstance(t, str) else db.teams[t] for t in (team_a, team_b)]
     c.team_size = size
     c.duration = duration
     c.match_seed = seed

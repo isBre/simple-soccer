@@ -1,4 +1,6 @@
-// The Game (web/game.js has the overview): new tournament and the tournament hub.
+// The Game (web/game.js has the overview): new tournament and the tournament hub. A tournament is of league teams or of random
+// teams made up for it (web/backend/api.py random_teams: kept in the tournament, registered in G.byId while it is shown), with one
+// leg or home and away (two legs: soccer/game/tournament.py). Starting a new one replaces the saved one (after asking).
 import { $, CHEV, CONTROLS, G, api, fillArt, btn, card, eloText, esc, go, header, leagueTeams, loadT, mount, overlay, pitchOf, playerLink, playsText, prefs, savePrefs, saveT, shell, table, teamCell, view } from "./core.js";
 import { match, play } from "./match.js";
 import { menu } from "./menu.js";
@@ -9,6 +11,8 @@ import { teams } from "./teams.js";
 
 // ---------- new tournament: your team on the left (in its colours), the settings on the right ----------
 export const FORMATS = ["League", "Knockout", "Groups + knockout"];
+// the made-up teams of a tournament (view.temp) become teams of the page: crests, names and the match report find them
+export function withTemp(vw) { for (const [id, info] of Object.entries(vw?.temp || {})) G.byId[id] = info; }
 export function tourNew() {
   const C = G.cat, P = C.pitches, L = C.leagues;
   const pow2 = (n) => n >= 4 && (n & (n - 1)) === 0;
@@ -18,6 +22,7 @@ export function tourNew() {
   if (firstUser) li = Math.max(0, L.findIndex((l) => l.id === firstUser.league));
   let team = pools[li].teams.includes(firstUser) ? firstUser : pools[li].teams[0];
   let pi = Math.max(0, P.findIndex((p) => p.id === (prefs.pitch || "arena")));
+  let rnd = !!prefs.tourRandom, legs = prefs.tourLegs === 2 ? 1 : 0, draft = null, drafting = 0;   // draft: {team (dict), info}
   const v = mount(shell(`<div class="gn">
       <section class="gp-hero" id="n-hero"><div class="ks-mark" aria-hidden="true"></div><div class="ks-role"><span class="ks-who you">You</span><span>Your team</span></div>
         <div class="ks-pick"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button><span class="ks-reel"></span><button type="button" class="ks-chev" data-d="1" aria-label="Next team" tabindex="-1">${CHEV(1)}</button></div>
@@ -28,13 +33,16 @@ export function tourNew() {
   const hero = $("#n-hero", v), form = $("#n-form", v);
   const lg = listPick(pools.map((p) => ({ label: p.label, count: p.teams.length })), li, (k) => { li = k; team = pools[li].teams[0]; onPool(); });
   const fmtSeg = seg("Format", FORMATS, fmt, (i) => { fmt = i; summary(); });
+  const srcSeg = seg("Teams", ["League teams", "Random teams"], rnd ? 1 : 0, (i) => { rnd = i === 1; prefs.tourRandom = rnd; savePrefs(); onPool(); });
+  const legSeg = seg("Legs", ["One leg", "Home and away"], legs, (i) => { legs = i; prefs.tourLegs = i ? 2 : 1; savePrefs(); summary(); });
   let countSeg = null;
   const countWrap = document.createElement("div");
-  const pitchSeg = seg("Pitch", P.map((p) => p.name), pi, (i) => { pi = i; prefs.pitch = P[i].id; savePrefs(); sizeSeg.set(Math.max(1, Math.min(5, P[i].recommended)) - 1); summary(); });
-  const sizeSeg = seg("Players", SIZES.map((n) => `${n}v${n}`), prefIdx("size", Math.max(1, Math.min(5, P[pi].recommended)) - 1, 5), () => summary());
+  const pitchSeg = seg("Pitch", P.map((p) => p.name), pi, (i) => { pi = i; prefs.pitch = P[i].id; savePrefs(); sizeSeg.set(Math.max(1, Math.min(5, P[i].recommended)) - 1); summary(); if (rnd) redraft(1); });
+  const sizeSeg = seg("Players", SIZES.map((n) => `${n}v${n}`), prefIdx("size", Math.max(1, Math.min(5, P[pi].recommended)) - 1, 5), () => { summary(); if (rnd) redraft(1); });
   const minSeg = seg("Minutes", ["1", "2", "3"], Math.min(2, prefIdx("minutes", 2, 3)), () => summary());
   const row = (label, el) => { const r = document.createElement("div"); r.className = "gn-row"; r.innerHTML = `<span class="gn-l">${esc(label)}</span>`; r.append(el); return r; };
-  form.append(row("League", lg.el), fmtSeg.el, countWrap, pitchSeg.el, sizeSeg.el, minSeg.el);
+  const lgRow = row("League", lg.el);
+  form.append(srcSeg.el, lgRow, fmtSeg.el, countWrap, legSeg.el, pitchSeg.el, sizeSeg.el, minSeg.el);
   const count = () => counts[countSeg.get()];
   function syncFormat() {
     const ok = pow2(count());
@@ -43,17 +51,39 @@ export function tourNew() {
     summary();
   }
   function summary() {
-    $("#n-sum", v).textContent = `${count()} teams · ${FORMATS[fmt].toLowerCase()} · ${P[pi].name.replace(/ \(.*\)$/, "")} · ${SIZES[sizeSeg.get()]}v${SIZES[sizeSeg.get()]} · ${minSeg.get() + 1} min`;
+    $("#n-sum", v).textContent = `${count()} ${rnd ? "random " : ""}teams · ${FORMATS[fmt].toLowerCase()}${legs ? ", home and away" : ""} · ${P[pi].name.replace(/ \(.*\)$/, "")} · ${SIZES[sizeSeg.get()]}v${SIZES[sizeSeg.get()]} · ${minSeg.get() + 1} min`;
   }
   function onPool() {
-    const n = pools[li].teams.length;
-    counts = [4, 8, 16].filter((c) => c < n).concat([n]);
+    lgRow.style.display = rnd ? "none" : "";
+    const n = rnd ? 16 : pools[li].teams.length;
+    counts = rnd ? [4, 6, 8, 12, 16] : [4, 8, 16].filter((c) => c < n).concat([n]);
     const def = Math.max(0, counts.indexOf(8)) || counts.length - 1;
-    countSeg = seg("Teams", counts.map((c, i) => (i === counts.length - 1 ? `All ${c}` : String(c))), counts.includes(8) ? counts.indexOf(8) : def, () => syncFormat());
+    countSeg = seg(rnd ? "How many teams" : "Teams", counts.map((c, i) => (i === counts.length - 1 && !rnd ? `All ${c}` : String(c))), counts.includes(8) ? counts.indexOf(8) : def, () => syncFormat());
     countWrap.replaceChildren(countSeg.el);
-    paint(0); syncFormat();
+    if (rnd && !draft) redraft(0); else paint(0);
+    syncFormat();
+  }
+  // random teams: your team is drafted by the server (R, ← → or a size it cannot play: another one)
+  async function redraft(d) {
+    const k = ++drafting;
+    try {
+      const r = await api("/api/game/tournament", { action: "draft", size: SIZES[sizeSeg.get()] });
+      if (k !== drafting || !v.isConnected) return;
+      draft = r; G.byId[r.info.id] = r.info; paint(d);
+    } catch (e) { $(".ks-plays", hero).textContent = "No random team: " + e.message; }
   }
   function paint(d) {
+    if (rnd) {
+      if (!draft) return;
+      const t = draft.info;
+      hero.style.setProperty("--kc", "#" + t.colors[0]);
+      drawReel($(".ks-reel", hero), [t], t, d, () => redraft(1));
+      $(".ks-mark", hero).replaceChildren(Draw.logoCanvas(t.logo, 620));
+      $(".ks-name", hero).textContent = t.name;
+      $(".ks-elo", hero).textContent = "Random team · made for this tournament";
+      $(".ks-plays", hero).textContent = t.plays;
+      return;
+    }
     const list = pools[li].teams;
     hero.style.setProperty("--kc", "#" + team.colors[0]);
     drawReel($(".ks-reel", hero), list, team, d, (off) => step(off));
@@ -62,19 +92,22 @@ export function tourNew() {
     $(".ks-elo", hero).textContent = eloText(team);
     $(".ks-plays", hero).textContent = playsText(team);
   }
-  function step(d) { const list = pools[li].teams, k = list.indexOf(team); team = list[(k + d + list.length) % list.length]; paint(d); }
+  function step(d) { if (rnd) return redraft(d); const list = pools[li].teams, k = list.indexOf(team); team = list[(k + d + list.length) % list.length]; paint(d); }
   function randomTeam() {                                           // R: a random team of the chosen league (or of every league)
+    if (rnd) return redraft(1);
     const list = pools[li].teams.filter((x) => x !== team);
     if (list.length) { team = list[Math.floor(Math.random() * list.length)]; paint(1); }
   }
   for (const b of hero.querySelectorAll(".ks-chev")) b.addEventListener("click", () => step(Number(b.dataset.d)));
   async function start() {
-    if (G.busy) return;
+    if (G.busy || (rnd && !draft)) return;
+    const old = loadT();
+    if (old && !old.finished && !confirm(`This ends your saved tournament (${old.title}). Start a new one?`)) return;
     G.busy = true;
     try {
       const d = await api("/api/game/tournament", { action: "new", league: pools[li].id, user: team.id, count: count(), format: fmt, pitch: P[pi].id,
-        size: SIZES[sizeSeg.get()], duration: (minSeg.get() + 1) * 60 });
-      saveT(d.t); G.tab = 0; go("#/game/tournament");
+        size: SIZES[sizeSeg.get()], duration: (minSeg.get() + 1) * 60, legs: legs ? 2 : 1, random: rnd, draft: rnd ? draft.team : null });
+      withTemp(d.view); saveT(d.t); G.tab = 0; go("#/game/tournament");
     } catch (e) { alert("The tournament could not be created: " + e.message); }
     finally { G.busy = false; }
   }
@@ -104,9 +137,11 @@ export async function tourHub() {
 }
 export const TABS = ["Match day", "Table", "Results", "Players"];
 export function renderHub(t, vw) {
+  withTemp(vw);
   const ut = G.byId[t.user_team] || { id: t.user_team, name: t.user_team, colors: ["888888", "ffffff"], logo: {} }, pitch = pitchOf(t.pitch_id);
   const v = mount(shell(`<section class="gp-hero row gh-head" style="--kc:#${ut.colors[0]}"><div class="ks-mark" aria-hidden="true"></div><span class="gh-crest"></span>
-      <div class="gt-info"><h1 class="gh-title">${esc(t.title)}</h1><div class="gh-sub">${youPill}${esc(ut.name)} · ${esc(pitch.name.replace(/ \(.*\)$/, ""))} · ${t.team_size}v${t.team_size} · ${Math.round(t.duration / 60)} min matches</div></div></section>
+      <div class="gt-info"><h1 class="gh-title">${esc(t.title)}</h1><div class="gh-sub">${youPill}${esc(ut.name)} · ${esc(pitch.name.replace(/ \(.*\)$/, ""))} · ${t.team_size}v${t.team_size} · ${Math.round(t.duration / 60)} min matches${t.legs === 2 ? " · home and away" : ""}</div></div>
+      <a class="ks-btn2 gh-new" href="#/game/tournament/new">New tournament</a></section>
     <nav class="gp-tabs" role="tablist">${TABS.map((x, i) => `<button type="button" role="tab" data-tab="${i}" class="${i === G.tab ? "on" : ""}" aria-selected="${i === G.tab}">${x}</button>`).join("")}</nav>
     <div id="h-body" class="gh-body"></div>`, [["← →", "tab"], ["Esc", "menu (saved)"]]));
   $(".ks-mark", v).append(Draw.logoCanvas(ut.logo, 420));
@@ -137,6 +172,11 @@ export function fixtureRow(t, f, detail) {
   const score = f.played ? `${f.hg} – ${f.ag}${f.ot ? "<small>golden goal</small>" : ""}` : '<span class="vs">vs</span>';
   let out = `<div class="gf${f.home === t.user_team || f.away === t.user_team ? " mine" : ""}"><span class="h">${you(f.home)}${nameOf(f.home)}</span>${Draw.logoTag(f.home, 30)}
     <span class="sc">${score}</span>${Draw.logoTag(f.away, 30)}<span class="a">${nameOf(f.away)}${you(f.away)}</span></div>`;
+  if (f.leg != null) {                                              // home and away: which leg, and the aggregate after the second
+    const leg = f.leg === 0 ? "Replay, golden goal" : f.leg === 1 ? "1st leg" : "2nd leg";
+    const agg = f.leg === 2 && f.agg ? ` · aggregate ${f.agg[0]} – ${f.agg[1]}${f.agg_note === "away goals" ? " (away goals)" : f.agg_note === "replay" ? " (replay)" : ""}` : "";
+    out += `<div class="gf-d gf-leg">${esc(leg + agg)}</div>`;
+  }
   if (detail && f.played) {
     let txt = f.goals.map((g) => `${Math.floor(g.clock / 60) + 1}' ${g.scorer}${g.own ? " (OG)" : ""}`).join(", ");
     if (txt) out += `<div class="gf-d">${esc(txt)}</div>`;
@@ -148,7 +188,7 @@ export function matchDayTab(t, vw) {
     const c = G.byId[t.champion], won = t.champion === t.user_team;
     return `<section class="gp-hero gh-champ" style="--kc:#${c?.colors?.[0] || "888888"}"><div class="ks-role"><span>Champions</span></div><span class="gh-champ-crest"></span>
       <div class="ks-name">${esc(c?.name || t.champion)}</div><p class="ks-plays">${won ? "You won the tournament." : "Better luck next time."}</p>
-      <button type="button" class="ks-go" id="h-done">Back to the menu</button></section>`;
+      <div class="gh-acts"><button type="button" class="ks-btn2" id="h-done">Back to the menu</button><a class="ks-go" href="#/game/tournament/new">New tournament</a></div></section>`;
   }
   const r = t.rounds[Math.min(t.round_index, t.rounds.length - 1)];
   const acts = vw.user_fixture !== null

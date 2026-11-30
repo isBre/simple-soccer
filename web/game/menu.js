@@ -27,9 +27,9 @@ export function menu() {
     return [a, rest[Math.floor(Math.random() * rest.length)] || C.teams.find((t) => t.id !== a.id)];
   })();
   const vs = `<span class="gm-vs">${Draw.logoTag(pair[0].id, 18)}<span>${esc(pair[0].name)}</span><i>vs</i><span>${esc(pair[1].name)}</span>${Draw.logoTag(pair[1].id, 18)}</span>`;
-  // a saved tournament takes the Tournament tile (its hub can start a new one): the menu stays at three rows
+  // a saved tournament makes the Tournament tile a Continue (its hub has New tournament): the menu stays at three rows
   const items = [["puzzle", "Puzzle", "#/game/puzzle", "One-minute rounds"],
-      save ? ["resume", "Continue", "#/game/tournament", save.title || "Your saved tournament"] : ["trophy", "Tournament", "#/game/tournament/new", "One league or all"],
+      save ? ["resume", "Tournament", "#/game/tournament", "Continue: " + (save.title || "your saved tournament")] : ["trophy", "Tournament", "#/game/tournament/new", "League teams or random ones"],
       ["shield", "Teams", "#/game/teams", `${C.teams.length} in ${C.leagues.length} leagues`],
       ["people", "Players", "#/game/players", `${C.players.length} players`],
       ["build", "Build a team", "#/game/build", "Your own line-up"],

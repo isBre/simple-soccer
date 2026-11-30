@@ -1,12 +1,15 @@
 """The game's HTTP API (served by web/app.py under /api/game/):
   GET  /api/game/catalog          leagues, players, teams (logos, kits, line-ups, ratings), pitches, builder options
   POST /api/game/tournament       {"action": ..., "t": tournament?, ...} -> {"t": tournament, "view": {...}} (soccer/game/tournament.py)
-       new       {"league" ("all" = every league, mixed), "user", "count", "format", "pitch", "size", "duration"}: a new tournament (random opponents and seed)
-       view      the derived view of a stored tournament
+       new       {"league" ("all" = every league, mixed), "user", "count", "format", "pitch", "size", "duration", "legs" (2: home and away)}:
+                 a new tournament (random opponents and seed); with "random": true the teams are made up for it ("draft": your team, from
+                 draft) and kept in the tournament ("teams": {id: team dict})
+       draft     {"size"} -> {"team": team dict, "info"}: a random team for you (random-teams tournament; again = another one)
+       view      the derived view of a stored tournament (view["temp"]: the page's fields of its made-up teams)
        simulate  plays every unplayed match of the current round (all cores), then records them
        fixture   -> {"setup", "index"}: the player's next match, to play live (/ws/match)
        record    {"index", "result"}: stores the result of the player's live match
-  GET  /api/game/rankings?size=N  the Rankings page of one size (elo/: this machine's ratings): players and teams
+  GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
                                   the game (local/my_teams, this machine only; the teams of data/teams can only be copied)
 The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
@@ -24,7 +27,46 @@ def _pow2(n):
     return n >= 4 and n & (n - 1) == 0
 
 
+def new_random_tournament(b):
+    """A tournament of made-up teams (api.random_teams): your drafted team and count - 1 others."""
+    size = int(b.get("size", 3))
+    mine = b.get("draft")
+    if not isinstance(mine, dict):
+        raise BadRequest("draft your team first")
+    me = api.team_from(mine)
+    if not me.can_play(size):
+        raise BadRequest("your team cannot play %dv%d: draft again" % (size, size))
+    count = max(2, min(16, int(b.get("count", 8))))
+    fmt = int(b.get("format", tn.LEAGUE))
+    if fmt not in (tn.LEAGUE, tn.KNOCKOUT, tn.GROUPS) or (fmt != tn.LEAGUE and not _pow2(count)):
+        fmt = tn.LEAGUE
+    mine = dict(mine, league=api.RANDOM_LEAGUE)
+    others = api.random_teams(count - 1, size, taken=[mine])
+    t = tn.create(fmt, [mine["id"]] + [d["id"] for d in others], mine["id"], str(b.get("pitch", "arena")), size,
+                  float(b.get("duration", 180.0)), random.randrange(100000), legs=int(b.get("legs", 1)))
+    t["teams"] = {d["id"]: d for d in [mine] + others}
+    t["title"] = "Random teams - %s" % t["title"]
+    return t
+
+
+def _embed(t, setup):
+    """A tournament's made-up teams travel inside the match setup (api.config builds them)."""
+    for k in ("home", "away"):
+        if setup[k] in t.get("teams", {}):
+            setup[k] = t["teams"][setup[k]]
+    return setup
+
+
+def view(t):
+    v = tn.view(t)
+    if t.get("teams"):
+        v["temp"] = {i: api.temp_team_info(d) for i, d in t["teams"].items()}
+    return v
+
+
 def new_tournament(b):
+    if b.get("random"):
+        return new_random_tournament(b)
     size = int(b.get("size", 3))
     teams = [t for t in api.team_list() if (b.get("league") == api.ALL_LEAGUES or t.league == b.get("league"))   # "all": every league
              and t.can_play(size)]                       # teams of 5v5-only nets sit out the smaller sizes
@@ -39,29 +81,32 @@ def new_tournament(b):
     others = [i for i in ids if i != user]
     random.shuffle(others)                               # random opponents when fewer than all teams play
     t = tn.create(fmt, [user] + others[:count - 1], user, str(b.get("pitch", "arena")), size,
-                  float(b.get("duration", 180.0)), random.randrange(100000))
+                  float(b.get("duration", 180.0)), random.randrange(100000), legs=int(b.get("legs", 1)))
     t["title"] = "%s - %s" % (api.league_name(b["league"]), t["title"])
     return t
 
 
 def tournament(b):
     action = b.get("action")
+    if action == "draft":
+        d = api.random_teams(1, int(b.get("size", 3)))[0]
+        return {"team": d, "info": api.temp_team_info(d)}
     if action == "new":
         t = new_tournament(b)
-        return {"t": t, "view": tn.view(t)}
+        return {"t": t, "view": view(t)}
     t = b.get("t")
     if not isinstance(t, dict) or not t.get("rounds"):
         raise BadRequest("no tournament")
     if action == "simulate":
         idx = tn.pending_fixtures(t)
-        results = api.simulate([tn.setup_for(t, i) for i in idx])
+        results = api.simulate([_embed(t, tn.setup_for(t, i)) for i in idx])
         for i, res in zip(idx, results):                 # the last one completes the round, which then advances
             tn.record(t, i, res)
     elif action == "fixture":
         i = tn.user_fixture(t)
         if i is None:
             raise BadRequest("no match to play")
-        setup = tn.setup_for(t, i)
+        setup = _embed(t, tn.setup_for(t, i))
         f = tn.current_round(t)["fixtures"][i]
         setup["human_team"] = 0 if f["home"] == t["user_team"] else 1
         return {"setup": setup, "index": i}
@@ -72,7 +117,7 @@ def tournament(b):
         tn.record(t, int(i), res)
     elif action != "view":
         raise BadRequest("unknown action %r" % action)
-    return {"t": t, "view": tn.view(t)}
+    return {"t": t, "view": view(t)}
 
 
 def handle(method, path, body, query=None):

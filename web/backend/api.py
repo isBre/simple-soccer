@@ -5,7 +5,9 @@ A "setup" is the page's description of one match: {"home", "away", "pitch", "siz
 ("none" | "single" | "team"), "human_team", "player" (single control: the line-up slot 0..size-1 to play, "" = auto),
 "allow_draw" (False: golden-goal overtime), "record" (save the human's play, soccer/game/recorder.py), "humans" (local multiplayer: a list
 of {"team": 0 | 1, "control": "single" | "team", "player": slot or ""}, one per person, in the order of their inputs; it replaces
-control / human_team / player; a side with two or more people plays "single" only, each on a player of their own)}. Teams have no tactic or formation:
+control / human_team / player; a side with two or more people plays "single" only, each on a player of their own), "guest" (Become a
+Legend: {"team", "slot", "name", "id"}: that player of the line-up shows your name)}. "home" and "away" are team ids, or whole team
+dicts like data/teams files (the temporary teams of a random-teams tournament: random_teams()). Teams have no tactic or formation:
 every team takes the same kickoff spots for a size and every player decides alone with its own algorithm."""
 import datetime
 import json
@@ -359,15 +361,25 @@ def config(setup):
     """A MatchConfig from a setup (see the module docstring); unknown teams or pitches raise KeyError, a team that cannot play
     the size (only 5v5 nets in its line-up) raises ValueError."""
     all_teams = teams()
-    if setup["home"] not in all_teams or setup["away"] not in all_teams:
+    ids = [setup[k] for k in ("home", "away") if not isinstance(setup[k], dict)]
+    if any(i not in all_teams for i in ids):
         all_teams = sd.reload().teams                # a team built since this process loaded the data (tournament workers)
     size = int(setup.get("size", 3))
+    side = []
     for k in ("home", "away"):
-        if setup[k] not in all_teams:
+        if isinstance(setup[k], dict):
+            side.append(team_from(setup[k]))
+        elif setup[k] not in all_teams:
             raise KeyError("unknown team %r" % setup[k])
-        if not all_teams[setup[k]].can_play(size):
-            raise ValueError("%s cannot play %dv%d" % (all_teams[setup[k]].name, size, size))
-    c = sg.make_config(setup["home"], setup["away"], setup.get("pitch", "arena"), size,
+        else:
+            side.append(all_teams[setup[k]])
+        if not side[-1].can_play(size):
+            raise ValueError("%s cannot play %dv%d" % (side[-1].name, size, size))
+    guest = setup.get("guest")
+    if isinstance(guest, dict):                      # Become a Legend: your player takes a slot of a line-up under your name
+        side[int(guest.get("team", 0)) & 1] = with_guest(side[int(guest.get("team", 0)) & 1], size, int(guest.get("slot", 0)),
+                                                         str(guest.get("name") or "You")[:32], str(guest.get("id") or "you"))
+    c = sg.make_config(side[0], side[1], setup.get("pitch", "arena"), size,
                        float(setup.get("duration", 180.0)), int(setup.get("seed", random.getrandbits(31))))
     c.control = CONTROL.get(str(setup.get("control", "none")), sc.NONE)
     c.human_team = 1 if int(setup.get("human_team", 0)) == 1 else 0
@@ -378,6 +390,94 @@ def config(setup):
         c.control, c.human_team, c.human_slot = c.humans[0]["mode"], c.humans[0]["team"], c.humans[0]["slot"]
     c.allow_draw = bool(setup.get("allow_draw", True))
     return c
+
+
+# ---------- teams that are not in data/teams: random teams of a tournament, your player in a line-up (Become a Legend) ----------
+def team_from(d):
+    """A Team from a team dict (the fields of a data/teams file); KeyError for an unknown player, ValueError for an empty line-up."""
+    from soccer.game.teams import Team
+    db = database()
+    t = Team(dict(d))
+    missing = [i for i in t.lineup_ids if i not in db.players]
+    if missing:
+        raise KeyError("unknown players %s" % ", ".join(missing))
+    if not t.lineup_ids:
+        raise ValueError("team %s has an empty line-up" % t.id)
+    t.players = [db.players[i] for i in t.lineup_ids]
+    return t
+
+
+def with_guest(team, size, slot, name, pid):
+    """A copy of `team` whose line-up at `size` shows `name` in kickoff spot `slot` (a person plays it, so its brain never decides)."""
+    import copy
+    from soccer.game.teams import Team
+    lineup = [p for p, _, _, _ in team.lineup(size)]
+    if not 0 <= slot < len(lineup):
+        raise ValueError("no spot %d in a %dv%d line-up" % (slot, size, size))
+    me = copy.copy(lineup[slot])
+    me.name, me.id, me.description = name, pid, ""
+    lineup[slot] = me
+    t = Team(dict(team.raw, lineup=[p.id for p in lineup]))
+    t.players, t.custom = lineup, team.custom
+    return t
+
+
+RANDOM_FIRST = ("Rapid", "Atletico", "Real", "Sporting", "Dynamo", "Union", "Olympic", "Royal", "United", "Inter", "Racing", "Athletic",
+                "Deportivo", "Lokomotiv", "Spartak", "Academica", "Celtic", "Rovers", "Wanderers", "City")
+RANDOM_NOUN = ("Owls", "Lanterns", "Comets", "Foxes", "Herons", "Pilots", "Wolves", "Otters", "Ravens", "Sparks", "Tides", "Badgers",
+               "Falcons", "Monarchs", "Pirates", "Hornets", "Rockets", "Mariners", "Thunder", "Pumas", "Lynx", "Gulls", "Bison", "Cobras")
+RANDOM_COLORS = ("e74c3c", "e67e22", "f1c40f", "2ecc71", "1abc9c", "3498db", "9b59b6", "e84393", "00cec9", "d35400", "16a085", "2c3e50",
+                 "f5f0e8", "1d1d1f", "c0392b", "8e44ad", "27ae60", "f39c12")
+RANDOM_LEAGUE = "random"
+
+
+def _color_dist(a, b):
+    ra, rb = [int(a[i:i + 2], 16) / 255 for i in (0, 2, 4)], [int(b[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(ra, rb)))
+
+
+def random_teams(n, size, rng=None, taken=()):
+    """n temporary teams (the dict of a data/teams file, id tmp_<k>): a made-up name, colours, kit and crest, and five different
+    random players who can play `size` (rule-based and nets mixed). `taken`: team dicts already made (names are not repeated)."""
+    rng = rng or random.Random()
+    pool = sorted(p.id for p in players().values() if not p.hidden and p.can_play(size))
+    if len(pool) < LINEUP:
+        raise ValueError("not enough players for %dv%d" % (size, size))
+    names = {d["name"] for d in taken}
+    ids = {d["id"] for d in taken}
+    out = []
+    k = 0
+    while len(out) < n:
+        while "tmp_%d" % k in ids:
+            k += 1
+        for _ in range(50):
+            noun = rng.choice(RANDOM_NOUN)
+            name = "%s FC" % noun if rng.random() < 0.2 else "%s %s" % (rng.choice(RANDOM_FIRST), noun)
+            if name not in names:
+                break
+        c1 = rng.choice(RANDOM_COLORS)
+        c2 = rng.choice([c for c in RANDOM_COLORS if _color_dist(c, c1) > 0.45])
+        c3 = "ffffff" if _color_dist(c1, "ffffff") > 0.6 else "1d1d1f"
+        d = {"id": "tmp_%d" % k, "name": name, "short": noun[:3].upper(), "colors": {"primary": c1, "secondary": c2},
+             "kit": rng.choice(KITS), "logo": {"shape": rng.choice(CREST["shape"]), "pattern": rng.choice(CREST["pattern"]),
+                                               "symbol": rng.choice(CREST["symbol"]), "c1": c1, "c2": c2, "c3": c3},
+             "lineup": rng.sample(pool, LINEUP), "league": RANDOM_LEAGUE}
+        names.add(name)
+        ids.add(d["id"])
+        out.append(d)
+    return out
+
+
+def temp_team_info(d):
+    """A temporary team for the page, in the fields of team_info (no ratings: it lives for one tournament)."""
+    t = team_from(d)
+    s = t.strength()
+    who = ", ".join(p.name for p in t.players)
+    return {"id": t.id, "name": t.name, "short": t.short, "league": RANDOM_LEAGUE, "league_name": "Random team",
+            "colors": team_colors(t), "kit": str(d.get("kit", "solid")), "logo": d.get("logo", {}), "net": False, "kinds": t.kinds(),
+            "plays": "A random line-up: %s." % who, "elo": None, "ratings": {}, "strength": s, "stars": stars(s),
+            "sizes": [n for n in range(1, 6) if t.can_play(n)], "lineup": [p.id for p in t.players], "custom": False, "temp": True,
+            "lineup_for": {str(n): [p.id for p, _, _, _ in t.lineup(n)] for n in range(1, 6) if t.can_play(n)}}
 
 
 def humans(lst, size):
