@@ -20,8 +20,10 @@ function loadHealth() {
   pending._h = true;
   getJSON("/api/health?hours=" + state.healthHours).then((d) => { state.health = d; render(); }).catch(() => {}).finally(() => { delete pending._h; });
 }
+let polling = false;                                         // one overview request at a time: a slow one must not pile up more
 async function poll() {
-  if (route().view === "game") return;                       // the Game area needs none of this
+  if (route().view === "game" || polling) return;            // the Game area needs none of this
+  polling = true;
   try {
     state.ov = await getJSON("/api/overview");
     state.lastOk = Date.now(); state.firstFail = 0;
@@ -39,6 +41,8 @@ async function poll() {
   } catch (e) {
     if (!state.firstFail) state.firstFail = Date.now();
     setPulse(false);
+  } finally {
+    polling = false;
   }
 }
 function setPulse(ok) {

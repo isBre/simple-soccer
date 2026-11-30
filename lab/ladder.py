@@ -145,21 +145,32 @@ def place(run, size=SIZE, ci=PLACE_CI, max_matches=PLACE_MAX, workers=3):
     return {"player": pr, "elo": v.get("elo"), "se": v.get("se"), "games": v.get("games")}
 
 
+_EST_CACHE = {}                                   # path -> ((mtime_ns, size), every estimate in order): the dashboard asks ~200 times per request
+
+
 def estimates(path=ESTIMATES, run=None):
-    """The stored estimates (one per checkpoint; a repeated one replaces the older line), optionally of one run, in update order."""
-    by = {}
+    """The stored estimates (one per checkpoint; a repeated one replaces the older line), optionally of one run, in update order.
+    The file is parsed again only when it changes; the caller gets copies."""
     try:
-        with open(path) as f:
-            for line in f:
-                try:
-                    x = json.loads(line)
-                except ValueError:
-                    continue
-                if run is None or x.get("run") == run:
-                    by[(x.get("run"), x.get("update"))] = x
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
     except OSError:
-        pass
-    return sorted(by.values(), key=lambda x: (x.get("run") or "", x.get("update") or 0))
+        return []
+    hit = _EST_CACHE.get(path)
+    if not hit or hit[0] != key:
+        by = {}
+        try:
+            with open(path) as f:
+                for line in f:
+                    try:
+                        x = json.loads(line)
+                    except ValueError:
+                        continue
+                    by[(x.get("run"), x.get("update"))] = x
+        except OSError:
+            pass
+        hit = _EST_CACHE[path] = (key, sorted(by.values(), key=lambda x: (x.get("run") or "", x.get("update") or 0)))
+    return [dict(x) for x in hit[1] if run is None or x.get("run") == run]
 
 
 def main():
