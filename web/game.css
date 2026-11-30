@@ -565,31 +565,25 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .elo-sz small { color: var(--g-muted); font-size: 12px; margin: 0 3px; }
 .elo-sz b { font-weight: 650; }
 
-/* local multiplayer: who plays where (web/game/sides.js) */
-.sd { font-size: 15px; padding: 16px; }
-.sd-box { width: min(980px, 100%); max-height: 100%; overflow: auto; background: var(--g-bg); border-radius: 16px; padding: 22px 24px;
-  display: flex; flex-direction: column; gap: 16px; text-align: left; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
-.sd-title { font-size: 22px; font-weight: 800; }
-.sd-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-.sd-col { background: var(--g-panel); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 220px; }
-.sd-col.mid { background: var(--g-alt); }
-.sd-team { display: flex; align-items: center; gap: 10px; min-height: 48px; }
-.sd-crest { width: 44px; height: 44px; flex: none; }
-.sd-name { font-weight: 800; font-size: 16px; }
-.sd-role { color: var(--g-muted); font-size: 12.5px; }
-.sd-card { background: var(--g-panel2); border-radius: 10px; padding: 10px 10px 10px 14px; border-left: 4px solid var(--hc); display: flex; flex-direction: column; gap: 8px; }
-.sd-card.no { animation: sd-no .35s; }
+/* who plays where, on the quick match (web/game/seats.js): a lane under each side and one in the middle (watching) */
+.ks-seats { display: grid; grid-template-columns: 1fr minmax(150px, 220px) 1fr; gap: 10px; margin: 10px 20px 0; }
+.ks-lane { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 10px; border-radius: 10px; background: var(--g-panel); }
+.ks-lane.mid { background: var(--g-alt); flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+.ks-lane-l { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--g-muted); }
+.ks-lane-ai { font-size: 13px; color: var(--g-muted); }
+.ks-chip { --hc: var(--g-muted); display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 99px; background: var(--g-panel2);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hc) 70%, transparent); max-width: 100%; }
+.ks-chip.idle { box-shadow: inset 0 0 0 1px var(--g-line); }
+.ks-chip.no { animation: sd-no .35s; }
 @keyframes sd-no { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
-.sd-dev { display: flex; align-items: center; gap: 8px; }
-.sd-dev b { color: var(--hc); font-weight: 800; min-width: 22px; }
-.sd-pick { display: flex; align-items: center; gap: 6px; }
-.sd-pick button { background: var(--g-panel3); color: var(--g-text); border: 0; border-radius: 7px; height: 30px; font: inherit; cursor: pointer; }
-.sd-pick button:disabled { opacity: .35; cursor: default; }
-.sd-a { width: 30px; font-size: 18px !important; line-height: 1; }
-.sd-what { flex: 1; min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.sd-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--g-muted); font-size: 13px; }
-.sd-note { flex-basis: 100%; }
-.sd-btns { display: flex; justify-content: flex-end; gap: 10px; }
+.ks-chip-ic { display: inline-flex; color: var(--hc); }
+.ks-chip.idle .ks-chip-ic { color: var(--g-muted); }
+.ks-chip > b { color: var(--hc); font-weight: 800; font-size: 13px; min-width: 18px; }
+.ks-chip button { font: inherit; border: 0; background: var(--g-panel3); color: var(--g-text); border-radius: 99px; height: 28px; cursor: pointer; }
+.ks-chip button:disabled { opacity: .3; cursor: default; }
+.ks-chip button:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+.ks-chip-a { width: 28px; font-size: 17px !important; line-height: 1; }
+.ks-chip-what { padding: 0 12px; font-size: 13px !important; font-weight: 600; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ks-chip.idle .ks-chip-what { display: none; }
 .mo-who b { margin-right: 4px; }
-@media (max-width: 640px) { .sd-cols { grid-template-columns: 1fr; } .sd-col { min-height: 0; } }
-.sd-keys kbd { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--g-panel2); border: 1px solid var(--g-line); color: var(--g-text); }
+@media (max-width: 640px) { .ks-seats { grid-template-columns: 1fr; } }

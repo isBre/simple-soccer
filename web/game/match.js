@@ -16,7 +16,7 @@ export function stopMatch() {
   try { M.ws.close(); } catch (e) {}
   G.match = null;
 }
-// Who plays with what. p.devices (local multiplayer, web/game/sides.js): one device per person of setup.humans, in order, "kb" or
+// Who plays with what. p.devices (local multiplayer, web/game/seats.js): one device per person of setup.humans, in order, "kb" or
 // "pad:<index>" (the Gamepad API index); each device moves only its own person. Without it every device moves the one human.
 export const humanOf = (M, dev) => (M.p.devices ? M.p.devices.indexOf(dev) : 0);
 export const devOfEvent = (e) => (e && e.padIndex != null ? "pad:" + e.padIndex : "kb");

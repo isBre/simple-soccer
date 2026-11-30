@@ -1,15 +1,17 @@
 // The Game (web/game.js has the overview): the quick match team select.
 import { $, CHEV, CONTROLS, G, btn, eloText, esc, go, leagueTeams, loadT, mount, playsText, prefs, savePrefs } from "./core.js";
 import { match, play } from "./match.js";
-import { padConnected } from "./pad.js";
-import { pickSides } from "./sides.js";
+import { devOfEvent } from "./match.js";
+import { seatsModel } from "./seats.js";
 import { menu } from "./menu.js";
 import { showReport } from "./report.js";
 import { teams } from "./teams.js";
 
 // ---------- team select: the quick match screen (kit split). Each half is one side: its league, its team (crest, Elo, how it plays);
+// under it who plays where (web/game/seats.js: a chip per keyboard and controller, on a side or watching, and what it controls);
 // the bar underneath holds the match settings. Keys: Tab / click picks the side, Left / Right its team, Up / Down its league,
-// R random teams, Enter kick off, Esc back to the menu. Every choice is remembered in this browser (prefs).
+// Shift + arrows the keyboard's chip (a controller: LT / RT, right stick), R random teams, Enter kick off, Esc back to the menu.
+// Every choice is remembered in this browser (prefs).
 export const SIZES = [1, 2, 3, 4, 5], MINUTES = [1, 2, 3, 5];
 export function seg(name, items, sel, onPick, hint = "") {
   const el = document.createElement("div");
@@ -107,6 +109,7 @@ export function teamSelect() {
           <div class="ks-lg-menu" role="listbox" aria-label="League" hidden>${L.map((l, k) => `<button type="button" role="option" data-lg="${k}"><span>${esc(l.name)}</span><small>${l.count}</small></button>`).join("")}</div></div>
         <div class="ks-pick"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button><span class="ks-reel"></span><button type="button" class="ks-chev" data-d="1" aria-label="Next team" tabindex="-1">${CHEV(1)}</button></div>
         <div class="ks-name"></div><div class="ks-elo"></div><p class="ks-plays"></p></section>`).join('<div class="ks-vs"><div class="ks-vs-badge" aria-hidden="true"></div><button type="button" class="ks-swap" title="Swap the teams (S)" aria-label="Swap the teams">⇄</button></div>')}</div>
+    <div class="ks-seats" id="ks-seats" aria-label="Who plays where"><div class="ks-lane" data-col="0"></div><div class="ks-lane mid" data-col="1"></div><div class="ks-lane" data-col="2"></div></div>
     <div class="ks-more" id="ks-more" hidden></div>
     <div class="ks-bar" id="ks-bar"><div class="ks-opts"></div><button type="button" class="ks-more-btn" id="ks-more-btn" aria-expanded="false">More</button><button type="button" class="ks-go" id="ks-go">Kick off</button></div></div>`);
   const sides = [...v.querySelectorAll(".ks-side")];
@@ -133,18 +136,18 @@ export function teamSelect() {
   }
   function step(i, d) {
     const list = byLeague[leagueOf(st.team[i])], k = list.indexOf(st.team[i]);
-    st.team[i] = list[(k + d + list.length) % list.length]; paint(i, d);
+    st.team[i] = list[(k + d + list.length) % list.length]; paint(i, d); seatsPaint();
   }
   function league(i, k) {
     k = (k + L.length) % L.length;
     if (k === leagueOf(st.team[i]) || !byLeague[k].length) return;
-    st.team[i] = byLeague[k][0]; paint(i);
+    st.team[i] = byLeague[k][0]; paint(i); seatsPaint();
   }
-  function swap() { st.team.reverse(); paint(0); paint(1); }   // you always play the home side: swap to play the other team
+  function swap() { st.team.reverse(); paint(0); paint(1); seatsPaint(); }
   function randomize() {
     const all = C.teams; if (all.length < 2) return;
     const a = Math.floor(Math.random() * all.length); let b = Math.floor(Math.random() * (all.length - 1)); if (b >= a) b += 1;
-    st.team = [all[a], all[b]]; paint(0); paint(1);
+    st.team = [all[a], all[b]]; paint(0); paint(1); seatsPaint();
   }
   sides.forEach((el, i) => {
     el.addEventListener("mousedown", () => focusSide(i));
@@ -164,15 +167,44 @@ export function teamSelect() {
     for (const b of v.querySelectorAll(".ks-lg-btn")) b.setAttribute("aria-expanded", "false");
   }
   v.addEventListener("click", closeMenus);
-  // the bar: players, minutes, control (+ recording); More: the pitch
+  // the bar: players, minutes, recording; More: the pitch
   const opts = $(".ks-opts", v);
   const size = seg("Players", SIZES.map((n) => `${n}v${n}`), prefIdx("size", Math.max(1, Math.min(5, P[pitchIdx].recommended)) - 1, 5), (i) => {
     prefs.size = i; savePrefs();
     sides.forEach((el, k) => { $(".ks-elo", el).textContent = eloText(st.team[k], SIZES[i]); });   // each team's Elo at this size
+    seats.fix(); seatsPaint();
   });
   const mins = seg("Minutes", MINUTES.map(String), prefIdx("minutes", 2, MINUTES.length), (i) => { prefs.minutes = i; savePrefs(); });
-  const pc = playControls(() => sync());
-  opts.append(size.el, mins.el, ...pc.els);
+  const rec = recToggle();
+  opts.append(size.el, mins.el, rec);
+  // who plays where: a chip per device in the lane under each side (or in the middle: watching)
+  const lineupNames = (t) => (st.team[t].lineup_for?.[String(SIZES[size.get()])] || []).map((id) => G.playerById[id]?.name || id);
+  const seats = seatsModel({ names: lineupNames, size: () => SIZES[size.get()], control: ["single", "team", "none"][prefIdx("control", 0, 3)] });
+  let flash = null;
+  function seatsPaint() {
+    if (!v.isConnected) return;
+    seats.fix();
+    for (const lane of v.querySelectorAll(".ks-lane")) {
+      const col = Number(lane.dataset.col), here = seats.devs().filter((d) => seats.st[d].col === col);
+      lane.innerHTML = (col === 1 ? '<span class="ks-lane-l">Watching</span>' : "") + here.map((d) => seats.chip(d, flash)).join("")
+        + (col !== 1 && !here.length ? `<span class="ks-lane-ai">AI plays ${col ? "away" : "home"}</span>` : "");
+    }
+    sync();
+  }
+  function seatMove(d, dir) {
+    if (seats.move(d, dir)) { Sound.ui("move"); seatsPaint(); return; }
+    flash = d; seatsPaint(); setTimeout(() => { if (flash === d) { flash = null; seatsPaint(); } }, 350);
+  }
+  function seatCycle(d, dir) { if (seats.cycle(d, dir)) { Sound.ui("move"); seatsPaint(); } }
+  const seatBox = $("#ks-seats", v);
+  seatBox.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+  seatBox.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.classList.contains("ks-chip-a")) seatMove(b.dataset.d, Number(b.dataset.m));
+    else if (b.classList.contains("ks-chip-what")) seatCycle(b.dataset.d, 1);
+  });
+  const onPads = () => { if (!v.isConnected) { window.removeEventListener("gamepadconnected", onPads); window.removeEventListener("gamepaddisconnected", onPads); return; } seats.refresh(); seatsPaint(); };
+  window.addEventListener("gamepadconnected", onPads); window.addEventListener("gamepaddisconnected", onPads);
   const pitch = seg("Pitch", P.map((p) => p.name), pitchIdx, (i) => {
     pitchIdx = i; prefs.pitch = P[i].id; savePrefs();
     const n = Math.max(1, Math.min(5, P[i].recommended)) - 1; size.set(n); prefs.size = n; savePrefs(); pitchInfo();
@@ -184,38 +216,46 @@ export function teamSelect() {
   moreBtn.addEventListener("mousedown", (e) => e.preventDefault());
   moreBtn.onclick = () => { const m = $("#ks-more", v); m.hidden = !m.hidden; moreBtn.setAttribute("aria-expanded", String(!m.hidden)); moreBtn.classList.toggle("on", !m.hidden); };
   function sync() {
-    const c = pc.control();
-    sides.forEach((el, k) => {                                        // who plays which side: you are always the home team
-      const you = c !== "none" && k === 0, who = $(".ks-who", el);
-      who.textContent = you ? "You" : "AI"; who.classList.toggle("you", you);
+    sides.forEach((el, k) => {                                        // who plays which side: the P-numbers of its chips, else the AI
+      const who = $(".ks-who", el), mine = seats.on(k);
+      who.innerHTML = mine.length ? mine.map((d) => `<span style="color:${seats.color(d)}">${seats.label(d)}</span>`).join(" ") : "AI";
+      who.classList.toggle("you", mine.length > 0);
     });
-    $("#ks-keys", v).innerHTML = [["Tab", "side"], ["← →", "team"], ["↑ ↓", "league"], ["S", "swap"], ["R", "random"], ["Enter", "kick off"], ["Esc", "menu"]].concat(c === "team" ? [["Q", "switch player in the match"]] : [])
+    const pl = seats.playing(), pads = seats.devs().length > 1;
+    rec.hidden = !pl.length;
+    $("#ks-go", v).textContent = pl.length ? "Kick off" : "Watch";
+    $("#ks-keys", v).innerHTML = [["Tab", "side"], ["← →", "team"], ["↑ ↓", "league"], ["Shift ← →", "your side"], ["Shift ↑ ↓", "whole team / one player"]]
+      .concat(pads ? [["LT RT", "a controller's side"]] : [], [["S", "swap"], ["R", "random"], ["Enter", "kick off"], ["Esc", "menu"]])
+      .concat(pl.some((d) => seats.st[d].pick === "team") ? [["Q", "switch player in the match"]] : [])
       .map(([k, d]) => `<span><kbd>${k}</kbd> ${d}</span>`).join("");
   }
   function start() {
     // a team of 5v5-only nets cannot play smaller sizes: the match is played at the largest size both teams can play
     const both = SIZES.filter((n) => st.team[0].sizes.includes(n) && st.team[1].sizes.includes(n));
     if (both.length && !both.includes(SIZES[size.get()])) size.set(SIZES.indexOf(both[both.length - 1]));
+    // who plays: one person = every device moves them; two or more: each device its own person (local multiplayer)
+    const { humans, devices } = seats.humans();
     const setup = { home: st.team[0].id, away: st.team[1].id, pitch: P[pitchIdx].id, size: SIZES[size.get()], duration: MINUTES[mins.get()] * 60,
-      seed: Math.floor(Math.random() * 2147483647), human_team: 0, allow_draw: true, ...pc.human() };
-    const go1 = (s, devices = null) => play({ setup: s, devices, rematch: true, done: (res) => showReport(res, "#/game/quick"), quit: () => go("#/game/quick") });
-    if (!padConnected()) return go1(setup);
-    // a controller is connected: who plays which side (web/game/sides.js, local multiplayer); one person = every device moves them
-    pickSides({ home: st.team[0], away: st.team[1], size: setup.size, control: pc.control(), onBack: () => sides[st.side].focus({ preventScroll: true }),
-      onGo: (humans, devices) => {
-        const s = { ...setup, humans, control: humans.length ? humans[0].control : "none", record: humans.length === 1 && setup.record };
-        if (!humans.length) delete s.humans;
-        go1(s, humans.length > 1 ? devices : null);
-      } });
+      seed: Math.floor(Math.random() * 2147483647), allow_draw: true, control: humans.length ? humans[0].control : "none",
+      record: humans.length === 1 && !!prefs.record };
+    if (humans.length) setup.humans = humans;
+    play({ setup, devices: humans.length > 1 ? devices : null, rematch: true, done: (res) => showReport(res, "#/game/quick"), quit: () => go("#/game/quick") });
   }
   $("#ks-go", v).onclick = start;
   $(".ks-swap", v).addEventListener("mousedown", (e) => e.preventDefault());
   $(".ks-swap", v).onclick = swap;
-  paint(0); paint(1); pc.sync(); focusSide(0); sides[0].focus({ preventScroll: true });
+  seats.refresh();
+  paint(0); paint(1); seatsPaint(); focusSide(0); sides[0].focus({ preventScroll: true });
   G.keyHandler = (e, down) => {
     if (!down) return;
     const tag = document.activeElement?.tagName, inBar = document.activeElement?.closest?.(".ks-bar, .ks-more, .ks-links");   // the bar keeps its own keys
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (inBar) return; e.preventDefault(); step(st.side, e.key === "ArrowLeft" ? -1 : 1); }
+    if (e.shiftKey && e.key.startsWith("Arrow")) {                      // the device's own chip (controllers: LT / RT, right stick)
+      e.preventDefault();
+      const d = devOfEvent(e);
+      if (!seats.st[d]) seats.refresh();
+      if (e.repeat || !seats.st[d]) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") seatMove(d, e.key === "ArrowLeft" ? -1 : 1); else seatCycle(d, e.key === "ArrowUp" ? -1 : 1);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (inBar) return; e.preventDefault(); step(st.side, e.key === "ArrowLeft" ? -1 : 1); }
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { if (inBar) return; e.preventDefault(); closeMenus(); league(st.side, leagueOf(st.team[st.side]) + (e.key === "ArrowUp" ? -1 : 1)); }
     else if (e.repeat) return;
     else if (e.key === "Tab" && !inBar && document.activeElement?.classList.contains("ks-side")) {

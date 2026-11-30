@@ -2,7 +2,8 @@
 // Polled every animation frame while a controller is connected and turned into the keys the screens already handle (G.keyHandler),
 // so every page works with it; in a match the left stick is analog (the server normalises the direction, web/backend/session.py).
 //   menus:  D-pad / left stick = arrows (held: repeat), A = Enter (or clicks the focused button / link), B = Esc,
-//           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play).
+//           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play),
+//           LT / RT and the right stick flicked ↑ ↓ = Shift + arrows (the controller's own chip on the quick match, web/game/seats.js).
 //           An arrow a page does not use moves the focus to the nearest button / link in that direction.
 //   match:  left stick / D-pad = move, A / X / RT = kick (held), right stick flicked = a call for the teammates (↓ on ball, ↑ free,
 //           → running, ← cover; the same again: drop it), LB / RB = switch player, Start = pause, View = speed (paused: quit),
@@ -105,6 +106,12 @@ function menus(g, now, edge) {
   if (edge(B.LB)) { const e = tap("Tab", "Tab", { shiftKey: true }); if (!e.defaultPrevented) tabFocus(true); }
   if (edge(B.Y)) tap("r", "KeyR");
   if (edge(B.X)) tap("s", "KeyS");
+  // this controller's own seat (the quick match's chips, web/game/seats.js): LT / RT = Shift + ← →, the right stick flicked ↑ ↓ = Shift + ↑ ↓
+  if (edge(B.LT)) tap("ArrowLeft", "ArrowLeft", { shiftKey: true });
+  if (edge(B.RT)) tap("ArrowRight", "ArrowRight", { shiftKey: true });
+  const ry = g.axes[3] || 0;
+  if (Math.abs(ry) < FLICK_BACK) P.flick[i] = false;
+  else if (Math.abs(ry) > FLICK && !P.flick[i]) { P.flick[i] = true; tap(ry < 0 ? "ArrowUp" : "ArrowDown", ry < 0 ? "ArrowUp" : "ArrowDown", { shiftKey: true }); }
 }
 function inMatch(M, g, edge) {
   const f = M.frames[M.frames.length - 1], card = overlayKind(M, f);

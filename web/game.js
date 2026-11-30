@@ -1,7 +1,7 @@
 // The Game area: Simple Soccer in the browser. The pages (main menu, quick match, teams and players,
 // tournaments, match report) are drawn here and the match itself is played by the Python match core on the server: web/backend/session.py streams
 // every tick over a WebSocket, this page draws it and sends the keyboard (or a controller, game/pad.js) back. Local multiplayer:
-// the quick match asks who plays where (game/sides.js) when a controller is connected; each device then moves its own person.
+// the quick match shows who plays where (game/seats.js: a chip per keyboard and controller); each device then moves its own person.
 // Routes: #/game · #/game/quick · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /size/<size>]
 //         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
 //         · #/game/tournament/new · #/game/tournament · #/game/match · #/game/report
