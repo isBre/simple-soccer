@@ -5,7 +5,7 @@
 # Simple Soccer
 
 A Haxball-style football game in the browser, built for AI experiments: 60 Hz physics, rule-based and reinforcement-learning
-players, Elo ratings for every player and team, tournaments, local multiplayer, and a Lab that trains new nets unattended.
+players, Elo ratings for every player and team, tournaments, a career mode, local multiplayer, and a Lab that trains new nets unattended.
 
 <p align="center"><img src="docs/screenshots/rl_derby.gif" alt="RL Team 2 vs RL Team 4" width="70%"></p>
 
@@ -29,7 +29,7 @@ Running experiments on this machine: [lab/SETUP.md](lab/SETUP.md).
 | ![Main menu](docs/screenshots/menu.png)<br>**Main menu** | ![Quick match](docs/screenshots/quick_match.png)<br>**Quick match**: two leagues, two teams, their Elo and how they play |
 | ![Kickoff](docs/screenshots/match_kickoff.png)<br>**Kickoff**: the camera zooms in before the whistle | ![Live match](docs/screenshots/match_play.png)<br>**A match**: RL Team vs Aurora FC, 5v5 on the arena pitch |
 | ![Teams](docs/screenshots/teams.png)<br>**Teams**: crest, kit, Elo, play style and line-up | ![Players](docs/screenshots/players.png)<br>**Players**: every rule-based and net player |
-| ![Rankings](docs/screenshots/rankings.png)<br>**Rankings**: Elo per team size, players and teams | ![Tournament](docs/screenshots/tournament_setup.png)<br>**Tournament**: league, knockout or groups + knockout |
+| ![Rankings](docs/screenshots/rankings.png)<br>**Players**: every player with its Elo per team size (the team ranking is on Teams) | ![Tournament](docs/screenshots/tournament_setup.png)<br>**Tournament**: league, knockout or groups + knockout |
 | ![Team builder](docs/screenshots/builder.png)<br>**Build a team**: five players, colours, kit and crest | ![Match report](docs/screenshots/report.png)<br>**Match report**: scorers, team and player statistics |
 
 ## Match gallery
@@ -58,19 +58,26 @@ The screenshots and GIFs are made by `tools/capture/capture.mjs` (headless Chrom
 | Continue after the final whistle | Enter | |
 
 Menus: Up / Down and Enter, Left / Right change a picker, Esc goes back. On the Quick match screen: Tab or a click picks the side,
-Left / Right its team, Up / Down its league, S swaps the teams, R picks random teams, Enter kicks off.
+Left / Right its team, Up / Down its league, S swaps the teams, R picks random teams, Shift + arrows move the keyboard's chip (a
+controller: LT / RT and the right stick), Enter kicks off.
 
-- **Quick match**: pick a league and a team for each side, the size (1v1 to 5v5), length, pitch and what you control (one player,
-  the whole team, or watch). Each team shows its Elo at that size and one sentence on how it plays, measured from scouting
+- **Quick match**: pick a league and a team for each side, the size (1v1 to 5v5), length and pitch. Under the teams, a chip per
+  device (keyboard, each controller) sits on the home side, the away side or in the middle (watching), and says what it controls:
+  the whole team, any player or one player of the line-up. Nobody on a side: the AI plays it. Each team shows its Elo at that size and one sentence on how it plays, measured from scouting
   matches (`tools/team_profiles.py`).
 - **Puzzle**: one-minute rounds from a random layout of every player and the ball, over at the first goal.
-- **Tournament**: league, knockout, or groups + knockout, in one league or across all of them; knockout draws go to golden-goal
-  overtime. It is kept in the browser and continues where you left it.
-- **Teams, Players, Rankings**: browse every team and player with their ratings; the Rankings have one page per team size.
+- **Tournament**: league, knockout, or groups + knockout, in one league, across all of them, or of **random teams** made up for it
+  (five random players each); one leg or **home and away** (a two-leg tie goes on aggregate, then away goals, then a golden-goal
+  replay); one-leg knockout draws go to golden-goal overtime. It is kept in the browser and continues where you left it; New
+  tournament starts another.
+- **Become a Legend**: a career of one player you make (name, face, role) and play yourself in your club's line-up: four divisions
+  of eight, home-and-away seasons, promotion and relegation, match ratings, reputation, transfer offers and a legend ladder.
+- **Teams, Players**: every player with a face and a sticker card (Elo, archetype, how it plays and was made, its training run),
+  and the player ranking of each team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on
   this machine only (`local/my_teams/`).
-- **Local multiplayer**: with a controller connected, Kick off opens **Who plays where**: every device (the keyboard and each
-  controller) picks a side and what it controls. Opponents may each control a whole team or one player; people on the same side
+- **Local multiplayer**: every device (the keyboard and each controller) picks a side and what it controls on the Quick match
+  screen. Opponents may each control a whole team or one player; people on the same side
   each control one player for the whole match. Each person's player wears a ring in their colour.
 - **Record my play** (on by default): every match you play is saved as a training file for imitation learning (`data/human/`).
 

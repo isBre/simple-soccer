@@ -135,7 +135,7 @@ python3 -m elo round --pairs 8 --rounds 5 --kind pickup
 ```
 
 `roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal. The game shows the
-**Rankings** (`#/game/rankings/<size>`: players and teams, two lists) and every team's and player's Elo per size; the Lab's
+player ranking on its Players page (`#/game/players/size/<size>`), the team ranking on Teams (`#/game/teams/ranking/<size>`) and every team's and player's Elo per size; the Lab's
 **Ranking** page shows the players (with the run each Lab net came from) and the teams of a size (`python3 lab/lab.py ranking --size 5`).
 
 ## Reading the numbers

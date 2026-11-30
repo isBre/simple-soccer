@@ -88,6 +88,7 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .g-table tr:last-child td:last-child { border-bottom-right-radius: 8px; }
 .g-table tr.hl td { background: var(--g-panel2); }
 .g-table tr.zone td:first-child { border-left-color: var(--g-good); }
+.g-table tr.down td:first-child { border-left-color: var(--g-bad); }
 .g-table .r { text-align: right; } .g-table .c { text-align: center; }
 .g-table .teamcell { display: flex; align-items: center; gap: 10px; }
 .you-pill { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px;
@@ -591,3 +592,72 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .ks-chip.idle .ks-chip-what { display: none; }
 .mo-who b { margin-right: 4px; }
 @media (max-width: 640px) { .ks-seats { grid-template-columns: 1fr; } }
+
+/* Become a Legend (web/game/legend.js) */
+.lg-new { display: grid; grid-template-columns: auto minmax(0, 560px); gap: 40px; justify-content: center; align-items: start; margin-top: 16px; }
+.lg-new-form { gap: 16px; }
+.lg-new-form .gp-pill { align-self: flex-start; }
+.lg-field { display: flex; flex-direction: column; gap: 8px; }
+.lg-field > span { font-size: 12.5px; color: var(--g-muted); }
+.lg-field .pl-q { width: 100%; font-size: 17px; padding: 10px 12px; }
+.lg-field .ks-btn2 { align-self: flex-start; }
+.lg-traits { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-trait { display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px 10px; border-radius: 8px; background: var(--g-panel2); font-size: 13px; color: var(--g-muted); }
+.lg-trait span { margin-right: 6px; }
+.lg-trait button { font: inherit; width: 26px; height: 26px; border: 0; border-radius: 6px; background: var(--g-panel3); color: var(--g-text); cursor: pointer; }
+.lg-trait button:hover { background: var(--g-line); }
+.lg-segs { display: flex; flex-direction: column; gap: 14px; }
+.lg-segs .ks-seg { flex-direction: column; align-items: flex-start; }
+.lg-head { gap: 26px; align-items: center; }
+.lg-head .ks-mark { opacity: .05; }
+.lg-head .gt-info { flex: 1; min-width: 0; }
+.lg-club { display: flex; align-items: center; gap: 10px; font-size: 16px; margin-top: 4px; }
+.lg-meters { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 12px; }
+.lg-meter { display: grid; grid-template-columns: auto 160px auto; align-items: center; gap: 10px; font-size: 13px; color: var(--g-muted); }
+.lg-meter i { height: 8px; border-radius: 4px; background: rgba(0, 0, 0, .35); overflow: hidden; }
+.lg-meter b { display: block; height: 100%; border-radius: 4px; background: var(--g-good); }
+.lg-meter.gold b { background: var(--g-accent); }
+.lg-meter em { font-style: normal; color: var(--g-text); font-variant-numeric: tabular-nums; }
+.lg-dot { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--g-accent); color: var(--g-bg); font-size: 11px; margin-left: 4px; }
+.lg-banner { font: inherit; display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; padding: 14px 18px; border-radius: 12px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--g-accent) 50%, transparent); background: color-mix(in srgb, var(--g-accent) 14%, var(--g-panel)); color: var(--g-text); text-align: left; }
+.lg-banner span { color: var(--g-accent); font-weight: 600; }
+.lg-fix { align-items: stretch; }
+.lg-vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 8px 0; }
+.lg-vs > div { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.lg-vs b { font-size: 22px; }
+.lg-vs small { color: var(--g-muted); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; }
+.lg-vs > span { font-size: 34px; font-weight: 900; color: var(--g-muted); font-variant-numeric: tabular-nums; }
+.lg-acts { justify-content: center; }
+.lg-rt { --rc: var(--g-accent); display: inline-grid; place-items: center; min-width: 38px; padding: 2px 6px; border-radius: 6px; font-weight: 800; font-size: 13.5px;
+  color: #14181f; background: var(--rc); font-variant-numeric: tabular-nums; }
+.lg-form { display: flex; flex-wrap: wrap; gap: 10px; }
+.lg-form-m { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lg-form-m small { font-size: 11.5px; color: var(--g-muted); }
+.lg-end .lg-big { font-size: 20px; margin: 0; }
+.lg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.lg-stats > div { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 10px; background: var(--g-panel2); }
+.lg-stats b { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lg-stats small { font-size: 12px; color: var(--g-muted); }
+.lg-awards { display: flex; flex-wrap: wrap; gap: 8px; }
+.lg-awards span { padding: 6px 12px; border-radius: 99px; background: color-mix(in srgb, var(--g-accent) 18%, var(--g-panel2)); font-weight: 600; font-size: 14px; }
+.lg-awards small { font-weight: 400; color: var(--g-muted); margin-left: 4px; }
+.lg-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.lg-champs > div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--g-panel2); }
+.lg-champs small { display: block; font-size: 11.5px; color: var(--g-muted); }
+.lg-ladder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.lg-ladder > div { display: flex; flex-direction: column; align-items: center; padding: 12px 6px; border-radius: 10px; background: var(--g-panel2); color: var(--g-muted); }
+.lg-ladder > div.on { background: color-mix(in srgb, var(--g-accent) 22%, var(--g-panel2)); color: var(--g-text); }
+.lg-ladder b { font-size: 16px; }
+.lg-ladder small { font-size: 11.5px; }
+.lg-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.lg-offer { --kc: #888; display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 12px; background: var(--g-panel2); border-top: 4px solid var(--kc); }
+.lg-offer > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lg-offer b { font-size: 17px; }
+.lg-offer small { color: var(--g-muted); font-size: 12.5px; }
+@media (max-width: 860px) {
+  .lg-new { grid-template-columns: 1fr; justify-items: center; }
+  .lg-head .pc.small { display: none; }
+  .lg-meter { grid-template-columns: auto 100px auto; }
+  .lg-ladder { grid-template-columns: repeat(3, 1fr); }
+}

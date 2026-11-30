@@ -34,7 +34,8 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   plays each kind of player).
 - `soccer/game/`: `setup.py` (`MatchConfig`, `make_config`), `seating.py`, `humans.py` (the people at the controls, TEAM-mode
   switching), `play.py` (`new_match` / `new_game`), `data.py` + `players.py` + `teams.py` (the JSON under `data/`),
-  `tournament.py` (fixtures, standings, statistics), `recorder.py` (your play as a dataset).
+  `tournament.py` (fixtures, standings, statistics; one leg or two), `career.py` (Become a Legend: divisions, seasons, ratings,
+  transfers), `recorder.py` (your play as a dataset).
 - `web/`: `app.py` (the server, standard library only: static files, `/api/game/...`, `/ws/match` and the Lab's API),
   `lab_routes.py` (the Lab's routes and the helpers beside the server), `backend/` (the Game: `api.py` catalog and match setup ->
   `MatchConfig`, whole matches simulated on all cores; `session.py` a live match over a WebSocket; `routes.py` the HTTP API),
@@ -60,8 +61,8 @@ which the report shows. Tournament rounds are simulated in one request (`/api/ga
 
 - **Local multiplayer**: `soccer/core/match.py` `Human` (one per person: side, mode, slot, controlled player, keys) and
   `check_humans` (the rules: two or more people on a side play one player each, never the same one); the setup's `"humans"` list
-  (`web/backend/api.py`), `"h"` on the inputs (`web/backend/session.py`), `web/game/sides.js` (the picker), `web/game/pad.js` /
-  `match.js` (one input per device). Tournaments and the Puzzle are one person.
+  (`web/backend/api.py`), `"h"` on the inputs (`web/backend/session.py`), `web/game/seats.js` (the device chips on the quick match), `web/game/pad.js` /
+  `match.js` (one input per device). Tournaments, Become a Legend and the Puzzle are one person.
 - **Team control** (`MatchConfig.ControlMode.TEAM`): Q switches to the teammate nearest the ball, again within 1 s to the next
   nearest; `auto_switch` does it automatically (`soccer/game/humans.py` `People.set_controlled` / `switch_controlled`).
 - **Recording your play** (`soccer/game/recorder.py`): with `"record": true` in the setup, every 2 ticks while you control a player
@@ -152,9 +153,11 @@ where they were recorded.
 - `test_elo.py`: the ratings on made-up results from known strengths: player Elo recovered from random pickup sides, team Elo
   from team matches (untouched by pickups), intervals, the pinned scale, stale results, the goals model (players and teams), the
   pickup estimate, two writers at once, the pickup draw and team placement.
-- `test_tournament.py`: tournaments of every format with made-up results: teams, fixtures, match seeds, standings, statistics.
+- `test_tournament.py`: tournaments of every format with made-up results: teams, fixtures, match seeds, standings, statistics;
+  home and away (aggregate, away goals, replay) and random teams.
+- `test_career.py`: Become a Legend: the divisions, a season's fixtures, match ratings, promotion and relegation, offers.
 - `test_web.py`: the web app serves its pages and APIs, a match played live over the WebSocket ends exactly like the same setup
-  simulated in one go, the keys move the player, a recorded match saves the right file, a tournament can be created and played.
+  simulated in one go, the keys move the player, a recorded match saves the right file, a tournament (also of random teams) and a career can be created and played.
 
 ## Speed
 

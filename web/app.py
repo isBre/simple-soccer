@@ -1,6 +1,6 @@
 """The web app: one server for both areas of the page.
 
-  Game   play Simple Soccer in the browser: quick match, teams, players, rankings, tournaments, match report (game/: the back end)
+  Game   play Simple Soccer in the browser: quick match, teams and players (with their rankings), tournaments, Become a Legend, match report (game/: the back end)
   Lab    the experiment pipeline of this machine: runs, live demo match, comparisons, docs (lab/dashboard.py: the data, web/lab_routes.py: its routes)
 
   python3 web/app.py [--port 8080]       then open http://<this machine>:8080  (#/game = Game, #/ = Lab)

@@ -18,7 +18,10 @@
   ranking    after one round of 3v3 ratings (elo/, a temporary database): the Lab's ranking of a size (/api/ranking?size=3) and the
              game's Rankings page (/api/game/rankings) list players and teams, sorted, each rating inside its interval, and the
              teams and players in the catalog carry their Elo per size
-  tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament
+  tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament; a random-teams
+             tournament (draft, then two legs): its made-up teams play a match and come back in the view
+  career     Become a Legend (/api/game/career): new -> your match (you are in it under your name) -> record -> the rest of the
+             matchday -> view
   my team    a team built in the game (/api/game/team): saved in My Teams (a temporary folder here), plays 3v3 without its 5v5-only net
              and 5v5 with it, refused when a player is unknown, when it would edit a team of data/teams or from another origin; deleted
 
@@ -340,6 +343,25 @@ def main():
         rounds = d["t"]["rounds"]
         results.append(check("tournament", len(rounds) >= 2 or d["t"]["finished"],
                              "%s: %s" % (d["t"]["title"], ", ".join("%s %d-%d %s" % (f["home"], f["hg"], f["ag"], f["away"]) for f in rounds[0]["fixtures"]))))
+        # random teams, two legs: the drafted team and the made-up ones play (their dicts travel in the setup)
+        dr = post(port, "/api/game/tournament", {"action": "draft", "size": 3})
+        d = post(port, "/api/game/tournament", {"action": "new", "random": True, "draft": dr["team"], "count": 4, "format": 1, "legs": 2,
+                                                "pitch": "classic", "size": 3, "duration": 20})
+        fx = post(port, "/api/game/tournament", {"action": "fixture", "t": d["t"]})
+        res = api.play(fx["setup"])
+        d = post(port, "/api/game/tournament", {"action": "record", "t": d["t"], "index": fx["index"], "result": res})
+        results.append(check("random cup", d["t"]["user_team"] == dr["team"]["id"] and len(d["view"]["temp"]) == 4
+                             and isinstance(fx["setup"]["home"], dict) and res["teams"] == [fx["setup"]["home"]["id"], fx["setup"]["away"]["id"]]
+                             and d["t"]["legs"] == 2, "%s: %s" % (d["t"]["title"], ", ".join(x["name"] for x in d["view"]["temp"].values()))))
+        # Become a Legend: your match has you in it, the matchday is finished by the server
+        d = post(port, "/api/game/career", {"action": "new", "you": {"name": "Ada Pitch", "role": "fwd"}, "minutes": 1})
+        fx = post(port, "/api/game/career", {"action": "fixture", "c": d["c"]})
+        res = api.play({**fx["setup"], "duration": 15.0, "humans": [], "control": "none"})
+        me = [p for p in res["players"] if p["id"] == "you"]
+        d = post(port, "/api/game/career", {"action": "record", "c": d["c"], "index": fx["index"], "result": res})
+        d = post(port, "/api/game/career", {"action": "simulate", "c": d["c"]})
+        results.append(check("career", len(me) == 1 and me[0]["name"] == "Ada Pitch" and d["c"]["round_index"] == 1 and d["c"]["me"]["apps"] == 1
+                             and len(d["view"]["tables"]) == 4, "%s at %s, matchday 1 rating %.1f" % (me[0]["name"] if me else "?", d["c"]["club"], d["c"]["log"][0]["rating"])))
         # a mixed tournament: "all" draws its teams from every league
         d = post(port, "/api/game/tournament", {"action": "new", "league": "all", "user": "aurora", "count": len(cat["teams"]), "format": 0,
                                                 "pitch": "arena", "size": 5, "duration": 60})

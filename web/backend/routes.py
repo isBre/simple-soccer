@@ -9,6 +9,12 @@
        simulate  plays every unplayed match of the current round (all cores), then records them
        fixture   -> {"setup", "index"}: the player's next match, to play live (/ws/match)
        record    {"index", "result"}: stores the result of the player's live match
+  POST /api/game/career           {"action": ..., "c": career?, ...} -> {"c": career, "view": {...}} (soccer/game/career.py: Become a Legend)
+       new       {"you": {"name", "face", "role"}, "duration", "pitch"}: a new career (the world: every team by its 5v5 Elo)
+       fixture   -> {"setup", "index"}: your next match, to play live (you as the guest of your spot)
+       record    {"index", "result"}: stores your live match
+       simulate  plays the rest of the matchday (your division by the match core, the others from Elo; your match too if unplayed)
+       accept    {"club"} / decline: the transfer window's offers;  next_season;  retire;  view
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
                                   the game (local/my_teams, this machine only; the teams of data/teams can only be copied)
@@ -16,6 +22,7 @@ The browser keeps the tournament (localStorage); the server keeps nothing but th
 import random
 
 from web.backend import api
+from soccer.game import career as cr
 from soccer.game import tournament as tn
 
 
@@ -120,6 +127,65 @@ def tournament(b):
     return {"t": t, "view": view(t)}
 
 
+def career_elos():
+    """{team id: 5v5 Elo} of every team that can play 5v5; an unrated team gets an Elo from its players' skill."""
+    elo = api.elo_table()
+    out = {}
+    for t in api.teams().values():
+        if not t.can_play(cr.SIZE):
+            continue
+        r = api._ratings(elo.get("team:" + t.id)).get(str(cr.SIZE))
+        out[t.id] = float(r["elo"]) if r and r["games"] else 1300.0 + 10.0 * (t.strength() - 50.0)
+    return out
+
+
+def career(b):
+    action = b.get("action")
+    if action == "new":
+        you = b.get("you") or {}
+        if not str(you.get("name", "")).strip():
+            raise BadRequest("your player needs a name")
+        minutes = max(1, min(5, int(b.get("minutes", 2))))
+        c = cr.create(you, career_elos(), random.randrange(1 << 30), str(b.get("pitch", "arena")), 60.0 * minutes)
+        return {"c": c, "view": cr.view(c)}
+    c = b.get("c")
+    if not isinstance(c, dict) or not c.get("rounds"):
+        raise BadRequest("no career")
+    if action == "fixture":
+        i = cr.my_fixture(c)
+        if i is None:
+            raise BadRequest("no match to play")
+        return {"setup": cr.setup_for(c, i, you=True), "index": i}
+    if action == "record":
+        i, res = b.get("index"), b.get("result")
+        if i is None or not isinstance(res, dict) or cr.current_round(c)["fixtures"][int(i)]["played"]:
+            raise BadRequest("nothing to record")
+        cr.record(c, int(i), dict(res, live=True))
+        cr.finish_round(c)
+    elif action == "simulate":
+        idx = cr.pending(c)
+        div = cr.division_of(c, c["club"])
+        fx = cr.current_round(c)["fixtures"]
+        real = [i for i in idx if fx[i]["div"] == div]
+        for i, res in zip(real, api.simulate([cr.setup_for(c, i, you=False) for i in real])):
+            cr.record(c, i, res)
+        for i in idx:
+            if i not in real:
+                cr.record(c, i, cr.quick_result(c, fx[i], i))
+        cr.finish_round(c)
+    elif action == "accept":
+        cr.accept(c, str(b.get("club", "")))
+    elif action == "decline":
+        cr.decline(c)
+    elif action == "next_season":
+        cr.next_season(c)
+    elif action == "retire":
+        cr.retire(c)
+    elif action != "view":
+        raise BadRequest("unknown action %r" % action)
+    return {"c": c, "view": cr.view(c)}
+
+
 def handle(method, path, body, query=None):
     """(status, JSON-able answer) for /api/game/<...>."""
     try:
@@ -132,6 +198,8 @@ def handle(method, path, body, query=None):
             return 200, api.rankings(size)
         if method == "POST" and path == "/api/game/tournament":
             return 200, tournament(body or {})
+        if method == "POST" and path == "/api/game/career":
+            return 200, career(body or {})
         if method == "POST" and path == "/api/game/team":
             b = body or {}
             if b.get("action") == "save":
