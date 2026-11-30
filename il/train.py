@@ -16,7 +16,7 @@ trained on the others. Reported per held-out match and pooled:
 Baselines on the same rows: "always the most common move" and "always run at the ball".
 
   python3 il/train.py --model mlp --lag 3 --name dl_mlp_try1
-  -> out_il/<name>.json (the game model) and out_il/<name>.metrics.json"""
+  -> out_il/<name>.json (the game model) and out_il/<name>.metrics.json; with --save_pt also out_il/<name>.pt (a PPO start)"""
 import argparse
 import json
 import math
@@ -57,6 +57,18 @@ def to_game(net, sizes, meta):
 
 
 SELF_VEL = [2, 3]          # the controlled player's own speed: it gives away the key already held ("keep going" shortcut)
+
+
+def save_agent(net, sizes, path):
+    """A PPO start (rl/selfplay.py --start, load_padded): rl.agent.Agent with this net as its actor (same layers, [46, h, h, 10],
+    obs "team") and a fresh critic. Only for the "mlp" model."""
+    from rl.agent import Agent
+    if len(sizes) != 4:
+        raise SystemExit("--save_pt needs --model mlp (the RL nets' shape)")
+    agent = Agent(sizes[0], sizes[1], obs_name="team")
+    agent.actor.load_state_dict(net.state_dict())
+    torch.save(agent.state_dict(), path)
+    return path
 
 
 def hide_self_vel(net):
@@ -145,6 +157,7 @@ def main():
     ap.add_argument("--control", default=None, help="only matches of this control mode (single / team)")
     ap.add_argument("--hide_self_vel", action="store_true", help="the model does not see its own player's speed")
     ap.add_argument("--folds", type=int, default=5, help="held-out evaluation: this many groups of whole matches")
+    ap.add_argument("--save_pt", action="store_true", help="also write out_il/<name>.pt: a full rl.agent.Agent (this actor, a fresh critic) for rl/selfplay.py --start")
     ap.add_argument("--name", required=True)
     a = ap.parse_args()
     t0 = time.time()
@@ -181,6 +194,8 @@ def main():
         json.dump(to_game(net, sizes, meta), f)
     with open(os.path.join(OUT, a.name + ".metrics.json"), "w") as f:
         json.dump({"meta": meta, "folds": folds, "pooled": pooled, "train": score(net, d)}, f, indent=1)
+    if a.save_pt:
+        save_agent(net, sizes, os.path.join(OUT, a.name + ".pt"))
     if pooled:
         print("pooled held-out: move acc %.3f  top-2 %.3f  nll %.3f  kick F1 %.2f | baselines: most common %.3f, run at ball %.3f" % (
             pooled["move_acc"], pooled["top2_acc"], pooled["nll"], pooled["kick_f1"], pooled["baseline_most_common_move"], pooled["baseline_run_at_ball"]))

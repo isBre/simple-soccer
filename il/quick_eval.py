@@ -1,6 +1,6 @@
 """Quick check of trained imitation models (il/train.py) in real matches: each model plays a fixed set of opponents spread over
 the 5v5 ratings (2 seeds x both sides each, arena 90 s, five copies of the net, as the ratings' checkpoints), and gets a
-provisional Elo against them, their ratings held fixed (elo/model.py rating_vs_fixed). Nothing is written to the ratings. Also the behaviour of the model's players (same definitions as rl/evaluate.py and il/analysis.py):
+provisional Elo against them on the TEAM scale (five copies are a team, never compare it with a player Elo), their ratings held fixed (elo/model.py rating_vs_fixed). Nothing is written to the ratings. Also the behaviour of the model's players (same definitions as rl/evaluate.py and il/analysis.py):
 direction changes per second, idle %, kick presses per minute, shots, passes.
 
   python3 il/quick_eval.py out_il/a.json out_il/b.json [--seeds 2] [--workers 9]"""
@@ -14,8 +14,8 @@ from lab import ladder
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-OPPONENTS = ["player:daan_de_vries", "player:sam_taylor", "player:felix_wagner", "net:t46_best", "player:elias_berg", "net:t48_u100",
-             "player:hugo_lindqvist", "net:team46_start", "net:x_anchor_wall_best", "player:leo_schneider"]
+OPPONENTS = ["team:onyx", "team:bulls", "team:cobalt", "team:ember", "team:owls", "team:rose", "team:tide", "team:copper_foxes",
+             "team:rl_team", "team:rl_team_2"]       # 5v5 teams spread over the team ratings (1236-2017 on 2026-11-30)
 
 
 def play(job):
@@ -67,13 +67,13 @@ def main():
     ap.add_argument("--temperature", type=float, nargs="+", default=[1.0], help="one evaluation per value (0 = greedy)")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     a = ap.parse_args()
-    from elo import api as elo_api, model
+    from elo import api as elo_api, model, roster as elo_roster
     r5 = elo_api.ratings(5)
     by = {i: e.spec() for i, e in r5.ros.entries.items()}
     report = {}
     for path, temp in [(p, t) for p in a.models for t in a.temperature]:
         stem = os.path.basename(path)[:-5] + ("" if temp == 1.0 else "@T%g" % temp)
-        me = {**ladder.checkpoint_spec(os.path.abspath(path), "try:" + stem, stem), "temperature": temp}
+        me = {**elo_roster.side_spec("try:" + stem, [ladder.checkpoint_desc(os.path.abspath(path))] * 5), "name": stem, "temperature": temp}
         jobs = [(me, by[o], 1000 + 7919 * s + i, side) for i, o in enumerate(OPPONENTS) if o in by for s in range(a.seeds) for side in (0, 1)]
         t0 = time.time()
         with mp.get_context("spawn").Pool(a.workers) as pool:
@@ -103,7 +103,7 @@ def main():
         for o in OPPONENTS:
             if o in per_opp:
                 w, dd, l, gf, ga = per_opp[o]
-                print("     vs %-24s %4.0f  %d-%d-%d  %d-%d" % (o, base[o]["elo"], w, dd, l, gf, ga))
+                print("     vs %-24s %4.0f  %d-%d-%d  %d-%d" % (o, r5.rat[o]["elo"], w, dd, l, gf, ga))
     os.makedirs(os.path.join(ROOT, "out_il"), exist_ok=True)
     with open(os.path.join(ROOT, "out_il", "quick_eval.json"), "w") as f:
         json.dump(report, f, indent=1)
