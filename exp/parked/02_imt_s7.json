@@ -1,0 +1,28 @@
+{
+ "name": "imt_s7",
+ "start": "best:spc3_s23_5v5",
+ "updates": 600,
+ "lr": 3e-05,
+ "plateau": 0,
+ "min_updates": 0,
+ "size": 5,
+ "obs": "slots",
+ "opp": "rules",
+ "rewards": {
+  "shaping": 0.5,
+  "w_space": 0.012
+ },
+ "args": {
+  "seed": 7,
+  "elo_pairs": 12,
+  "fast_every": 50,
+  "fast_rules": 0,
+  "space_ball": 0,
+  "opp_elo_sigma": 150,
+  "mix_seats": 0.3,
+  "call_coef": 1.0,
+  "call_decay": 300
+ },
+ "control": "spc3_s23_5v5",
+ "notes": "Training setup of 2026-11-29 (user: normal matches against random teams by Elo level, random positions, single players of a random team): opp_elo_sigma 150 (opponents weighted by Elo closeness), mix_seats 0.3 (30% of rule-group matches the net plays 1-4 seats of a random team, its own players the rest), random_start 0.6 as always. Spacing line: space_ball 0, w_space 0.012. 5v5, lr 3e-5, 600 updates, ball shaping 0.5, from x_spc3_s23_5v5_best. Call imitation (call_coef 1.0 fading to 0 by u300). Question: do the calls stay meaningful after the imitation fades (call info >= 15, lift >= 1.3, tools/call_lift.py), does the passer use them, and at what Elo? Compared with mixc_s11 (the same setup without imitation) in the review. Supervision 18:55: the base moved to x_spc3_s23_5v5_best: the spacing curriculum at lr 3e-5 keeps twice the space at 5v5 (teammates 172-175 px apart, nearest 76-79 px, 0.8 close pairs, against 82-98 / 45-52 / 1.4-1.6 for the old path), while x_space12_call25_best rates worst of the overnight nets as a pickup player in the rebuilt ratings (1261 against 1440-1600)."
+}

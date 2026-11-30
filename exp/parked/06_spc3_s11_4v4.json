@@ -1,0 +1,25 @@
+{
+ "name": "spc3_s11_4v4",
+ "start": "best:cur2_3v3b",
+ "obs": "slots",
+ "opp": "rules",
+ "rewards": {
+  "w_space": 0.012,
+  "shaping": 0.5
+ },
+ "args": {
+  "seed": 11,
+  "elo_pairs": 12,
+  "fast_every": 100,
+  "fast_rules": 0,
+  "space_ball": 0
+ },
+ "notes": "User 2026-11-29 (after the overnight review): retrain the stages with spacing. The 5v5 penalty runs could not undo the curriculum's bunching (teammates 82-98 px apart vs about 405 for the rule players; w_space 0.02 at 5v5 diverged). Here the spacing that counts the clump around the ball (space_ball 0, w_space 0.012) is on from the 4v4 stage, from x_cur2_3v3b_best. 4v4 as cur2_4v4b (lr 1e-4, ball shaping 0.5, plateau 6 after 600 updates), 5v5 as cur2_5v5e (lr 3e-5, 600 updates). Compared with the existing path cur2_4v4b -> cur2_5v5e / cur2_5v5h and the overnight 5v5 runs; three seeds (seed noise about 135 Elo at 5v5). Question: does a net that learns 4v4 with space keep it at 5v5, and at what strength? Supervision 10:35: spc_s7_4v4 and spc_s11_4v4 (lr 1e-4) spread the team at 4v4 (crowding -30% / -15%) but lost strength (estimates 1830 -> 1450, 1770 -> 1410) and spc_s7_4v4 was stopped as regressed; at 5v5 lr 3e-5 let the same trade-off recover (space12_call25 1519 -> 2022). Here the 4v4 stage at lr 3e-5 too. Seed 11: does the lr 3e-5 spacing curriculum repeat seed 23's spacing (172 px at 5v5)? Supervision 19:30: fast_every 100 (estimates every 100 updates; with the CPU shared and thermal throttling each estimate took several minutes); it changes when the run is checked, not what it learns. The 4v4 stage stops at 1200 updates (seed 23 had spread steadily by u800).",
+ "size": 4,
+ "lr": 3e-05,
+ "updates": 1200,
+ "plateau": 6,
+ "min_updates": 600,
+ "curriculum": "spc3_s11",
+ "stage": "4v4"
+}

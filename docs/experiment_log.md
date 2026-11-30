@@ -578,3 +578,60 @@ From `x_cur2_3v3b_best`, a 4v4 stage then a 5v5 stage, the spacing on from 4v4 (
   - `imt_s7/s11/s23`: + call imitation.
   - `imtp_s7/s11/s23`: + call imitation + `w_call_pass` 0.25.
   - Then two more seeds of the working curriculum, `spc3_s7` and `spc3_s11`.
+
+### Review 2026-11-30 16:00: spacing curricula, training situations and call imitation (plan to 2026-11-30 18:00)
+The user's requests on 2026-11-29: teammates should keep space, they should cooperate through their calls, and nets should train in
+normal matches against random teams by Elo level, from random positions, and as single players of a random team. All runs are 5v5
+unless stated, at lr 3e-5, with ball shaping 0.5.
+
+**Spacing, from the 4v4 stage** (`spc3_s*`: from `x_cur2_3v3b_best`, `space_ball 0`, `w_space` 0.012 on from 4v4, 4v4 at lr 3e-5):
+
+| 5v5 net | 4v4 stage | spacing / nearest mate px | close pairs | passes / shots per match | Elo, pickup scale (±240, unplaced) |
+|---|---|---|---|---|---|
+| `spc3_s23_5v5` | 2000 updates, last checkpoint | **172-175 / 76-79** | **0.8** | 7-8 / 0.6 | 1388 |
+| `spc3_s11_5v5` | 2000 updates, last checkpoint | 112-114 / 56 | 1.2 | 11 / 2.1-2.5 | 1477 |
+| `spc3_s7_5v5` | stopped at 1200 (plateau), best u700 | 101-119 / 51-59 | 1.2-1.4 | 9.5-10 / 0.8-2.5 | 1635 |
+| old path (`cur2_5v5h`, `sp_ball`, ...) | no spacing at 4v4 | 82-98 / 45-52 | 1.4-1.6 | 9-12 | 1494-1604 (placed) |
+| rule players | | ~405 / ~214 | 0.2 | | |
+
+- **The spacing helps on every seed, and doubles it on one.** It gives about 20-35% more space at 5v5 on all three seeds, and
+  doubles it on one (seed 23). The team spreads slowly over the 4v4 stage (crowding -29% / -18% by u2000). Picking the 4v4 checkpoint
+  by estimated Elo takes an early, less spread one (seed 7's u700: crowding -4%).
+- **lr 1e-4 at 4v4 fails** (`spc_s7`, `spc_s11`: stopped as regressed / diverged). lr 3e-5 works on all three seeds.
+- **No strength difference is established.** All the new entries are on the rebuilt pickup scale with about 250 games (±240),
+  against the old path's about 1800 games (±90).
+- Seed 23, the most spread, passes and shoots least. Seed 11 keeps more space with normal passing and shooting.
+
+**Training situations** (`--opp_elo_sigma 150`, `--mix_seats 0.3`, from `x_spc3_s23_5v5_best`):
+- The control `mixc_s11` held its strength in the new setup (estimates 1270-1490, level with its start) and kept or grew its
+  space (161-219 px, nearest mate 72-94, close pairs 0.6-0.8).
+- Its calls say nothing about who receives the pass (call info 5.0 over 150 matches, the noise floor).
+
+**Call imitation** (the call head learns what its seat's rule player would call, from the same public view):
+- **Through the whole net it broke the kick** (`imt_s7`, weight 1.0): calls followed the teacher 75% by u200, but kick entropy fell
+  0.075 -> 0.001 and the net never passed or shot. Fixed in `0422d4a`: only the call outputs learn it (last layer, detached features,
+  added after the gradient clip).
+- **Fixed, fading by u400** (`imf_s7`): the net kicks normally and keeps its space (177-204 px), and agreement levels off at 0.33-0.35.
+  - Call info 9.2 at u300 (`ball` callers receive x1.57).
+  - Noise by u600 (5.4).
+- **Constant imitation plus `w_call_pass` 0.25** (`imfcp_s11`): estimates steady above its start (1417-1516), spacing 167-199 px.
+  - Call info **11.6** at u300 over 150 matches: `ball` x1.45, `open` x1.15, `cover` x0.73, the rule players' direction.
+  - Back to noise by u600 (5.3), although the imitation and the reward stayed on.
+- **So the calls get a modest meaning while the net learns them, but the passer does not keep using it.** Agreement with the teacher
+  is capped near 0.35 because only the last layer learns it. In the pickup ratings the imitation nets are the lowest of the new
+  entries (1337-1346, ±230), not yet established.
+- `imfc_s11` (constant imitation, no reward) finishes after this review.
+
+**Setup:**
+- The Mac slept on battery from 12:30 to 18:20 on 2026-11-29, and with the lid closed from 08:10 to 09:14 on 2026-11-30. Each time,
+  training stopped.
+- The ratings were rebuilt by another session ("every run is a player"; 85 net players, player Elo from pickup sides). Estimates
+  failed until `elo init` placed the players; the new runs got players with `lab.py players sync --yes`.
+- An `elo init` and the dashboard shared the CPU at load 6-9 with thermal throttling, so a 600-update run took about 2.5 h.
+
+**Next, for the user:**
+1. Spacing: more seeds of the long 4v4 stage, keeping the last checkpoint. The plateau / best-by-Elo choice works against spacing.
+   Perhaps a slightly stronger weight at 4v4 only.
+2. Calls: a call head with its own hidden layer, so imitation can reach the teacher fully without touching moves and kick. Then a
+   reward for the passer when the receiver had truthfully called (the listener side), since the passer is what stops using the calls.
+3. More rating rounds for the 10 new players before any strength comparison.

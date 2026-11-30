@@ -1,0 +1,14 @@
+{
+ "id": "lene_maurer",
+ "name": "Lene Maurer",
+ "kind": "net",
+ "model": "models/x_spc3_s23_5v5_best.json",
+ "description": "Neural net from the Lab run spc3_s23_5v5 (5v5, from best:spc3_s23_4v4): User 2026-11-29 (after the overnight review): retrain the stages with spacing. The 5v5 penalty runs could not undo the curriculum's bunching (teammates 82-98 px apart vs about 405 for the rule players; w_space 0.02 at 5v5 diverged). Here the spacing that counts the clump around t…",
+ "origin": {
+  "made": "2026-11-30",
+  "lab": true,
+  "run": "spc3_s23_5v5",
+  "size": 5,
+  "start": "best:spc3_s23_4v4"
+ }
+}

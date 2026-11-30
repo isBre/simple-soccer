@@ -1,0 +1,14 @@
+{
+ "id": "viggo_arnesen",
+ "name": "Viggo Arnesen",
+ "kind": "net",
+ "model": "models/x_imfcp_s11_best.json",
+ "description": "Neural net from the Lab run imfcp_s11 (5v5, from best:spc3_s23_5v5): Training setup of 2026-11-29 (user: normal matches against random teams by Elo level, random positions, single players of a random team): opp_elo_sigma 150 (opponents weighted by Elo closeness), mix_seats 0.3 (30% of rule-group matches the net plays 1-4 seats of a random team, it…",
+ "origin": {
+  "made": "2026-11-30",
+  "lab": true,
+  "run": "imfcp_s11",
+  "size": 5,
+  "start": "best:spc3_s23_5v5"
+ }
+}
