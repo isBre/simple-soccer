@@ -635,3 +635,13 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
 2. Calls: a call head with its own hidden layer, so imitation can reach the teacher fully without touching moves and kick. Then a
    reward for the passer when the receiver had truthfully called (the listener side), since the passer is what stops using the calls.
 3. More rating rounds for the 10 new players before any strength comparison.
+
+### Note 2026-11-30 17:55: `imfc_s11` (constant imitation, no call reward), the last run of the plan
+- Estimates 1485 (u100) -> 1234-1301 (u200-u500) -> 1364 (u600). The kept checkpoint is u100. Kicking was normal (entropy 0.05-0.11)
+  and agreement with the teacher 0.37.
+- Spacing 177-222 px (nearest mate 76-96, close pairs 0.5-0.8), but 6.4-6.9 passes and only 0.2-0.5 shots per match.
+- Call info **6.4** over 150 matches (184 receptions): at the noise floor (control `mixc_s11` 5.0). With `w_call_pass` 0.25 the same
+  recipe reached 11.6 at u300 (`imfcp_s11`) and held its strength (1417-1516). The call reward is what gets the passer to use the
+  calls at all, even if only for a while.
+- The queue is empty. Players for `imfcp_s11` and `imfc_s11` were added (`lab.py players sync`); like the other new entries they need
+  more rating games before their pickup Elo can be compared.
