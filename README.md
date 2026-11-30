@@ -71,7 +71,8 @@ controller: LT / RT and the right stick), Enter kicks off.
   replay); one-leg knockout draws go to golden-goal overtime. It is kept in the browser and continues where you left it; New
   tournament starts another.
 - **Become a Legend**: a career of one player you make (name, face, role) and play yourself in your club's line-up: four divisions
-  of eight, home-and-away seasons, promotion and relegation, match ratings, reputation, transfer offers and a legend ladder.
+  of eight (the league teams, or 32 random teams made up for the career), home-and-away seasons, promotion and relegation, match
+  ratings, reputation, transfer offers and a legend ladder.
 - **Teams, Players**: every player with a face and a sticker card (Elo, archetype, how it plays and was made, its training run),
   and the player ranking of each team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on

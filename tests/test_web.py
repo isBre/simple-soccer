@@ -21,7 +21,7 @@
   tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament; a random-teams
              tournament (draft, then two legs): its made-up teams play a match and come back in the view
   career     Become a Legend (/api/game/career): new -> your match (you are in it under your name) -> record -> the rest of the
-             matchday -> view
+             matchday -> view; a career of random teams: 32 made-up teams, your match is set up from their dicts
   my team    a team built in the game (/api/game/team): saved in My Teams (a temporary folder here), plays 3v3 without its 5v5-only net
              and 5v5 with it, refused when a player is unknown, when it would edit a team of data/teams or from another origin; deleted
 
@@ -362,6 +362,12 @@ def main():
         d = post(port, "/api/game/career", {"action": "simulate", "c": d["c"]})
         results.append(check("career", len(me) == 1 and me[0]["name"] == "Ada Pitch" and d["c"]["round_index"] == 1 and d["c"]["me"]["apps"] == 1
                              and len(d["view"]["tables"]) == 4, "%s at %s, matchday 1 rating %.1f" % (me[0]["name"] if me else "?", d["c"]["club"], d["c"]["log"][0]["rating"])))
+        d = post(port, "/api/game/career", {"action": "new", "random": True, "you": {"name": "Ada Pitch", "role": "def"}, "minutes": 1})
+        fx = post(port, "/api/game/career", {"action": "fixture", "c": d["c"]})
+        res = api.play({**fx["setup"], "duration": 10.0, "humans": [], "control": "none"})
+        results.append(check("random career", len(d["c"]["teams"]) == 32 and len(d["view"]["temp"]) == 32 and isinstance(fx["setup"]["home"], dict)
+                             and any(p["id"] == "you" and p["name"] == "Ada Pitch" for p in res["players"]),
+                             "%s in the %s" % (d["c"]["teams"][d["c"]["club"]]["name"], d["view"]["division_name"])))
         # a mixed tournament: "all" draws its teams from every league
         d = post(port, "/api/game/tournament", {"action": "new", "league": "all", "user": "aurora", "count": len(cat["teams"]), "format": 0,
                                                 "pitch": "arena", "size": 5, "duration": 60})

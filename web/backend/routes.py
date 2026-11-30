@@ -10,7 +10,8 @@
        fixture   -> {"setup", "index"}: the player's next match, to play live (/ws/match)
        record    {"index", "result"}: stores the result of the player's live match
   POST /api/game/career           {"action": ..., "c": career?, ...} -> {"c": career, "view": {...}} (soccer/game/career.py: Become a Legend)
-       new       {"you": {"name", "face", "role"}, "duration", "pitch"}: a new career (the world: every team by its 5v5 Elo)
+       new       {"you": {"name", "face", "role"}, "minutes", "pitch", "random"}: a new career (the world: every team by its 5v5 Elo;
+                 "random": true: 32 teams made up for it, five random players each, kept in the career as "teams", like a tournament's)
        fixture   -> {"setup", "index"}: your next match, to play live (you as the guest of your spot)
        record    {"index", "result"}: stores your live match
        simulate  plays the rest of the matchday (your division by the match core, the others from Elo; your match too if unplayed)
@@ -57,7 +58,7 @@ def new_random_tournament(b):
 
 
 def _embed(t, setup):
-    """A tournament's made-up teams travel inside the match setup (api.config builds them)."""
+    """The made-up teams of a tournament or a career travel inside the match setup (api.config builds them)."""
     for k in ("home", "away"):
         if setup[k] in t.get("teams", {}):
             setup[k] = t["teams"][setup[k]]
@@ -139,6 +140,23 @@ def career_elos():
     return out
 
 
+def random_team_elos(teams):
+    """{team id: Elo} of made-up teams, for the divisions and the quick results: the average 5v5 player Elo of the line-up (an
+    unrated player counts from its skill). An estimate on the player scale; it only has to order the teams."""
+    elo, db = api.elo_table(), api.players()
+    def one(pid):
+        r = api._ratings(elo.get("player:" + pid)).get(str(cr.SIZE))
+        return float(r["elo"]) if r and r["games"] else 1300.0 + 10.0 * (db[pid].skill - 50.0)
+    return {d["id"]: sum(one(p) for p in d["lineup"]) / len(d["lineup"]) for d in teams}
+
+
+def career_view(c):
+    v = cr.view(c)
+    if c.get("teams"):
+        v["temp"] = {i: api.temp_team_info(d) for i, d in c["teams"].items()}
+    return v
+
+
 def career(b):
     action = b.get("action")
     if action == "new":
@@ -146,8 +164,12 @@ def career(b):
         if not str(you.get("name", "")).strip():
             raise BadRequest("your player needs a name")
         minutes = max(1, min(5, int(b.get("minutes", 2))))
-        c = cr.create(you, career_elos(), random.randrange(1 << 30), str(b.get("pitch", "arena")), 60.0 * minutes)
-        return {"c": c, "view": cr.view(c)}
+        teams = api.random_teams(cr.PER_DIV * len(cr.DIVISIONS), cr.SIZE) if b.get("random") else None
+        elos = random_team_elos(teams) if teams else career_elos()
+        c = cr.create(you, elos, random.randrange(1 << 30), str(b.get("pitch", "arena")), 60.0 * minutes)
+        if teams:
+            c["teams"] = {d["id"]: d for d in teams}
+        return {"c": c, "view": career_view(c)}
     c = b.get("c")
     if not isinstance(c, dict) or not c.get("rounds"):
         raise BadRequest("no career")
@@ -155,7 +177,7 @@ def career(b):
         i = cr.my_fixture(c)
         if i is None:
             raise BadRequest("no match to play")
-        return {"setup": cr.setup_for(c, i, you=True), "index": i}
+        return {"setup": _embed(c, cr.setup_for(c, i, you=True)), "index": i}
     if action == "record":
         i, res = b.get("index"), b.get("result")
         if i is None or not isinstance(res, dict) or cr.current_round(c)["fixtures"][int(i)]["played"]:
@@ -167,7 +189,7 @@ def career(b):
         div = cr.division_of(c, c["club"])
         fx = cr.current_round(c)["fixtures"]
         real = [i for i in idx if fx[i]["div"] == div]
-        for i, res in zip(real, api.simulate([cr.setup_for(c, i, you=False) for i in real])):
+        for i, res in zip(real, api.simulate([_embed(c, cr.setup_for(c, i, you=False)) for i in real])):
             cr.record(c, i, res)
         for i in idx:
             if i not in real:
@@ -183,7 +205,7 @@ def career(b):
         cr.retire(c)
     elif action != "view":
         raise BadRequest("unknown action %r" % action)
-    return {"c": c, "view": cr.view(c)}
+    return {"c": c, "view": career_view(c)}
 
 
 def handle(method, path, body, query=None):

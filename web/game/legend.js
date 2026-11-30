@@ -1,5 +1,6 @@
 // The Game (web/game.js has the overview): Become a Legend, a career of one player (soccer/game/career.py; POST /api/game/career).
-// #/game/legend/new: your name, face (web/draw.js face traits) and role. #/game/legend: the hub, your sticker card and club on top,
+// #/game/legend/new: your name, face (web/draw.js face traits), role, and the world: the league teams or 32 random teams made up
+// for the career (five random players each, like a random-teams tournament; registered in G.byId while the career is shown). #/game/legend: the hub, your sticker card and club on top,
 // tabs: Match day (play your match or let the AI play it; the rest of the matchday is simulated), Table (your division: the top 2 go
 // up, the bottom 2 down), Divisions, Career (seasons, trophies, the legend ladder), Transfers (the offers of an open window).
 // The career is kept in this browser (localStorage "soccer.career"), like a tournament.
@@ -7,6 +8,7 @@ import { $, G, RAT, api, esc, fillArt, go, mount, overlay, prefs, savePrefs, she
 import { play } from "./match.js";
 import { seg } from "./quick.js";
 import { showReport } from "./report.js";
+import { withTemp } from "./tournament.js";
 import { stickerCard, tilt } from "./players.js";
 
 const SAVE = "soccer.career";
@@ -38,7 +40,7 @@ const TRAIT_KEYS = ["skin", "hair", "hairCol", "eyes", "mouth", "beard", "brows"
 const pickTraits = (spec) => Object.fromEntries(TRAIT_KEYS.map((k) => [k, spec[k]]));
 export function legendNew() {
   const s = { name: prefs.legendName || "", role: prefs.legendRole || "fwd", minutes: MINUTES.includes(prefs.legendMinutes) ? prefs.legendMinutes : 2,
-    face: pickTraits(Draw.faceSpec("face:" + Math.random())) };
+    face: pickTraits(Draw.faceSpec("face:" + Math.random())), random: !!prefs.legendRandom };
   const v = mount(shell(`<div class="lg-new">
       <div class="lg-new-card" id="ln-card"></div>
       <section class="gp-card lg-new-form"><div class="gp-pill">Become a Legend</div><h1 class="gt-name">Your player</h1>
@@ -66,7 +68,12 @@ export function legendNew() {
   $("#ln-roll", v).onclick = () => { s.face = pickTraits(Draw.faceSpec("face:" + Math.random())); card(); };
   const segs = $("#ln-segs", v);
   segs.append(seg("Role", ROLES.map((r) => r[1]), Math.max(0, ROLES.findIndex((r) => r[0] === s.role)), (i) => { s.role = ROLES[i][0]; prefs.legendRole = s.role; savePrefs(); card(); }).el,
-    seg("Match length (minutes)", MINUTES.map(String), MINUTES.indexOf(s.minutes), (i) => { s.minutes = MINUTES[i]; prefs.legendMinutes = s.minutes; savePrefs(); }).el);
+    seg("Match length (minutes)", MINUTES.map(String), MINUTES.indexOf(s.minutes), (i) => { s.minutes = MINUTES[i]; prefs.legendMinutes = s.minutes; savePrefs(); }).el,
+    seg("Teams", ["League teams", "Random teams"], s.random ? 1 : 0, (i) => { s.random = i === 1; prefs.legendRandom = s.random; savePrefs(); world(); }).el);
+  const note = document.createElement("p"); note.className = "g-caption"; segs.append(note);
+  const world = () => { note.textContent = s.random ? "32 teams made up for this career, with random names, crests and five random players each, ranked into the four divisions by their players' Elo."
+    : "The 32 strongest teams of the game, ranked into the four divisions by their 5v5 Elo."; };
+  world();
   async function start() {
     if (G.busy) return;
     if (!s.name.trim()) { $("#ln-err", v).textContent = "Give your player a name."; $("#ln-name", v).focus(); return; }
@@ -74,7 +81,7 @@ export function legendNew() {
     if (old && !old.retired && !confirm(`This ends ${old.you.name}'s career (season ${old.season}). Start a new one?`)) return;
     G.busy = true;
     try {
-      const d = await api("/api/game/career", { action: "new", you: { name: s.name.trim(), face: s.face, role: s.role }, minutes: s.minutes });
+      const d = await api("/api/game/career", { action: "new", you: { name: s.name.trim(), face: s.face, role: s.role }, minutes: s.minutes, random: s.random });
       saveC(d.c); st.tab = 0; go("#/game/legend");
     } catch (e) { $("#ln-err", v).textContent = "The career could not start: " + e.message; }
     finally { G.busy = false; }
@@ -124,6 +131,7 @@ async function playMine(c) {
   } });
 }
 function render(c, vw) {
+  withTemp(vw);
   const club = team(c.club), div = vw.division, rep = Math.round(c.rep);
   const [ladderNow, ladderNext] = [c.legend, vw.next_title];
   const tabs = TABS.map((x, i) => `<button type="button" role="tab" data-tab="${i}" class="${i === st.tab ? "on" : ""}" aria-selected="${i === st.tab}">${x}${i === 4 && c.offers.length ? ` <b class="lg-dot">${c.offers.length}</b>` : ""}</button>`).join("");

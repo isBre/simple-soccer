@@ -1,7 +1,8 @@
 """Become a Legend: one person plays one player through seasons. A career is plain JSON (the browser keeps it, like a tournament);
 the functions here take it, change it and return it. The web back end (web/backend/routes.py career) plays the matches.
 
-  World      the teams that can play 5v5, ranked by their 5v5 team Elo, in 4 divisions of 8 (division 0 is the top one). Every
+  World      the teams that can play 5v5, ranked by their 5v5 team Elo, in 4 divisions of 8 (division 0 is the top one); or 32
+             random teams made up for the career (web/backend/routes.py: "teams", their dicts, ranked by their players' Elo). Every
              season is home and away (14 matchdays); the top 2 of a division go up and the bottom 2 go down.
   You        a name, a face (web/draw.js) and a role (forward, midfield, defence: a kickoff spot of the 5v5 line-up). You take that
              spot in your club's line-up under your name (the setup's "guest") and play it yourself (or let the AI play it: "sim").
