@@ -1,0 +1,22 @@
+{
+ "name": "spc3_s7l_5v5",
+ "start": "out_5v5/ckpt/x_spc3_s7_4v4_u1200.pt",
+ "obs": "slots",
+ "opp": "rules",
+ "size": 5,
+ "lr": 3e-05,
+ "updates": 600,
+ "rewards": {
+  "w_space": 0.012,
+  "shaping": 0.5
+ },
+ "args": {
+  "seed": 7,
+  "elo_pairs": 12,
+  "fast_every": 100,
+  "fast_rules": 0,
+  "space_ball": 0
+ },
+ "control": "spc3_s7_5v5",
+ "notes": "User 2026-11-30 ('let's continue training', chose the review's point 1): more seeds of the spacing curriculum (spc3_s*: from x_cur2_3v3b_best, w_space 0.012, space_ball 0 from 4v4, lr 3e-5, ball shaping 0.5), with the 4v4 stage run to its full 2000 updates and its LAST checkpoint kept (keep: last). The 2026-11-30 review: spacing helps on every seed (+20-35% at 5v5) and doubles it on seed 23, the only seed whose last 4v4 checkpoint was kept; the plateau / best-by-Elo pick takes early, unspread checkpoints (seed 7's u700: crowding -4%). Seed 7's 5v5 stage again, from its last 4v4 checkpoint (u1200, where it stopped on a plateau) instead of u700. Question: does it keep more space than spc3_s7_5v5 (101-119 px)?"
+}
