@@ -15,6 +15,17 @@ trained on the others. Reported per held-out match and pooled:
   kick F1       of "kick" vs the user's kick (threshold 0.5)
 Baselines on the same rows: "always the most common move" and "always run at the ball".
 
+Techniques (2026-11-30, provisional team Elo of five copies vs 10 teams, il/quick_eval.py; docs/experiment_log.md):
+  --lag 6                     the reaction lag that plays best (0 copies "keep holding the key" and plays worst)
+  --hidden 256 --layers 3     a wider, deeper net: the best so far, and better still at move temperature 0.5
+  --obs rank                  the 10 ranks as extra inputs (a 56-input net)
+  --smooth K                  labels = the move held most over the next K decisions
+  --outcome won               only the matches the user won
+  --ensemble                  the fold nets averaged, folded into one wider net
+  --model linear              multinomial logistic regression (a floor: it loses nearly every match)
+A temperature below 1 is not a training option: the game samples at the match's temperature, so a sharper policy is baked into a
+model by dividing the 9 move rows of the output layer by T (see the il_* players in data/players/nets).
+
   python3 il/train.py --model mlp --lag 3 --name dl_mlp_try1
   -> out_il/<name>.json (the game model) and out_il/<name>.metrics.json; with --save_pt also out_il/<name>.pt (a PPO start)"""
 import argparse
@@ -37,8 +48,8 @@ UNIT = np.array([[0.0, 0.0]] + [[x / math.hypot(x, y), y / math.hypot(x, y)] for
                                  [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]])
 
 
-def build(model, hidden):
-    sizes = [dataset.N_OBS, 10] if model == "linear" else [dataset.N_OBS, hidden, hidden, 10]
+def build(model, hidden, n_in=dataset.N_OBS, layers=2):
+    sizes = [n_in, 10] if model == "linear" else [n_in] + [hidden] * layers + [10]
     layers = []
     for i in range(len(sizes) - 1):
         layers.append(nn.Linear(sizes[i], sizes[i + 1]))
@@ -59,12 +70,38 @@ def to_game(net, sizes, meta):
 SELF_VEL = [2, 3]          # the controlled player's own speed: it gives away the key already held ("keep going" shortcut)
 
 
+def ensemble(nets, sizes):
+    """k nets of the same shape as ONE game model that outputs their mean logits: the hidden layers side by side (the first
+    layer stacked, the deeper ones block-diagonal), the output layer the average of theirs. Same forward pass, k times wider."""
+    k = len(nets)
+    lin = [[l for l in n if isinstance(l, nn.Linear)] for n in nets]
+    ws, bs = [], []
+    for j in range(len(sizes) - 1):
+        W = [l[j].weight.detach().numpy() for l in lin]
+        B = [l[j].bias.detach().numpy() for l in lin]
+        if j == 0:
+            w, b = np.concatenate(W, 0), np.concatenate(B)
+        elif j < len(sizes) - 2:
+            w = np.zeros((sum(x.shape[0] for x in W), sum(x.shape[1] for x in W)), np.float32)
+            r = c = 0
+            for x in W:
+                w[r:r + x.shape[0], c:c + x.shape[1]] = x
+                r, c = r + x.shape[0], c + x.shape[1]
+            b = np.concatenate(B)
+        else:
+            w, b = np.concatenate(W, 1) / k, np.mean(B, 0)
+        ws.append(w.astype(np.float32).reshape(-1).tolist())
+        bs.append(b.astype(np.float32).tolist())
+    big = [sizes[0]] + [s * k for s in sizes[1:-1]] + [sizes[-1]]
+    return {"sizes": big, "W": ws, "B": bs, "kick_bias": 0.0}
+
+
 def save_agent(net, sizes, path):
     """A PPO start (rl/selfplay.py --start, load_padded): rl.agent.Agent with this net as its actor (same layers, [46, h, h, 10],
     obs "team") and a fresh critic. Only for the "mlp" model."""
     from rl.agent import Agent
-    if len(sizes) != 4:
-        raise SystemExit("--save_pt needs --model mlp (the RL nets' shape)")
+    if len(sizes) != 4 or sizes[0] != dataset.N_OBS:
+        raise SystemExit("--save_pt needs --model mlp with 2 hidden layers on the 46 numbers (the RL nets' shape)")
     agent = Agent(sizes[0], sizes[1], obs_name="team")
     agent.actor.load_state_dict(net.state_dict())
     torch.save(agent.state_dict(), path)
@@ -87,7 +124,7 @@ def fit(train, val, a, seed=0):
     if a.mirror:
         Xm, mm, km = dataset.mirror(X, m, k)
         X, m, k = np.concatenate([X, Xm]), np.concatenate([m, mm]), np.concatenate([k, km])
-    net, sizes = build(a.model, a.hidden)
+    net, sizes = build(a.model, a.hidden, X.shape[1], a.layers)
     opt = torch.optim.Adam(net.parameters(), lr=a.lr, weight_decay=a.wd)
     Xt, mt, kt = torch.from_numpy(X), torch.from_numpy(m), torch.from_numpy(k)
     best, best_state, bad = float("inf"), None, 0
@@ -146,6 +183,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", choices=["linear", "mlp"], default="mlp")
     ap.add_argument("--hidden", type=int, default=128)
+    ap.add_argument("--layers", type=int, default=2, help="hidden layers of the mlp")
+    ap.add_argument("--obs", choices=["team", "rank"], default="team", help="rank: the 46 numbers + 10 ranks (a 56-input net)")
+    ap.add_argument("--smooth", type=int, default=0, help="label = the most frequent move of the next K decisions (0/1: the move itself)")
+    ap.add_argument("--outcome", choices=["won", "not_lost"], default=None, help="only matches the user won / did not lose")
+    ap.add_argument("--ensemble", action="store_true", help="the saved model is the fold models averaged (one wider net), not a final fit")
     ap.add_argument("--lag", type=int, default=3, help="decisions between the picture and the key (30 per second)")
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--patience", type=int, default=6)
@@ -161,10 +203,10 @@ def main():
     ap.add_argument("--name", required=True)
     a = ap.parse_args()
     t0 = time.time()
-    d = dataset.load(lag=a.lag, control=a.control)
+    d = dataset.load(lag=a.lag, control=a.control, obs=a.obs, smooth=a.smooth, outcome=a.outcome)
     n_m = len(d["names"])
     print("%d matches, %d rows, lag %d (%.0f ms)" % (n_m, len(d["move"]), a.lag, a.lag * 1000 / 30), flush=True)
-    folds, epochs = [], []
+    folds, epochs, fold_nets = [], [], []
     if n_m >= 2:
         k = min(a.folds, n_m)                           # groups of whole matches (shuffled, fixed seed)
         order = np.random.RandomState(0).permutation(n_m)
@@ -173,7 +215,8 @@ def main():
             name = d["names"][held[0]] if len(held) == 1 else "%d matches (fold %d/%d)" % (len(held), i + 1, k)
             sel = np.isin(d["match"], held)
             tr, va = dataset.subset(d, ~sel), dataset.subset(d, sel)
-            net, _ = fit(tr, va, a)
+            net, sizes = fit(tr, va, a, seed=i)
+            fold_nets.append(net)
             s = {"held_out": name, **score(net, va), **{"baseline_" + k: v for k, v in baselines(va).items()}, "epochs": net.epochs_run}
             folds.append(s)
             epochs.append(net.epochs_run)
@@ -182,19 +225,25 @@ def main():
     # final model on every match, for as many epochs as the held-out runs needed
     a_final = argparse.Namespace(**vars(a))
     a_final.epochs = int(np.median(epochs)) if epochs else a.epochs
-    net, sizes = fit(d, None, a_final)
+    if a.ensemble and fold_nets:
+        game = ensemble(fold_nets, sizes)
+        net = None
+    else:
+        net, sizes = fit(d, None, a_final)
+        game = None
     pooled = None
     if folds:
         w = np.array([f["rows"] for f in folds], float)
         pooled = {k: float(np.average([f[k] for f in folds], weights=w)) for k in folds[0] if isinstance(folds[0][k], float)}
-    meta = {"name": a.name, "model": a.model, "hide_self_vel": a.hide_self_vel, "hidden": a.hidden if a.model == "mlp" else 0, "lag": a.lag, "mirror": a.mirror,
+    meta = {"name": a.name, "model": a.model, "hide_self_vel": a.hide_self_vel, "hidden": a.hidden if a.model == "mlp" else 0, "layers": a.layers,
+            "obs": a.obs, "smooth": a.smooth, "outcome": a.outcome, "ensemble": len(fold_nets) if a.ensemble else 0, "lag": a.lag, "mirror": a.mirror,
             "matches": d["names"], "rows": int(len(d["move"])), "epochs": a_final.epochs, "trained": time.strftime("%Y-%m-%dT%H:%M:%S")}
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, a.name + ".json"), "w") as f:
-        json.dump(to_game(net, sizes, meta), f)
+        json.dump({**game, "imitation": meta} if game else to_game(net, sizes, meta), f)
     with open(os.path.join(OUT, a.name + ".metrics.json"), "w") as f:
-        json.dump({"meta": meta, "folds": folds, "pooled": pooled, "train": score(net, d)}, f, indent=1)
-    if a.save_pt:
+        json.dump({"meta": meta, "folds": folds, "pooled": pooled, "train": score(net, d) if net is not None else None}, f, indent=1)
+    if a.save_pt and net is not None:
         save_agent(net, sizes, os.path.join(OUT, a.name + ".pt"))
     if pooled:
         print("pooled held-out: move acc %.3f  top-2 %.3f  nll %.3f  kick F1 %.2f | baselines: most common %.3f, run at ball %.3f" % (
