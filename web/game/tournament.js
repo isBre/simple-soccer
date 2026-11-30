@@ -1,5 +1,5 @@
 // The Game (web/game.js has the overview): new tournament and the tournament hub.
-import { $, CHEV, CONTROLS, G, api, btn, card, eloText, esc, go, header, leagueTeams, loadT, mount, overlay, pitchOf, playerLink, playsText, prefs, savePrefs, saveT, shell, table, teamCell, view } from "./core.js";
+import { $, CHEV, CONTROLS, G, api, fillArt, btn, card, eloText, esc, go, header, leagueTeams, loadT, mount, overlay, pitchOf, playerLink, playsText, prefs, savePrefs, saveT, shell, table, teamCell, view } from "./core.js";
 import { match, play } from "./match.js";
 import { menu } from "./menu.js";
 import { SIZES, drawReel, listPick, playControls, prefIdx, seg, youPill } from "./quick.js";
@@ -115,7 +115,7 @@ export function renderHub(t, vw) {
   for (const b of v.querySelectorAll("[data-tab]")) { b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = () => tab(Number(b.dataset.tab)); }
   const body = $("#h-body", v);
   body.innerHTML = G.tab === 1 ? tablesTab(t, vw) : G.tab === 2 ? resultsTab(t) : G.tab === 3 ? playersTab(t, vw) : matchDayTab(t, vw);
-  Draw.fillLogos(body, G.byId);
+  fillArt(body);
   if (G.tab === 0) {
     const opts = $("#h-opts", v);
     if (opts && vw.user_fixture !== null) { const pc = playControls(); opts.append(...pc.els); pc.sync(); }

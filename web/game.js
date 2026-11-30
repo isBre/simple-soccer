@@ -2,8 +2,8 @@
 // tournaments, match report) are drawn here and the match itself is played by the Python match core on the server: web/backend/session.py streams
 // every tick over a WebSocket, this page draws it and sends the keyboard (or a controller, game/pad.js) back. Local multiplayer:
 // the quick match asks who plays where (game/sides.js) when a controller is connected; each device then moves its own person.
-// Routes: #/game · #/game/quick · #/game/puzzle · #/game/teams[/<id>] · #/game/players[/<id>] · #/game/build[/<team id>[/copy]]
-//         · #/game/rankings[/<size>]
+// Routes: #/game · #/game/quick · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /size/<size>]
+//         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
 //         · #/game/tournament/new · #/game/tournament · #/game/match · #/game/report
 //         · #/game/sounds (every sound and song on its own button; not linked)
 // Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab; menu clicks, the two sound
@@ -20,11 +20,10 @@ import { puzzlePage } from "./game/puzzle.js";
 import { builder } from "./game/builder.js";
 import { playerPage, playersList } from "./game/players.js";
 import { teamSelect } from "./game/quick.js";
-import { rankingsPage } from "./game/rankings.js";
 import { drawMatch, onGoal } from "./game/render.js";
 import { report } from "./game/report.js";
 import { soundsPage } from "./game/sounds.js";
-import { teams } from "./game/teams.js";
+import { teamRanking, teams } from "./game/teams.js";
 import { tourHub, tourNew } from "./game/tournament.js";
 
 // ---------- entry (called by the Lab's router for every #/game/... route) ----------
@@ -42,10 +41,12 @@ async function show(parts) {
   if (a === "sounds") return soundsPage();
   if (a === "quick") return teamSelect();
   if (a === "puzzle") return puzzlePage();
+  if (a === "teams" && b === "ranking") return teamRanking(Number(parts[2]));
   if (a === "teams") return teams(b ? decodeURIComponent(b) : "");
+  if (a === "players" && b === "size") return playersList(Number(parts[2]));
   if (a === "players") return b ? playerPage(decodeURIComponent(b)) : playersList();
   if (a === "build") return builder(b ? decodeURIComponent(b) : "", parts[2] === "copy");
-  if (a === "rankings") return rankingsPage(Number(b) || 5);
+  if (a === "rankings") return playersList(Number(b));
   if (a === "tournament" && b === "new") return tourNew();
   if (a === "tournament") return tourHub();
   if (a === "match" && G.pending) return match(G.pending);

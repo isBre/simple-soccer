@@ -43,7 +43,9 @@ export const leagueTeams = (id) => G.cat.teams.filter((t) => t.league === id);
 export const pitchOf = (id) => G.cat.pitches.find((p) => p.id === id) || G.cat.pitches[0];
 
 // ---------- small components ----------
-export function mount(html) { const v = view(); v.innerHTML = html; Draw.fillLogos(v, G.byId); return v; }
+// crests and faces are drawn on canvases: the placeholders (Draw.logoTag, Draw.faceTag) inside `el` become drawings
+export function fillArt(el) { Draw.fillLogos(el, G.byId); Draw.fillFaces(el, G.playerById, G.byId); return el; }
+export function mount(html) { const v = view(); v.innerHTML = html; return fillArt(v); }
 export const btn = (label, attrs = "", cls = "") => `<button class="g-btn ${cls}" ${attrs}>${label}</button>`;
 export const card = (body, title = "", cls = "", style = "") => `<div class="g-card ${cls}" style="${style}">${title ? `<h2>${esc(title)}</h2>` : ""}${body}</div>`;
 export const header = (title, sub) => `<div><h1 class="g-h1">${esc(title)}</h1>${sub ? `<p class="g-sub">${esc(sub)}</p>` : ""}</div>`;

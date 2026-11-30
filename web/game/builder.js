@@ -1,7 +1,7 @@
 // The Game (web/game.js has the overview): build a team. Five players in order (rule-based and net players can be mixed),
 // colours, kit and crest. There is no tactic: every player plays its own style in any team. Saved on this machine only
 // (POST /api/game/team -> local/my_teams/, web/backend/api.py save_team); the teams of data/teams can be copied, never edited.
-import { $, G, KIND_SHORT, api, catalog, esc, go, mount, prefs, savePrefs, shell, sizesText } from "./core.js";
+import { $, G, KIND_SHORT, fillArt, api, catalog, esc, go, mount, prefs, savePrefs, shell, sizesText } from "./core.js";
 import { badge } from "./players.js";
 
 const SIZES = [1, 2, 3, 4, 5];
@@ -78,6 +78,7 @@ export async function builder(teamId, copy) {
         <button type="button" class="bd-mini" data-up="${i}" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" class="bd-mini" data-down="${i}" title="Move down" ${i === 4 ? "disabled" : ""}>↓</button>
         <button type="button" class="bd-mini" data-clear="${i}" title="Empty the slot" ${p ? "" : "disabled"}>×</button></div>`;
     }).join("");
+    fillArt($("#bd-slots", v));
     $("#bd-slotno", v).textContent = slot + 1;
     // which sizes the team can play, and who takes the pitch at each
     const can = SIZES.filter((n) => fielded(d.lineup, n).length);
@@ -94,6 +95,7 @@ export async function builder(teamId, copy) {
     $("#bd-pool", v).innerHTML = list.map((p) => `<button type="button" class="bd-pick${d.lineup[slot] === p.id ? " on" : ""}" data-p="${esc(p.id)}" title="${esc(p.description)}">${badge(p, 28)}
       <span class="n">${esc(p.name)}<small>${esc(KIND_SHORT[p.kind])}${p.skill != null ? " " + p.skill : ""}${p.plays ? " · " + esc(p.plays) : ""}${p.sizes.length < 5 ? " · 5v5 only" : ""}</small></span>
       <a class="bd-info" href="#/game/players/${encodeURIComponent(p.id)}" title="About ${esc(p.name)}" tabindex="-1">i</a></button>`).join("") || '<p class="gh-empty">No player matches.</p>';
+    fillArt($("#bd-pool", v));
   }
   const err = (msg) => { const e = $("#bd-err", v); e.hidden = !msg; e.textContent = msg || ""; };
 

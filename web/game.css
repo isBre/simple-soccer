@@ -420,10 +420,92 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 /* ---------- players (web/game/players.js) and the team builder (web/game/builder.js) ---------- */
 .pl-link { color: inherit; text-decoration: none; border-bottom: 1px dotted color-mix(in srgb, var(--g-text) 40%, transparent); }
 .pl-link:hover { color: var(--g-accent); border-bottom-color: var(--g-accent); }
-.pl-badge { --bc: #888; flex: none; display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; letter-spacing: .02em; color: #fff;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--bc) 70%, #fff), var(--bc) 60%, color-mix(in srgb, var(--bc) 60%, #000)); vertical-align: middle; }
-.pl-badge.empty { background: none; border: 2px dashed var(--g-panel3); }
-.pl-hero .pl-badge { box-shadow: 0 8px 30px color-mix(in srgb, var(--bc) 35%, transparent); }
+/* faces (web/draw.js face): a rounded square like a sticker */
+.g-face-slot { display: inline-block; vertical-align: middle; flex: none; }
+.pl-face { flex: none; border-radius: 22%; vertical-align: middle; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .35); }
+.pl-face.empty, .pl-badge.empty { display: inline-block; background: none; border: 2px dashed var(--g-panel3); border-radius: 22%; box-shadow: none; }
+.pl-sub { display: block; font-size: 12px; color: var(--g-muted); margin-top: 2px; }
+.g-table th.sortable { cursor: pointer; user-select: none; }
+.g-table th.sortable:hover { color: var(--g-text); }
+.rk-elo { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.rk-elo b { font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.rk-elo small { color: var(--g-muted); font-size: 12px; }
+.rk-elo em { font-style: normal; font-size: 11px; color: var(--g-muted); border: 1px solid var(--g-line); border-radius: 4px; padding: 0 4px; }
+.gt-rank { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; margin-bottom: 10px; border-radius: 10px; background: var(--g-panel2);
+  color: var(--g-text); text-decoration: none; font-weight: 600; }
+.gt-rank span { color: var(--g-accent); font-weight: 600; font-size: 13px; }
+.gt-rank:hover, .gt-rank:focus-visible { background: var(--g-panel3); }
+
+/* one player: the sticker card on the left, the rest on the right */
+.pl-page { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 8px; }
+.pl-left { position: sticky; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pl-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pl-buildbtn { font-size: 14px; }
+.pl-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.pl-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--g-panel); color: var(--g-text); text-decoration: none;
+  border: 2px solid transparent; }
+.pl-tile:hover, .pl-tile:focus-visible { background: var(--g-panel2); }
+.pl-tile.on { border-color: var(--g-accent); }
+.pl-tile.off { opacity: .45; }
+.pl-tile small { font-size: 12px; color: var(--g-muted); font-weight: 600; letter-spacing: .04em; }
+.pl-tile b { font-size: 34px; line-height: 1.05; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pl-tile b.none { color: var(--g-muted); }
+.pl-tile span { font-size: 12px; color: var(--g-muted); }
+.pl-run { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 12px; text-decoration: none; color: var(--g-text);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--g-good) 26%, var(--g-panel)), var(--g-panel) 70%); border: 1px solid color-mix(in srgb, var(--g-good) 45%, transparent); }
+.pl-run small { display: block; font-size: 12px; color: var(--g-muted); }
+.pl-run b { font-size: 20px; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
+.pl-run .go { font-weight: 700; color: var(--g-good); white-space: nowrap; }
+.pl-run:hover .go, .pl-run:focus-visible .go { text-decoration: underline; }
+.pl-notes { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--g-muted); font-style: italic; }
+@media (max-width: 860px) {
+  .pl-page { grid-template-columns: 1fr; }
+  .pl-left { position: static; }
+  .pl-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pl-tile b { font-size: 26px; }
+}
+
+/* the sticker card (Panini style): a frame in the team's colours, a big Elo, the face, a name banner */
+.pc { --c1: #e56e56; --c2: #ffffff; --fx: 30%; --fy: 20%; position: relative; width: 300px; aspect-ratio: 5 / 7; border-radius: 18px; padding: 10px; flex: none;
+  background: linear-gradient(150deg, var(--c1), color-mix(in srgb, var(--c1) 55%, #000)); box-shadow: 0 18px 40px rgba(0, 0, 0, .45), inset 0 0 0 2px rgba(255, 255, 255, .25);
+  transition: transform .15s ease-out; transform-style: preserve-3d; }
+.pc-in { position: relative; height: 100%; border-radius: 11px; overflow: hidden; display: flex; flex-direction: column;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c2) 85%, #fff) 0%, color-mix(in srgb, var(--c2) 60%, var(--c1)) 100%); border: 3px solid rgba(255, 255, 255, .9); }
+.pc-foil { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; mix-blend-mode: overlay; opacity: .55;
+  background: radial-gradient(circle at var(--fx) var(--fy), rgba(255, 255, 255, .7), transparent 45%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 14px, rgba(255, 255, 255, .12) 14px 16px); }
+.pc-top { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 12px; }
+.pc-elo { display: flex; flex-direction: column; align-items: center; line-height: 1; padding: 8px 10px 7px; border-radius: 10px; background: rgba(10, 14, 20, .82); color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
+.pc-elo b { font-size: 46px; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--g-accent); }
+.pc-elo b.new { font-size: 28px; padding: 6px 0 2px; }
+.pc-elo small { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; margin-top: 4px; }
+.pc-elo i { font-style: normal; font-size: 11px; opacity: .7; margin-top: 2px; }
+.pc-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 130px; padding: 5px 9px; border-radius: 99px; background: rgba(10, 14, 20, .82); color: #fff;
+  font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; text-align: right; }
+.pc-face { flex: 1; display: grid; place-items: end center; overflow: hidden; }
+.pc-face canvas { display: block; width: 100% !important; height: auto !important; aspect-ratio: 1; }
+.pc-name { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; padding: 6px 10px 5px; margin-top: -4px;
+  background: var(--c1); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); border-top: 3px solid rgba(255, 255, 255, .9); }
+.pc-name span { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }
+.pc-name b { font-size: 24px; font-weight: 900; letter-spacing: .03em; text-transform: uppercase; line-height: 1.05; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-foot { display: flex; align-items: center; justify-content: space-around; gap: 8px; padding: 7px 10px 9px; background: rgba(10, 14, 20, .85); color: #fff; }
+.pc-foot span { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.pc-foot small { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; opacity: .65; }
+.pc-foot b { font-size: 14px; font-weight: 800; }
+.pc-crest { flex-direction: row !important; }
+.pc.small { width: 170px; border-radius: 12px; padding: 6px; }
+.pc.small .pc-in { border-width: 2px; border-radius: 8px; }
+.pc.small .pc-foil { border-radius: 12px; }
+.pc.small .pc-top { padding: 6px; }
+.pc.small .pc-elo { padding: 5px 7px; border-radius: 7px; }
+.pc.small .pc-elo b { font-size: 26px; }
+.pc.small .pc-elo small { font-size: 8px; }
+.pc.small .pc-tag { font-size: 8.5px; padding: 3px 6px; }
+.pc.small .pc-name b { font-size: 15px; }
+.pc.small .pc-name span { font-size: 9px; }
+.pc.small .pc-foot { padding: 4px 6px 6px; }
+.pc.small .pc-foot b { font-size: 11px; }
 .pl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0; }
 .pl-seg { display: inline-flex; flex-wrap: wrap; background: var(--g-panel); border-radius: 8px; padding: 3px; gap: 2px; }
 .pl-seg button { font: inherit; font-size: 13.5px; border: 0; border-radius: 6px; background: none; color: var(--g-muted); padding: 6px 11px; cursor: pointer; }
