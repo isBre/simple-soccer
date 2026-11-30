@@ -1,0 +1,14 @@
+{
+ "id": "astrid_wolff",
+ "name": "Astrid Wolff",
+ "kind": "net",
+ "model": "models/il_big.json",
+ "league": "il",
+ "description": "Imitation of the user's own play (il/train.py, 132 recorded 5v5 matches, keys 200 ms after the picture). Technique: a big net (512-512-512), the most capacity of the family. Provisional team Elo of five copies 1414 [1332-1495] vs 10 rule / RL teams (il/quick_eval.py, 2026-11-30).",
+ "origin": {
+  "made": "2026-11-30",
+  "lab": true,
+  "checkpoint": "il_big",
+  "source": "il/train.py v_big"
+ }
+}

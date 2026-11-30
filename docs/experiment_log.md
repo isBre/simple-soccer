@@ -687,3 +687,31 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   2. `human_anchor`: from `team46_long.pt`, constant KL 0.1 to `human_bc`: a strong net pulled towards the user's style.
 - To compare: the players' pickup Elo and goals against Johan Seidel and team46_long's player; the style (direction changes/s, kick
   rate) against the user's on the Dataset page.
+
+### Note 2026-11-30 23:00: imitation techniques, the Imitation Learning League gets seven players (user: "try different imitation learning techniques and populate a bit players")
+- The league itself (22:15): a player's `league` is `rules`, `rl` or `il` (a net is `rl` unless its file says `il`); the game lists the
+  Imitation Learning League, the Lab's ranking has an IL chip. Teams: Imitation Team (five Johan Seidels), Imitation All-Stars (the five
+  best IL players). Johan Seidel's file changed, so he was placed again: 1641 [1441-1839] (first placement 1474 [1279-1669], same
+  net: placement noise). Imitation Team 1353 [1220-1485] on the team scale, 32 games.
+- Techniques (`il/train.py`, all at lag 6, 132 5v5 matches); provisional team Elo of five copies vs 10 rule / RL teams, 100 games each:
+
+  | technique | move acc | T 1 | T 0.5 | changes/s (T 1 / 0.5) | player |
+  |---|---|---|---|---|---|
+  | baseline MLP 128-128 | 0.500 | 1433 [1352-1515] | | 15.1 | Johan Seidel |
+  | wider and deeper, 256-256-256 | 0.499 | 1502 [1421-1583] | **1532 [1451-1612]** | 13.5 / 5.7 | Einar Bauer (T 0.5) |
+  | + 10 rank inputs (56 inputs) | 0.500 | 1419 [1337-1500] | 1468 [1387-1549] | 15.9 / 6.3 | Johan Olsen (T 0.5) |
+  | big, 512-512-512 | 0.490 | 1414 [1332-1495] | 1325 [1239-1410] | 9.8 / 3.3 | Astrid Wolff (T 1) |
+  | smoothed labels (the move held most over 8 decisions) | 0.482 | 1408 [1326-1490] | | 15.9 | Karin Wolff |
+  | ensemble of the 5 fold nets, folded into one | 0.503 | 1291 [1203-1379] | 1330 [1245-1416] | 17.0 / 6.1 | Bastian Berger (T 1) |
+  | only the matches the user won (69) | 0.480 | 1285 [1197-1374] | | 15.7 | Erik Moller |
+  | wide + ranks | 0.496 | 1383 [1300-1466] | 1419 [1337-1500] | 12.8 / 5.6 | |
+  | logistic regression | 0.430 | 700 [424-976], 0-1-99 | | 22.3 | (not a player) |
+
+  - Offline accuracy is flat (0.48-0.50 for every MLP) and does not rank them; matches do.
+  - The jitter (13-17 direction changes per second, the user ~3) comes from sampling at T 1, not from the labels: smoothing did
+    not lower it, T 0.5 did (5.6-6.3) and helped the stronger nets. T 0.25 is too passive (1352-1398).
+  - The ensemble's averaged logits are flatter, so it samples more randomly; filtering to won matches halves the data and costs more than
+    it gains.
+  - A lower temperature is baked into a model (the 9 move rows of the output layer divided by T), since the game samples at the match's
+    temperature.
+- Placement of the six new players (pickups until ±200) and team matches for the All-Stars are running (`logs/place_il2.log`).

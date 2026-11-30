@@ -1,0 +1,14 @@
+{
+ "id": "erik_moller",
+ "name": "Erik Moller",
+ "kind": "net",
+ "model": "models/il_won_only.json",
+ "league": "il",
+ "description": "Imitation of the user's own play (il/train.py, 69 recorded 5v5 matches, keys 200 ms after the picture). Technique: filtered imitation: trained only on the matches the user won (69 of 132), the good games only. Provisional team Elo of five copies 1285 [1197-1374] vs 10 rule / RL teams (il/quick_eval.py, 2026-11-30).",
+ "origin": {
+  "made": "2026-11-30",
+  "lab": true,
+  "checkpoint": "il_won_only",
+  "source": "il/train.py v_won"
+ }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "il_allstars",
+  "name": "Imitation All-Stars",
+  "short": "ILA",
+  "colors": {
+    "primary": "f08a4b",
+    "secondary": "ffffff"
+  },
+  "kit": "band",
+  "logo": {
+    "shape": "shield",
+    "pattern": "chevron",
+    "symbol": "crown",
+    "c1": "f08a4b",
+    "c2": "ffffff",
+    "c3": "1d1d1f"
+  },
+  "lineup": [
+    "einar_bauer",
+    "johan_olsen",
+    "johan_seidel",
+    "astrid_wolff",
+    "karin_wolff"
+  ],
+  "league": "il",
+  "rl_eval": false,
+  "made": "2026-11-30"
+}
