@@ -134,7 +134,7 @@ def _build():
             continue
         eid = "player:" + p.id
         files = [p.path] + ([p.model_path] if p.kind == "net" else [])
-        e = Entry(eid, "player", p.name, "rl" if p.kind == "net" else "rules", None, file_sha(*files), p.kind, p.model or None)
+        e = Entry(eid, "player", p.name, p.league, None, file_sha(*files), p.kind, p.model or None)
         e.players = [p]
         e.team = _solo_team(eid, p.name, [p] * 5)          # only to ask which sizes it can play
         entries[eid] = e

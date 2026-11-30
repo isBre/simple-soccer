@@ -17,6 +17,7 @@ import json
 import os
 
 KINDS = ("rules", "net")
+LEAGUES = ("rules", "rl", "il")   # how a player was made: handmade rules, reinforcement learning, imitation learning (the user's play)
 DEFAULT_SKILL = 70
 
 
@@ -47,6 +48,9 @@ class PlayerDef:
         self.description = str(d.get("description", ""))
         self.origin = d.get("origin", {})                # how it was made (nets: run, recipe, start net, date, rating)
         self.hidden = bool(d.get("hidden", False))       # kept for old matches, not offered in the game
+        self.league = str(d.get("league") or ("rl" if self.kind == "net" else "rules"))   # nets: "rl" unless set ("il": imitation)
+        if self.league not in LEAGUES or (self.kind == "rules") != (self.league == "rules"):
+            raise ValueError("player %s: league %r does not fit kind %r" % (self.id, self.league, self.kind))
         self._root = root
         self.path = player_file(root, {**d, "id": self.id})   # its file (the loader checks the file it came from is this one)
         self._n_in = None
@@ -78,4 +82,4 @@ class PlayerDef:
     def to_dict(self):
         return {"id": self.id, "name": self.name, "kind": self.kind, "algorithm": self.algorithm, "settings": self.settings, "skill": self.skill,
                 "model": self.model, "description": self.description, "origin": self.origin, "sizes": self.sizes(),
-                "hidden": self.hidden}
+                "hidden": self.hidden, "league": self.league}

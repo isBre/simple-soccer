@@ -1,0 +1,28 @@
+{
+  "id": "il_team",
+  "name": "Imitation Team",
+  "short": "IL1",
+  "colors": {
+    "primary": "d76a24",
+    "secondary": "1d1d1f"
+  },
+  "kit": "solid",
+  "logo": {
+    "shape": "circle",
+    "pattern": "stripes",
+    "symbol": "star",
+    "c1": "d76a24",
+    "c2": "1d1d1f",
+    "c3": "ffffff"
+  },
+  "lineup": [
+    "johan_seidel",
+    "johan_seidel",
+    "johan_seidel",
+    "johan_seidel",
+    "johan_seidel"
+  ],
+  "league": "il",
+  "rl_eval": false,
+  "made": "2026-11-30"
+}

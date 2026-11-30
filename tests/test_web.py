@@ -167,7 +167,7 @@ def main():
 
         cat = json.loads(get(port, "/api/game/catalog")[1])
         players = {p["id"]: p for p in cat["players"]}
-        results.append(check("catalog", len(cat["leagues"]) == 4 and len(cat["teams"]) >= 16 and cat["pitches"]
+        results.append(check("catalog", len(cat["leagues"]) == 5 and len(cat["teams"]) >= 16 and cat["pitches"]
                              and len(players) >= 30 and all(i in players for t in cat["teams"] for i in t["lineup"]),
                              "%d teams, %d players, %d pitches" % (len(cat["teams"]), len(players), len(cat["pitches"]))))
         # teams are line-ups of players: a mixed team plays every size its players can, a team of 5v5 nets only 5v5

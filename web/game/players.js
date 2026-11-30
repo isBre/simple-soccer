@@ -5,8 +5,9 @@
 // One player (#/game/players/<id>) is a card in the style of a sticker album: face, Elo, archetype, then how it plays and was made.
 import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell, sizesText, table } from "./core.js";
 
-const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"]];       // lab: nets made from the Lab's runs (origin.lab)
-const isLab = (p) => p.kind === "net" && !!(p.origin || {}).lab;
+const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"], ["il", "Imitation"]];   // lab: nets made from the Lab's runs (origin.lab); il: imitation of the user's play
+const isIL = (p) => p.league === "il";
+const isLab = (p) => p.kind === "net" && !!(p.origin || {}).lab && !isIL(p);
 export const SIZES = [1, 2, 3, 4, 5];
 const state = { kind: "", q: "", sort: { key: "rank", dir: 1 } };
 
@@ -86,7 +87,7 @@ export async function playersList(size) {
   const paint = () => {
     for (const b of v.querySelectorAll("#pl-kind button")) b.classList.toggle("on", b.dataset.k === state.kind);
     const q = state.q.trim().toLowerCase();
-    const rows = sortRows(all.filter(({ p }) => (!state.kind || (state.kind === "lab" ? isLab(p) : p.kind === state.kind && !(state.kind === "net" && isLab(p))))
+    const rows = sortRows(all.filter(({ p }) => (!state.kind || (state.kind === "lab" ? isLab(p) : state.kind === "il" ? isIL(p) : p.kind === state.kind && !(state.kind === "net" && (isLab(p) || isIL(p)))))
       && (!q || (p.name + " " + p.plays + " " + p.kind_label).toLowerCase().includes(q))), state.sort);
     const host = $("#pl-table", v);
     if (!rows.length) { host.innerHTML = '<p class="gh-empty">No player matches.</p>'; return; }

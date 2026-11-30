@@ -10,7 +10,7 @@ so it works even when the dashboard is down. Every command prints one JSON objec
   python3 lab/lab.py compare A B [--kind full] [--group league|greedy|h2h]   paired difference, z, p, MDE, verdict (same protocol only)
   python3 lab/lab.py ablation [--kind full]          every run vs its reference, Holm-corrected over the batch
   python3 lab/lab.py events [--since 2026-11-16T20:00]   runs started/resumed/finished, evaluations, reboots
-  python3 lab/lab.py ranking [--size 5] [--league rl]  ratings of one size (elo/, this machine): players (in random sides) and teams, 95% intervals
+  python3 lab/lab.py ranking [--size 5] [--league rl|il]  ratings of one size (elo/, this machine): players (in random sides) and teams, 95% intervals
   python3 lab/lab.py players [sync [--yes]]          every run is a player: who is whose; sync = the backfill (lab/players.py)
   python3 lab/lab.py estimates [--run NAME]          estimated Elo of the checkpoints during training (lab/ladder.py estimate)
   python3 lab/lab.py queue list | validate F | add F [--position N] | cancel NAME | move NAME N
@@ -566,7 +566,7 @@ def parser():
     p.add_argument("--run")
     p.add_argument("--matches", action="store_true", help="with the match list of each estimate")
     p = sub.add_parser("ranking")
-    p.add_argument("--league", help="rules | rl | mixed | mine")
+    p.add_argument("--league", help="rules | rl | il | mixed | mine")
     p.add_argument("--size", type=int, default=5, help="team size 1-5 (default 5)")
     p = sub.add_parser("players", help="players [sync [--yes]]: every run's player (sync: the backfill)")
     p.add_argument("action", nargs="?", choices=["list", "sync"], default="list")

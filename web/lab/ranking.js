@@ -3,9 +3,9 @@
 // finished run is a net player, linked to its run) and teams (their own Elo, from team matches only).
 "use strict";
 
-const LEAGUES = [["all", "All leagues"], ["rules", "Rule based"], ["rl", "Reinforcement learning"], ["mixed", "Mixed"], ["mine", "My teams"]];
-const LEAGUE_COLOR = { rules: "--c5", rl: "--c1", mixed: "--c3", mine: "--c4" };
-const LEAGUE_SHORT = { rules: "Rules", rl: "RL", mixed: "Mixed", mine: "Mine" };
+const LEAGUES = [["all", "All leagues"], ["rules", "Rule based"], ["rl", "Reinforcement learning"], ["il", "Imitation learning"], ["mixed", "Mixed"], ["mine", "My teams"]];
+const LEAGUE_COLOR = { rules: "--c5", rl: "--c1", il: "--c2", mixed: "--c3", mine: "--c4" };
+const LEAGUE_SHORT = { rules: "Rules", rl: "RL", il: "IL", mixed: "Mixed", mine: "Mine" };
 const WHAT = [["player", "Players", "Player"], ["team", "Teams", "Team"]];
 const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false, sort: { key: "rank", dir: 1 } };
 // the sortable columns: the value a row is sorted by (null sorts last either way) and the first direction of a click (1 up, -1 down)

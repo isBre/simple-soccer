@@ -103,8 +103,9 @@ Every player has the same body (speed, kick, size); the skill only sets a rule-b
 | Shadow | marks the most dangerous opponent goal-side and cuts out passes meant for that player |
 
 A **team** is an identity (name, colours, kit, crest) and a **line-up** of 5 players in order; a match of N per side fields the
-first N who can play that size. Line-ups may mix rule-based and net players. There are four leagues: the **Rule Based League** (16
-teams), the **Reinforcement Learning League** (RL Team 1-5 and Net Lab), the **Mixed League** (10 teams) and **My Teams**.
+first N who can play that size. Line-ups may mix rule-based and net players. There are five leagues: the **Rule Based League** (16
+teams), the **Reinforcement Learning League** (RL Team 1-5 and Net Lab), the **Imitation Learning League** (nets trained on the
+user's own recorded play, `il/`: Imitation Team), the **Mixed League** (10 teams) and **My Teams**.
 
 **Fair information.** Every player decides from the same **public view** (`soccer/core/view.py`): what a spectator could see (the
 ball, every player as an anonymous body, the last 32 ticks, clock, score, kickoff, last touch, the pitch and the physics), plus
@@ -161,9 +162,10 @@ code now behaves differently; if that is intended, re-record with `--update` and
 
 - Pitch: `data/pitches/<id>.json` (copy `classic.json`).
 - Player: `data/players/rules/<archetype>/<id>.json` (rule-based: `algorithm`, `settings`, `skill`) or `data/players/nets/<id>.json`
-  (a net: `model`, a game-model JSON), plus `name`, `description` and `origin`. `python3 rl/export_team.py` turns a training
+  (a net: `model`, a game-model JSON, and `league`: `rl` by default, `il` for an imitation of the user's play), plus `name`,
+  `description` and `origin`. `python3 rl/export_team.py` turns a training
   checkpoint into a net player (and, with `--team`, a team).
-- Team: `data/teams/<id>.json`: name, short name, colours, kit, crest, `lineup` (5 player ids) and `league` (`rules`, `rl` or
+- Team: `data/teams/<id>.json`: name, short name, colours, kit, crest, `lineup` (5 player ids) and `league` (`rules`, `rl`, `il` or
   `mixed`). Re-run `python3 tools/team_profiles.py` afterwards for its play-style sentence.
 - Archetype: a new file in `soccer/ai/rules/` (a `RuleAgent` subclass with `NAME`, `DESCRIPTION`, `SETTINGS` and its own
   `choose` / `off_ball` / `wants_ball`), registered in `soccer/ai/rules/__init__.py` `ALGORITHMS`, with a check in

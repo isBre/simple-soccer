@@ -27,6 +27,7 @@ from elo.roster import file_sha
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 
 LEAGUES = [{"id": "rules", "name": "Rule Based League"}, {"id": "rl", "name": "Reinforcement Learning League"},
+           {"id": "il", "name": "Imitation Learning League"},
            {"id": "mixed", "name": "Mixed League"}, {"id": sd.MY_LEAGUE, "name": "My Teams"}]
 # what a team built in the game can be made of (web/draw.js draws every one of them)
 KITS = ("solid", "stripes", "halves", "hoops", "band", "chevron")
@@ -204,7 +205,7 @@ def player_info(p, elo=None):
     """A player for the page: who it is, what drives it, how it was made, the sizes it can play."""
     from soccer.ai.rules import ALGORITHMS
     alg = ALGORITHMS.get(p.algorithm) if p.kind == "rules" else None
-    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": KIND_LABEL.get(p.kind, p.kind), "skill": p.skill if p.kind != "net" else None,
+    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": KIND_LABEL.get(p.kind, p.kind), "league": p.league, "skill": p.skill if p.kind != "net" else None,
             "algorithm": p.algorithm if alg else "", "plays": alg.NAME if alg else "",
             "settings": {k: p.settings.get(k, d) for k, (d, _) in alg.SETTINGS.items()} if alg else {}, "description": p.description,
             "origin": p.origin, "sizes": p.sizes(),
