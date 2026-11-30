@@ -133,21 +133,87 @@ def team_colors(team):
     return [_hex(c.get("primary"), "e56e56"), _hex(c.get("secondary"), "ffffff")]
 
 
+# How much of the shirt the second colour covers, per pattern, as web/draw.js kit() paints it on the disc (keep the two in step;
+# "chevron" is not painted there, so it shows the first colour only).
+KIT_SHARE = {"solid": 0.0, "chevron": 0.0, "stripes": 0.4102, "hoops": 0.4102, "halves": 0.5, "band": 0.3762}
+WHITE, BLACK = "f2f2f2", "1d1d1f"
+KIT_CONTRAST = 26.0                # the least kit_contrast (CIEDE2000 units) at which two kits are told apart at a glance
+
+
+def _lab(h):
+    """"rrggbb" -> CIE L*a*b* (D65)."""
+    def lin(c):
+        c = int(h[c:c + 2], 16) / 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = lin(0), lin(2), lin(4)
+    xyz = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b, \
+          (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    f = [t ** (1.0 / 3.0) if t > 216.0 / 24389.0 else (24389.0 / 27.0 * t + 16.0) / 116.0 for t in xyz]
+    return 116.0 * f[1] - 16.0, 500.0 * (f[0] - f[1]), 200.0 * (f[1] - f[2])
+
+
+def color_diff(x, y):
+    """CIEDE2000 colour difference of two "rrggbb" colours (0 = the same; about 2 is just noticeable; 100 = black / white)."""
+    import math
+    (l1, a1, b1), (l2, a2, b2) = _lab(x), _lab(y)
+    cm = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2.0
+    g = 0.5 * (1.0 - math.sqrt(cm ** 7 / (cm ** 7 + 25.0 ** 7)))
+    a1, a2 = a1 * (1.0 + g), a2 * (1.0 + g)
+    c1, c2 = math.hypot(a1, b1), math.hypot(a2, b2)
+    h1, h2 = math.degrees(math.atan2(b1, a1)) % 360.0, math.degrees(math.atan2(b2, a2)) % 360.0
+    dl, dc = l2 - l1, c2 - c1
+    dh = 0.0 if c1 * c2 == 0 else h2 - h1 - 360.0 if h2 - h1 > 180.0 else h2 - h1 + 360.0 if h2 - h1 < -180.0 else h2 - h1
+    dhh = 2.0 * math.sqrt(c1 * c2) * math.sin(math.radians(dh) / 2.0)
+    lm, cm2 = (l1 + l2) / 2.0, (c1 + c2) / 2.0
+    hm = h1 + h2 if c1 * c2 == 0 else (h1 + h2) / 2.0 if abs(h1 - h2) <= 180.0 else (h1 + h2 + 360.0) / 2.0 if h1 + h2 < 360.0 \
+        else (h1 + h2 - 360.0) / 2.0
+    t = 1.0 - 0.17 * math.cos(math.radians(hm - 30.0)) + 0.24 * math.cos(math.radians(2.0 * hm)) \
+        + 0.32 * math.cos(math.radians(3.0 * hm + 6.0)) - 0.20 * math.cos(math.radians(4.0 * hm - 63.0))
+    sl = 1.0 + 0.015 * (lm - 50.0) ** 2 / math.sqrt(20.0 + (lm - 50.0) ** 2)
+    sc, sh = 1.0 + 0.045 * cm2, 1.0 + 0.015 * cm2 * t
+    rt = -2.0 * math.sqrt(cm2 ** 7 / (cm2 ** 7 + 25.0 ** 7)) * math.sin(math.radians(60.0 * math.exp(-((hm - 275.0) / 25.0) ** 2)))
+    return math.sqrt((dl / sl) ** 2 + (dc / sc) ** 2 + (dhh / sh) ** 2 + rt * (dc / sc) * (dhh / sh))
+
+
+def kit_contrast(kit_a, kit_b, pattern_a="solid", pattern_b="solid"):
+    """How far apart two kits look ([primary, secondary] "rrggbb" + pattern): each shirt is the colours it shows, weighted by the
+    area they cover (KIT_SHARE), and the contrast is the least colour change (CIEDE2000) that turns one shirt into the other (the
+    earth mover's distance of the two). So red-and-black halves against black-and-red halves is 0, red against red-and-white halves
+    is half of red against white."""
+    sa, sb = KIT_SHARE.get(pattern_a, 0.0), KIT_SHARE.get(pattern_b, 0.0)
+    wa, wb = (1.0 - sa, sa), (1.0 - sb, sb)
+    cost = [[color_diff(x, y) for y in kit_b] for x in kit_a]
+    best = None
+    for t in (max(0.0, wb[0] - wa[1]), min(wa[0], wb[0])):      # the flow from a's first colour to b's first: a linear cost, so an end
+        flow = (t, wa[0] - t, wb[0] - t, wa[1] - wb[0] + t)
+        c = flow[0] * cost[0][0] + flow[1] * cost[0][1] + flow[2] * cost[1][0] + flow[3] * cost[1][1]
+        best = c if best is None else min(best, c)
+    return best
+
+
+def kit_choices(team):
+    """The kits a team may wear, in order of preference: its own shirt, the colours swapped, its first colour only, its second colour
+    only, white, black ([[primary, secondary], pattern]; a one-colour shirt is plain)."""
+    p, s = team_colors(team)
+    pattern = str(team.raw.get("kit", "solid"))
+    return [[[p, s], pattern], [[s, p], pattern], [[p, p], "solid"], [[s, s], "solid"], [[WHITE, WHITE], "solid"],
+            [[BLACK, BLACK], "solid"]]
+
+
 def resolve_kits(team_a, team_b):
-    """MatchConfig.resolve_kits: [[primary, secondary] of team A, of team B], "rrggbb". The second team switches to its secondary
-    colour (then to white) when the two primaries look alike, so the teams never look the same."""
-    def rgb(h):
-        return [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
-
-    def dist(x, y):
-        return sum((p - q) ** 2 for p, q in zip(rgb(x), rgb(y))) ** 0.5
-
-    ka, kb = team_colors(team_a), team_colors(team_b)
-    if dist(ka[0], kb[0]) < 0.35:
-        kb = [kb[1], kb[0]]
-        if dist(ka[0], kb[0]) < 0.35:
-            kb = ["e8e8e8", kb[1]]
-    return [ka, kb]
+    """MatchConfig.resolve_kits: [[primary, secondary] of team A, of team B], "rrggbb". Team A wears its own shirt; team B wears the
+    first of kit_choices (own, swapped, first colour, second colour, white, black) that stands KIT_CONTRAST apart from it, or the
+    one that stands furthest apart when none does, so the teams never look the same."""
+    ka, pa = team_colors(team_a), str(team_a.raw.get("kit", "solid"))
+    best, best_c = None, -1.0
+    for kb, pb in kit_choices(team_b):
+        c = kit_contrast(ka, kb, pa, pb)
+        if c >= KIT_CONTRAST:
+            return [ka, kb]
+        if c > best_c:
+            best, best_c = kb, c
+    return [ka, best]
 
 
 _DB = None

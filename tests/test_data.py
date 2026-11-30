@@ -4,6 +4,8 @@
   placement  every player sits in the folder of its kind (rules/<archetype>/, nets/); one in the wrong folder, at the top of
              data/players or with a file name that is not its id stops the loading with the file's name
   my teams   a broken team built in the game (local/my_teams) is skipped, the others still load
+  kits       resolve_kits: every pair of teams wears shirts at least KIT_CONTRAST apart; a team keeps its own when it already is,
+             a team against itself changes, mirrored halves (red / black against black / red) are not taken as different (white)
 
   python3 tests/test_data.py"""
 import os
@@ -11,6 +13,7 @@ import shutil
 import sys
 import tempfile
 
+from soccer.game import data
 from soccer.game.data import Database
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +22,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def check(name, ok, detail=""):
     print("%-10s %s    %s" % (name, "OK" if ok else "FAIL", detail))
     return ok
+
+
+def check_kits(db):
+    class T:
+        def __init__(self, primary, secondary, kit):
+            self.raw = {"colors": {"primary": primary, "secondary": secondary}, "kit": kit}
+
+    def shown(team, kit):                    # the pattern a resolved kit is drawn with (a one-colour shirt is plain)
+        return "solid" if kit[0] == kit[1] else team.raw.get("kit", "solid")
+
+    ts = sorted(db.teams.values(), key=lambda t: t.id)
+    low, own = [], 0
+    for a in ts:
+        for b in ts:
+            if a is not b:
+                ka, kb = data.resolve_kits(a, b)
+                own += kb == data.team_colors(b)
+                if data.kit_contrast(ka, kb, shown(a, ka), shown(b, kb)) < data.KIT_CONTRAST:
+                    low.append("%s-%s" % (a.id, b.id))
+    red, blue = T("d6402f", "1a1a1a", "halves"), T("2f5fd0", "f2f2f2", "solid")
+    mirror = data.resolve_kits(red, T("1a1a1a", "d6402f", "halves"))[1]
+    same = data.resolve_kits(blue, blue)[1]
+    ok = (not low and own > len(ts) * (len(ts) - 1) // 2 and data.resolve_kits(red, blue)[1] == ["2f5fd0", "f2f2f2"]
+          and mirror == [data.WHITE, data.WHITE] and same == ["f2f2f2", "2f5fd0"] and abs(data.color_diff("000000", "ffffff") - 100.0) < 0.01)
+    return check("kits", ok, "%d team pairs, %d keep their own shirt, too close: %s; mirrored halves -> %s, same team -> %s"
+                 % (len(ts) * (len(ts) - 1), own, ", ".join(low) or "none", mirror, same))
 
 
 def main():
@@ -32,6 +61,8 @@ def main():
         results = []
         db = Database(tmp)
         results.append(check("loads", len(db.teams) > 10 and len(db.players) > 10, "%d players, %d teams" % (len(db.players), len(db.teams))))
+
+        results.append(check_kits(db))
 
         bad = os.path.join(tmp, "data", "teams", "zz_broken.json")
         with open(bad, "w") as f:
