@@ -67,7 +67,8 @@ A spec: `{"name": "xga", "start": "out_5v5/ckpt/t48_u100.pt", "updates": 300, "l
 **Curricula** (phase D, rl/README.md "Every team size, with calls"): a spec with `"stages": [{"size": 1, "opp": "none"}, {"size": 1},
 ..., {"size": 5}]` is queued as one run per stage (`<name>_1v0`, `<name>_1v1`, ...), each from the previous stage's best checkpoint
 (`"start": "best:<run>"`; the first `"scratch"`), on the `slots` observation; `"plateau": K` stops a stage after K estimated Elos
-without progress (after `min_updates`). A stage is rated and estimated at its own size.
+without progress (after `min_updates`); `"keep": "last"` makes a stage below 5v5 keep its last checkpoint as its best (default: the
+highest estimated Elo). A stage is rated and estimated at its own size.
 The runner (`lab/exp_runner.py`, started by `lab/run.sh`) trains the queue one spec at a time; every 50 updates it pauses for an **estimated Elo**
 (pickups with placed players until ±`est_ci` 200, on while `elo_pairs` > 0; the older rule-bot fast check only with `fast_rules: 1`); it stops early on
 divergence / regression (two estimates in a row clearly below the start net's) / cancel, then

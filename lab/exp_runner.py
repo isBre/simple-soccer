@@ -23,7 +23,7 @@ stage), from a fresh net ("start": "scratch") or from an earlier run's best chec
 plateau ("plateau": K = stop once K estimated Elos in a row have not beaten the best one by PLATEAU_GAIN, after "min_updates").
 `lab.py queue add` turns a curriculum spec ({"name", "stages": [...]}) into one such spec per stage (tracker.expand). Below 5v5
 there is no full evaluation: the best checkpoint is the one with the highest estimated Elo at the stage's size (the last one on
-an empty pitch); it becomes the stage's player and is placed in that size's ratings.
+an empty pitch, or with "keep": "last"); it becomes the stage's player and is placed in that size's ratings.
 Everything is written to exp/ (see lab/tracker.py). After a reboot the runner resumes the running experiment from its last checkpoint.
 
   lab/run.sh                                         (the usual way: background QoS, health sampler, thermal guard; lab/SETUP.md)
@@ -346,9 +346,11 @@ def run_experiment(spec_path, viewer=False):
             if rec:
                 ests[final_update] = rec
         have = [u for u in ests if os.path.exists(os.path.join(CKPT, "%s_u%d.json" % (tag, u)))]
-        best_u = max(have, key=lambda u: ests[u]["elo"]) if have else final_update
+        keep_last = spec.get("keep") == "last"                         # e.g. spacing: the best-by-Elo pick is an early, unspread one
+        best_u = final_update if keep_last or not have else max(have, key=lambda u: ests[u]["elo"])
         keep_best(tag, best_u)
-        log("%s: best checkpoint u%d (%s)" % (name, best_u, "estimated Elo %.0f at %dv%d" % (ests[best_u]["elo"], size, size) if best_u in ests else "the last one"))
+        log("%s: best checkpoint u%d (%s)" % (name, best_u, "the last one (keep: last)" if keep_last else
+                                               "estimated Elo %.0f at %dv%d" % (ests[best_u]["elo"], size, size) if best_u in ests else "the last one"))
     elif finished and final_ckpt:
         cands = {final_update}
         rows = tracker.load_results()

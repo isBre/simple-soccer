@@ -184,6 +184,8 @@ def validate_spec(spec, earlier=()):
     for k in list(spec.get("rewards", {})) + list(spec.get("args", {})):
         if k not in opts:
             errs.append("unknown selfplay option %r" % k)
+    if spec.get("keep", "best") not in ("best", "last"):
+        errs.append("keep must be \"best\" or \"last\"")
     if not 1 <= int(spec.get("updates", DEFAULTS["updates"])) <= 20000:
         errs.append("updates must be 1..20000")
     if spec.get("control") and not (run_status(spec["control"]) or latest_any(spec["control"])):
