@@ -102,7 +102,7 @@ function rerender() { lastHTML = ""; render(); }
 document.addEventListener("click", (e) => {
   const t = e.target;
   if (t.closest("[data-fs]")) { toggleFullscreen(); return; }
-  const sg = t.closest("button[data-seg]");
+  const sg = t.closest("button[data-seg], th[data-seg]");
   if (sg) { onSeg[sg.dataset.seg]?.(sg.dataset.val); return; }
   const pg = t.closest("button[data-page]");
   if (pg) { state.page[pg.dataset.page] = +pg.dataset.val; rerender(); return; }

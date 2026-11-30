@@ -4,7 +4,17 @@ import { $, G, api, esc, go, mount, playerLink, shell, table } from "./core.js";
 import { badge } from "./players.js";
 
 const SIZES = [1, 2, 3, 4, 5];
-const st = { tab: "players" };
+const st = { tab: "players", sort: { key: "rank", dir: 1 } };
+// a click on a column header sorts by it (again: the other way); [value of a row (null last), first direction]; unrated rows sort as no value
+const SORT = {
+  rank: [(r) => r.rank, 1], name: [(r) => r.name.toLowerCase(), 1], made: [(r) => r.made, -1], elo: [(r) => (r.games ? r.elo : null), -1],
+  games: [(r) => r.games, -1], wdl: [(r) => (r.games ? (r.w + r.d / 2) / r.games : null), -1], agf: [(r) => (r.games ? r.agf : null), -1],
+  aga: [(r) => (r.games ? r.aga : null), 1],
+};
+function sorted(rows) {
+  const [val] = SORT[st.sort.key] || SORT.rank, dir = st.sort.dir;
+  return rows.map((r) => [val(r), r]).sort((a, b) => (a[0] == null) - (b[0] == null) || (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : a[1].rank - b[1].rank)).map((x) => x[1]);
+}
 const made = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 export async function rankingsPage(size) {
@@ -27,9 +37,11 @@ export async function rankingsPage(size) {
     for (const b of v.querySelectorAll("#rk-tab button")) b.classList.toggle("on", b.dataset.t === st.tab);
     const n = st.tab === "players" ? d.pickups ?? d.matches : d.team_matches ?? d.matches;
     $("#rk-meta", v).textContent = d.matches ? `${n.toLocaleString()} ${st.tab === "players" ? "pickup matches" : "team matches"} · last ${d.last ? d.last.replace("T", " ") : "–"}` : "No matches yet: run python3 -m elo init";
-    const rows = st.tab === "players" ? d.players : d.teams;
-    const cols = [{ t: "#", w: 40 }, { t: "", w: 40 }, { t: st.tab === "players" ? "Player" : "Team" }, { t: "Created", w: 110 }, { t: "Elo", w: 110, a: "r" }, { t: "Games", w: 70, a: "r" },
-      { t: "W-D-L", w: 100, a: "r" }, { t: "Scored", w: 70, a: "r" }, { t: "Conceded", w: 80, a: "r" }];
+    const rows = sorted(st.tab === "players" ? d.players : d.teams);
+    const cols = [{ t: "#", w: 40, k: "rank" }, { t: "", w: 40 }, { t: st.tab === "players" ? "Player" : "Team", k: "name" }, { t: "Created", w: 110, k: "made" },
+      { t: "Elo", w: 110, a: "r", k: "elo" }, { t: "Games", w: 70, a: "r", k: "games" }, { t: "W-D-L", w: 100, a: "r", k: "wdl" },
+      { t: "Scored", w: 70, a: "r", k: "agf" }, { t: "Conceded", w: 80, a: "r", k: "aga" }];
+    for (const c of cols) if (c.k && st.sort.key === c.k) c.t += st.sort.dir > 0 ? " ↑" : " ↓";
     const elo = (r) => `<b>${r.elo}</b> <span class="g-caption">±${r.pm}</span>${r.placed ? "" : ` <span class="g-caption" title="${st.tab === "players" ? "the 95% range is still wider than ±200" : "fewer than 6 games"}">prov.</span>`}`;
     $("#rk-table", v).innerHTML = rows.length ? table(cols, rows.map((r) => ({
       hl: !r.games ? false : undefined,
@@ -41,6 +53,13 @@ export async function rankingsPage(size) {
         r.agf ?? "–", r.aga ?? "–"] })))
       : `<p class="gh-empty">Nobody here can play ${size}v${size}.</p>`;
     Draw.fillLogos($("#rk-table", v), G.byId);
+    v.querySelectorAll("#rk-table th").forEach((th, i) => {
+      const k = cols[i].k;
+      if (!k) return;
+      th.style.cursor = "pointer";
+      th.title = k === "wdl" ? "sort by points per game (a draw is half a win)" : "sort by this column (again: the other way)";
+      th.onclick = () => { st.sort = { key: k, dir: st.sort.key === k ? -st.sort.dir : SORT[k][1] }; paint(); };
+    });
   }
   paint();
   G.keyHandler = (e, down) => {
