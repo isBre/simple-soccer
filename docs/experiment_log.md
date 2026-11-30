@@ -659,3 +659,31 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
      control must exist when a run is queued).
 - About 16-18 h in total. To compare: spacing at 5v5 (`nn_dist_px`, `close_pairs`) against `spc3_s*`, and the players' pickup Elo
   once they have enough games.
+
+### Note 2026-11-30 21:55: imitation of the user's play, then PPO from it (user: "train a model" on the dataset, chose imitation then PPO)
+- Dataset: 140 recorded matches, 366k decisions, 203 min (`data/human/`, 84 new ones committed). `--check`: one row of 366k
+  differs (0.096 on features 12-19, a tie in the teammate order), the rest rebuild exactly.
+- `il/train.py`, MLP 46-128-128-10, 5 folds by match. Offline accuracy and match strength disagree again (provisional team Elo of
+  five copies vs 10 rule / RL teams, `il/quick_eval.py`, 40-100 games each):
+
+  | lag (decisions, 33 ms each) | move acc | top-2 | kick F1 | team Elo (95%) | W-D-L |
+  |---|---|---|---|---|---|
+  | 0 | 0.594 | 0.809 | 0.27 | 945 [709-1181] | 0-3-37 |
+  | 0, own speed hidden | 0.417 | 0.645 | 0.25 | 1214 [1065-1363] | 3-8-29 |
+  | 3 | 0.537 | 0.753 | 0.04 | 1284 [1195-1373] | 11-25-64 |
+  | **6** | 0.500 | 0.721 | 0.05 | **1433 [1352-1515]** | 23-29-48 |
+  | 9 | 0.477 | 0.695 | 0.03 | 1247 [1156-1339] | 13-15-72 |
+  | 12 | 0.460 | 0.680 | 0.03 | 1266 [1176-1356] | 12-20-68 |
+
+  The first imitation nets that win (49 matches: 0 wins in 40). Lag 0 copies "keep holding the key" from the player's own speed and
+  plays worst. Kick F1 at 0.5 is the wrong measure (the game samples the kick from its probability): every model kicks in
+  matches (21-45 presses a minute), so no kick re-weighting.
+- Kept: lag 6 as `out_5v5/ckpt/human_bc.{json,pt}` (the `.pt`: `il/train.py --save_pt`, the actor plus a fresh critic, a PPO start),
+  player **Johan Seidel** (`models/human_bc.json`), placed in 5v5 pickups.
+- `il/quick_eval.py` fixed: it called a removed `ladder.checkpoint_spec`, and its opponents were single players (player scale) fielded
+  as a whole side; now 10 teams from 1236 to 2017 on the team scale.
+- Queued after the spacing seeds, team obs, minimal rewards, lr 5e-5, 600 updates, seed 7:
+  1. `human_ppo`: from `human_bc.pt`, constant KL 0.3 to `human_bc` (kl_decay 1e9, as `dist_klconst`).
+  2. `human_anchor`: from `team46_long.pt`, constant KL 0.1 to `human_bc`: a strong net pulled towards the user's style.
+- To compare: the players' pickup Elo and goals against Johan Seidel and team46_long's player; the style (direction changes/s, kick
+  rate) against the user's on the Dataset page.

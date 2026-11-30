@@ -146,6 +146,8 @@ hybrid: the user's dataset as an anchor during PPO (like the `kickstart` term), 
 ## Decisions (user, 2026-11-19)
 
 1. Hybrid (user data, then PPO): **not now**. Pure imitation first; decide after seeing how they play.
+   **Changed 2026-11-30 (user):** imitation, then PPO from it: `human_bc` (lag 6, 140 matches) is the start and the KL anchor of
+   `human_ppo` and `human_anchor` (docs/experiment_log.md, note 2026-11-30 21:55).
 2. Keeper: **the model drives all 5, no fixed roles**; roles come from the context, the user will defend sometimes.
 3. Dataset: **committed to git** (`data/human/`). Recordings land in `data/human/` and are committed with the usual results commits.
 4. Evaluation: **an Elo ranking over all teams of all leagues**, updated from time to time by the runner.

@@ -1,0 +1,13 @@
+{
+ "id": "johan_seidel",
+ "name": "Johan Seidel",
+ "kind": "net",
+ "model": "models/human_bc.json",
+ "description": "Imitation of the user's own play (behaviour cloning, il/train.py): 140 recorded matches, 366k decisions, MLP 46-128-128-10, keys 6 decisions (200 ms) after the picture. Provisional team Elo of five copies 1433 [1352-1515] vs 10 rule/RL teams (il/quick_eval.py, 2026-11-30). The start and anchor of the human_ppo / human_anchor runs.",
+ "origin": {
+  "made": "2026-11-30",
+  "lab": true,
+  "checkpoint": "human_bc",
+  "source": "il/train.py --lag 6 --save_pt"
+ }
+}
