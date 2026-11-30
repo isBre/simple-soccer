@@ -48,7 +48,6 @@ class Player(Disc):
         self.ps = None
         self.home = 0j               # formation spot in the attack frame (-1 own goal line .. +1 opponent goal line)
         self.spawn = 0j              # kickoff position (world)
-        self.base = ("MID", 0j)      # the line-up's own spot (line, home): varied kickoffs move line / home / spawn, never this
         self.input_dir = 0j          # length <= 1
         self.input_kick = False
         self.kick_used = False
@@ -66,9 +65,10 @@ class MatchSetup:
     [(label, line, fx, fy), ...] (a line-up: soccer.game builds it from a team) and an id for the result.
 
     `variants` (varied kickoffs): None, or a list of spot sets [[(line, fx, fy), ...], ...], each with one spot per player.
-    At every kickoff (the first one too) each team draws one of them and its players take its spots in a random order: a
-    seat a person drives keeps the spot nearest its line-up spot. None: every kickoff is the line-up's own spots (the match
-    draws nothing more from its random numbers, so it plays exactly as before)."""
+    At every kickoff (the first one too) each team draws one of them and its players take its spots in a random order, people
+    included, and any player of the team may take the kickoff (a person too, but not always). None: every kickoff is the
+    line-up's own spots and a person on the kickoff team takes it (the match draws nothing more from its random numbers, so it
+    plays exactly as before)."""
 
     def __init__(self, pitch, slots, team_ids=("", ""), duration=180.0, score_limit=0, allow_draw=True, seed=1, variants=None):
         self.pitch = pitch
@@ -152,6 +152,7 @@ class Match:
         self._seat_of = {}                  # id(person) -> uid of the seat it is in now
         self.tick_hooks = []                # f(match) called every tick after the goal celebration, before the kicks (seat policies)
         self.spots_version = 0              # +1 whenever varied kickoffs move the spots (the views copy them again)
+        self.keep_back = set()              # uids that varied kickoffs always put on their team's deepest spot (training's rule keepers)
         self._seated = False
         self._build_stadium()
         self._build_players()
@@ -234,7 +235,6 @@ class Match:
                 p.label = label
                 p.line = line
                 p.home = complex(fx, fy)
-                p.base = (line, p.home)
                 p.spawn = self._spawn_at(t, p.home, p.radius)
                 p.ps = self.stats.get_player(p.uid)
                 p.brain_seed = self.rng.randi()
@@ -253,29 +253,29 @@ class Match:
         return sp
 
     def _vary_spots(self):
-        """Varied kickoffs (MatchSetup.variants): each team draws a spot set and its players take those spots in a random order;
-        a seat a person drives keeps the free spot nearest its line-up spot (people choose first, in slot order)."""
+        """Varied kickoffs (MatchSetup.variants): each team draws a spot set and its players, people included, take those spots
+        in a random order; a seat in keep_back takes the deepest spot. Players off the pitch (training's ghosts) take a spot
+        but stay where they are."""
+        on = {id(p) for p in self.players}
         for t in (0, 1):
             lst = self.team_lists[t]
             fits = [v for v in self.setup.variants if len(v) == len(lst)]
             if not fits:
                 continue
             spots = [(str(line), complex(float(fx), float(fy))) for line, fx, fy in fits[self.rng.randi() % len(fits)]]
-            others = []
-            for p in lst:
-                if p.is_human:
-                    k = min(range(len(spots)), key=lambda i: (abs(spots[i][1] - p.base[1]), i))
-                    p.line, p.home = spots.pop(k)
-                else:
-                    others.append(p)
+            back = [p for p in lst if p.uid in self.keep_back]
+            for p in back:
+                k = min(range(len(spots)), key=lambda i: (spots[i][1].real, i))
+                p.line, p.home = spots.pop(k)
             for i in range(len(spots) - 1, 0, -1):           # Fisher-Yates with the match's own random numbers
                 j = self.rng.randi() % (i + 1)
                 spots[i], spots[j] = spots[j], spots[i]
-            for p, (line, home) in zip(others, spots):
+            for p, (line, home) in zip([p for p in lst if p not in back], spots):
                 p.line, p.home = line, home
             for p in lst:
                 p.spawn = self._spawn_at(t, p.home, p.radius)
-                p.pos = p.spawn
+                if id(p) in on:
+                    p.pos = p.spawn
         self.spots_version += 1
 
     def _reset_positions(self):
@@ -305,7 +305,8 @@ class Match:
     def _setup_kickoff_taker(self):
         """Random taker (any player), placed right behind the ball so the kickoff is immediate. The kick direction is random
         inside a forward cone and the taker waits a few ticks, so bot-vs-bot kickoffs differ every time. A seat a person drives
-        on the kickoff team always takes it (the first person seated, if several)."""
+        on the kickoff team always takes it (the first person seated, if several), except with varied kickoffs, where the
+        taker is any player of the team (a person who takes it faces straight ahead)."""
         self.kickoff_taker = None
         lst = self.team_lists[self.kickoff_team]
         if not lst:
@@ -314,12 +315,14 @@ class Match:
             m.pos = m.spawn
         ax = self.attack_dir(self.kickoff_team)
         forced = None
-        for p in self.people_seats():                 # the first person of the kickoff team takes it
+        for p in ([] if self.setup.variants else self.people_seats()):   # the first person of the kickoff team takes it
             if p.team == self.kickoff_team:
                 forced = p
                 break
         taker = forced if forced is not None else lst[self.rng.randi() % len(lst)]
-        ang = 0.0 if forced is not None else clamp(self.rng.randfn(0.0, 0.55), -0.95, 0.95)
+        ang = clamp(self.rng.randfn(0.0, 0.55), -0.95, 0.95) if forced is None else 0.0
+        if taker.is_human:
+            ang = 0.0
         self.kickoff_dir = rotated(complex(ax, 0.0), ang)
         taker.pos = -self.kickoff_dir * (taker.radius + self.ball.radius + 2.0)
         self.kickoff_taker = taker

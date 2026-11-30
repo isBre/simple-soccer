@@ -214,6 +214,25 @@
     "learner_col": true,
     "mix_pool": "rose,cobalt"
    }
+  },
+  {
+   "name": "varied_kickoffs",
+   "steps": 2500,
+   "spots": true,
+   "cfg": {
+    "pitch": "arena",
+    "size": 5,
+    "n_active": 4,
+    "with_keeper": false,
+    "opp": "aurora,cobalt,granite,tide",
+    "match_mode": true,
+    "duration": 30.0,
+    "obs": "slots",
+    "own_team": "owls",
+    "varied_kickoffs": true,
+    "w_keeper": 0.01,
+    "w_far": 0.002
+   }
   }
  ]
 }

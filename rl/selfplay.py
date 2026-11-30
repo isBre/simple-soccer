@@ -115,7 +115,7 @@ def make_cfgs(args, log=None):
             "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
-            "compact_len": args.compact_len, "compact_wid": args.compact_wid}
+            "compact_len": args.compact_len, "compact_wid": args.compact_wid, "varied_kickoffs": bool(args.varied_kickoffs)}
     if args.opp_mode == "none":                                    # the 1v0 stage: an empty pitch, first-goal episodes
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
     return {**base, "opp": pool, "mix_seats": args.mix_seats}, {**base, "opp": "owls", "opp_external": True}

@@ -19,7 +19,8 @@ no hand-made positioning for defence or keeper (decided by the user, 2026-11-14 
 Seed noise (2026-11-23): one recipe over three seeds spans **65 Elo** (1682-1747). A single run that differs by less cannot be read; test a term over 2-3 seeds.
 
 Training situations (2026-11-29, not rewards): `random_start` 0.6 (random layouts, in the minimal set), `opp_elo_sigma` (opponents by
-Elo level instead of the tier pools) and `mix_seats` (the net as some seats of a random team), both new.
+Elo level instead of the tier pools) and `mix_seats` (the net as some seats of a random team), both new. Since 2026-11-30
+`varied_kickoffs` 1 (spec `args`): every kickoff a new formation and new spots per team, as in the Game; untested in a run.
 
 Not rewards but loss terms and settings that proved essential:
 - **Teacher KL (kickstarting)**, `kl_coef` 0.2-0.5 towards jit8: the only thing that stopped the 46-number net drifting down. Unanchored runs (`minimal`, `wall`, `strong_opponents`) all declined; anchored ones stayed at 2.8-2.9.

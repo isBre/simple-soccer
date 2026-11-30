@@ -5,7 +5,8 @@
   batch     brains sharing a batch are asked once per tick, together, for all their seats that are due
   seats     a person leaving a seat leaves no buttons held; an empty seat is driven with act(), a seat with a brain is not
   varied    varied kickoffs: every kickoff takes one of the spot sets in a new order (the same for the same seed), a person
-            keeps the spot nearest their own, the views follow, and a match without variants keeps the line-up's spots
+            moves too and does not always take the kickoff, the views follow, and a match without variants keeps the line-up's
+            spots
   alone     the core imports no brain and no game module
   layers    soccer.game imports only the core, the brains and itself: no web back end, training, Lab or ratings
 
@@ -144,13 +145,21 @@ def varied():
     sets = [[("GK", -0.9, 0.0), ("DEF", -0.6, 0.3), ("FWD", -0.25, -0.3)], [("DEF", -0.55, -0.4), ("DEF", -0.55, 0.4), ("FWD", -0.2, 0.0)]]
     allowed = {(line, complex(fx, fy)) for v in sets for line, fx, fy in v}
 
+    takers = []
+
     def kickoffs(seed, person=False):
-        """Team 0's spots at each kickoff of a match where team 0 scores every few seconds; with `person`, slot 2 is a person."""
+        """Team 0's spots at each kickoff of a match where team 1 kicks off first and team 0 scores at once ever after (team 1
+        always kicks off); with `person`, slot 2 of team 1 is a person (its spots are recorded instead)."""
         seen = []
-        m = Match(setup(seed=seed, duration=60.0, variants=sets), lambda m: {2: Person()} if person else {})
+        m = Match(setup(seed=seed, duration=60.0, variants=sets), lambda m: {18: Person()} if person else {})
+        m.kickoff_team = 1
+        m._setup_kickoff_taker()
+        t = 1 if person else 0
         for _ in range(12):
-            m.views[0].refresh(m)
-            seen.append([(p.line, p.home, p.spawn, m.views[0].bodies[p.uid].home) for p in m.team_lists[0]])
+            m.views[t].refresh(m)
+            seen.append([(p.line, p.home, p.spawn, m.views[t].bodies[p.uid].home) for p in m.team_lists[t]])
+            if person:
+                takers.append(m.kickoff_taker.uid)
             m.ball.pos = complex(m.pitch.half_w + 30.0, 0.0)            # a goal for team 0
             m.step()
             while m.state != PLAYING and m.state != ENDED:
@@ -162,13 +171,13 @@ def varied():
     views_ok = all(home == vh for k in a for _, home, _, vh in k)
     distinct = len({tuple(h for _, h, _, _ in k) for k in a})
     people = kickoffs(5, person=True)
-    # slot 2's line-up spot is FWD (-0.2, -0.3): it always takes the spot nearest it, (-0.25, -0.3) or (-0.2, 0.0)
-    person_ok = all(k[2][1] in (complex(-0.25, -0.3), complex(-0.2, 0.0)) for k in people)
+    # the person (slot 2 of team 1, uid 18) stands on different spots and team 1 kicks off without them as well as with them
+    person_ok = len({k[2][1] for k in people}) >= 3 and 18 in takers and len(set(takers)) >= 2
     plain = Match(setup(), None)
     plain_ok = [p.home for p in plain.team_lists[0]] == [complex(-0.85, 0.0), complex(-0.45, 0.4), complex(-0.2, -0.3)] \
         and plain.spots_version == 0
     ok = spots_ok and views_ok and a == b and a != c and distinct >= 4 and person_ok and plain_ok
-    return check("varied", ok, "%d kickoffs, %d different line-ups; same seed same spots %s; person kept their spot %s; "
+    return check("varied", ok, "%d kickoffs, %d different line-ups; same seed same spots %s; person moved and shared the kickoff %s; "
                  "no variants: line-up spots %s" % (len(a), distinct, a == b, person_ok, plain_ok))
 
 

@@ -4,7 +4,8 @@ Runs every environment of tests/env_scenarios.json (every reward term, random la
 external opponents, the slots observation at 1v0 and 2v2 with calls, the call imitation teacher, mixed seats) for its number of steps with seeded random actions
 (and random calls where the observation has them) and compares: the reward of every step, every episode's end (step,
 outcome, return), every reward term's total, the observation after each reset and how often each call was heard; with the
-teacher, how often it picked each call, and that asking it leaves the play exactly as without it (`same_play_as`).
+teacher, how often it picked each call, and that asking it leaves the play exactly as without it (`same_play_as`); with varied
+kickoffs (`spots`), that the line-ups change from kickoff to kickoff while the rule keeper stays at the back.
 
   python3 tests/test_env.py [--update] [names...]"""
 import json
@@ -26,6 +27,8 @@ def run(sc_def):
         e.opp_net = {"model": res_path(sc_def["selfplay_net"])}
     rnd = random.Random(7)
     e.reset()
+    spots = {"kickoffs": 0, "layouts": set(), "keeper_back": True} if sc_def.get("spots") else None
+    seen = (e.episode_id, -1)
     out = {"rewards": [], "episodes": [], "reset_obs": [e.observe()[:24]]}
     if e.learner_col:                                       # mixed seats: how many seats the net drives, episode by episode
         out["mixed"] = [len(e.net_uids)]
@@ -34,6 +37,12 @@ def run(sc_def):
         actions = [x for _ in range(e.n_agents()) for x in ((rnd.randrange(9), int(rnd.random() < 0.15)) + ((rnd.randrange(5),) if w == 3 else ()))]
         r, done, outcome, _ = e.step(actions)
         out["rewards"].append(r)
+        if spots is not None and (e.episode_id, e.sim.reset_count) != seen:
+            seen = (e.episode_id, e.sim.reset_count)
+            lst = e.sim.team_lists[0]
+            spots["kickoffs"] += 1
+            spots["layouts"].add(tuple((p.line, p.home) for p in lst))
+            spots["keeper_back"] &= all(p.home.real == min(q.home.real for q in lst) for p in lst if p.uid in e.sim.keep_back)
         if e.teacher_calls:                                 # the teacher's call: the last number of each learner's observation
             o, D = e.observe(), e.obs_dim()
             for k in range(len(e.agents)):
@@ -45,6 +54,8 @@ def run(sc_def):
             out["reset_obs"].append(e.observe()[:24])
             if e.learner_col:
                 out["mixed"].append(len(e.net_uids))
+    if spots is not None:
+        out["spots"] = dict(spots, layouts=len(spots["layouts"]))
     out["terms"] = dict(sorted(e.term_sums.items()))
     out["obs_dim"] = e.obs_dim()
     if e.act_width() == 3:                                  # the calls reach the teammates' observations
@@ -67,6 +78,12 @@ def main():
             same = res["rewards"] == ref["rewards"] and res["episodes"] == ref["episodes"]
             print("%-24s %s  same play as %s" % (s["name"], "OK  " if same else "FAIL", s["same_play_as"]))
             ok_all &= same
+        if s.get("spots"):
+            sp = res["spots"]
+            good = sp["kickoffs"] >= 4 and sp["layouts"] >= 3 and sp["keeper_back"]
+            print("%-24s %s  %d kickoffs, %d line-ups, rule keeper at the back %s" % (
+                s["name"], "OK  " if good else "FAIL", sp["kickoffs"], sp["layouts"], sp["keeper_back"]))
+            ok_all &= good
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))
     return 0 if ok_all else 1
 

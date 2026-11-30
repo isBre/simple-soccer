@@ -88,7 +88,9 @@ Reward terms (per agent, `env.py`): goals, ball/goal shaping, `--w_space` (spaci
 `--pass_individual` with `--w_recv` / `--w_key_pass` / `--w_xa` (pass credit goes to the passer and receiver),
 `--w_open` (standing open for the ball carrier), `--coop_cap` (max cooperation reward per match) and `--w_keeper`
 (keeper straying from its goal). `--random_start P` starts a fraction P of the episodes from a completely random layout
-(all 10 players incl. keepers and the ball anywhere, play on immediately) instead of a kickoff, to generalise over situations. Without the cap and the keeper term the policy learned to farm key passes and
+(all 10 players incl. keepers and the ball anywhere, play on immediately) instead of a kickoff, to generalise over situations.
+`--varied_kickoffs 1` makes every kickoff as in the Game: each team draws one of the size's formations (data/formations.json
+"variants") and its players swap spots, so a slot no longer always starts on the same spot (off by default). Without the cap and the keeper term the policy learned to farm key passes and
 shots (40+ key passes and 50+ shots per match, keeper 770 px from its goal): always check `behaviour_stats`, not just the league.
 Results of the first teams: `docs/history/results_league_final.txt`, `docs/history/results_selfplay.txt`.
 

@@ -232,6 +232,7 @@ def main():
         results.append(check("input", moved > 40, "the controlled player moved %.0f px down" % moved))
 
         mp_setup = {"home": "cobalt", "away": "aurora", "pitch": "arena", "size": 3, "duration": 20.0, "seed": 31, "allow_draw": True,
+                    "varied_kickoffs": False,               # a person takes the kickoff (with varied kickoffs, any player may)
                     "humans": [{"team": 0, "control": "single", "player": "0"}, {"team": 0, "control": "single", "player": "1"},
                                {"team": 1, "control": "team"}]}
         refusals = []

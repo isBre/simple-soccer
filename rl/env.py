@@ -13,7 +13,10 @@ Config (configure()):
                true  -> a real match: kickoffs, both teams complete, ends at the final whistle
   duration     match length in seconds (match_mode)
   selfplay     probability that team 1 is driven by `opp_net` (all 5 players incl. keeper) instead of rules
-  own_team     id of the learner's team (only matters for a rule-based keeper / lineup)"""
+  own_team     id of the learner's team (only matters for a rule-based keeper / lineup)
+  varied_kickoffs  true -> every kickoff each team draws one of the size's formations and its players swap spots (soccer/core/
+               match.py MatchSetup.variants); a rule-based keeper (own_keeper without with_keeper, opp "keeper") stays on the
+               deepest spot; the line-based terms (w_keeper, w_far, w_goalside, compactness) follow whoever is on the GK spot now"""
 import math
 
 from soccer.ai.nets.obs import features_many, features_slots
@@ -38,7 +41,8 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
                 w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
-                goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0)
+                goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
+                varied_kickoffs=False)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -120,6 +124,7 @@ class RLEnv:
         cfg.team_size = self.size
         cfg.duration = self.duration if self.match_mode else 600.0
         cfg.match_seed = self.rng.randi()
+        cfg.varied_kickoffs = self.varied_kickoffs
         opp_id = self.own_team
         if self.opp_pool:
             opp_id = self.opp_pool[self.rng.randi() % len(self.opp_pool)]
@@ -166,7 +171,7 @@ class RLEnv:
                     self.net_uids.add(p.uid)
                 self.agents.append(p)                   # (a mixed seat keeps its own brain: an agent slot the trainer drops)
             elif is_gk and self.own_keeper and not self.with_keeper:
-                pass                                    # stays a rule-based keeper
+                sim.keep_back.add(p.uid)                # stays a rule-based keeper (and at the back with varied kickoffs)
             else:
                 ghosts.append(p)
         self.opp_agents = []
@@ -184,6 +189,7 @@ class RLEnv:
             ghosts += list(sim.team_lists[1])
         elif self.opp == "keeper":
             ghosts += [p for p in sim.team_lists[1] if p.line != "GK"]
+            sim.keep_back.update(p.uid for p in sim.team_lists[1] if p.line == "GK")
         for g in ghosts:
             self._ghost(g)
         self.views = [View(sim, 0), View(sim, 1)]   # what the agents observe: each team's public view, like every player in a match

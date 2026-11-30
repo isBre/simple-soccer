@@ -7,7 +7,7 @@ A "setup" is the page's description of one match: {"home", "away", "pitch", "siz
 of {"team": 0 | 1, "control": "single" | "team", "player": slot or ""}, one per person, in the order of their inputs; it replaces
 control / human_team / player; a side with two or more people plays "single" only, each on a player of their own), "guest" (Become a
 Legend: {"team", "slot", "name", "id"}: that player of the line-up shows your name), "varied_kickoffs" (default true: at every kickoff
-each team draws one of the size's formations and its players swap spots; a person keeps the spot nearest their own)}. "home" and
+each team draws one of the size's formations and its players, people too, swap spots; any of them may take the kickoff)}. "home" and
 "away" are team ids, or whole team dicts like data/teams files (the temporary teams of a random-teams tournament: random_teams()).
 Teams have no tactic: every player decides alone with its own algorithm."""
 import datetime

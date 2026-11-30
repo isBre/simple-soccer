@@ -82,6 +82,7 @@ def parser():
     ap.add_argument("--space_ball", type=float, default=70.0, help="--w_space leaves out players this close to the ball (px); 0 = only our ball carrier is left out, so a clump around the ball counts too")
     ap.add_argument("--w_kick", type=float, default=0.01, help="penalty per decision for pressing kick out of reach of the ball (kick discipline)")
     ap.add_argument("--random_start", type=float, default=0.0, help="fraction of episodes that start from a fully random layout instead of a kickoff")
+    ap.add_argument("--varied_kickoffs", type=int, default=0, help="1: at every kickoff each team draws one of the size's formations (data/formations.json \"variants\") and its players swap spots, as in the Game")
     ap.add_argument("--coop_cap", type=float, default=0.0, help="max cooperation reward per episode (anti reward-farming)")
     ap.add_argument("--w_jitter", type=float, default=0.0, help="penalty per sharp change of direction (twitching)")
     ap.add_argument("--w_keeper", type=float, default=0.0, help="penalty for the keeper-line player when further than --keeper_free px from its own goal")
