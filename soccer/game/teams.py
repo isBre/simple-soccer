@@ -5,7 +5,8 @@ no tactic and no brain: every player decides alone and plays the same in any tea
              player may appear several times: a team of five copies of one player is the usual case)
 
 Every team takes the same kickoff spots for a size (data/formations.json "defaults"). Labels there (GK, DEF, MID, FWD) name a
-spot's line for the rule-based AI; the match itself never reads them, and any player can stand on any spot."""
+spot's line for the rule-based AI; the match itself never reads them, and any player can stand on any spot. With varied kickoffs
+(MatchConfig.varied_kickoffs, the Game) a team draws one of the size's "variants" at every kickoff and its players swap spots."""
 from .data import default_formation, formation_slots
 
 

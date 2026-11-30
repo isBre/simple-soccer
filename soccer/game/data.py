@@ -47,6 +47,14 @@ def default_formation(size):
     return formations()["defaults"].get(str(size), "1-2-1-1")
 
 
+def kickoff_variants(size):
+    """The spot sets a team may draw at a kickoff of this size with varied kickoffs ([[(line, fx, fy), ...], ...]; only sets
+    with one spot per player; the default formation when the size lists none)."""
+    names = formations().get("variants", {}).get(str(size)) or [default_formation(size)]
+    out = [[(str(line), float(fx), float(fy)) for line, fx, fy in formation_slots(n)] for n in names]
+    return [v for v in out if len(v) == size]
+
+
 def _load_dir(path, skip_broken=False):
     """Every JSON file of a folder. A file that does not parse raises with its name (data/ is the game's own data), or with
     skip_broken (the teams built in the game) is left out with a note."""

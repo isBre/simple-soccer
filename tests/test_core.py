@@ -4,6 +4,8 @@
   cadence   a person is asked every tick; a bot every AI_PERIOD ticks, staggered by slot, always with a view of its own team
   batch     brains sharing a batch are asked once per tick, together, for all their seats that are due
   seats     a person leaving a seat leaves no buttons held; an empty seat is driven with act(), a seat with a brain is not
+  varied    varied kickoffs: every kickoff takes one of the spot sets in a new order (the same for the same seed), a person
+            keeps the spot nearest their own, the views follow, and a match without variants keeps the line-up's spots
   alone     the core imports no brain and no game module
   layers    soccer.game imports only the core, the brains and itself: no web back end, training, Lab or ratings
 
@@ -16,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from soccer.core.act import Act                       # noqa: E402
 from soccer.core.match import Match, MatchSetup        # noqa: E402
 from soccer.core.pitch import Pitch                    # noqa: E402
-from soccer.core.public import AI_PERIOD, ENDED        # noqa: E402
+from soccer.core.public import AI_PERIOD, ENDED, PLAYING   # noqa: E402
 
 
 class Label:
@@ -24,10 +26,10 @@ class Label:
         self.id, self.name, self.kind = "p%d" % i, "Player %d" % i, "test"
 
 
-def setup(size=3, seed=3, duration=20.0):
+def setup(size=3, seed=3, duration=20.0, variants=None):
     spots = [("GK", -0.85, 0.0), ("DEF", -0.45, 0.4), ("FWD", -0.2, -0.3), ("MID", -0.3, 0.0), ("FWD", -0.1, 0.5)][:size]
     return MatchSetup(Pitch({}), [[(Label(t * 10 + i), line, fx, fy) for i, (line, fx, fy) in enumerate(spots)] for t in (0, 1)],
-                      ["home", "away"], duration, seed=seed)
+                      ["home", "away"], duration, seed=seed, variants=variants)
 
 
 class Chaser:
@@ -138,6 +140,38 @@ def seats():
                  "buttons held %s, released %s, act() drives an empty seat %s, refused on a brain %s" % (held, released, driven, refused))
 
 
+def varied():
+    sets = [[("GK", -0.9, 0.0), ("DEF", -0.6, 0.3), ("FWD", -0.25, -0.3)], [("DEF", -0.55, -0.4), ("DEF", -0.55, 0.4), ("FWD", -0.2, 0.0)]]
+    allowed = {(line, complex(fx, fy)) for v in sets for line, fx, fy in v}
+
+    def kickoffs(seed, person=False):
+        """Team 0's spots at each kickoff of a match where team 0 scores every few seconds; with `person`, slot 2 is a person."""
+        seen = []
+        m = Match(setup(seed=seed, duration=60.0, variants=sets), lambda m: {2: Person()} if person else {})
+        for _ in range(12):
+            m.views[0].refresh(m)
+            seen.append([(p.line, p.home, p.spawn, m.views[0].bodies[p.uid].home) for p in m.team_lists[0]])
+            m.ball.pos = complex(m.pitch.half_w + 30.0, 0.0)            # a goal for team 0
+            m.step()
+            while m.state != PLAYING and m.state != ENDED:
+                m.step()
+        return seen
+
+    a, b, c = kickoffs(5), kickoffs(5), kickoffs(6)
+    spots_ok = all({(line, home) for line, home, _, _ in k} <= allowed and len({h for _, h, _, _ in k}) == 3 for k in a)
+    views_ok = all(home == vh for k in a for _, home, _, vh in k)
+    distinct = len({tuple(h for _, h, _, _ in k) for k in a})
+    people = kickoffs(5, person=True)
+    # slot 2's line-up spot is FWD (-0.2, -0.3): it always takes the spot nearest it, (-0.25, -0.3) or (-0.2, 0.0)
+    person_ok = all(k[2][1] in (complex(-0.25, -0.3), complex(-0.2, 0.0)) for k in people)
+    plain = Match(setup(), None)
+    plain_ok = [p.home for p in plain.team_lists[0]] == [complex(-0.85, 0.0), complex(-0.45, 0.4), complex(-0.2, -0.3)] \
+        and plain.spots_version == 0
+    ok = spots_ok and views_ok and a == b and a != c and distinct >= 4 and person_ok and plain_ok
+    return check("varied", ok, "%d kickoffs, %d different line-ups; same seed same spots %s; person kept their spot %s; "
+                 "no variants: line-up spots %s" % (len(a), distinct, a == b, person_ok, plain_ok))
+
+
 def alone():
     bad = []
     folder = os.path.join(ROOT, "soccer", "core")
@@ -167,7 +201,7 @@ def layers():
 
 
 def main():
-    ok = plays() & cadence() & batch() & seats() & alone() & layers()
+    ok = plays() & cadence() & batch() & seats() & varied() & alone() & layers()
     print("TOTAL ->", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

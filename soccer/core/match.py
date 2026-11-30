@@ -48,6 +48,7 @@ class Player(Disc):
         self.ps = None
         self.home = 0j               # formation spot in the attack frame (-1 own goal line .. +1 opponent goal line)
         self.spawn = 0j              # kickoff position (world)
+        self.base = ("MID", 0j)      # the line-up's own spot (line, home): varied kickoffs move line / home / spawn, never this
         self.input_dir = 0j          # length <= 1
         self.input_kick = False
         self.kick_used = False
@@ -62,9 +63,14 @@ class Player(Disc):
 
 class MatchSetup:
     """What the core needs to set up a match: the pitch, the clock and the rules, the seed, and per team its slots
-    [(label, line, fx, fy), ...] (a line-up: soccer.game builds it from a team) and an id for the result."""
+    [(label, line, fx, fy), ...] (a line-up: soccer.game builds it from a team) and an id for the result.
 
-    def __init__(self, pitch, slots, team_ids=("", ""), duration=180.0, score_limit=0, allow_draw=True, seed=1):
+    `variants` (varied kickoffs): None, or a list of spot sets [[(line, fx, fy), ...], ...], each with one spot per player.
+    At every kickoff (the first one too) each team draws one of them and its players take its spots in a random order: a
+    seat a person drives keeps the spot nearest its line-up spot. None: every kickoff is the line-up's own spots (the match
+    draws nothing more from its random numbers, so it plays exactly as before)."""
+
+    def __init__(self, pitch, slots, team_ids=("", ""), duration=180.0, score_limit=0, allow_draw=True, seed=1, variants=None):
         self.pitch = pitch
         self.slots = [list(slots[0]), list(slots[1])]
         self.team_ids = list(team_ids)
@@ -72,6 +78,7 @@ class MatchSetup:
         self.score_limit = score_limit
         self.allow_draw = allow_draw              # False: a draw goes to golden-goal overtime (no time limit, no shootout)
         self.seed = seed
+        self.variants = [list(v) for v in variants] if variants else None
 
 
 class Match:
@@ -144,12 +151,17 @@ class Match:
         self.people = []                    # the person brains, in the order they were first seated (the kickoff rule uses it)
         self._seat_of = {}                  # id(person) -> uid of the seat it is in now
         self.tick_hooks = []                # f(match) called every tick after the goal celebration, before the kicks (seat policies)
+        self.spots_version = 0              # +1 whenever varied kickoffs move the spots (the views copy them again)
+        self._seated = False
         self._build_stadium()
         self._build_players()
         self._reset_positions()
         for uid, brain in (seating(self) if seating is not None else {}).items():
             self.seat(uid, brain)
-        if self.people:
+        self._seated = True
+        if self.setup.variants:
+            self._vary_spots()                      # the first kickoff's spots, once the people have their seats
+        if self.people or self.setup.variants:
             self._setup_kickoff_taker()             # people seated at the start take part in the first kickoff
         self.views = [View(self, 0), View(self, 1)]
 
@@ -214,7 +226,6 @@ class Match:
     def _build_players(self):
         self.movers.append(self.ball)
         for t in (0, 1):
-            ax = self.attack_dir(t)
             for i, (label, line, fx, fy) in enumerate(self.setup.slots[t]):
                 p = Player()
                 p.team = t
@@ -223,11 +234,8 @@ class Match:
                 p.label = label
                 p.line = line
                 p.home = complex(fx, fy)
-                sp = complex(ax * fx * self.pitch.half_w, fy * self.pitch.half_h)
-                minr = self.pitch.center_r + p.radius + 6.0
-                if abs(sp) < minr:
-                    sp = normalized(sp) * minr if abs(sp) > 0.01 else complex(-ax * minr, 0.0)
-                p.spawn = sp
+                p.base = (line, p.home)
+                p.spawn = self._spawn_at(t, p.home, p.radius)
                 p.ps = self.stats.get_player(p.uid)
                 p.brain_seed = self.rng.randi()
                 self.players.append(p)
@@ -235,7 +243,44 @@ class Match:
                 self.team_lists[t].append(p)
                 self.by_uid[p.uid] = p
 
+    def _spawn_at(self, team, home, radius):
+        """The world position of a spot (attack frame), kept out of the centre circle."""
+        ax = self.attack_dir(team)
+        sp = complex(ax * home.real * self.pitch.half_w, home.imag * self.pitch.half_h)
+        minr = self.pitch.center_r + radius + 6.0
+        if abs(sp) < minr:
+            sp = normalized(sp) * minr if abs(sp) > 0.01 else complex(-ax * minr, 0.0)
+        return sp
+
+    def _vary_spots(self):
+        """Varied kickoffs (MatchSetup.variants): each team draws a spot set and its players take those spots in a random order;
+        a seat a person drives keeps the free spot nearest its line-up spot (people choose first, in slot order)."""
+        for t in (0, 1):
+            lst = self.team_lists[t]
+            fits = [v for v in self.setup.variants if len(v) == len(lst)]
+            if not fits:
+                continue
+            spots = [(str(line), complex(float(fx), float(fy))) for line, fx, fy in fits[self.rng.randi() % len(fits)]]
+            others = []
+            for p in lst:
+                if p.is_human:
+                    k = min(range(len(spots)), key=lambda i: (abs(spots[i][1] - p.base[1]), i))
+                    p.line, p.home = spots.pop(k)
+                else:
+                    others.append(p)
+            for i in range(len(spots) - 1, 0, -1):           # Fisher-Yates with the match's own random numbers
+                j = self.rng.randi() % (i + 1)
+                spots[i], spots[j] = spots[j], spots[i]
+            for p, (line, home) in zip(others, spots):
+                p.line, p.home = line, home
+            for p in lst:
+                p.spawn = self._spawn_at(t, p.home, p.radius)
+                p.pos = p.spawn
+        self.spots_version += 1
+
     def _reset_positions(self):
+        if self.setup.variants and self._seated:
+            self._vary_spots()
         for p in self.players:
             p.pos = p.spawn
             p.vel = 0j

@@ -1,7 +1,7 @@
 """A match between two teams of data/teams, as the game asks for it (MatchConfig: teams, size, clock, people at the controls,
 nets that replace a line-up), and the core's MatchSetup it turns into."""
 from ..core.match import MatchSetup
-from .data import database
+from .data import database, kickoff_variants
 from .humans import NONE
 
 
@@ -24,6 +24,8 @@ class MatchConfig:
                                             # control / human_team / human_slot / auto_switch describe the one human (or nobody)
         self.nets = [None, None]            # {"model": path} | {"dict": model} | None: one net for the whole team instead of its line-up
         self.net_temperature = 1.0
+        self.varied_kickoffs = False        # True: at every kickoff each team draws one of the size's formations (data/formations.json
+                                            # "variants") and its players swap spots (the Game; off for training, evaluations, ratings)
 
 
 def make_config(team_a, team_b, pitch_id="arena", size=5, duration=180.0, seed=1, db=None) -> MatchConfig:
@@ -41,4 +43,5 @@ def make_config(team_a, team_b, pitch_id="arena", size=5, duration=180.0, seed=1
 def match_setup(cfg: MatchConfig) -> MatchSetup:
     """The core's view of a config: the pitch, each team's line-up (its players as the slot labels), the clock and the rules."""
     return MatchSetup(cfg.pitch, [cfg.teams[t].lineup(cfg.team_size) for t in (0, 1)], [cfg.teams[0].id, cfg.teams[1].id],
-                      cfg.duration, cfg.score_limit, cfg.allow_draw, cfg.match_seed)
+                      cfg.duration, cfg.score_limit, cfg.allow_draw, cfg.match_seed,
+                      kickoff_variants(cfg.team_size) if cfg.varied_kickoffs else None)

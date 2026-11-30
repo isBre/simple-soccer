@@ -1,5 +1,5 @@
 {
-  "_doc": "Kickoff spots [line, fx, fy] in the attack frame: fx -1 = own goal line, +1 = opponent goal line; fy -1..1 across the pitch. Every team takes the same spots for a size (\"defaults\"; soccer/game/data.py, soccer/game/teams.py). The line label (GK / DEF / MID / FWD) is not a role: any player can stand on any spot, the match never reads it, and the rule-based AI only uses the spot as a home position.",
+  "_doc": "Kickoff spots [line, fx, fy] in the attack frame: fx -1 = own goal line, +1 = opponent goal line; fy -1..1 across the pitch. Every team takes the same spots for a size (\"defaults\"; soccer/game/data.py, soccer/game/teams.py). With varied kickoffs (the Game) a team draws one of the size's \"variants\" at every kickoff and its players take its spots in a random order (soccer/core/match.py MatchSetup.variants). The line label (GK / DEF / MID / FWD) is not a role: any player can stand on any spot, the match never reads it, and the rule-based AI only uses the spot as a home position.",
   "formations": {
     "solo": [
       [
@@ -227,6 +227,110 @@
         -0.2,
         0.0
       ]
+    ],
+    "solo_deep": [
+      [
+        "DEF",
+        -0.6,
+        0.0
+      ]
+    ],
+    "solo_wide": [
+      [
+        "MID",
+        -0.35,
+        0.45
+      ]
+    ],
+    "pair": [
+      [
+        "MID",
+        -0.45,
+        -0.4
+      ],
+      [
+        "MID",
+        -0.45,
+        0.4
+      ]
+    ],
+    "1-1": [
+      [
+        "DEF",
+        -0.62,
+        0.0
+      ],
+      [
+        "FWD",
+        -0.25,
+        0.0
+      ]
+    ],
+    "2-1": [
+      [
+        "DEF",
+        -0.62,
+        -0.42
+      ],
+      [
+        "DEF",
+        -0.62,
+        0.42
+      ],
+      [
+        "FWD",
+        -0.24,
+        0.0
+      ]
+    ],
+    "diamond": [
+      [
+        "GK",
+        -0.92,
+        0.0
+      ],
+      [
+        "MID",
+        -0.45,
+        -0.5
+      ],
+      [
+        "MID",
+        -0.45,
+        0.5
+      ],
+      [
+        "FWD",
+        -0.22,
+        0.0
+      ]
+    ],
+    "1-1-3": [
+      [
+        "GK",
+        -0.92,
+        0.0
+      ],
+      [
+        "DEF",
+        -0.62,
+        0.0
+      ],
+      [
+        "FWD",
+        -0.26,
+        -0.55
+      ],
+      [
+        "FWD",
+        -0.22,
+        0.0
+      ],
+      [
+        "FWD",
+        -0.26,
+        0.55
+      ]
     ]
   },
   "defaults": {
@@ -235,5 +339,35 @@
     "3": "1-2",
     "4": "1-2-1",
     "5": "1-2-1-1"
+  },
+  "variants": {
+    "1": [
+      "solo",
+      "solo_deep",
+      "solo_wide"
+    ],
+    "2": [
+      "duo",
+      "pair",
+      "1-1"
+    ],
+    "3": [
+      "1-2",
+      "1-1-1",
+      "2-1"
+    ],
+    "4": [
+      "1-2-1",
+      "1-1-2",
+      "1-3",
+      "diamond"
+    ],
+    "5": [
+      "1-2-1-1",
+      "1-2-2",
+      "1-1-2-1",
+      "1-3-1",
+      "1-1-3"
+    ]
   }
 }

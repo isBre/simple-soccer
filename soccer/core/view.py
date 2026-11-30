@@ -64,6 +64,7 @@ class View:
         self.pitch = m.pitch
         self.duration = m.duration
         self.bodies = {p.uid: Body(p) for t in (0, 1) for p in m.team_lists[t]}
+        self._spots_version = m.spots_version
         self.team_lists = [[self.bodies[p.uid] for p in m.team_lists[t]] for t in (0, 1)]
         self.players, self.in_play = [], self.team_lists
         self.by_uid = self.bodies
@@ -73,6 +74,12 @@ class View:
 
     def refresh(self, m):
         t = self.team
+        if m.spots_version != self._spots_version:     # varied kickoffs moved the spots (soccer/core/match.py MatchSetup.variants)
+            self._spots_version = m.spots_version
+            for lst in m.team_lists:
+                for p in lst:
+                    b = self.bodies[p.uid]
+                    b.line, b.home, b.spawn = p.line, p.home, p.spawn
         for lst in m.team_lists:
             for p in lst:
                 b = self.bodies[p.uid]

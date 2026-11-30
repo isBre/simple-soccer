@@ -6,9 +6,10 @@ A "setup" is the page's description of one match: {"home", "away", "pitch", "siz
 "allow_draw" (False: golden-goal overtime), "record" (save the human's play, soccer/game/recorder.py), "humans" (local multiplayer: a list
 of {"team": 0 | 1, "control": "single" | "team", "player": slot or ""}, one per person, in the order of their inputs; it replaces
 control / human_team / player; a side with two or more people plays "single" only, each on a player of their own), "guest" (Become a
-Legend: {"team", "slot", "name", "id"}: that player of the line-up shows your name)}. "home" and "away" are team ids, or whole team
-dicts like data/teams files (the temporary teams of a random-teams tournament: random_teams()). Teams have no tactic or formation:
-every team takes the same kickoff spots for a size and every player decides alone with its own algorithm."""
+Legend: {"team", "slot", "name", "id"}: that player of the line-up shows your name), "varied_kickoffs" (default true: at every kickoff
+each team draws one of the size's formations and its players swap spots; a person keeps the spot nearest their own)}. "home" and
+"away" are team ids, or whole team dicts like data/teams files (the temporary teams of a random-teams tournament: random_teams()).
+Teams have no tactic: every player decides alone with its own algorithm."""
 import datetime
 import json
 import math
@@ -389,6 +390,7 @@ def config(setup):
     if c.humans:                                     # the first person also fills the one-human fields (recorder, older pages)
         c.control, c.human_team, c.human_slot = c.humans[0]["mode"], c.humans[0]["team"], c.humans[0]["slot"]
     c.allow_draw = bool(setup.get("allow_draw", True))
+    c.varied_kickoffs = bool(setup.get("varied_kickoffs", True))    # new spots and formations at every kickoff (soccer/core/match.py)
     return c
 
 
