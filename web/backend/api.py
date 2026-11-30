@@ -205,7 +205,7 @@ def player_info(p, elo=None):
     """A player for the page: who it is, what drives it, how it was made, the sizes it can play."""
     from soccer.ai.rules import ALGORITHMS
     alg = ALGORITHMS.get(p.algorithm) if p.kind == "rules" else None
-    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": KIND_LABEL.get(p.kind, p.kind), "league": p.league, "skill": p.skill if p.kind != "net" else None,
+    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind), "league": p.league, "skill": p.skill if p.kind != "net" else None,
             "algorithm": p.algorithm if alg else "", "plays": alg.NAME if alg else "",
             "settings": {k: p.settings.get(k, d) for k, (d, _) in alg.SETTINGS.items()} if alg else {}, "description": p.description,
             "origin": p.origin, "sizes": p.sizes(),

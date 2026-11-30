@@ -75,6 +75,6 @@ export const eloSizes = (t) => [1, 2, 3, 4, 5].filter((n) => !t.sizes || t.sizes
   return `<span class="elo-sz"><small>${n}v${n}</small> ${r && r.games ? `<b>${r.elo}</b><small>±${r.pm}</small>` : "–"}</span>`;
 }).join("");
 export const playsText = (t) => t.plays || "Play style not measured yet (python3 tools/team_profiles.py).";
-export const whoDrives = (t) => (t.net ? "Every player is the same trained net (reinforcement learning); it plays 5v5 only."
+export const whoDrives = (t) => (t.net ? `Every player is the same trained net (${t.league === "il" ? "imitation of your recorded play" : "reinforcement learning"}); it plays 5v5 only.`
   : t.kinds.length > 1 ? "A mixed line-up: " + t.kinds.map((k) => ({ rules: "rule-based", net: "net" })[k]).join(", ") + " players."
   : "Driven by the handmade AI.");
