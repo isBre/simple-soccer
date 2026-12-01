@@ -215,3 +215,8 @@
 {"t": "2026-11-30T19:04:55", "action": "queue_add", "name": "spl16_s31", "stages": ["spl16_s31_4v4", "spl16_s31_5v5"], "position": null}
 {"t": "2026-11-30T21:53:19", "action": "queue_add", "name": "human_ppo", "stages": null, "position": null}
 {"t": "2026-11-30T21:53:24", "action": "queue_add", "name": "human_anchor", "stages": null, "position": null}
+{"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_ppo_s11", "stages": null, "position": null}
+{"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_anchor_s11", "stages": null, "position": null}
+{"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_ppo_kl1", "stages": null, "position": null}
+{"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_ppo_s23", "stages": null, "position": null}
+{"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_anchor_s23", "stages": null, "position": null}

@@ -719,3 +719,11 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   [1212-1604]. The top five overlap: not separable yet; the ensemble and the won-only net are the lowest, as in the team check.
   Teams (team scale): Imitation All-Stars 1503 [1376-1629] (32 games), Imitation Team 1473 [1373-1573] (54 games). Both concede a lot
   (aga 2.4): five imitations leave the goal empty.
+
+### Note 2026-12-01 07:45: more seeds of the human-style arm, and a looser pull (user: "add some more trainings")
+- Queued after `human_ppo` / `human_anchor` (same specs, team obs, minimal rewards, lr 5e-5, 600 updates):
+  1. `human_ppo_s11`, `human_anchor_s11`: seed 11.
+  2. `human_ppo_kl1`: `human_ppo` with a constant KL of 0.1 to `human_bc` instead of 0.3 (seed 7): more strength, how much style lost?
+  3. `human_ppo_s23`, `human_anchor_s23`: seed 23.
+- So the human-style arm is judged over three seeds like every other recipe (seed noise at 5v5 about ±80 Elo, 2026-11-23 review).
+  About 1.2 h a run: 6-7 h after the spacing seeds and the two first human runs.

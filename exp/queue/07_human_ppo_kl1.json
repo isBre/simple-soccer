@@ -1,0 +1,14 @@
+{
+ "name": "human_ppo_kl1",
+ "obs": "team",
+ "start": "out_5v5/ckpt/human_bc.pt",
+ "updates": 600,
+ "lr": 5e-05,
+ "args": {
+  "teacher": "out_5v5/ckpt/human_bc.json",
+  "kl_coef": 0.1,
+  "kl_decay": 1000000000,
+  "seed": 7
+ },
+ "notes": "User 2026-12-01 ('add some more trainings'): human_ppo with a looser constant KL to human_bc, 0.1 instead of 0.3 (seed 7, everything else the same; control human_ppo). Question: how much strength does PPO add when the pull to the user's style is weaker, and how much of the style (direction changes/s, kick rate vs the Dataset page) is lost? (Pair: human_ppo; no dashboard control because human_ppo had not run when this was queued.)"
+}
