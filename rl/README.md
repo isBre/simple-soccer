@@ -9,10 +9,11 @@ observation per player); there is no keeper role and no formation, so whatever r
 The older nets (RL Team 1-5 and every 46 / 54-input net) have 10 outputs and make no calls: they play only 5v5, and their
 teammates never hear a call from them. Only `slots` nets (76 inputs, 15 outputs; phase D below) hear and make calls.
 The actor has the game-model layout (`[n_in, h, h, 10]`: 9 move logits + 1 kick logit) and is exported as game model JSON; the match core (`soccer/ai/nets/net.py`) plays it as is.
-Two observation layouts exist (`selfplay.py --obs`, `env.py` config `obs`, chosen by the net's input size in `soccer/ai/nets/obs.py` `features_for`):
+Four observation layouts exist (`team`, `rank`, `legacy` below; `slots` in the next section; `selfplay.py --obs`, `env.py` config `obs`, chosen by the net's input size in `soccer/ai/nets/obs.py` `features_for`):
 - **`team` (46 numbers, default for new runs, no player ID):** me (position and speed), my 4 teammates nearest first, the 5 opponents nearest first, the ball (position and speed),
   kickoff on (0/1), goal celebration on (0/1). Positions are scaled by the pitch, speeds by 5, the pitch is mirrored so the team attacks to the right. Sorting by distance instead of by
   slot keeps a player from knowing a "role": it acts on the situation (see `features_team` in `soccer/ai/nets/obs.py`).
+- **`rank` (56 numbers):** `team` followed by each player's rank (by distance to the ball and by depth: role-free, `features_rank`); 5v5 only.
 - **`legacy` (54 numbers):** me first, ball, the 4 teammates and 5 opponents in slot order, ball and opponent goal relative to me, and a one-hot of the player's slot. The first RL teams (RL Team 1-5) use it.
 
 - `env.py`: the environment (episodes, random starts, every reward term) on the match core (`soccer/`); no Godot.
@@ -98,9 +99,16 @@ Results of the first teams: `docs/history/results_league_final.txt`, `docs/histo
 
 ## Running a training by hand
 
+Normally a training is a spec in the lab's queue: the runner trains it, estimates its Elo, stops it when it breaks, evaluates it
+and rates its player ([docs/training_guide.md](../docs/training_guide.md)). A bare `selfplay.py` run gets none of that (no
+estimates, no player, no rating, nothing on the dashboard); use it for quick tests, with the lab's settings passed by hand
+(the training guide's section 9 has a current command; `selfplay.py`'s own defaults are older and larger).
+
 - The `.pt` checkpoints are not in git (`*.pt` is ignored). To start from a shipped model, convert its JSON (`data/models/*.json`: actor weights only, so the critic starts fresh and the first updates are noisy) into a `.pt` through `rl.agent.Agent` and `load_state_dict`.
-- Used for the `jit*` runs (Nov 2026): `--workers_rule 3 --workers_self 1 --envs_per_worker 16 --minibatch 4096`. The limit is CPU, not memory (about 1.5 GB used): the Python loop steps all envs in turn and the PPO step uses all cores. Rollouts use one torch thread (tiny batches; more threads only steal CPU from the env workers), the learning step uses all of them.
-- Run training at low priority (`nice -n 15`) next to the live demo match (`lab/live.py`), so the demo keeps real time.
+- The limit is CPU, not memory (about 1.5 GB used): the Python loop steps all envs in turn. Rollouts use one torch thread (tiny batches; more threads only steal CPU from the env workers), the learning step `--learn_threads` (2 in the lab).
+- Run training at low priority (`nice -n 15`) and stop the lab's runner first (`pkill -f lab/exp_runner.py`), so the two do not compete for the CPU.
+
+History: the command of the `jit6` run (Nov 2026, the 54-input nets, before the lab's minimal reward set):
 
 ```bash
 nice -n 15 python3 rl/selfplay.py --start out_5v5/ckpt/jit3_u50.pt --baseline out_5v5/rl_v5_start.pt --tag jit6 \

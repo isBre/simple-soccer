@@ -20,7 +20,7 @@ python3 web/app.py
 
 Open <http://localhost:8080/#/game> (from another computer on your network: `http://<this machine>:8080`). The bar at the top
 switches between the **Game** and the **Lab** (the experiment dashboard). The server has no login: use it on a trusted network.
-Running experiments on this machine: [lab/SETUP.md](lab/SETUP.md).
+Running experiments on this machine: [lab/SETUP.md](lab/SETUP.md); training a net yourself, step by step: [docs/training_guide.md](docs/training_guide.md).
 
 ## Screenshots
 

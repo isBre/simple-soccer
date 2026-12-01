@@ -16,7 +16,7 @@ Runs the training experiments unattended and shows them on a web page, all on on
 
 ## Pipeline
 
-Design and reasoning: [docs/experiment_pipeline.md](../docs/experiment_pipeline.md). An experiment is a small JSON file in `exp/queue/` (run in file-name order):
+Design and reasoning: [docs/experiment_pipeline.md](../docs/experiment_pipeline.md); for people, step by step: [docs/training_guide.md](../docs/training_guide.md). An experiment is a small JSON file in `exp/queue/` (run in file-name order):
 `{"name": "xga", "start": "out_5v5/ckpt/t48_u100.pt", "updates": 300, "lr": 5e-5, "rewards": {"w_xga": 2.0}, "notes": "..."}`. `rewards` overrides the minimal reward set
 (goals, passing, cooperation, spacing while attacking, kick discipline; every other term 0); `args` may set any other `selfplay.py` option.
 `lab/exp_runner.py` (started by `lab/run.sh`; `--loop` keeps waiting for specs) takes the next spec and:

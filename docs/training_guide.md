@@ -1,0 +1,298 @@
+# Running trainings yourself
+
+A step-by-step guide for a person (no agent needed) to train a new net on this machine, follow it and read the result.
+You almost never run the trainer by hand: you write a small JSON file (a **spec**), put it in the queue, and the runner
+does the rest. It trains, checks the Elo along the way, stops a run that breaks, evaluates the result, turns it into a
+player and rates it.
+
+The rules for agents are in [AGENTS.md](../AGENTS.md). This page is the short version for people, with every command.
+
+Every command below runs from `~/simple-soccer` with the venv active:
+
+```bash
+cd ~/simple-soccer && source .venv/bin/activate
+```
+
+The lab commands also work from a git worktree: they run in the main checkout and print a note saying so
+([lab/SETUP.md](../lab/SETUP.md) "One home"). The `lab/lab.py` commands print compact JSON. Add `| python3 -m json.tool` to read it more easily,
+or use the dashboard at <http://localhost:8080>, which shows the same data.
+
+## 1. Is the lab running?
+
+```bash
+python3 lab/lab.py status
+```
+
+- `runner.active: true`: a runner is working. `running` shows the run, its update / target, `eta_hours`, `stalled` and
+  `thermal_pause`. `queue` lists what comes next.
+- `runner.active: false`: nothing is training. Start it:
+
+```bash
+lab/run.sh
+```
+
+`lab/run.sh` starts the runner (cool settings: efficiency cores, nice), the health sampler and the thermal guard. It
+**works through the queue once and then exits**. If you add a spec after the queue has run dry, run `lab/run.sh` again. (`lab/run.sh`
+refuses to start a second runner, so running it again is always safe.)
+
+The dashboard, if it isn't already open:
+
+```bash
+python3 web/app.py
+```
+
+Stop the runner (the running run is kept and resumes from its last checkpoint the next time you start `lab/run.sh`):
+
+```bash
+pkill -f lab/exp_runner.py
+```
+
+After a reboot or a long sleep nothing restarts by itself: run `lab/run.sh` (and `python3 web/app.py`) again.
+
+## 2. Pick the net to start from
+
+Nets come in a few families (observation layouts). A spec's `obs` has to match the family of its start net:
+
+| Family | `obs` | Inputs / outputs | Sizes | Calls | Where it stands (2026-12-01) |
+|---|---|---|---|---|---|
+| team46 | `team` (the default) | 46 / 10 | 5v5 only | no | the strongest nets: about 2300-2400 player Elo at 5v5 |
+| rank56 | `rank` | 56 / 10 | 5v5 only | no | team46 plus each player's rank (by distance to the ball, by depth): as strong (`dist_rank56_s11`, #2) |
+| slots | `slots` | 76 / 15 | 1v0 to 5v5 | yes | the new generation (curricula from scratch): about 1450-1600 at 5v5 |
+
+(`legacy`, 54 inputs, is the first RL teams' layout; nothing new starts from it.)
+
+To find a start net, look at the ranking. On the dashboard that's the **Ranking** page with the 5v5 pill, or:
+
+```bash
+python3 lab/lab.py ranking --size 5
+python3 lab/lab.py players
+```
+
+A row's `run` is the run that made the player. Its best checkpoint is `out_5v5/ckpt/x_<run>_best.pt` (with the `.json`
+next to it), and a spec can start from it with `"start": "best:<run>"`. Good starts today:
+
+- `best:b256_lr1e4_s23` (team46, the top player)
+- `best:spc3_s23_5v5` (slots, spread out well, 5v5)
+- `best:cur2_3v3b` (slots, 3v3: the start of the spacing curricula)
+
+`"start"` can also be a checkpoint path (`out_5v5/ckpt/<tag>_u<N>.pt`, with its `.json` next to it) or `"scratch"` (a
+fresh net, with `"obs": "slots"`).
+
+To check a net's family, look at the first number of its sizes (46 = team, 56 = rank, 76 = slots):
+
+```bash
+python3 -c "import json; print(json.load(open('out_5v5/ckpt/x_b256_lr1e4_s23_best.json'))['sizes'])"
+```
+
+## 3. Write a spec
+
+A spec is one JSON file. Keep your drafts anywhere (for example `~/specs/`). `queue add` copies the spec into the queue.
+
+### Fields
+
+| Field | Default | What it is |
+|---|---|---|
+| `name` | required | 2-41 characters of `a-z 0-9 _`. **Unique forever**: a name that was used once is refused. |
+| `start` | required | `best:<run>`, a `.pt` path with its `.json` next to it, or `scratch` |
+| `obs` | `team` | `team` (46 inputs), `rank` (56) or `slots` (76). **Must match the start net** (section 2); the validator doesn't check it |
+| `size` | 5 | players per side, 1-5; below 5 needs `"obs": "slots"` |
+| `opp` | `rules` | `rules` (rule teams + self-play) or `none` (empty pitch, the 1v0 stage) |
+| `updates` | 300 | training length in PPO updates (1-20000) |
+| `lr` | 5e-5 | learning rate |
+| `rewards` | the minimal set | reward weights that override the minimal set (below) |
+| `args` | the defaults | any other `rl/selfplay.py` option (below) |
+| `control` | the start net | the run this one is compared with on the dashboard (an existing run's name) |
+| `notes` | | why you are running it: the question it answers. Future you will want it |
+| `plateau` | 0 (off) | stop after this many Elo checks in a row without beating the best one by 25 |
+| `min_updates` | 0 | ... but never before this update |
+| `keep` | `best` | which checkpoint becomes the run's player: `best` (highest estimated Elo) or `last` |
+| `diverge` | `true` | `false` turns off the `diverged` stop (section 5) |
+| `stages` | | a curriculum: one run per stage (template C) |
+
+**The minimal reward set** (`lab/tracker.py` `MINIMAL`; what every term means and what is known to help:
+[rewards.md](rewards.md)): `pass_individual 1, w_recv 0.1, w_open 0.003, w_key_pass 0.25, w_xa 2.5, coop_cap 8,
+random_start 0.6, w_wall 0.02, shaping 0`, every other optional term 0. The trainer's always-on passing and discipline
+terms keep their own defaults (`w_pass_prog 0.3, w_pass_ok 0.05, w_pass_fail 0.08, w_space 0.006, w_kick 0.01`).
+`queue validate` (section 4) prints the settings a spec will really train with (`effective`), and `python3 lab/lab.py run NAME`
+shows them for a run (`status.effective_rewards` / `effective_args`).
+
+**The training defaults** (`lab/tracker.py` `DEFAULTS`): `updates 300, lr 5e-5, rollout 256, minibatch 4096, seed 7,
+workers_rule 2, workers_self 1, envs_per_worker 16, learn_threads 2, ckpt_every 25, fast_every 50` (an Elo check every 50
+updates), `elo_pairs 12, est_ci 200, fast_rules 0`.
+
+Every option, with its help text:
+
+```bash
+python3 rl/selfplay.py --help
+```
+
+### Two rules from experience
+- **Change one thing at a time** against a control run, so you know what made the difference.
+- **One seed is not enough.** The same recipe on three seeds spans about 65 Elo. Run a change on 2-3 seeds (`"args": {"seed": 11}`,
+  23, 31...) before you believe it.
+
+### Templates
+
+**A. Continue a strong net with one change** (team46, 5v5):
+
+```json
+{"name": "my_xga", "start": "best:b256_lr1e4_s23", "updates": 300, "lr": 5e-5,
+ "rewards": {"w_xga": 1.0},
+ "args": {"seed": 7},
+ "control": "b256_lr1e4_s23",
+ "notes": "Does a penalty for the expected goals we concede cut goals against without losing Elo?"}
+```
+
+**B. The same recipe on another seed** (slots, 5v5; copy a finished run's spec from `exp/done/`, give it a new name and seed):
+
+```json
+{"name": "my_spc3_s53_5v5", "start": "best:spc3_s23_4v4", "obs": "slots", "size": 5, "updates": 600, "lr": 3e-5,
+ "rewards": {"w_space": 0.012, "shaping": 0.5},
+ "args": {"seed": 53, "fast_every": 100, "space_ball": 0},
+ "control": "spc3_s23_5v5",
+ "notes": "Seed 53 of the spacing recipe at 5v5."}
+```
+
+**C. A curriculum** (slots, from scratch, 1v0 up to 5v5). One spec becomes one run per stage (`my_cur_1v0`, `my_cur_1v1`, ...),
+each starting from the previous stage's best checkpoint:
+
+```json
+{"name": "my_cur", "start": "scratch", "updates": 600, "plateau": 3, "min_updates": 200,
+ "args": {"fast_every": 50},
+ "stages": [{"size": 1, "opp": "none", "updates": 150, "plateau": 0}, {"size": 1}, {"size": 2}, {"size": 3}, {"size": 4}, {"size": 5}],
+ "notes": "A fresh curriculum on today's defaults."}
+```
+
+A stage may override anything (`updates`, `plateau`, `keep`, its own `rewards` / `args`). A whole curriculum is many hours;
+the early stages are fast.
+
+**D. Imitation, then PPO** (start from an imitation net, keep a pull towards it with a constant KL):
+
+```json
+{"name": "my_human_ppo", "start": "out_5v5/ckpt/human_bc.pt", "obs": "team", "updates": 600, "lr": 5e-5,
+ "args": {"teacher": "out_5v5/ckpt/human_bc.json", "kl_coef": 0.3, "kl_decay": 1000000000, "seed": 31},
+ "notes": "human_ppo on seed 31 (seeds 7, 11 and 23 are already queued)."}
+```
+
+`teacher` = the net to stay close to, `kl_coef` = how strongly, `kl_decay` = the update at which the pull has faded to 0
+(a huge number keeps it constant).
+
+## 4. Queue it
+
+```bash
+python3 lab/lab.py queue validate ~/specs/my_xga.json      # "valid", the problems, and the settings it will train with
+python3 lab/lab.py queue add ~/specs/my_xga.json            # at the end of the queue
+python3 lab/lab.py queue add ~/specs/my_xga.json --position 1   # or next in line
+```
+
+Then make sure a runner is working (`lab.py status`; if not, `lab/run.sh`).
+
+```bash
+python3 lab/lab.py queue list                       # what is running and what waits
+python3 lab/lab.py queue move my_xga --position 1   # move a queued run
+python3 lab/lab.py queue cancel my_xga              # running: stops within 30 s; queued: parked in exp/parked/
+```
+
+The queue is the files in `exp/queue/`, run in file-name order. Finished specs move to `exp/done/`, broken ones to
+`exp/failed/`. Every queue edit is logged in `exp/audit.jsonl`.
+
+## 5. Watch it
+
+The dashboard: **Now** shows the running run, its progress and its estimated Elo chart. A run's page (click it on **Runs**) has
+the training health, the evaluations and the setup.
+
+From the terminal:
+
+```bash
+python3 lab/lab.py status                   # update, ETA, stalled, thermal pause
+python3 lab/lab.py estimates --run my_xga   # estimated Elo of each checked checkpoint (u0 = the start net)
+python3 lab/lab.py run my_xga --tail 20     # everything about one run
+tail -f exp/runner.log                      # what the runner is doing, line by line
+```
+
+What happens to a run:
+1. The start net's Elo is estimated (update 0).
+2. Training. Every `fast_every` updates it pauses for an **estimated Elo**: pickup matches with rated players until the
+   estimate is within ±200.
+3. It stops early if:
+   - `regressed`: two Elo checks in a row clearly below the start net's (more than 2 standard errors);
+   - `diverged`: training points against the rule bots under 70% of their start value (after 60 updates; only for a start
+     net strong enough for the number to mean something);
+   - `plateau`: only when the spec sets `plateau`;
+   - `cancelled`: you cancelled it.
+4. At the end: a full evaluation (behaviour, scouting; about 30 min), the best checkpoint is saved as `x_<run>_best`, becomes
+   a **player** with a name, and is placed in the 5v5 ratings (pickups until its Elo is within ±200).
+
+Cost today (MacBook Air M4): about 6 s per update at 5v5 while training, about 12 s per update counting the Elo checks. A 600-update
+5v5 run takes about 2 hours, plus about an hour for the evaluation and placing.
+
+## 6. Read the result
+
+```bash
+python3 lab/lab.py runs           # every run: state, stop reason, its player and Elo
+python3 lab/lab.py players        # every run's player with its 5v5 Elo (lo / hi = the 95% interval)
+```
+
+Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md "Judge correctly"):
+
+- A run is judged by **its player's Elo** at its size, plus `agf` / `aga` (goals scored / conceded per 90 s match, adjusted for the opponents).
+  There is no "better / worse" verdict.
+- Two runs differ only when their **95% intervals don't overlap**. With one seed, a difference under about 65 Elo is noise.
+- A new player keeps settling as more matches are played (the web app refines in the background). Look again a day later.
+- **Player Elo and team Elo are separate scales**: never compare a player's rating with a team's.
+- The estimated Elo during training shows a trend (improving? breaking?), not a ranking.
+- Points against the rule bots (training points, the full evaluation's league) saturate near 3: they're a health check, not a score.
+
+## 7. Write it down (optional)
+
+The notebook is [experiment_log.md](experiment_log.md): a short entry with the question, the runs, the Elo and what you take
+from it is enough. If a reward term proved itself (or hurt), update [rewards.md](rewards.md). Then save it in git, from the main
+checkout:
+
+```bash
+cd ~/simple-soccer && git add exp docs && git commit -m "Lab results: my_xga" && git push
+```
+
+Pushes of results and notes only don't run the tests.
+
+## 8. When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `runner.active: false` with specs in the queue | the runner exited (queue done, reboot, crash): `lab/run.sh` |
+| `stalled: true` | no training output for 15 min outside an evaluation: `tail -50 logs/runner.out` and `tail exp/runner.log`; stop and restart (`pkill -f lab/exp_runner.py`, then `lab/run.sh`), the run resumes |
+| `thermal_pause` set | the machine is warm (battery above 33 °C); it resumes on its own at 32 °C. Not an error |
+| a spec landed in `exp/failed/` | `python3 lab/lab.py run NAME` shows `status.error` (and `exp/runner.log` the details); fix the spec, **give it a new name**, queue it again |
+| `queue validate`: "unknown selfplay option" | a typo in `rewards` / `args`: check `python3 rl/selfplay.py --help` |
+| `queue validate`: "name ... is already used" | names are unique forever: pick another |
+| the run is slow | other work on the efficiency cores slows it the most: `ps -Ao pcpu,nice,command -r \| head` |
+| you want the machine quiet when idle | `touch local/refine_off` stops the background rating rounds (remove the file to resume) |
+
+Never run `lab.py ladder archive` or `python3 -m elo archive` unless you really want to start every rating over.
+
+## 9. Without the runner (advanced)
+
+`rl/selfplay.py` can train directly. A run started that way is **not tracked**: no estimated Elo, no early stop, no full
+evaluation, no player, no rating, nothing on the dashboard. Use it only for a quick test. The trainer's own defaults
+differ from the lab's (`lr 1e-4`, `rollout 128`, `workers_rule 8`, `workers_self 8`, `ckpt_every 100`, ball shaping on, no
+`random_start`...), so pass the lab's values yourself. Every setting of a lab run is in `logs/x_<run>_config.json`. For example,
+50 updates from the top team46 net with the lab's defaults and minimal rewards:
+
+```bash
+nice -n 15 python3 rl/selfplay.py --obs team --start out_5v5/ckpt/x_b256_lr1e4_s23_best.pt --tag test_by_hand \
+  --updates 50 --lr 5e-5 --rollout 256 --minibatch 4096 --workers_rule 2 --workers_self 1 --envs_per_worker 16 \
+  --learn_threads 2 --ckpt_every 25 --eval_every 0 --log_every 2 \
+  --pass_individual 1 --w_recv 0.1 --w_open 0.003 --w_key_pass 0.25 --w_xa 2.5 --coop_cap 8 --random_start 0.6 \
+  --w_wall 0.02 --shaping 0 \
+  > logs/test_by_hand.out 2>&1 &
+```
+
+Checkpoints go to `out_5v5/ckpt/test_by_hand_u<N>.pt/.json`. To look at one:
+
+```bash
+python3 rl/eval_checkpoint.py --model out_5v5/ckpt/test_by_hand_u50.json --out logs/sp_eval/test_by_hand_u50.txt --mode scout   # style, ~2 min
+python3 rl/eval_checkpoint.py --model out_5v5/ckpt/test_by_hand_u50.json --out logs/sp_eval/test_by_hand_u50.txt                # full, ~30 min
+```
+
+Stop the runner first (`pkill -f lab/exp_runner.py`), so the two don't fight over the CPU. To get a rating, queue the same
+thing as a spec instead.

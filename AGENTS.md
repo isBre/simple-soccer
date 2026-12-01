@@ -6,6 +6,8 @@ are an AI agent working on the experiments, start here. People: the same applies
 run every command below with it active (`source .venv/bin/activate`) or with `.venv/bin/python` in place of `python3`.
 
 ## Read first
+- `docs/training_guide.md`: the same pipeline step by step for a person (spec fields, templates, troubleshooting); keep it
+  current when the runner, the spec format or the defaults change.
 - `docs/rewards.md`: every reward term sorted into beneficial / unsure / not good, with the evidence (update it after each review).
 - `docs/experiment_log.md`: history, **standing decisions** (do not violate them without asking the user), conclusions, reviews.
 - `exp/schema.json`: what every metric means, its unit and direction, the evaluation protocols and the comparison rules.
