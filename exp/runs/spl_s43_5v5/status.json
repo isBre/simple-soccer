@@ -1,5 +1,5 @@
 {
- "state": "running",
+ "state": "done",
  "spec": {
   "name": "spl_s43_5v5",
   "start": "best:spl_s43_4v4",
@@ -92,9 +92,9 @@
  "curriculum": "spl_s43",
  "stage": "5v5",
  "name": "spl_s43_5v5",
- "updated": 1796111327,
- "update": 550,
- "train_pts": 1.06,
+ "updated": 1796112498,
+ "update": 600,
+ "train_pts": 1.26,
  "base_train": 0.51,
  "bad_checks": 0,
  "recorded": [],
@@ -103,8 +103,17 @@
   200,
   300,
   400,
-  500
+  500,
+  600
  ],
- "train_s": 3191,
- "no_gain": 0
+ "train_s": 3528,
+ "no_gain": 0,
+ "stop_reason": "budget",
+ "finished": 1796112498,
+ "final_update": 600,
+ "verdict": null,
+ "cost_hours": {
+  "train": 0.98,
+  "eval": 0.04
+ }
 }

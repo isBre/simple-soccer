@@ -727,3 +727,26 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   3. `human_ppo_s23`, `human_anchor_s23`: seed 23.
 - So the human-style arm is judged over three seeds like every other recipe (seed noise at 5v5 about ±80 Elo, 2026-11-23 review).
   About 1.2 h a run: 6-7 h after the spacing seeds and the two first human runs.
+
+### Note 2026-12-01 23:45: the first human-style runs, a placing fix, four more runs queued (user: "based on the previous run, add some more trainings")
+- **Placing was broken from 2026-11-30 20:59**: `lab/ladder.py place`, started by the runner as a script, had `lab/` first on the
+  import path, so `from lab import players` loaded `lab/lab.py` (ImportError on `tracker`). Eight runs ended without a player:
+  `spc3_s7l_5v5`, `spl_s31_*`, `spl_s43_*`, `spl16_s31_*`, `human_ppo`. Fixed with the same guard as `lab.py` / `exp_runner.py`
+  (drop `lab/` from `sys.path[0]`); the eight players were created with `lab.py players sync --yes` and are rated by the background
+  rounds (not placed right away: read their Elo later). The next run's placing should work again: check `logs/runner.out`.
+- `human_ppo` (from `human_bc`, constant KL 0.3 to `human_bc`, seed 7): flat. Estimated Elo 1598 at u0, 1480-1630 from u50 to u600
+  (one 1802 at u150, ±190 each); `human_ppo_s11` the same so far (1401-1738 up to u500). PPO adds nothing visible under this pull.
+- `human_anchor` (from `team46_long`, constant KL 0.1 to `human_bc`): **broke at once**, 2291 at u0 -> 1471 at u50, stopped as
+  diverged at u71 (`kl_teacher` 0.30-0.34, move entropy 1.42-1.47). The KL is teacher -> student, and `human_bc` is sampled at T 1,
+  the jittery one (about 15 direction changes/s, the user about 3): the pull spreads the strong net's moves. Its seeds 11 and 23 are
+  were parked (`exp/parked/`, the user's choice): the same recipe would most likely break the same way. Requeue one only if
+  `human_anchor_t05` or `human_anchor_k01` shows the recipe can hold.
+- New teacher / start `out_5v5/ckpt/human_bc_t05.{json,pt}`: `human_bc` at move temperature 0.5 (the 9 move rows of the output layer,
+  weights and biases, x2, as the `il_*_sharp` players; checked: move logits exactly x2, kick unchanged, `.pt` = `.json`).
+- Queued after the four already there (team obs, minimal rewards, lr 5e-5, 600 updates, seed 7, about 1.2 h each):
+  1. `human_anchor_t05`: `human_anchor` with the T 0.5 teacher (control `human_anchor`): is the jittery teacher what breaks it?
+  2. `human_anchor_k01`: `human_anchor` with KL 0.01 instead of 0.1 (control `human_anchor`): does a gentle pull keep the strength?
+  3. `human_ppo_t05`: start and teacher `human_bc_t05`, KL 0.3 (control `human_ppo`).
+  4. `human_ppo_free`: from `human_bc`, no teacher KL (control `human_ppo`): with `human_ppo` (0.3) and `human_ppo_kl1` (0.1) the
+     pull curve 0.3 / 0.1 / 0.
+- To compare: each run's player Elo and goals at 5v5, and the style (direction changes/s, kick rate) against the user's on the Dataset page.

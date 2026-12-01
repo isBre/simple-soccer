@@ -20,8 +20,11 @@ import json
 import math
 import os
 import random
+import sys
 import time
 
+if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
+    del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
 from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, roster as elo_roster
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -220,3 +220,10 @@
 {"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_ppo_kl1", "stages": null, "position": null}
 {"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_ppo_s23", "stages": null, "position": null}
 {"t": "2026-12-01T07:38:51", "action": "queue_add", "name": "human_anchor_s23", "stages": null, "position": null}
+{"t": "2026-12-01T23:40:21", "action": "players_sync", "created": 8, "updated": 0}
+{"t": "2026-12-01T23:41:28", "action": "queue_add", "name": "human_anchor_t05", "stages": null, "position": null}
+{"t": "2026-12-01T23:41:28", "action": "queue_add", "name": "human_anchor_k01", "stages": null, "position": null}
+{"t": "2026-12-01T23:41:28", "action": "queue_add", "name": "human_ppo_t05", "stages": null, "position": null}
+{"t": "2026-12-01T23:41:28", "action": "queue_add", "name": "human_ppo_free", "stages": null, "position": null}
+{"t": "2026-12-01T23:49:58", "action": "park", "name": "human_anchor_s11"}
+{"t": "2026-12-01T23:49:58", "action": "park", "name": "human_anchor_s23"}

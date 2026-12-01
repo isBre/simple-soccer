@@ -1,0 +1,15 @@
+{
+ "obs": "team",
+ "updates": 600,
+ "lr": 5e-05,
+ "name": "human_anchor_k01",
+ "start": "out_5v5/ckpt/team46_long.pt",
+ "control": "human_anchor",
+ "args": {
+  "teacher": "out_5v5/ckpt/human_bc.json",
+  "kl_coef": 0.01,
+  "kl_decay": 1000000000,
+  "seed": 7
+ },
+ "notes": "User 2026-12-01 ('based on the previous run, add some more trainings'): human_anchor with a 10x weaker constant KL to human_bc (0.01 instead of 0.1), same teacher, seed 7. Question: does a gentle pull keep team46_long's strength, and does any of the user's style come through?"
+}

@@ -1,0 +1,15 @@
+{
+ "obs": "team",
+ "updates": 600,
+ "lr": 5e-05,
+ "name": "human_ppo_t05",
+ "start": "out_5v5/ckpt/human_bc_t05.pt",
+ "control": "human_ppo",
+ "args": {
+  "teacher": "out_5v5/ckpt/human_bc_t05.json",
+  "kl_coef": 0.3,
+  "kl_decay": 1000000000,
+  "seed": 7
+ },
+ "notes": "User 2026-12-01 ('based on the previous run, add some more trainings'): human_ppo stayed flat (estimated Elo 1480-1630 over 600 updates, start 1598; s11 the same so far). The IL review found T 0.5 cuts the jitter and helps the stronger imitation nets, so: start and teacher human_bc_t05, KL 0.3, seed 7, else as human_ppo."
+}
