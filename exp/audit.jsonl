@@ -227,3 +227,6 @@
 {"t": "2026-12-01T23:41:28", "action": "queue_add", "name": "human_ppo_free", "stages": null, "position": null}
 {"t": "2026-12-01T23:49:58", "action": "park", "name": "human_anchor_s11"}
 {"t": "2026-12-01T23:49:58", "action": "park", "name": "human_anchor_s23"}
+{"t": "2026-12-02T08:14:26", "action": "queue_add", "name": "klconst_now", "stages": null, "position": null}
+{"t": "2026-12-02T08:14:26", "action": "queue_add", "name": "human_ppo_kl1_nd", "stages": null, "position": null}
+{"t": "2026-12-02T08:14:26", "action": "queue_add", "name": "human_kick_jit8", "stages": null, "position": null}

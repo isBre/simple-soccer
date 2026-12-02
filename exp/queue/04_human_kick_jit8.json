@@ -1,0 +1,15 @@
+{
+ "name": "human_kick_jit8",
+ "obs": "team",
+ "start": "out_5v5/ckpt/human_bc.pt",
+ "updates": 600,
+ "lr": 5e-05,
+ "args": {
+  "teacher": "out_5v5/ckpt/jit8_best.pt",
+  "kl_coef": 0.3,
+  "kl_decay": 600,
+  "seed": 7
+ },
+ "control": "human_ppo",
+ "notes": "User 2026-12-02 ('based on the last training put in queue new trainings'): the human-style arm the other way round. The anchors (team46_long pulled to human_bc) all broke and human_ppo (human_bc pulled to itself) stays flat (players 1457-1560 over three seeds, Johan Seidel ~1650). Here the user's imitation is the start and the strong net jit8 the teacher, kickstart-style: KL 0.3 fading to 0 at u600, lr 5e-5, seed 7. Question: does PPO find more strength when pulled towards a strong net, and does any of the user's style (direction changes/s, kick rate on the Dataset page) survive?"
+}

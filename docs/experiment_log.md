@@ -750,3 +750,21 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   4. `human_ppo_free`: from `human_bc`, no teacher KL (control `human_ppo`): with `human_ppo` (0.3) and `human_ppo_kl1` (0.1) the
      pull curve 0.3 / 0.1 / 0.
 - To compare: each run's player Elo and goals at 5v5, and the style (direction changes/s, kick rate) against the user's on the Dataset page.
+
+### Note 2026-12-02 08:15: the anchors break without jit8, three more runs queued (user: "based on the last training put in queue new trainings")
+- `human_anchor_t05` (team46_long, KL 0.1 to the T 0.5 imitation) and `human_anchor_k01` (KL 0.01 to `human_bc`) broke like
+  `human_anchor`: estimated Elo 2291-2295 at u0, 1518 / 1831 at u50, stopped as diverged at u86 / u94. With KL 0.01 the pull is
+  negligible (`kl_teacher` 0.91-1.01, so a penalty near 0.01) and it still broke: **the human teacher is not the cause**. team46_long
+  loses its strength once its jit8 anchor is gone (as `dist_team46` did when its KL reached 0, 2026-11-26), or it no longer trains
+  well against the 2026-11-27 rule archetypes. `human_anchor_s11` / `_s23` stay parked.
+- `human_ppo_kl1` (human_bc, KL 0.1): stopped as diverged at u110 on training points (0.86 vs 1.26 at the start), while its estimated
+  Elo at u100 was 1601 vs 1710 (z -0.8): a weak start near the rule's 1-point floor, possibly a dip. `human_ppo` over three seeds:
+  players 1560 / 1457 / 1548 (Johan Seidel about 1650): flat. `human_ppo_t05` running, flat so far (1559-1744 to u250, start 1719).
+- Queued after `human_ppo_free` (team obs, minimal rewards, lr 5e-5, seed 7):
+  1. `klconst_now`: `dist_klconst` again on today's code (team46_long, constant KL 0.15 to jit8, 300 updates; control
+     `dist_klconst`). If it holds, the anchor needs both teachers at once (jit8 for strength, human_bc for style: `rl/selfplay.py`
+     takes one teacher today); if it breaks, team46_long is no longer a usable start.
+  2. `human_ppo_kl1_nd`: `human_ppo_kl1` with `"diverge": false`, 600 updates: breaking or a dip?
+  3. `human_kick_jit8`: from `human_bc`, teacher jit8, KL 0.3 fading to 0 at u600 (kickstart-style; control `human_ppo`): the
+     user's imitation pulled towards a strong net instead of itself. Strength, and how much of the style survives.
+- About 9 h after `human_ppo_t05` and `human_ppo_free`.
