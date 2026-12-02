@@ -799,3 +799,25 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   4. `slh_anchor_k03`: the same at KL 0.03.
 - About 15 h after the 46-input runs (about 14 h). To compare: players' pickup Elo and goals, and the style against the user's on the
   Dataset page.
+
+### Note 2026-12-02 17:05: jit8 is what holds team46_long; two teachers and a critic warm-up, five runs queued (user: "put some more training in queue based on the discoveries")
+- **`klconst_now` held** (team46_long, constant KL 0.15 to jit8, 300 updates, today's code): estimates 2139-2330, player Johan Engel
+  **2208 [2055-2362]**, level with `dist_klconst` (Aksel Brandt 2295). So team46_long is still a usable start and trains fine
+  against the 2026-11-27 archetypes: the human anchors broke because they dropped the jit8 anchor, not because of the human pull.
+- **`human_ppo_free` regressed fast** (human_bc, no teacher): 1610 at u0 -> 1233 / 1216 at u50 / u100, stopped as regressed.
+- **`human_ppo_kl1_nd`** (KL 0.1, divergence stop off): flat, 1466-1621 to u550, so `human_ppo_kl1`'s stop at u110 was a dip.
+  With `human_ppo` (0.3, players 1457-1621 over three seeds) and `human_ppo_t05` (player Carl Ruud 1583, estimates 1559-1808), PPO
+  pulled only towards the imitation stays at the imitation's level whatever the weight; without a pull it falls.
+- New options (`e34dc9e`, `rl/selfplay.py`): `teacher2` / `kl2_coef` / `kl2_decay`, a second teacher with its own weight
+  (`kl_teacher2` in the PPO log), and `vf_warmup` N, only the critic learns up to update N (the actor is frozen). Smoke-tested
+  on both observations; the tests pass. At the start KL(human_bc_t05 || team46_long) is about 1-3 against 0.05-0.07 to jit8, so
+  the human weights are small.
+- Queued at the end (after `human_kick_jit8` and the four slots runs), seed 7:
+  1. `dual_anchor`: klconst_now + constant KL 0.02 to `human_bc_t05` (300 updates, control `klconst_now`).
+  2. `dual_anchor_h05`: the same at 0.05: the strength / style trade-off.
+  3. `human_dual`: from `human_bc_t05`, constant KL 0.15 to jit8 and 0.1 to itself (600 updates, control `human_ppo_t05`); the
+     constant counterpart of `human_kick_jit8`.
+  4. `human_free_vw`: `human_ppo_free` with `vf_warmup` 50 (control `human_ppo_free`): was the collapse the fresh critic's noise?
+  5. `slh_free_vw`: `slh_free` with `vf_warmup` 50 on the slots net (pair `slh_free`; dashboard control `human_ppo_free`).
+- About 13 h after the queue already there (about 13 h). To compare: player Elo and goals at 5v5; for the dual runs also
+  `kl_teacher2` and the style on the Dataset page (direction changes/s, kick rate) against `klconst_now` and the user.

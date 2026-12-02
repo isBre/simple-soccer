@@ -1,0 +1,18 @@
+{
+ "name": "slh_free_vw",
+ "obs": "slots",
+ "start": "out_5v5/ckpt/human_bc_slots_t05.pt",
+ "updates": 600,
+ "lr": 3e-05,
+ "rewards": {
+  "w_space": 0.012,
+  "shaping": 0.5
+ },
+ "args": {
+  "vf_warmup": 50,
+  "space_ball": 0,
+  "seed": 7
+ },
+ "control": "human_ppo_free",
+ "notes": "User 2026-12-02 ('put some more training in queue based on the discoveries'). Discoveries of the day: klconst_now (team46_long, constant KL 0.15 to jit8) held, estimates 2139-2330, player Johan Engel 2208 [2055-2362], so team46_long is a usable start as long as its jit8 anchor stays; every human anchor without jit8 broke (even at KL 0.01). human_ppo_free (human_bc, no teacher) regressed 1610 -> 1216 in 100 updates; human_ppo_kl1_nd (KL 0.1, no divergence stop) stayed flat 1466-1621 to u550, so its earlier stop was a dip; human_ppo_t05 flat too (player Carl Ruud 1583). New options (e34dc9e): teacher2 / kl2_coef / kl2_decay, vf_warmup. The same question on the 76-input slots net: slh_free (queued before it, the spc3 5v5 recipe from the slots imitation, no teacher) with a 50-update critic warm-up (its pair is slh_free; the dashboard control is human_ppo_free, since a control must exist when a run is queued)."
+}

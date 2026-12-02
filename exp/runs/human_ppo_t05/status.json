@@ -1,5 +1,5 @@
 {
- "state": "running",
+ "state": "done",
  "spec": {
   "obs": "team",
   "updates": 600,
@@ -82,9 +82,9 @@
  "curriculum": null,
  "stage": null,
  "name": "human_ppo_t05",
- "updated": 1796196759,
- "update": 350,
- "train_pts": 1.21,
+ "updated": 1796202790,
+ "update": 600,
+ "train_pts": 1.2,
  "base_train": 1.16,
  "bad_checks": 0,
  "recorded": [],
@@ -94,8 +94,22 @@
   150,
   200,
   250,
-  300
+  300,
+  350,
+  400,
+  450,
+  500,
+  550,
+  600
  ],
- "train_s": 2321,
- "no_gain": 3
+ "train_s": 4026,
+ "no_gain": 0,
+ "stop_reason": "budget",
+ "finished": 1796202790,
+ "final_update": 600,
+ "verdict": null,
+ "cost_hours": {
+  "train": 1.12,
+  "eval": 0.05
+ }
 }
