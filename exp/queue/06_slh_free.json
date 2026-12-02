@@ -1,0 +1,19 @@
+{
+ "obs": "slots",
+ "size": 5,
+ "updates": 600,
+ "lr": 3e-05,
+ "rewards": {
+  "w_space": 0.012,
+  "shaping": 0.5
+ },
+ "name": "slh_free",
+ "start": "out_5v5/ckpt/human_bc_slots_t05.pt",
+ "diverge": false,
+ "control": "human_ppo",
+ "args": {
+  "space_ball": 0,
+  "seed": 7
+ },
+ "notes": "User 2026-12-02: the human-style runs on the new 76-input slots nets ('we should use as base this new net with 70ish input params'; 'my data should be easily adaptable'). The recordings rebuilt into the slots observation (il/human_data.py slots: teammates calling none, kickoff team from the score) gave out_5v5/ckpt/human_bc_slots (lag 6, 128-128, held-out move acc 0.505, as human_bc's 0.500), blind to calls and calling none; _t05 = move temperature 0.5. Recipe of the slots 5v5 stages (spc3: lr 3e-5, ball shaping 0.5, w_space 0.012, space_ball 0), seed 7. Plain PPO from the slots imitation, no teacher (pair: slh_ppo): how strong, and how fast does the user's style go?"
+}

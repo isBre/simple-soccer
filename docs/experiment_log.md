@@ -768,3 +768,34 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   3. `human_kick_jit8`: from `human_bc`, teacher jit8, KL 0.3 fading to 0 at u600 (kickstart-style; control `human_ppo`): the
      user's imitation pulled towards a strong net instead of itself. Strength, and how much of the style survives.
 - About 9 h after `human_ppo_t05` and `human_ppo_free`.
+
+### Note 2026-12-02 09:30: the user's play on the slots observation, four slots runs queued (user: "we should use as base this new net with 70ish input params"; "my data should be easily adaptable")
+- The 76-input slots nets (phase D) could not use `human_bc` (46 inputs) as a teacher. The recordings keep the raw state, so they
+  were rebuilt into the slots observation (`4e35551`): `il/human_data.py slots()`, every teammate calling "none" (the files keep no
+  calls) and the kickoff team from the score (team 0 first, then the team that conceded). `tests/test_view.py` "recorded": the
+  rebuild equals the view's numbers within 1e-7. From now on the recorder stores the kickoff team and every player's call (version 2).
+- `il/train.py --obs slots` (lag 6, 128-128, 141 matches, 373k rows): held-out move acc **0.505** (`human_bc` 0.500), top-2 0.726.
+  The saved net is slots76 with 15 outputs, blind to teammates' calls (the "none" column's weights copied to the other four) and
+  calling "none" 93% of the time, like the user. `out_5v5/ckpt/human_bc_slots.{json,pt}` and `_t05` (move temperature 0.5).
+- `rl/selfplay.py`: a slots run takes a slots teacher (the learner's own columns). Smoke run: `kl_teacher` logged, slots76 checkpoints.
+- Quick check (`il/quick_eval.py`, five copies vs 10 teams, 100 games each, provisional team scale):
+
+  | net | Elo (95%) | W-D-L | changes/s |
+  |---|---|---|---|
+  | `human_bc_slots` | 1484 [1405-1562] | 29-27-44 | 15.7 |
+  | `human_bc_slots_t05` | 1474 [1396-1553] | 25-33-42 | 5.0 |
+  | `human_bc` (46) | 1437 [1358-1516] | 23-29-48 | 15.1 |
+  | `human_bc_t05` (46) | 1479 [1400-1558] | 27-30-43 | 5.3 |
+  | `x_spc3_s7_5v5_best` (best slots RL net) | 1549 [1470-1628] | 39-21-40 | 12.4 |
+
+  The slots imitation plays like the 46 one; T 0.5 is as strong and far less jittery (the user about 3 changes/s), so it is the
+  start and the teacher below. All overlap with the best slots RL net.
+- Queued after the four 46-input runs (the user: keep them, slots after), all slots, recipe of the spc3 5v5 stages (lr 3e-5, ball
+  shaping 0.5, `w_space` 0.012, `space_ball` 0), 600 updates, seed 7:
+  1. `slh_ppo`: from `human_bc_slots_t05`, constant KL 0.1 to it, divergence stop off (regression stop on).
+  2. `slh_free`: the same without a teacher.
+  3. `slh_anchor`: from `best:spc3_s7_5v5` (Bjarne Sandberg), constant KL 0.1 to `human_bc_slots_t05`: does the pull hold on a net
+     that trained without a teacher (team46_long broke even at 0.01)?
+  4. `slh_anchor_k03`: the same at KL 0.03.
+- About 15 h after the 46-input runs (about 14 h). To compare: players' pickup Elo and goals, and the style against the user's on the
+  Dataset page.

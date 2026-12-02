@@ -82,9 +82,9 @@
  "curriculum": null,
  "stage": null,
  "name": "human_ppo_t05",
- "updated": 1796195647,
- "update": 300,
- "train_pts": 1.28,
+ "updated": 1796196759,
+ "update": 350,
+ "train_pts": 1.21,
  "base_train": 1.16,
  "bad_checks": 0,
  "recorded": [],
@@ -93,8 +93,9 @@
   100,
   150,
   200,
-  250
+  250,
+  300
  ],
- "train_s": 2044,
- "no_gain": 2
+ "train_s": 2321,
+ "no_gain": 3
 }
