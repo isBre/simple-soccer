@@ -186,6 +186,18 @@ older recordings do not keep, and calls "none" like you), with `human_bc_slots_t
  "args": {"teacher": "out_5v5/ckpt/human_bc_slots_t05.json", "kl_coef": 0.1, "kl_decay": 1000000000, "space_ball": 0, "seed": 31}}
 ```
 
+Two teachers at once: `teacher2` with its own `kl2_coef` / `kl2_decay`, e.g. jit8 for strength and your imitation for style
+(a strong net pulled only towards your imitation broke within 100 updates, 2026-12-02):
+
+```json
+{"name": "my_dual", "start": "out_5v5/ckpt/team46_long.pt", "updates": 300, "lr": 5e-5,
+ "args": {"teacher": "out_5v5/ckpt/jit8_best.pt", "kl_coef": 0.15, "kl_decay": 1000000000,
+          "teacher2": "out_5v5/ckpt/human_bc_t05.json", "kl2_coef": 0.05, "kl2_decay": 1000000000, "seed": 31}}
+```
+
+`vf_warmup`: up to that update only the critic learns and the policy stays as it is. An imitation start comes with a fresh
+critic, whose first advantages are noise (plain PPO from `human_bc` lost about 400 Elo in 100 updates).
+
 ## 4. Queue it
 
 ```bash

@@ -190,7 +190,7 @@ TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
                    ("Net", ("hidden",)),
                    ("Episodes and opponents", ("random_start", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
                                                "snapshot_every", "resample_every")),
-                   ("Teacher", ("teacher", "kl_coef", "kl_decay")),
+                   ("Teacher", ("teacher", "kl_coef", "kl_decay", "teacher2", "kl2_coef", "kl2_decay", "vf_warmup")),
                    ("Checks", ("fast_every", "elo_pairs", "ckpt_every"))]
 
 

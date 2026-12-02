@@ -186,9 +186,10 @@ def main():
     scratch = args.start in ("", "scratch")
     strong = [(os.path.splitext(os.path.basename(p))[0], load_net(os.path.join(ROOT, p) if not os.path.isabs(p) else p).actor)
               for p in args.opp_models.split(",") if p]
-    teacher = load_net(args.teacher if os.path.isabs(args.teacher) else os.path.join(ROOT, args.teacher)) if args.teacher else None
-    same_obs = teacher is not None and calls and teacher.sizes[0] == obs_dim     # a slots teacher for a slots run: reads the learner's columns
-    both = (teacher is not None and not same_obs) or any(n[0].in_features == N_LEGACY for _, n in strong)
+    load_teacher = lambda p: load_net(p if os.path.isabs(p) else os.path.join(ROOT, p)) if p else None
+    teacher, teacher2 = load_teacher(args.teacher), load_teacher(args.teacher2)
+    same = lambda t: t is not None and calls and t.sizes[0] == obs_dim     # a slots teacher for a slots run: reads the learner's columns
+    both = any(t is not None and not same(t) for t in (teacher, teacher2)) or any(n[0].in_features == N_LEGACY for _, n in strong)
     assert not both or args.obs in ("team", "rank"), "a 46 / 54-input teacher or 54-input opponents need --obs team or rank (a slots run takes a slots teacher)"
     env_obs = ("both" if args.obs == "team" else "both_rank") if both else args.obs
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs --obs slots"
@@ -199,9 +200,12 @@ def main():
     for _, n in strong:
         for p in n.parameters():
             p.requires_grad_(False)
-    T_cols = (L if same_obs else obs_cols(teacher.sizes[0], obs_dim)) if teacher is not None else None    # the teacher's columns of the environment observation
-    if teacher is not None:
-        for p in teacher.parameters():
+    # every teacher: (net, its columns of the environment observation, KL weight at update 0, update at which it reaches 0, health key)
+    teachers = [(t, L if same(t) else obs_cols(t.sizes[0], obs_dim), c, d, k)
+                for t, c, d, k in ((teacher, args.kl_coef, args.kl_decay, "kl_teacher"), (teacher2, args.kl2_coef, args.kl2_decay, "kl_teacher2"))
+                if t is not None]
+    for t, *_ in teachers:
+        for p in t.parameters():
             p.requires_grad_(False)
     config = {**vars(args), "obs_dim": obs_dim, "started": int(time.time())}
     with open(os.path.join(ROOT, "logs", args.tag + "_config.json"), "w") as f:        # read by the live viewer's SETUP page
@@ -390,8 +394,11 @@ def main():
             f_val = b_val.reshape(-1)
             if M_COL is not None:
                 f_val = f_val[keep]
-            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "ce_call": [], "call_agree": []}
-            kl_w = args.kl_coef * max(0.0, 1.0 - upd / max(args.kl_decay, 1)) if teacher is not None else 0.0
+            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": []}
+            kl_ws = [c * max(0.0, 1.0 - upd / max(d, 1)) for _, _, c, d, _ in teachers]
+            kl_w = kl_ws[0] if teachers and teacher is not None else 0.0
+            kl2_w = kl_ws[-1] if teacher2 is not None else 0.0
+            critic_only = upd <= args.vf_warmup                 # critic warm-up: the actor stays as it is while the fresh critic learns
             call_w = args.call_coef * (max(0.0, 1.0 - upd / args.call_decay) if args.call_decay > 0 else 1.0) if args.call_coef > 0 else 0.0
             ev = 1.0 - float((f_ret - f_val).var() / (f_ret.var() + 1e-8))      # explained variance of the critic (before this update)
             for _ in range(args.epochs):
@@ -409,15 +416,17 @@ def main():
                     loss = pg + 0.5 * vl - args.ent * ent
                     if dc is not None:                              # the call head: its own coefficient (--ent_call), --ent by default
                         loss = loss - (args.ent if args.ent_call is None else args.ent_call) * dc.entropy().mean()
-                    if teacher is not None:                         # kickstarting: stay close to the teacher's moves (weight decays to 0)
+                    for (t, cols, _, _, key), w in zip(teachers, kl_ws):   # kickstarting: stay close to each teacher's moves and kick
                         with torch.no_grad():
-                            zt = teacher.actor(x[:, T_cols])
+                            zt = t.actor(x[:, cols])
                         klt = (F.softmax(zt[:, :9], -1) * (F.log_softmax(zt[:, :9], -1) - F.log_softmax(z[:, :9], -1))).sum(-1).mean()
                         pt, ps = torch.sigmoid(zt[:, 9]), torch.sigmoid(z[:, 9]).clamp(1e-6, 1 - 1e-6)
                         klt = klt + (pt * (torch.log(pt.clamp(1e-6)) - torch.log(ps)) + (1 - pt) * (torch.log((1 - pt).clamp(1e-6)) - torch.log(1 - ps))).mean()
-                        health["kl_teacher"].append(float(klt.detach()))
-                        if kl_w > 0:
-                            loss = loss + kl_w * klt
+                        health[key].append(float(klt.detach()))
+                        if w > 0:
+                            loss = loss + w * klt
+                    if critic_only:
+                        loss = 0.5 * vl
                     ce = None
                     if args.call_coef > 0 and dc is not None:         # call imitation: the call the seat's rule player would make
                         tgt = x[:, T_COL].long()
@@ -433,7 +442,7 @@ def main():
                     opt.zero_grad()
                     loss.backward()
                     gn = nn.utils.clip_grad_norm_(agent.parameters(), 0.5)
-                    if ce is not None and call_w > 0:                 # added after the clip: it does not shrink the PPO step
+                    if ce is not None and call_w > 0 and not critic_only:                 # added after the clip: it does not shrink the PPO step
                         (call_w * ce).backward()
                     opt.step()
                     health["kl"].append(float((f_lp[idx] - lp).mean().detach()))                  # approx KL(old || new)
@@ -447,7 +456,7 @@ def main():
                         health["ent_call"].append(float(dc.entropy().mean().detach()))
             t_learn = time.time() - t1
             with open(os.path.join(ROOT, "logs", args.tag + "_ppo.jsonl"), "a") as pf:      # PPO health, shown by the viewer's TRAINING page
-                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "call_w": call_w, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
+                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
 
             if upd % args.log_every == 0 or upd == args.start_update + 1:
                 f = lambda d: ("%.2f(%d)" % (np.mean(d), len(d))) if d else "-"
