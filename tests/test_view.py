@@ -13,6 +13,8 @@
               the view does not have
   ghosts      with players taken off the pitch (training), views built before and after keep them in team_lists where the
               match parks them, leave them out of in_play / players, and still give the match's numbers for every observation
+  recorded    the slots76 observation rebuilt from a recording's raw state (il/human_data.py slots, the slots imitation data)
+              equals the view's with every teammate's call "none", and the kickoff team read from the score equals the match's
 
   python3 tests/test_view.py"""
 import ast
@@ -166,7 +168,46 @@ def main():
     ok &= check("obs", all(n.values()) and not any(diff.values()),
                 ", ".join("%s %d (%d differ)" % (k, n[k], diff[k]) for k in layouts) + ": the view gives the match's numbers")
     ok &= ghosts_ok(layouts)
+    ok &= recorded_ok()
     print("TOTAL ->", "PASS" if ok else "FAIL")
+
+
+def recorded_ok():
+    """A recording's rows (soccer/game/recorder.py layout) rebuilt into the slots observation give the view's numbers."""
+    from il import human_data
+    from soccer.ai.nets.obs import features_slots
+    from soccer.core.public import AI_PERIOD, PLAYING
+    m = new_match(make_config("arrows", "aurora", "arena", 5, 120.0, 3))
+    order = [q for t in (0, 1) for q in m.team_lists[t]]
+    rows = {k: [] for k in ("state", "ctrl", "score", "kickoff", "tick")}
+    want, kts = [], []
+    for k in range(120 * 60):
+        if (m.tick + 1) % AI_PERIOD == 0 and m.state == PLAYING and k % 7 == 0:
+            p = order[(k // 7) % 10]
+            st = []
+            for q in order + [m.ball]:
+                st += (q.pos.real, q.pos.imag, q.vel.real, q.vel.imag)
+            v = m.views[p.team].refresh(m)
+            calls = [b.intent for b in v.team_lists[p.team]]
+            for b in v.team_lists[p.team]:
+                b.intent = "none"
+            want.append(features_slots(v, v.bodies[p.uid], {b.uid for b in v.players}))
+            for b, c in zip(v.team_lists[p.team], calls):
+                b.intent = c
+            for key, val in (("state", st), ("ctrl", p.uid), ("score", tuple(m.scores)), ("kickoff", int(m.kickoff_active)), ("tick", m.tick)):
+                rows[key].append(val)
+            kts.append(m.kickoff_team)
+        if m.state == 3:
+            break
+        m.step()
+    d = {key: np.asarray(val, np.float32 if key == "state" else np.int64) for key, val in rows.items()}
+    d["meta"] = {"players": [{"uid": q.uid, "team": q.team} for q in order], "pitch": {"out_x": m.pitch.out_x, "out_y": m.pitch.out_y}}
+    kt = human_data.kickoff_teams(d)
+    worst = max(float(np.abs(np.asarray(human_data.slots(d, i, kt), np.float32) - np.asarray(w, np.float32)).max()) for i, w in enumerate(want))
+    on = d["kickoff"] == 1
+    same_kt = bool((kt[on] == np.asarray(kts)[on]).all())
+    return check("recorded", worst < 1e-5 and same_kt and on.any(), "%d rows, %d goals, %d at a kickoff: slots rebuilt within %.1g, kickoff team %s" % (
+        len(want), sum(m.scores), int(on.sum()), worst, "right" if same_kt else "WRONG"))
 
 
 def ghosts_ok(layouts):

@@ -187,8 +187,9 @@ def main():
     strong = [(os.path.splitext(os.path.basename(p))[0], load_net(os.path.join(ROOT, p) if not os.path.isabs(p) else p).actor)
               for p in args.opp_models.split(",") if p]
     teacher = load_net(args.teacher if os.path.isabs(args.teacher) else os.path.join(ROOT, args.teacher)) if args.teacher else None
-    both = teacher is not None or any(n[0].in_features == N_LEGACY for _, n in strong)
-    assert not both or args.obs in ("team", "rank"), "a teacher / 54-input opponents need --obs team or rank"
+    same_obs = teacher is not None and calls and teacher.sizes[0] == obs_dim     # a slots teacher for a slots run: reads the learner's columns
+    both = (teacher is not None and not same_obs) or any(n[0].in_features == N_LEGACY for _, n in strong)
+    assert not both or args.obs in ("team", "rank"), "a 46 / 54-input teacher or 54-input opponents need --obs team or rank (a slots run takes a slots teacher)"
     env_obs = ("both" if args.obs == "team" else "both_rank") if both else args.obs
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs --obs slots"
     T_COL = obs_dim if args.call_coef > 0 else None                # extra env columns after the net's: the teacher's call,
@@ -198,7 +199,7 @@ def main():
     for _, n in strong:
         for p in n.parameters():
             p.requires_grad_(False)
-    T_cols = obs_cols(teacher.sizes[0], obs_dim) if teacher is not None else None    # the teacher's columns of the environment observation
+    T_cols = (L if same_obs else obs_cols(teacher.sizes[0], obs_dim)) if teacher is not None else None    # the teacher's columns of the environment observation
     if teacher is not None:
         for p in teacher.parameters():
             p.requires_grad_(False)

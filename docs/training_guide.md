@@ -175,7 +175,16 @@ the early stages are fast.
 ```
 
 `teacher` = the net to stay close to, `kl_coef` = how strongly, `kl_decay` = the update at which the pull has faded to 0
-(a huge number keeps it constant).
+(a huge number keeps it constant). The teacher must read the same observation as the run, or the old 46 / 54-input layout on
+a `team` / `rank` run: a `slots` run takes a slots teacher. The imitation on the slots observation is
+`out_5v5/ckpt/human_bc_slots.{json,pt}` (`il/train.py --obs slots --lag 6 --save_pt`; it ignores teammates' calls, which the
+older recordings do not keep, and calls "none" like you), with `human_bc_slots_t05` the same net at move temperature 0.5:
+
+```json
+{"name": "my_slots_human", "start": "out_5v5/ckpt/human_bc_slots_t05.pt", "obs": "slots", "updates": 600, "lr": 3e-5,
+ "rewards": {"w_space": 0.012, "shaping": 0.5},
+ "args": {"teacher": "out_5v5/ckpt/human_bc_slots_t05.json", "kl_coef": 0.1, "kl_decay": 1000000000, "space_ball": 0, "seed": 31}}
+```
 
 ## 4. Queue it
 

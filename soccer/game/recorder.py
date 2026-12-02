@@ -10,6 +10,9 @@ While a match with a human player is in play, every AI_PERIOD (2) ticks, the sam
   kick       kick key held (0/1)
   dir        the raw direction the page sent (world frame, unit length or 0)
   tick, time_left, score (2), kickoff (0/1), speed (the page's 1/2/4/8 at that moment)
+  kickoff_team  the team that has (or last had) the kickoff (version 2, 2026-12-02; older files: il/human_data.py kickoff_teams)
+  calls      what every player calls, uid order, index in soccer.core.public.INTENTS (version 2; a slots observation reads its
+             teammates' calls from it; older files: every call "none")
 Rows are taken from the state BEFORE the tick in which the input is applied; the human's reaction lag is NOT corrected here
 (the training code shifts the labels).
 
@@ -25,11 +28,11 @@ import secrets
 import numpy as np
 
 from ..ai.nets.obs import features_team
-from ..core.public import AI_PERIOD, DIRS, PLAYING
+from ..core.public import AI_PERIOD, DIRS, INTENTS, PLAYING
 from ..core.view import View
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
-VERSION = 1
+VERSION = 2
 OBS = "team46"
 MIN_ROWS = 300                    # 10 s of play: shorter aborted matches are not worth a file
 _UNIT = [d / abs(d) if abs(d) > 0 else 0j for d in DIRS]
@@ -54,7 +57,7 @@ class Recorder:
         self.min_rows = min_rows
         self.setup = dict(setup)
         self.started = dt.datetime.now(dt.timezone.utc)
-        self.rows = {k: [] for k in ("obs", "state", "ctrl", "move", "kick", "dir", "tick", "time_left", "score", "kickoff", "speed")}
+        self.rows = {k: [] for k in ("obs", "state", "ctrl", "move", "kick", "dir", "tick", "time_left", "score", "kickoff", "speed", "kickoff_team", "calls")}
         self.players = [q for t in (0, 1) for q in m.team_lists[t]]
         self.views = {}                     # team -> its public view: the observation is built from it, as a net's is
         self.saved = None
@@ -88,6 +91,8 @@ class Recorder:
         r["score"].append(tuple(m.scores))
         r["kickoff"].append(1 if m.kickoff_active else 0)
         r["speed"].append(speed)
+        r["kickoff_team"].append(m.kickoff_team)
+        r["calls"].append([INTENTS.index(q.intent) if q.intent in INTENTS else 0 for q in self.players])
 
     def save(self, result=None):
         """Writes the file (once). Returns its path, or None when there is too little to keep."""
@@ -120,6 +125,7 @@ class Recorder:
             "dir": np.asarray(r["dir"], np.float32), "tick": np.asarray(r["tick"], np.int32),
             "time_left": np.asarray(r["time_left"], np.float32), "score": np.asarray(r["score"], np.int16),
             "kickoff": np.asarray(r["kickoff"], np.int8), "speed": np.asarray(r["speed"], np.int8),
+            "kickoff_team": np.asarray(r["kickoff_team"], np.int8), "calls": np.asarray(r["calls"], np.int8).reshape(len(self), len(self.players)),
             "meta": np.array(json.dumps(meta, default=str)),
         }
         folder = data_dir()

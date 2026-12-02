@@ -19,6 +19,9 @@ Techniques (2026-11-30, provisional team Elo of five copies vs 10 teams, il/quic
   --lag 6                     the reaction lag that plays best (0 copies "keep holding the key" and plays worst)
   --hidden 256 --layers 3     a wider, deeper net: the best so far, and better still at move temperature 0.5
   --obs rank                  the 10 ranks as extra inputs (a 56-input net)
+  --obs slots                 the phase D nets' 76-number observation (2026-12-02): the saved model is a slots76 net with 15 outputs
+                              (to_slots: blind to the teammates' calls, which the recordings do not keep, and calling "none" like
+                              the user), so it plays every size and is a start / teacher for the slots runs (rl/selfplay.py --obs slots)
   --smooth K                  labels = the move held most over the next K decisions
   --outcome won               only the matches the user won
   --ensemble                  the fold nets averaged, folded into one wider net
@@ -58,13 +61,48 @@ def build(model, hidden, n_in=dataset.N_OBS, layers=2):
     return nn.Sequential(*layers), sizes
 
 
+CALL_NONE_LOGIT = 4.0     # the slots net's call head: "none" (the user never calls) about 93% of the time, the other four calls 1.8% each
+
+
+def to_slots(net, sizes):
+    """A net trained on the slots observation with 9 + 1 outputs -> the slots76 shape with 15 (moves, kick, 5 calls, INTENTS order).
+    Every recorded teammate called "none", so the first layer only learned the "none" column of each teammate's call; it is
+    copied to the other four columns, which makes the net give the same answer whatever a teammate calls (a one-hot sums to 1).
+    The call outputs: zero weights, "none" CALL_NONE_LOGIT."""
+    from soccer.ai.nets.obs import SLOTS_OBS
+    assert sizes[0] == SLOTS_OBS and sizes[-1] == 10
+    lin = [l for l in net if isinstance(l, nn.Linear)]
+    new, new_sizes = build("mlp", sizes[1], SLOTS_OBS, len(sizes) - 2)
+    new_sizes[-1] = 15
+    nlin = [l for l in new if isinstance(l, nn.Linear)]
+    nlin[-1] = new[len(new) - 1] = nn.Linear(sizes[-2], 15)
+    with torch.no_grad():
+        for a, b in zip(nlin[:-1], lin[:-1]):
+            a.weight.copy_(b.weight)
+            a.bias.copy_(b.bias)
+        for k in range(4):                                  # teammate slot k: x, y, vx, vy, on, then the 5 calls at 9..13
+            c = 4 + 10 * k + 5
+            w = nlin[0].weight[:, c].clone()
+            nlin[0].weight[:, c:c + 5] = w.unsqueeze(1)
+        nlin[-1].weight.zero_()
+        nlin[-1].bias.zero_()
+        nlin[-1].weight[:10] = lin[-1].weight
+        nlin[-1].bias[:10] = lin[-1].bias
+        nlin[-1].bias[10] = CALL_NONE_LOGIT
+    return new, new_sizes
+
+
 def to_game(net, sizes, meta):
     ws, bs = [], []
     for layer in net:
         if isinstance(layer, nn.Linear):
             ws.append(layer.weight.detach().numpy().astype(np.float32).reshape(-1).tolist())
             bs.append(layer.bias.detach().numpy().astype(np.float32).tolist())
-    return {"sizes": sizes, "W": ws, "B": bs, "kick_bias": 0.0, "imitation": meta}
+    out = {"sizes": sizes, "W": ws, "B": bs, "kick_bias": 0.0, "imitation": meta}
+    if sizes[-1] >= 15:
+        from soccer.ai.nets.obs import SLOTS_NAME
+        out["obs"] = SLOTS_NAME
+    return out
 
 
 SELF_VEL = [2, 3]          # the controlled player's own speed: it gives away the key already held ("keep going" shortcut)
@@ -100,9 +138,11 @@ def save_agent(net, sizes, path):
     """A PPO start (rl/selfplay.py --start, load_padded): rl.agent.Agent with this net as its actor (same layers, [46, h, h, 10],
     obs "team") and a fresh critic. Only for the "mlp" model."""
     from rl.agent import Agent
-    if len(sizes) != 4 or sizes[0] != dataset.N_OBS:
-        raise SystemExit("--save_pt needs --model mlp with 2 hidden layers on the 46 numbers (the RL nets' shape)")
-    agent = Agent(sizes[0], sizes[1], obs_name="team")
+    from soccer.ai.nets.obs import SLOTS_NAME, SLOTS_OBS
+    if len(sizes) != 4 or sizes[0] not in (dataset.N_OBS, SLOTS_OBS):
+        raise SystemExit("--save_pt needs --model mlp with 2 hidden layers on the 46 numbers or the slots observation (the RL nets' shape)")
+    slots = sizes[0] == SLOTS_OBS
+    agent = Agent(sizes[0], sizes[1], calls=slots, obs_name=SLOTS_NAME if slots else "team")
     agent.actor.load_state_dict(net.state_dict())
     torch.save(agent.state_dict(), path)
     return path
@@ -173,7 +213,8 @@ def baselines(d):
     m = d["move"]
     X = d["X"]
     common = np.bincount(m, minlength=9).argmax()
-    ball = X[:, 40:42] - X[:, 0:2]                          # ball minus me (normalised by the pitch; close enough for a direction)
+    b = 69 if X.shape[1] == 76 else 40                       # the ball's position in the slots / team observation
+    ball = X[:, b:b + 2] - X[:, 0:2]                          # ball minus me (normalised by the pitch; close enough for a direction)
     ball = ball / np.maximum(np.linalg.norm(ball, axis=1, keepdims=True), 1e-9)
     chase = np.argmax(ball @ UNIT[1:].T, 1) + 1
     return {"most_common_move": float((m == common).mean()), "run_at_ball": float((m == chase).mean())}
@@ -184,7 +225,8 @@ def main():
     ap.add_argument("--model", choices=["linear", "mlp"], default="mlp")
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--layers", type=int, default=2, help="hidden layers of the mlp")
-    ap.add_argument("--obs", choices=["team", "rank"], default="team", help="rank: the 46 numbers + 10 ranks (a 56-input net)")
+    ap.add_argument("--obs", choices=["team", "rank", "slots"], default="team",
+                    help="rank: the 46 numbers + 10 ranks (a 56-input net); slots: the phase D observation (a slots76 net, 15 outputs)")
     ap.add_argument("--smooth", type=int, default=0, help="label = the most frequent move of the next K decisions (0/1: the move itself)")
     ap.add_argument("--outcome", choices=["won", "not_lost"], default=None, help="only matches the user won / did not lose")
     ap.add_argument("--ensemble", action="store_true", help="the saved model is the fold models averaged (one wider net), not a final fit")
@@ -202,6 +244,8 @@ def main():
     ap.add_argument("--save_pt", action="store_true", help="also write out_il/<name>.pt: a full rl.agent.Agent (this actor, a fresh critic) for rl/selfplay.py --start")
     ap.add_argument("--name", required=True)
     a = ap.parse_args()
+    if a.obs == "slots" and (a.model != "mlp" or a.ensemble):
+        raise SystemExit("--obs slots: --model mlp without --ensemble (the saved model is a slots76 net, to_slots)")
     t0 = time.time()
     d = dataset.load(lag=a.lag, control=a.control, obs=a.obs, smooth=a.smooth, outcome=a.outcome)
     n_m = len(d["names"])
@@ -231,6 +275,8 @@ def main():
     else:
         net, sizes = fit(d, None, a_final)
         game = None
+        if a.obs == "slots":
+            net, sizes = to_slots(net, sizes)
     pooled = None
     if folds:
         w = np.array([f["rows"] for f in folds], float)

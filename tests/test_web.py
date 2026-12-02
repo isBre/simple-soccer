@@ -14,7 +14,8 @@
              whom; a shared side with whole-team control, or two people on one player, is refused
   dataset    the Lab's Dataset page API analyses that file (/api/dataset) and serves it for the replay (/api/dataset/match/<id>)
   record     a match with "record" saves the human's play (soccer/game/recorder.py): the picked slot is the one recorded, the keys become
-             the right net moves, the observation can be rebuilt from the stored state (il/human_data.py), a match without it saves nothing
+             the right net moves, the observation can be rebuilt from the stored state (il/human_data.py), the calls and the kickoff
+             team are stored (the slots observation), a match without it saves nothing
   ranking    after one round of 3v3 ratings (elo/, a temporary database): the Lab's ranking of a size (/api/ranking?size=3) and the
              game's Rankings page (/api/game/rankings) list players and teams, sorted, each rating inside its interval, and the
              teams and players in the catalog carry their Elo per size
@@ -303,8 +304,10 @@ def main():
             worst = max(float(abs(human_data.observation(d, i) - d["obs"][i]).max()) for i in range(0, len(d["tick"]), 7))
             fwd = float((d["move"] == 3).mean())
             ok = ok and d["meta"]["complete"] and set(d["ctrl"].tolist()) == {gk["uid"]} and d["obs"].shape[1] == 46 and fwd > 0.9 \
-                and worst < 1e-5 and len(d["tick"]) > 400
-            detail = "%d rows, slot-0 uid %d, forward moves %.0f%%, obs rebuilt within %.1g" % (len(d["tick"]), gk["uid"], 100 * fwd, worst)
+                and worst < 1e-5 and len(d["tick"]) > 400 and d["calls"].shape == (len(d["tick"]), 10) and len(d["kickoff_team"]) == len(d["tick"]) \
+                and len(human_data.slots(d, 0)) == 76
+            detail = "%d rows, slot-0 uid %d, forward moves %.0f%%, obs rebuilt within %.1g, calls and kickoff team stored" % (
+                len(d["tick"]), gk["uid"], 100 * fwd, worst)
         results.append(check("record", ok, detail))
 
         ds = json.loads(get(port, "/api/dataset")[1])
