@@ -14,3 +14,6 @@
 {"t": "2026-12-03T17:21:33", "clip": {"file": "replay_132400.npz", "tick": 2448, "k": 2}, "kind": "shot_on", "verdict": "yes", "in_default": true, "note": "", "why": "", "version": 2}
 {"t": "2026-12-03T17:21:38", "clip": {"file": "human_20261119T220649Z_rl_team-borealis_8419.npz", "tick": 397, "k": 4}, "kind": "shot_on", "verdict": "yes", "in_default": true, "note": "", "why": "", "version": 2}
 {"t": "2026-12-03T17:21:47", "clip": {"file": "replay_132535.npz", "tick": 2882, "k": 5}, "kind": "shot_on", "verdict": "yes", "in_default": true, "note": "", "why": "", "version": 2}
+{"t": "2026-12-03T17:21:57", "clip": {"file": "replay_132391.npz", "tick": 2236, "k": 7}, "kind": "shot_on", "verdict": "no", "in_default": false, "note": "", "why": "shot_min_speed = 0.4 finds it", "version": 2}
+{"t": "2026-12-03T17:22:04", "clip": {"file": "replay_132326.npz", "tick": 1666, "k": 7}, "kind": "shot_on", "verdict": "yes", "in_default": true, "note": "", "why": "shot_min_speed = 1.5 loses it", "version": 2}
+{"t": "2026-12-03T17:22:11", "clip": {"file": "human_20261126T134415Z_opus_high-net_x_kickstart_best_23ba.npz", "tick": 1787, "k": 7}, "kind": "shot_on", "verdict": "no", "in_default": true, "note": "", "why": "shot_min_speed = 1.5 loses it", "version": 2}
