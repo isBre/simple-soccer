@@ -1,9 +1,10 @@
 // The Lab (web/lab/core.js has the overview): the Moments page. Short clips of the match metrics' events (soccer/metrics) for you
 // to judge: your yes / no is stored (data/metrics/labels.jsonl) and the thresholds are tuned to agree with you
-// (lab/moments.py, tools/metrics_tune.py, docs/match_metrics.md).
+// (lab/moments.py, tools/metrics_tune.py, docs/match_metrics.md). A clip comes in the Game's own stream format and the Game's
+// renderer plays it (Game.viewer, as on the Live page); this page only adds the marks of the event (M.overlay) and the controls.
 "use strict";
 
-const mo = { kind: "pass_ok", mode: "random", source: "any", sum: null, sumT: 0, clip: null, loading: false, anim: null, msg: "", done: 0 };
+const mo = { kind: "pass_ok", mode: "random", source: "any", sum: null, sumT: 0, clip: null, loading: false, anim: null, msg: "", done: 0, follow: false };
 function loadMoments(force) {
   if (pending._mo || (!force && mo.sum && Date.now() - mo.sumT < POLL_MS)) return;
   pending._mo = true;
@@ -29,9 +30,10 @@ function sendLabel(verdict) {
 onSeg.momode = (v) => { mo.mode = v; nextClip(); };
 onSeg.mosrc = (v) => { mo.source = v; nextClip(); };
 onSeg.mokind = (v) => { mo.kind = v; nextClip(); };
+onSeg.mocam = (v) => { mo.follow = v === "follow"; if (mo.anim) mo.anim.M.zoom = mo.follow ? "" : "fit"; rerender(); };
 
 const MO_NAMES = { pass_ok: "Completed pass", pass_fail: "Failed pass", shot_on: "Shot on target", shot: "Shot, wide", goal: "Goal + assist",
-  intercept: "Interception", tackle: "Tackle", recovery: "Recovery", take_on: "Take-on won", take_on_fail: "Take-on lost", save: "Save",
+  own_goal: "Own goal", intercept: "Interception", recovery: "Recovery", take_on: "Take-on won", take_on_fail: "Take-on lost", save: "Save",
   block: "Block", clear: "Clearance" };
 
 function viewMoments() {
@@ -46,11 +48,12 @@ function viewMoments() {
   if (mo.loading || !c) clipCard = `<section class="card s8"><div class="empty">Finding a moment…</div></section>`;
   else if (c.error || c.empty) clipCard = `<section class="card s8"><div class="empty">${c.empty ? `No ${esc(MO_NAMES[mo.kind] || mo.kind).toLowerCase()} found${mo.mode === "borderline" ? " near a threshold" : ""} in the traces tried: try again or another source.` : "The clip could not be loaded."}</div></section>`;
   else {
-    clipCard = `<section class="card s8"><canvas id="mo-cv" style="width:100%;display:block;border-radius:8px;background:var(--panel-2)"></canvas>
+    clipCard = `<section class="card s8"><canvas id="mo-cv" style="width:100%;aspect-ratio:16/9;display:block;border-radius:8px;background:#0b0e13"></canvas>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
-        <button class="pill" id="mo-play">⏸ pause</button><span class="pills" style="margin:0">${[0.25, 0.5, 1].map((v) => `<button class="pill${v === 0.5 ? " on" : ""}" data-mospeed="${v}">${v}×</button>`).join("")}</span>
-        <input type="range" id="mo-seek" min="0" max="${c.tick.length - 1}" value="0" style="flex:1;min-width:200px"><span id="mo-info" class="mono small"></span></div>
-      <p class="muted small" style="margin-top:6px">Yellow ring: the player of the event${c.kind === "goal" ? "; dashed ring: the assist" : ""}. Flashes: a touch (white) or a kick (orange). The clip plays ${"3"} s before and after the moment, slowed down, and loops.</p></section>`;
+        <button class="pill" id="mo-play">⏸ pause</button><span class="pills" style="margin:0">${[0.25, 0.5, 1].map((v) => `<button class="pill${v === (mo.anim ? mo.anim.speed : 0.5) ? " on" : ""}" data-mospeed="${v}">${v}×</button>`).join("")}</span>
+        ${seg("mocam", [["fit", "Whole pitch"], ["follow", "Follow the ball"]], mo.follow ? "follow" : "fit")}
+        <input type="range" id="mo-seek" min="0" max="${c.tick.length - 1}" value="0" style="flex:1;min-width:160px"><span id="mo-info" class="mono small"></span></div>
+      <p class="muted small" style="margin-top:6px">The match as the Game draws it (blue attacks right). Yellow ring: the player of the event${c.kind === "goal" ? "; dashed ring: the assist" : ""}; yellow cross: where it happened. Flashes: a touch (white) or a kick (orange). The clip plays 3 s before and after the moment, slowed down, and loops.</p></section>`;
   }
   const e = c && c.event, pl = e && c.players[e.k];
   const facts = e ? `<dl class="kv"><dt>Player</dt><dd><b>${esc(pl.name || pl.id || "#" + e.k)}</b> <span class="muted small">${esc(pl.kind || "")}${c.source === "recording" ? " · your recorded match" : ""}</span></dd>
@@ -74,65 +77,62 @@ function viewMoments() {
   return head + `<div class="grid">${clipCard}${ask}</div><div class="grid">${table}</div>`;
 }
 
-// ---------- the clip ----------
+// ---------- the clip: the Game's renderer, frames timed by this page's clock ----------
 function startClip() {
   stopClip();
-  const c = mo.clip;
-  if (!c || !c.tick) return;
-  const A = mo.anim = { i: 0, playing: true, speed: 0.5, last: 0, raf: 0, hold: 0 };
+  const c = mo.clip, cv = $("#mo-cv");
+  if (!c || !c.game || !cv || typeof Game === "undefined") return;
+  const M = { cv, viewer: true, p: {}, meta: null, frames: c.game.frames, cam: null, parts: [], mes: [], goal: null, lastStep: 0, partAcc: 0,
+    paused: false, delay: 20, zoom: mo.follow ? "" : "fit", noHud: false, waitText: "", hideCalls: true, overlay: (ctx, m, a, b, L, f) => clipMarks(ctx, m, a, b, L, f) };
+  Game.viewer.prepareMeta(M, c.game.meta);
+  const g = c.game.frames.find((fr) => fr.st === 1 && fr.gt >= 0);
+  if (g) M.goal = { name: M.meta.teams[g.gt].name.toUpperCase(), scorer: "", own: false, col: Draw.lightened(M.meta.kits[g.gt][0], 0.15) };
+  const A = mo.anim = { M, i: 0, playing: true, speed: 0.5, last: 0, raf: 0, hold: 0 };
   A.raf = requestAnimationFrame((t) => clipFrame(A, t));
 }
 function stopClip() { if (mo.anim) cancelAnimationFrame(mo.anim.raf); mo.anim = null; }
 function clipFrame(A, ts) {
   if (mo.anim !== A) return;
   A.raf = requestAnimationFrame((t) => clipFrame(A, t));
-  const c = mo.clip, n = c.tick.length, dt = A.last ? Math.min(0.1, (ts - A.last) / 1000) : 0;
+  const c = mo.clip, fr = c.game.frames, n = fr.length, dt = A.last ? Math.min(0.1, (ts - A.last) / 1000) : 0;
   A.last = ts;
   if (A.playing) {
-    if (A.i >= n - 1) { A.hold += dt; if (A.hold > 1.2) { A.i = 0; A.hold = 0; } } else A.i = Math.min(n - 1, A.i + dt * 30 * A.speed);
+    if (A.i >= n - 1) { A.hold += dt; if (A.hold > 1.2) { A.i = 0; A.hold = 0; A.M.cam = null; } } else A.i = Math.min(n - 1, A.i + dt * 30 * A.speed);
   }
-  const i = Math.max(0, Math.min(n - 1, Math.floor(A.i)));
-  const cv = $("#mo-cv"); if (!cv) return;
-  const pd = c.pitch, W = cv.clientWidth, H = Math.round(W * (pd.out_y / pd.out_x)), dpr = window.devicePixelRatio || 1;
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; }
-  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const s = W / (2 * pd.out_x), X = (x) => W / 2 + x * s, Y = (y) => H / 2 + y * s;
-  ctx.fillStyle = "#5f7d4c"; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#6f8f5a"; ctx.fillRect(X(-pd.half_w), Y(-pd.half_h), 2 * pd.half_w * s, 2 * pd.half_h * s);
-  ctx.strokeStyle = "rgba(230,245,225,.8)"; ctx.lineWidth = 2;
-  ctx.strokeRect(X(-pd.half_w), Y(-pd.half_h), 2 * pd.half_w * s, 2 * pd.half_h * s);
-  ctx.beginPath(); ctx.moveTo(X(0), Y(-pd.half_h)); ctx.lineTo(X(0), Y(pd.half_h)); ctx.stroke();
-  ctx.beginPath(); ctx.arc(X(0), Y(0), 80 * s, 0, 2 * Math.PI); ctx.stroke();
-  for (const sx of [-1, 1]) ctx.strokeRect(X(sx > 0 ? pd.half_w - pd.box_depth : -pd.half_w), Y(-pd.box_half), pd.box_depth * s, 2 * pd.box_half * s);
-  ctx.lineWidth = 4; ctx.strokeStyle = "#fff";
-  for (const gx of [-pd.half_w, pd.half_w]) { ctx.beginPath(); ctx.moveTo(X(gx), Y(-pd.goal_half)); ctx.lineTo(X(gx), Y(pd.goal_half)); ctx.stroke(); }
-  const e = c.event, tick = c.tick[i], P = c.p[i];
-  // the event's own marks: where it happened (and where the ball went, for passes)
-  if (e.a) {
-    ctx.strokeStyle = "rgba(255,214,10,.9)"; ctx.lineWidth = 2;
-    if (e.b) { ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(X(e.a[0]), Y(e.a[1])); ctx.lineTo(X(e.b[0]), Y(e.b[1])); ctx.stroke(); ctx.setLineDash([]); }
-    const x = X(e.a[0]), y = Y(e.a[1]); ctx.beginPath(); ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6); ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6); ctx.stroke();
-  }
-  c.players.forEach((pl, k) => {
-    const x = X(P[2 * k]), y = Y(P[2 * k + 1]);
-    disc(ctx, x, y, 15 * s, c.colors[pl.team], "rgba(0,0,0,.6)", 1.5);
-    if (k === e.k) { ctx.beginPath(); ctx.arc(x, y, 15 * s + 5, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = "#ffd60a"; ctx.stroke(); }
-    if (c.kind === "goal" && k === e.assist) { ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, 15 * s + 5, 0, 2 * Math.PI); ctx.lineWidth = 2.5; ctx.strokeStyle = "#ffd60a"; ctx.stroke(); ctx.setLineDash([]); }
-    for (const [tt, kk, kicked] of c.touches) {
-      if (kk !== k || tick < tt || tick - tt > 8) continue;
-      const a = 1 - (tick - tt) / 9;
-      ctx.beginPath(); ctx.arc(x, y, 15 * s + 9, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = kicked ? `rgba(255,140,40,${a})` : `rgba(255,255,255,${a})`; ctx.stroke();
-    }
-  });
-  disc(ctx, X(c.b[i][0]), Y(c.b[i][1]), 10 * s, "#fff", "#000", 1.5);
-  const near = Math.abs(tick - e.tick);
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, 28);
-  ctx.fillStyle = near <= 12 ? "#ffd60a" : "#fff"; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center";
-  const sc = c.score[i];
-  ctx.fillText(`${sc[0]} – ${sc[1]}     ${tick < e.tick ? "−" : "+"}${(Math.abs(tick - e.tick) / 60).toFixed(1)} s${near <= 12 ? "   ◆ the moment" : ""}`, W / 2, 19);
-  const seek = $("#mo-seek"); if (seek && document.activeElement !== seek) seek.value = i;
-  const info = $("#mo-info"); if (info) info.textContent = `${i + 1} / ${n}`;
+  if (!A.M.cv.isConnected) { const cv = $("#mo-cv"); if (!cv) return; A.M.cv = cv; }
+  // drawMatch shows the frames around (now - delay): place frame j that far behind now as the clip position is ahead of it
+  const now = performance.now(), D = 1000 / 30;
+  for (let j = 0; j < n; j++) fr[j].at = now - A.M.delay - (A.i - j) * D;
+  A.M.paused = !A.playing;
+  Game.viewer.drawMatch(A.M, ts);
+  const i = Math.max(0, Math.min(n - 1, Math.round(A.i))), dtk = c.tick[i] - c.event.tick, near = Math.abs(dtk) <= 12;
+  const seek = $("#mo-seek"); if (seek && document.activeElement !== seek) seek.value = Math.floor(A.i);
+  const info = $("#mo-info"); if (info) { info.textContent = `${dtk < 0 ? "−" : "+"}${(Math.abs(dtk) / 60).toFixed(1)} s${near ? "  ◆ the moment" : ""}`; info.style.color = near ? "#ffd60a" : ""; }
   const pb = $("#mo-play"); if (pb) pb.textContent = A.playing ? "⏸ pause" : "▶ play";
+}
+// the event's marks on the pitch (world coordinates, under the Game's camera)
+function clipMarks(ctx, m, a, b, L, f) {
+  const c = mo.clip, e = c.event, tick = L(a.t, b.t);
+  if (e.a) {
+    ctx.save(); ctx.strokeStyle = "rgba(255,214,10,.95)"; ctx.lineWidth = 3;
+    if (e.b) { ctx.setLineDash([8, 7]); ctx.beginPath(); ctx.moveTo(e.a[0], e.a[1]); ctx.lineTo(e.b[0], e.b[1]); ctx.stroke(); ctx.setLineDash([]); }
+    const [x, y] = e.a; ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke();
+    ctx.restore();
+  }
+  m.players.forEach((pl, k) => {
+    if (2 * k + 1 >= b.p.length) return;
+    const x = L(a.p[2 * k], b.p[2 * k]), y = L(a.p[2 * k + 1], b.p[2 * k + 1]), r = pl.r + 7;
+    ctx.save();
+    if (k === e.k) { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.lineWidth = 4; ctx.strokeStyle = "#ffd60a"; ctx.stroke(); }
+    if (c.kind === "goal" && k === e.assist) { ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = "#ffd60a"; ctx.stroke(); }
+    ctx.setLineDash([]);
+    for (const [tt, kk, kicked] of c.touches) {
+      if (kk !== k || tick < tt || tick - tt > 10) continue;
+      const al = 1 - (tick - tt) / 11;
+      ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = kicked ? `rgba(255,140,40,${al})` : `rgba(255,255,255,${al})`; ctx.stroke();
+    }
+    ctx.restore();
+  });
 }
 document.addEventListener("click", (ev) => {
   const t = ev.target;

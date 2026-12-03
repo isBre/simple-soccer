@@ -7,10 +7,14 @@ the tracer against the engine.
   one_two            a close exchange is a combination, not a pass
   knock_on           a kick the kicker was going to get back, taken by an opponent: a lost dribble, not a failed pass
   intercepted        a kick aimed at a teammate, taken by an opponent on the way: a failed pass and an interception
+  won_carry          the ball taken from an opponent who was carrying it, and kept: an interception (he is dispossessed)
+  won_lost           an opponent's pass won and lost straight back: no interception, and taking it back is no win either
   take_on            the ball played off the wall past an opponent and taken back: a successful take-on
   save               a defender's first touch on a shot heading into the goal mouth: a save (and goals prevented)
   block              the same touch on a shot going wide: a block, not a save
   back_pass          a pass to a teammate standing in front of his own goal: a completed pass, not a save
+  touched_in         a defender's touch on a shot already going in: the shooter's goal
+  own_goal           a defender's touch that turns a shot going wide into his own goal: an own goal
   tracer             the traced touches give the engine's own touch count, player by player
   inference          touches inferred from 30 Hz positions find most of the exact kicks
 
@@ -162,6 +166,28 @@ def intercepted():
                  (p[0]["passes_failed"], p[2]["interceptions"]))
 
 
+def won_carry():
+    # O carries the ball for almost a second; A comes in, takes it and keeps it
+    s = Scene([(0, 120, 30), (1, 0, 0)])
+    s.move(1, 50, 100, 0).move(0, 58, 120, 10)
+    for t in (10, 30, 50):
+        s.body(t, 1, 1.6, 0)
+    s.body(58, 0, 0, 0).body(80, 0, 0, 0).body(100, 0, 0, 0)
+    p, ev = stats(s)
+    w = [e for e in ev if e["kind"] == "intercept"]
+    return check("won_carry", p[0]["interceptions"] == 1 and p[1]["dispossessed"] == 1 and w and w[0]["what"] == "carry",
+                 (p[0]["interceptions"], p[1]["dispossessed"], [e.get("what") for e in w]))
+
+
+def won_lost():
+    # A passes to B; O stops it (a spell of a third of a second) and C, A's teammate, takes it straight back
+    s = Scene([(0, 0, 0), (0, 300, 0), (1, 150, 40), (0, 200, 40)])
+    s.kick(10, 0, 5, 0).move(2, 30, 150, 0).body(42, 2, 0, 0).body(60, 2, 0, 0).move(3, 64, 175, 0).body(66, 3, 0, 0)
+    p, _ = stats(s)
+    return check("won_lost", p[2]["interceptions"] + p[2]["recoveries"] + p[3]["interceptions"] + p[3]["recoveries"] == 0,
+                 (p[2]["interceptions"], p[2]["recoveries"], p[3]["interceptions"], p[3]["recoveries"]))
+
+
 def take_on():
     # A carries along the top wall, plays the ball off the wall past O and takes it back beyond him
     s = Scene([(0, 300, 250), (1, 345, 255)])
@@ -195,6 +221,23 @@ def back_pass():
     return check("back_pass", p[0]["passes_ok"] == 1 and p[1]["saves"] == 0, (p[0]["passes_ok"], p[1]["saves"]))
 
 
+def touched_in():
+    # A shoots straight at the goal; D, in the way, gets a touch on it and it goes in anyway
+    s = Scene([(0, 400, 0), (1, 520, 20)])
+    s.kick(10, 0, 6, 0).body(30, 1, 5, -0.3).goal(55, 0)
+    p, _ = stats(s)
+    return check("touched_in", p[0]["goals"] == 1 and p[1]["own_goals"] == 0, (p[0]["goals"], p[1]["own_goals"]))
+
+
+def own_goal():
+    # A's shot is going wide; D's touch turns it into his own goal
+    s = Scene([(0, 400, 0), (1, 520, 66)])
+    s.kick(10, 0, 6, 3).body(30, 1, 5, -1.5).goal(55, 0)
+    p, _ = stats(s)
+    return check("own_goal", p[0]["goals"] == 0 and p[1]["own_goals"] == 1 and p[0]["shots"] == 1,
+                 (p[0]["goals"], p[1]["own_goals"], p[0]["shots"]))
+
+
 def tracer():
     from soccer.core.public import ENDED
     from soccer.game import make_config, new_match
@@ -223,8 +266,8 @@ def inference(trace):
 
 
 def main():
-    res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, take_on, save, block,
-                         back_pass)]
+    res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, won_carry, won_lost,
+                         take_on, save, block, back_pass, touched_in, own_goal)]
     ok, tr = tracer()
     res += [ok, inference(tr)]
     print("ALL PASS" if all(res) else "FAILED")

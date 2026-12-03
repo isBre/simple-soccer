@@ -5,7 +5,8 @@ Change a value only with evidence (tools/metrics_explore.py, the labels of the L
 METRICS_VERSION: every stored result names the version it was computed with."""
 from dataclasses import asdict, dataclass, replace
 
-METRICS_VERSION = 1
+METRICS_VERSION = 2               # 2 (2026-12-03): tackles folded into interceptions, which must keep the ball;
+                                  # own goals by where the ball was going before the defender's touch
 
 
 @dataclass(frozen=True)
@@ -33,8 +34,10 @@ class Defs:
                                       # may touch the ball any number of times in between, opponents may deflect it
 
     # winning the ball
-    tackle_ticks: int = 14            # the opponent's last touch at most this long ago and he was carrying (or knocked it on): a tackle
-    intercept_ticks: int = 90         # an opponent's pass attempt won at most this long after the kick: an interception
+    carry_ticks: int = 14             # the opponent had the ball: his last touch at most this long before ours (a carry), or
+    intercept_ticks: int = 90         # his pass or knock-on at most this long before: winning it is an interception
+    win_keep_ticks: int = 30          # ... only if the winner keeps the ball: no opponent controls it within this long (passing it
+                                      # on to a teammate is keeping it); a ball won and lost at once is nobody's (also for recoveries)
 
     # take-ons (dribbles)
     engage_px: float = 55.0           # an opponent goal-side of the carrier who came this close to him ...

@@ -7,10 +7,11 @@ The layers (docs/match_metrics.md has the definitions and why):
              teammate was going to get it first, or did), a knock-on (the kicker was going to get it back: part of his dribble),
              a clearance (no teammate as target, from the own third) or a loose kick
   outcomes   the next spell that is not a deflection: a teammate's (pass completed), an opponent's (pass failed / ball won)
-  goals      the scorer (a deflection off an opponent belongs to the shooter), the assist (the last completed pass to the scorer;
+  goals      the scorer (a defender's touch on a ball already going in belongs to the attacker; one that sent it in is an own goal), the assist (the last completed pass to the scorer;
              his own touches and the opponents' deflections in between do not cancel it), key passes and xA
-  ball wins  interception (an opponent's pass attempt), tackle (from a carrier), recovery (a loose ball), block (a shot that
-             was not heading in), save (the first touch on a ball that was heading into our goal mouth)
+  ball wins  interception (the ball won from an opponent who had it: his pass, knock-on or carry), recovery (a loose ball), both
+             only if the winner keeps it; block (a shot that was not heading in), save (the first touch on a ball that was
+             heading into our goal mouth)
   take-ons   a carry (one player's spells, with only deflections in between) that gets past an opponent who was goal-side and
              close, keeping the ball
 
@@ -26,7 +27,7 @@ from .reach import BALL_R, ball_path, reach_ticks
 
 COUNTS = ("touches", "passes_ok", "passes_failed", "progressive_passes", "combos", "key_passes", "assists", "shots",
           "shots_on_target", "goals", "own_goals", "big_chances", "take_ons_won", "take_ons_failed", "dispossessed", "knock_ons",
-          "clearances", "loose_kicks", "interceptions", "tackles", "recoveries", "blocks", "saves", "box_touches",
+          "clearances", "loose_kicks", "interceptions", "recoveries", "blocks", "saves", "box_touches",
           "progressive_carries")
 SUMS = ("xg", "xa", "pass_px", "goals_prevented", "carry_px", "distance")
 
@@ -261,40 +262,46 @@ class _Match:
         elif kc.kind == "loose":
             self.add("loose_kicks", k)
 
+    def kept(self, s2):
+        """Did the player of spell s2 keep the ball: the next control (deflections skipped) within win_keep_ticks of his first
+        touch is not an opponent's (his own or a teammate's, or nobody's before a goal or the end)."""
+        nxt = self.next_control(s2)
+        return nxt is None or nxt.t0 - s2.t0 > self.d.win_keep_ticks or nxt.team == s2.team
+
     def wins(self):
-        """How each team got the ball from the other (one per change of control)."""
+        """How each team got the ball from the other (one per change of control). Winning it from an opponent who had it (his
+        pass, his knock-on, his carry) is an interception, any other ball (a clearance, a loose kick, a touch long ago) a recovery;
+        both only if the winner keeps it. A ball won and lost straight back is nobody's: no win, and taking it back is no win."""
         d = self.d
+        lost = set()                                        # spells that won the ball and lost it at once
         for s2 in self.sp:
             if s2.defl:
                 continue
             s1 = self.prev_control(s2)
-            if s1 is None or s1.team == s2.team:
+            if s1 is None or s1.team == s2.team or s1.idx in lost:
                 continue
             kc = self.kick_at.get((s1.kicks[-1], s1.k)) if s1.kicks else None
             last_kick = kc is not None and _ends_with_kick(s1, kc.tick)
-            b = self.ball_at(s2.t0)[:2]
             if last_kick and kc.kind == "shot":
                 continue                                    # a shot stopped: a save or a block (touch level, below)
-            if last_kick and kc.kind == "pass" and s2.t0 - kc.tick <= d.intercept_ticks:
-                self.add("interceptions", s2.k)
-                self.ev("intercept", s2.t0, s2.k, b, frm=s1.k)
-            elif last_kick and kc.kind == "knock":
-                self.add("dispossessed", s1.k)
-                if s2.t0 - kc.tick <= d.intercept_ticks:
-                    self.add("tackles", s2.k)
-                    self.ev("tackle", s2.t0, s2.k, b, frm=s1.k, knock=True)
-                else:
-                    self.add("recoveries", s2.k)
-                    self.ev("recovery", s2.t0, s2.k, b, frm=s1.k)
-            elif not last_kick:
-                if s2.t0 - s1.t1 <= d.tackle_ticks:
-                    self.add("dispossessed", s1.k)
-                    self.add("tackles", s2.k)
-                    self.ev("tackle", s2.t0, s2.k, b, frm=s1.k)
-                else:
-                    self.add("recoveries", s2.k)
-                    self.ev("recovery", s2.t0, s2.k, b, frm=s1.k)
+            if last_kick and kc.kind in ("pass", "knock") and s2.t0 - kc.tick <= d.intercept_ticks:
+                what = kc.kind
+            elif not last_kick and s2.t0 - s1.t1 <= d.carry_ticks:
+                what = "carry"
             else:
+                what = ""
+            if not self.kept(s2):
+                lost.add(s2.idx)
+                continue
+            b = self.ball_at(s2.t0)[:2]
+            if what:
+                self.add("interceptions", s2.k)
+                if what != "pass":
+                    self.add("dispossessed", s1.k)
+                self.ev("intercept", s2.t0, s2.k, b, frm=s1.k, what=what)
+            else:
+                if last_kick and kc.kind == "knock":
+                    self.add("dispossessed", s1.k)
                 self.add("recoveries", s2.k)
                 self.ev("recovery", s2.t0, s2.k, b, frm=s1.k)
 
@@ -356,6 +363,18 @@ class _Match:
                 return None
         return best
 
+    def going_in(self, s, T, gt):
+        """Was the ball going into the goal team T attacks just before spell s (a defender's) began, and was s only a touch (not
+        a ball he had: longer than deflect_ticks)?"""
+        if s.t1 - s.t0 > self.d.deflect_ticks:
+            return False
+        i = self.tr.row_of(s.t0) - 1
+        if i < 0:
+            return False
+        b = self.tr.bodies[i, -1]
+        c = ball_path(b[:2], b[2:], self.pitch, max(60, gt - s.t0 + 60)).cross
+        return c is not None and c[2] == self.ax(T) and abs(c[1]) < self.gh - BALL_R
+
     def scoring(self):
         hw = self.hw
         for kc in self.kk:
@@ -369,22 +388,19 @@ class _Match:
             before = [s for s in self.sp if s.period == gi and s.t0 <= gt]
             if not before:
                 continue
-            last = before[-1]
-            scorer, own, shot = -1, False, None
-            if last.team == T:
-                scorer = last.k
-            else:
-                shots = [kc for kc in self.kk if kc.kind == "shot" and kc.team == T and self.period_of(kc.tick) == gi
-                         and gt - kc.tick < 200]
-                if shots and all(s.team != T or s.k == shots[-1].k for s in before if s.t0 > shots[-1].tick):
-                    shot = shots[-1]
-                    scorer = shot.k
+            # the defenders' spells after the attackers' last touch, latest first: a defender who had the ball, or whose touch
+            # met a ball that was not going in, put it in himself (an own goal); touches on a ball already going in do not count
+            scorer, own, j = -1, False, len(before) - 1
+            while j >= 0 and before[j].team != T:
+                if not self.going_in(before[j], T, gt):
+                    scorer, own = before[j].k, True
+                    break
+                j -= 1
+            if not own:
+                if j < 0:
+                    scorer, own = before[0].k, True
                 else:
-                    mine = [s for s in before if s.team == T]
-                    if last.defl and mine and gt - mine[-1].t1 < 180:
-                        scorer = mine[-1].k
-                    else:
-                        scorer, own = last.k, True
+                    scorer = before[j].k
             if own:
                 self.add("own_goals", scorer)
                 self.ev("own_goal", gt, scorer, self.ball_at(gt)[:2])

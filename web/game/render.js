@@ -121,7 +121,8 @@ export function drawParticles(ctx, M) {
 
 // M.viewer (the Lab's Live page and its card on Now, web/lab/live.js): no one plays, so no overlays; M.zoom "fit" shows the whole
 // pitch, a number zooms the camera that much (instead of CAM_ZOOM), M.delay = how far behind the newest frame to draw (the Lab streams 30 frames/s), M.noHud = no scorebug (a small card),
-// M.waitText = what to say before the first frame
+// M.waitText = what to say before the first frame, M.overlay(ctx, m, a, b, L, f) = extra marks drawn on the pitch over the players
+// (world coordinates; the Lab's Moments page rings the player of the event it asks about)
 export function drawMatch(M, ts) {
   const cv = M.cv, dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
   if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
@@ -161,6 +162,7 @@ export function drawMatch(M, ts) {
   drawCalls(ctx, M, m, a, b, L, f);
   drawPlayers(ctx, M, m, a, b, L, f);
   drawNets(ctx, m);
+  if (M.overlay) M.overlay(ctx, m, a, b, L, f);
   ctx.restore();
   for (const me of M.mes) drawOffscreen(ctx, M, m, [centre[0] + (me.x - cam[0]) * zoom, centre[1] + (me.y - cam[1]) * zoom], W, H, me);
   if (!M.noHud) drawHud(ctx, M, m, f, W, H, intro);

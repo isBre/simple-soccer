@@ -233,7 +233,7 @@ def main():
     # ------------------------------------------------------------ profiles
     w("## Per 90 s of play, by kind of player\n")
     keys = ["touches", "goals", "assists", "shots", "xg", "xa", "passes_ok", "passes_failed", "combos", "knock_ons", "take_ons_won",
-            "take_ons_failed", "dispossessed", "interceptions", "tackles", "recoveries", "clearances", "blocks", "saves"]
+            "take_ons_failed", "dispossessed", "interceptions", "recoveries", "clearances", "blocks", "saves"]
     w("| kind | players·matches | " + " | ".join(keys) + " |\n|---|---|" + "---|" * len(keys))
     for f in hums:
         tr = Trace.load(f)
@@ -256,10 +256,11 @@ def main():
     w("Per match totals over %d replays; the default in bold.\n" % min(a.sweep, n_rep))
     sw = [Trace.load(f) for f in reps[:a.sweep]]
     show = ["passes_ok", "passes_failed", "combos", "knock_ons", "loose_kicks", "assists", "key_passes", "take_ons_won",
-            "take_ons_failed", "interceptions", "tackles", "recoveries", "saves", "blocks"]
+            "take_ons_failed", "interceptions", "recoveries", "own_goals", "saves", "blocks"]
     sweeps = [("min_pass_px", [30.0, 45.0, 60.0, 90.0]), ("aim_px", [25.0, 40.0, 60.0]), ("pass_slack", [0, 20, 45]),
               ("deflect_ticks", [6, 12, 24]), ("assist_ticks", [180, 360, 600]), ("engage_px", [40.0, 55.0, 75.0]),
-              ("attempt_ticks", [0, 20, 45]), ("save_horizon", [90, 150, 240])]
+              ("attempt_ticks", [0, 20, 45]), ("save_horizon", [90, 150, 240]),
+              ("win_keep_ticks", [15, 30, 60]), ("carry_ticks", [7, 14, 28])]
     for name, vals in sweeps:
         w("### `%s`\n" % name)
         w("| value | " + " | ".join(show) + " |\n|---|" + "---|" * len(show))

@@ -418,7 +418,8 @@ def health_view(hours=12.0):
 DOC_FILES = [("Experiments", "docs/training_guide.md"), ("Experiments", "AGENTS.md"), ("Experiments", "docs/experiment_log.md"), ("Experiments", "docs/rewards.md"), ("Experiments", "docs/experiment_pipeline.md"),
              ("Experiments", "exp/results.md"), ("Experiments", "lab/README.md"), ("Experiments", "lab/SETUP.md"),
              ("Project", "README.md"), ("Project", "docs/architecture.md"), ("Project", "rl/README.md"), ("Project", "docs/design.md"), ("Project", "docs/lab_design.md"),
-             ("Teams", "docs/opus_5_5_high.md"), ("Teams", "docs/elo_ranking.md"), ("Teams", "docs/ratings.md"), ("Teams", "docs/public_view.md")]
+             ("Teams", "docs/opus_5_5_high.md"), ("Teams", "docs/elo_ranking.md"), ("Teams", "docs/ratings.md"), ("Teams", "docs/public_view.md"),
+             ("Metrics", "docs/match_metrics.md"), ("Metrics", "docs/match_metrics_data.md")]
 
 
 def doc_list():
