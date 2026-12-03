@@ -1,0 +1,112 @@
+{
+ "state": "regressed",
+ "spec": {
+  "obs": "slots",
+  "size": 5,
+  "updates": 600,
+  "lr": 3e-05,
+  "rewards": {
+   "w_space": 0.012,
+   "shaping": 0.5
+  },
+  "name": "slh_free",
+  "start": "out_5v5/ckpt/human_bc_slots_t05.pt",
+  "diverge": false,
+  "control": "human_ppo",
+  "args": {
+   "space_ball": 0,
+   "seed": 7
+  },
+  "notes": "User 2026-12-02: the human-style runs on the new 76-input slots nets ('we should use as base this new net with 70ish input params'; 'my data should be easily adaptable'). The recordings rebuilt into the slots observation (il/human_data.py slots: teammates calling none, kickoff team from the score) gave out_5v5/ckpt/human_bc_slots (lag 6, 128-128, held-out move acc 0.505, as human_bc's 0.500), blind to calls and calling none; _t05 = move temperature 0.5. Recipe of the slots 5v5 stages (spc3: lr 3e-5, ball shaping 0.5, w_space 0.012, space_ball 0), seed 7. Plain PPO from the slots imitation, no teacher (pair: slh_ppo): how strong, and how fast does the user's style go?"
+ },
+ "baseline_run": "start:human_bc_slots_t05",
+ "started": 1796285472,
+ "tag": "x_slh_free",
+ "target_updates": 600,
+ "effective_rewards": {
+  "pass_individual": 1,
+  "w_recv": 0.1,
+  "w_open": 0.003,
+  "w_key_pass": 0.25,
+  "w_xa": 2.5,
+  "coop_cap": 8,
+  "random_start": 0.6,
+  "shaping": 0.5,
+  "w_keeper": 0,
+  "w_jitter": 0,
+  "w_far": 0,
+  "w_xg": 0,
+  "w_xga": 0,
+  "w_win": 0,
+  "w_draw": 0,
+  "w_tackle": 0,
+  "w_goalside": 0,
+  "w_opp_half": 0,
+  "w_compact": 0,
+  "w_wall": 0.02,
+  "w_corner": 0,
+  "w_space": 0.012
+ },
+ "effective_args": {
+  "lr": 3e-05,
+  "updates": 600,
+  "workers_rule": 2,
+  "workers_self": 1,
+  "envs_per_worker": 16,
+  "rollout": 256,
+  "minibatch": 4096,
+  "ckpt_every": 25,
+  "fast_every": 50,
+  "elo_pairs": 12,
+  "est_ci": 200,
+  "fast_rules": 0,
+  "learn_threads": 2,
+  "seed": 7,
+  "space_ball": 0
+ },
+ "seed": 7,
+ "git_commit": "eedb52c",
+ "git_dirty": false,
+ "boot_id": "6af34260",
+ "restarts": [],
+ "control": "human_ppo",
+ "net": {
+  "sizes": [
+   76,
+   128,
+   128,
+   15
+  ],
+  "label": "76-128-128-15",
+  "params": 28303
+ },
+ "size": 5,
+ "opp": "rules",
+ "curriculum": null,
+ "stage": null,
+ "name": "slh_free",
+ "updated": 1796291796,
+ "update": 300,
+ "train_pts": 0.35,
+ "base_train": 1.17,
+ "bad_checks": 2,
+ "recorded": [],
+ "recorded_est": [
+  50,
+  100,
+  150,
+  200,
+  250,
+  300
+ ],
+ "train_s": 2023,
+ "no_gain": 5,
+ "stop_reason": "regressed",
+ "finished": 1796291796,
+ "final_update": 300,
+ "verdict": null,
+ "cost_hours": {
+  "train": 0.56,
+  "eval": 0.0
+ }
+}

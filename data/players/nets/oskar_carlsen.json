@@ -1,0 +1,14 @@
+{
+ "id": "oskar_carlsen",
+ "name": "Oskar Carlsen",
+ "kind": "net",
+ "model": "models/x_human_kick_jit8_best.json",
+ "description": "Neural net from the Lab run human_kick_jit8 (5v5, from out_5v5/ckpt/human_bc.pt): User 2026-12-02 ('based on the last training put in queue new trainings'): the human-style arm the other way round. The anchors (team46_long pulled to human_bc) all broke and human_ppo (human_bc pulled to itself) stays flat (players 1457-1560 over three seeds, Johan Seidel ~1650)…",
+ "origin": {
+  "made": "2026-12-02",
+  "lab": true,
+  "run": "human_kick_jit8",
+  "size": 5,
+  "start": "out_5v5/ckpt/human_bc.pt"
+ }
+}

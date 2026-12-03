@@ -821,3 +821,30 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   5. `slh_free_vw`: `slh_free` with `vf_warmup` 50 on the slots net (pair `slh_free`; dashboard control `human_ppo_free`).
 - About 13 h after the queue already there (about 13 h). To compare: player Elo and goals at 5v5; for the dual runs also
   `kl_teacher2` and the style on the Dataset page (direction changes/s, kick rate) against `klconst_now` and the user.
+
+### Note 2026-12-03 16:10: the human-start net gains 400 Elo from a fading jit8 pull; the slots imitation beats the slots curriculum; four runs queued (user: "add some more training in queue based on previous results")
+- **`human_kick_jit8`** (from `human_bc`, KL 0.3 to jit8 fading to 0 at u600): estimates 1509 at u0 -> 1922 at u150, then
+  1677-1940 to u600; player Oskar Carlsen **1893 [1762-2025]**, the strongest net that starts from the user's play (`human_ppo`
+  1457-1621 over three seeds, `human_ppo_t05` 1610). Still well under the jit8 family (jit8 2267, top net 2377), and it kept the
+  T 1 imitation's jitter: 15-16.5 direction changes/s in the full evaluations (the user about 3, `human_ppo_t05` 5.3).
+- **`slh_ppo`** (slots, from `human_bc_slots_t05`, constant KL 0.1 to it, spc3 recipe): flat, 1568-1905 (start 1847); player
+  Bastian Gerber **1757 [1613-1901]**, calm (5.6-6.0 changes/s), and **above every slots curriculum net** at 5v5 (spc3 / spl
+  players 1334-1454). On the slots observation the user's imitation is the better start. Its full evaluation took 8.2 h (the
+  others 0.05-0.1 h): look at it if it happens again.
+- **The slots runs without the imitation's own pull broke**: `slh_free` (no teacher) 1646 -> 1280 by u300, `slh_anchor` /
+  `slh_anchor_k03` (from `spc3_s7_5v5`, pulled to the slots imitation at 0.1 / 0.03) 1448-1456 -> 1065-1079, all stopped as
+  regressed. As on the 46 net: PPO from the imitation holds under a pull to itself or to a strong net, never alone.
+- `dual_anchor` (klconst_now + KL 0.02 to `human_bc_t05`) running and holding: 2131-2286 to u200 (`klconst_now` 2139-2330),
+  `kl_teacher2` about 1.4.
+- Queued after the five already there, seed 7:
+  1. `human_kick_t05`: `human_kick_jit8` from the calm `human_bc_t05` (600 updates, control `human_kick_jit8`): the same strength
+     with a calmer style? The fading counterpart of `human_dual`.
+  2. `hkj_klconst`: the klconst recipe (constant KL 0.15 to jit8, 300 updates) from `best:human_kick_jit8` (control
+     `klconst_now`): does the human-start net close the gap to the jit8 family, and what style is left?
+  3. `slh_ppo_k03`: `slh_ppo` with the self-pull at 0.03 (control `slh_ppo`): between flat (0.1) and broken (0), room for strength?
+  4. `slh_ppo_min`: `slh_ppo` on the 46 human recipe (minimal rewards, lr 5e-5, default `space_ball`; control `slh_ppo`): does the
+     curriculum's spacing / shaping recipe help the slots imitation or hold it back?
+- About 4 h of training after the queue already there (about 4 h). To compare: player Elo and goals at 5v5, and the style
+  (direction changes/s) against `human_kick_jit8`, `slh_ppo` and the user on the Dataset page.
+- Next if the slots imitation stays the better slots start: a 46-input teacher for slots runs (jit8 into the 76-input net;
+  `rl/selfplay.py` refuses it today), the slots counterpart of `human_kick_jit8`.

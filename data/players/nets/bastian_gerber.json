@@ -1,0 +1,14 @@
+{
+ "id": "bastian_gerber",
+ "name": "Bastian Gerber",
+ "kind": "net",
+ "model": "models/x_slh_ppo_best.json",
+ "description": "Neural net from the Lab run slh_ppo (5v5, from out_5v5/ckpt/human_bc_slots_t05.pt): User 2026-12-02: the human-style runs on the new 76-input slots nets ('we should use as base this new net with 70ish input params'; 'my data should be easily adaptable'). The recordings rebuilt into the slots observation (il/human_data.py slots: teammates calling none, kickoff te…",
+ "origin": {
+  "made": "2026-12-03",
+  "lab": true,
+  "run": "slh_ppo",
+  "size": 5,
+  "start": "out_5v5/ckpt/human_bc_slots_t05.pt"
+ }
+}

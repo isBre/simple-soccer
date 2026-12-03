@@ -239,3 +239,7 @@
 {"t": "2026-12-02T17:03:58", "action": "queue_add", "name": "human_dual", "stages": null, "position": null}
 {"t": "2026-12-02T17:03:58", "action": "queue_add", "name": "human_free_vw", "stages": null, "position": null}
 {"t": "2026-12-02T17:03:58", "action": "queue_add", "name": "slh_free_vw", "stages": null, "position": null}
+{"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "human_kick_t05", "stages": null, "position": null}
+{"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "hkj_klconst", "stages": null, "position": null}
+{"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "slh_ppo_k03", "stages": null, "position": null}
+{"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "slh_ppo_min", "stages": null, "position": null}

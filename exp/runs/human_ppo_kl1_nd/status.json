@@ -1,5 +1,5 @@
 {
- "state": "running",
+ "state": "done",
  "spec": {
   "name": "human_ppo_kl1_nd",
   "obs": "team",
@@ -83,7 +83,7 @@
  "curriculum": null,
  "stage": null,
  "name": "human_ppo_kl1_nd",
- "updated": 1796227385,
+ "updated": 1796227738,
  "update": 600,
  "train_pts": 0.96,
  "base_train": 1.26,
@@ -104,5 +104,13 @@
   600
  ],
  "train_s": 3941,
- "no_gain": 6
+ "no_gain": 6,
+ "stop_reason": "budget",
+ "finished": 1796227738,
+ "final_update": 600,
+ "verdict": null,
+ "cost_hours": {
+  "train": 1.09,
+  "eval": 0.1
+ }
 }
