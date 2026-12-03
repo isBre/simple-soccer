@@ -195,7 +195,10 @@ def _run(ws, rec):
                     break
                 if rec and rec[0].due():
                     rec[0].sample(*keys[0], speed)
+                st = m.state
                 m.step()
+                if rec:
+                    rec[0].after_step(st)
                 if puzzle and goal_end is None and m.state == GOAL:
                     goal_end = m.tick + PUZZLE_GOAL_TICKS
             events = m.events[n_ev:]

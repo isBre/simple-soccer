@@ -36,6 +36,8 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   switching), `play.py` (`new_match` / `new_game`), `data.py` + `players.py` + `teams.py` (the JSON under `data/`),
   `tournament.py` (fixtures, standings, statistics; one leg or two), `career.py` (Become a Legend: divisions, seasons, ratings,
   transfers), `recorder.py` (your play as a dataset).
+- `soccer/metrics/` (numpy; imports the core's `public` and `rating` only): the match metrics, what each player did in a match
+  from a trace of it (positions and touches): `trace.py`, `reach.py`, `analyze.py`, `defs.py` ([match_metrics.md](match_metrics.md)).
 - `web/`: `app.py` (the server, standard library only: static files, `/api/game/...`, `/ws/match` and the Lab's API),
   `lab_routes.py` (the Lab's routes and the helpers beside the server), `backend/` (the Game: `api.py` catalog and match setup ->
   `MatchConfig`, whole matches simulated on all cores; `session.py` a live match over a WebSocket; `routes.py` the HTTP API),
@@ -67,7 +69,8 @@ which the report shows. Tournament rounds are simulated in one request (`/api/ga
   nearest; `auto_switch` does it automatically (`soccer/game/humans.py` `People.set_controlled` / `switch_controlled`).
 - **Recording your play** (`soccer/game/recorder.py`): with `"record": true` in the setup, every 2 ticks while you control a player
   in play, one row: the 46-number observation of your player (the nets' input), the raw positions and speeds of everyone and the
-  ball, your direction as one of the nets' 9 moves (in your player's own frame) and your kick. One compressed `.npz` per match in
+  ball, your direction as one of the nets' 9 moves (in your player's own frame) and your kick; from version 3 also every touch of
+  every player at every tick (for the match metrics). One compressed `.npz` per match in
   `data/human/` (Git LFS, about 1 MB per 90 s), written at the final whistle, or when you quit after at least 10 s.
   `python3 il/human_data.py [--check]` lists the files (and rebuilds every observation from the raw state). Plan:
   [imitation_plan.md](imitation_plan.md).
@@ -105,7 +108,9 @@ which the report shows. Tournament rounds are simulated in one request (`/api/ga
 
 There are no player grades: a player's strength is its Elo ([ratings.md](ratings.md)). The match counts goals, assists, shots
 (and xG, `soccer/core/rating.py` `shot_xg`), passes (and their value, `pass_value`, which also feeds the RL rewards), tackles,
-interceptions, recoveries, dribbles and blocked shots per player (`soccer/core/stats.py`).
+interceptions, recoveries, dribbles and blocked shots per player (`soccer/core/stats.py`). These counters use the bots' kick intent
+and feed the RL rewards; the **match metrics** (`soccer/metrics/`, [match_metrics.md](match_metrics.md)) are the tunable,
+intent-free definitions computed from a trace of the match, validated against the user's labels (the Lab's Moments page).
 
 ## The RL teams
 

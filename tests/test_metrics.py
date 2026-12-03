@@ -1,0 +1,235 @@
+"""The match metrics (soccer/metrics, docs/match_metrics.md) on hand-built scenes, one per question the definitions answer, plus
+the tracer against the engine.
+
+  deflected_assist   an opponent's deflection between the pass and the goal keeps the assist
+  stolen_assist      an opponent who controls the ball in between kills it
+  dribbled_assist    the scorer touching the ball many times after the pass keeps the assist
+  one_two            a close exchange is a combination, not a pass
+  knock_on           a kick the kicker was going to get back, taken by an opponent: a lost dribble, not a failed pass
+  intercepted        a kick aimed at a teammate, taken by an opponent on the way: a failed pass and an interception
+  take_on            the ball played off the wall past an opponent and taken back: a successful take-on
+  save               a defender's first touch on a shot heading into the goal mouth: a save (and goals prevented)
+  block              the same touch on a shot going wide: a block, not a save
+  back_pass          a pass to a teammate standing in front of his own goal: a completed pass, not a save
+  tracer             the traced touches give the engine's own touch count, player by player
+  inference          touches inferred from 30 Hz positions find most of the exact kicks
+
+  python3 tests/test_metrics.py"""
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import numpy as np                                     # noqa: E402
+
+from soccer.metrics.analyze import analyze            # noqa: E402
+from soccer.metrics.reach import CONTACT, ball_path    # noqa: E402
+from soccer.metrics.trace import Trace, infer_touches  # noqa: E402
+
+PITCH = {"id": "arena", "half_w": 640, "half_h": 300, "goal_half": 115, "net_depth": 55, "post_r": 10, "box_depth": 165,
+         "box_half": 190, "out_x": 700, "out_y": 355}
+
+
+class Scene:
+    """Players that walk between waypoints, a ball that rolls by the physics between touches. A touch puts the ball at the
+    player's side (towards `vel`) with velocity `vel`."""
+
+    def __init__(self, players, ticks=400):
+        self.players = players                         # [(team, x, y)]
+        self.ticks = ticks
+        self.way = {k: [(0, x, y)] for k, (_, x, y) in enumerate(players)}
+        self.hits = []                                 # (tick, k, kicked, vel)
+        self.goals = []
+
+    def move(self, k, tick, x, y):
+        self.way[k].append((tick, x, y))
+        return self
+
+    def kick(self, tick, k, vx, vy):
+        self.hits.append((tick, k, 1, (vx, vy)))
+        return self
+
+    def body(self, tick, k, vx=0.0, vy=0.0):
+        self.hits.append((tick, k, 0, (vx, vy)))
+        return self
+
+    def goal(self, tick, team):
+        self.goals.append({"tick": tick, "team": team})
+        return self
+
+    def pos(self, k, t):
+        w = sorted(self.way[k])
+        for (t0, x0, y0), (t1, x1, y1) in zip(w, w[1:]):
+            if t0 <= t <= t1:
+                f = (t - t0) / max(t1 - t0, 1)
+                return np.array([x0 + (x1 - x0) * f, y0 + (y1 - y0) * f])
+        return np.array(w[-1][1:], float)
+
+    def trace(self):
+        n, T = len(self.players), self.ticks
+        bodies = np.zeros((T, n + 1, 4), np.float32)
+        for t in range(T):
+            for k in range(n):
+                bodies[t, k, :2] = self.pos(k, t)
+                bodies[t, k, 2:] = self.pos(k, t + 1) - self.pos(k, t)
+        hits = sorted(self.hits)
+        b, v, t0 = np.array([0.0, 0.0]), np.array([0.0, 0.0]), 0
+        if hits:
+            b = self.pos(hits[0][1], 0)
+        for j, (t, k, kicked, vel) in enumerate(hits + [(T, -1, 0, (0, 0))]):
+            path = ball_path(b, v, PITCH, max(t - t0, 1))
+            for u in range(t0, min(t, T)):
+                bodies[u, n, :2] = path.pos[u - t0]
+                bodies[u, n, 2:] = v * 0.99 ** (u - t0)
+            if k < 0:
+                break
+            vel = np.array(vel, float)
+            d = vel / np.hypot(*vel) if np.hypot(*vel) > 0 else np.array([1.0, 0.0])
+            b, v, t0 = self.pos(k, t) + d * (CONTACT - 1.0), vel, t
+        state = np.zeros(T, np.int8)
+        for g in self.goals:
+            state[g["tick"]:] = 0
+        touches = [(t, k, kicked) for t, k, kicked, _ in hits]
+        meta = {"players": [{"uid": k, "team": tm, "slot": k, "id": "p%d" % k, "name": "P%d" % k, "kind": "test"}
+                            for k, (tm, _, _) in enumerate(self.players)],
+                "pitch": PITCH, "goals": self.goals, "scores": [sum(g["team"] == 0 for g in self.goals),
+                                                                sum(g["team"] == 1 for g in self.goals)],
+                "rate": 1, "exact": True}
+        return Trace(bodies, np.arange(T), state, np.zeros(T, np.int8), np.zeros((T, 2)), touches, meta)
+
+
+def stats(scene):
+    r = analyze(scene.trace())
+    return r["players"], r["events"]
+
+
+def check(name, cond, info=""):
+    print("%-18s %s %s" % (name, "ok" if cond else "FAIL", info))
+    return bool(cond)
+
+
+def deflected_assist():
+    # A (0) passes to B (1); opponent O (2) gets a touch on the way; B takes three touches and scores
+    s = Scene([(0, 0, 0), (0, 300, 0), (1, 150, 60)])
+    s.kick(10, 0, 5, 0).body(40, 2, 4.5, 0.5).body(80, 1, 1.5, 0).move(1, 80, 300, 0).move(1, 160, 420, 0)
+    s.body(110, 1, 1.5, 0).body(140, 1, 1.5, 0).kick(160, 1, 6, 0).goal(200, 0)
+    s.move(2, 30, 150, 0).move(2, 45, 150, 60)
+    p, _ = stats(s)
+    return check("deflected_assist", p[1]["goals"] == 1 and p[0]["assists"] == 1, (p[1]["goals"], p[0]["assists"]))
+
+
+def stolen_assist():
+    # A passes, O controls it for a while (several touches, a kick), B wins it back and scores: no assist for A
+    s = Scene([(0, 0, 0), (0, 300, 0), (1, 150, 0)])
+    s.kick(10, 0, 5, 0).body(35, 2, 0.5, 0).body(55, 2, 0.5, 0).kick(75, 2, 3, 0).body(100, 1, 1, 0).kick(130, 1, 6, 0)
+    s.move(1, 90, 230, 0).goal(170, 0)
+    p, _ = stats(s)
+    return check("stolen_assist", p[1]["goals"] == 1 and p[0]["assists"] == 0, (p[1]["goals"], p[0]["assists"]))
+
+
+def dribbled_assist():
+    s = Scene([(0, 0, 0), (0, 250, 0)])
+    s.kick(10, 0, 5, 0).body(70, 1, 1.8, 0).move(1, 70, 250, 0).move(1, 260, 560, 0)
+    for t in (100, 130, 160, 190, 220):
+        s.body(t, 1, 1.8, 0)
+    s.kick(250, 1, 6, 0).goal(270, 0)
+    p, _ = stats(s)
+    return check("dribbled_assist", p[1]["goals"] == 1 and p[0]["assists"] == 1, (p[1]["goals"], p[0]["assists"]))
+
+
+def one_two():
+    s = Scene([(0, 0, 0), (0, 45, 0), (1, 400, 200)])
+    s.kick(10, 0, 1.5, 0).body(16, 1, 0, 0).kick(40, 1, -1.5, 0).body(46, 0, 0, 0)
+    p, _ = stats(s)
+    return check("one_two", p[0]["passes_ok"] + p[1]["passes_ok"] == 0 and p[0]["combos"] + p[1]["combos"] == 2,
+                 (p[0]["passes_ok"], p[1]["passes_ok"], p[0]["combos"], p[1]["combos"]))
+
+
+def knock_on():
+    # A runs and knocks the ball ahead into space; O comes across and takes it
+    s = Scene([(0, -100, 0), (0, -300, 200), (1, 120, 150)])
+    s.move(0, 0, -100, 0).move(0, 120, 180, 0).kick(10, 0, 3.2, 0).move(2, 70, 130, 30).body(70, 2, 0, 0)
+    p, _ = stats(s)
+    return check("knock_on", p[0]["knock_ons"] == 1 and p[0]["passes_failed"] == 0 and p[0]["dispossessed"] == 1,
+                 (p[0]["knock_ons"], p[0]["passes_failed"], p[0]["dispossessed"]))
+
+
+def intercepted():
+    s = Scene([(0, 0, 0), (0, 300, 0), (1, 150, 40)])
+    s.kick(10, 0, 5, 0).move(2, 30, 150, 0).body(42, 2, 0, 0).body(60, 2, 0, 0)
+    p, ev = stats(s)
+    return check("intercepted", p[0]["passes_failed"] == 1 and p[2]["interceptions"] == 1,
+                 (p[0]["passes_failed"], p[2]["interceptions"]))
+
+
+def take_on():
+    # A carries along the top wall, plays the ball off the wall past O and takes it back beyond him
+    s = Scene([(0, 300, 250), (1, 345, 255)])
+    s.move(0, 0, 300, 250).move(0, 40, 330, 250).move(0, 80, 420, 260).move(0, 140, 480, 260)
+    s.body(5, 0, 0.8, 0).body(25, 0, 0.8, 0).kick(40, 0, 3, 3).body(80, 0, 1, 0).body(110, 0, 1, 0).body(140, 0, 1, 0)
+    p, _ = stats(s)
+    return check("take_on", p[0]["take_ons_won"] == 1, p[0]["take_ons_won"])
+
+
+def save():
+    s = Scene([(1, -380, 0), (0, -560, 0)])
+    s.kick(10, 0, -6, 0).body(46, 1, 2, 0)
+    p, _ = stats(s)
+    return check("save", p[1]["saves"] == 1 and p[1]["blocks"] == 0 and p[1]["goals_prevented"] > 0.9 and p[0]["shots_on_target"] == 1,
+                 (p[1]["saves"], p[1]["blocks"], p[1]["goals_prevented"], p[0]["shots_on_target"]))
+
+
+def block():
+    # a shot that would pass just outside the post (inside the shot margin), stopped on the way
+    s = Scene([(1, -380, 0), (0, -500, 70)])
+    s.kick(10, 0, -6, 3.2).body(33, 1, 1, 0)
+    p, _ = stats(s)
+    return check("block", p[0]["shots"] == 1 and p[0]["shots_on_target"] == 0 and p[1]["blocks"] == 1 and p[1]["saves"] == 0,
+                 (p[0]["shots"], p[0]["shots_on_target"], p[1]["blocks"], p[1]["saves"]))
+
+
+def back_pass():
+    s = Scene([(0, -350, 0), (0, -560, 0), (1, 0, 200)])
+    s.kick(10, 0, -5, 0).body(55, 1, 0, 0)
+    p, _ = stats(s)
+    return check("back_pass", p[0]["passes_ok"] == 1 and p[1]["saves"] == 0, (p[0]["passes_ok"], p[1]["saves"]))
+
+
+def tracer():
+    from soccer.core.public import ENDED
+    from soccer.game import make_config, new_match
+    from soccer.metrics.trace import Tracer
+    m = new_match(make_config("aurora", "tide", "arena", 5, 90.0, seed=4))
+    tr = Tracer(m)
+    while m.state != ENDED and m.tick < 60 * 120:
+        tr.step()
+    r = analyze(tr.finish())
+    eng = {p.uid: p.ps.touches for t in (0, 1) for p in m.team_lists[t]}
+    ok = all(row["touches"] == eng[row["uid"]] for row in r["players"])
+    goals = sum(row["goals"] + row["own_goals"] for row in r["players"])
+    return check("tracer", ok and goals == sum(m.scores), (sum(eng.values()), goals, m.scores)), tr.finish()
+
+
+def inference(trace):
+    """Fast kicks (passes, shots: the ball leaves at 5 px/tick or more) found from 30 Hz rows, and few false kicks."""
+    rows = np.arange(0, len(trace.tick), 2)
+    t = infer_touches(trace.bodies[rows], trace.tick[rows], state=trace.state[rows])
+    exact = [(int(a), int(k)) for a, k, kk in trace.touches.tolist() if kk]
+    fast = [(a, k) for a, k in exact if np.hypot(*trace.bodies[trace.row_of(a + 1), -1, 2:]) >= 5.0]
+    got = {(int(a), int(k)) for a, k, kk in t.tolist() if kk}
+    rec = sum(1 for a, k in fast if any((a + d, k) in got for d in (0, 1))) / max(len(fast), 1)
+    prec = sum(1 for a, k in got if any((a - d, k) in exact for d in (0, 1))) / max(len(got), 1)
+    return check("inference", rec >= 0.75 and prec >= 0.85, "fast kicks: recall %.2f precision %.2f (%d)" % (rec, prec, len(fast)))
+
+
+def main():
+    res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, take_on, save, block,
+                         back_pass)]
+    ok, tr = tracer()
+    res += [ok, inference(tr)]
+    print("ALL PASS" if all(res) else "FAILED")
+    return 0 if all(res) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

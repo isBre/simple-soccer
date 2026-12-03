@@ -13,6 +13,9 @@ While a match with a human player is in play, every AI_PERIOD (2) ticks, the sam
   kickoff_team  the team that has (or last had) the kickoff (version 2, 2026-12-02; older files: il/human_data.py kickoff_teams)
   calls      what every player calls, uid order, index in soccer.core.public.INTENTS (version 2; a slots observation reads its
              teammates' calls from it; older files: every call "none")
+  touches    (version 3) every touch of every player at every tick, not only at the rows: tick, player index (uid order, as
+             `state`), kicked (0 body contact, 1 kick), read from the engine's own contact and kick flags as soccer/metrics/trace.py
+             Tracer does; the match metrics (soccer/metrics) use them instead of inferring touches from the positions
 Rows are taken from the state BEFORE the tick in which the input is applied; the human's reaction lag is NOT corrected here
 (the training code shifts the labels).
 
@@ -32,7 +35,7 @@ from ..core.public import AI_PERIOD, DIRS, INTENTS, PLAYING
 from ..core.view import View
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
-VERSION = 2
+VERSION = 3
 OBS = "team46"
 MIN_ROWS = 300                    # 10 s of play: shorter aborted matches are not worth a file
 _UNIT = [d / abs(d) if abs(d) > 0 else 0j for d in DIRS]
@@ -61,6 +64,9 @@ class Recorder:
         self.players = [q for t in (0, 1) for q in m.team_lists[t]]
         self.views = {}                     # team -> its public view: the observation is built from it, as a net's is
         self.saved = None
+        self.touches = []                   # (tick, player index, kicked) of every tick (after_step)
+        self._contact = [q.in_contact for q in self.players]
+        self._kicked = [q.kick_used for q in self.players]
 
     def __len__(self):
         return len(self.rows["tick"])
@@ -69,6 +75,18 @@ class Recorder:
         """True when the coming step is a decision tick and the human plays (call before Match.step())."""
         m = self.m
         return (m.tick + 1) % AI_PERIOD == 0 and m.state == PLAYING and self.g.people.controlled is not None
+
+    def after_step(self, state_before):
+        """Call after every Match.step() (every tick, not only the sampled ones): notes the touches of that tick."""
+        m = self.m
+        for k, q in enumerate(self.players):
+            if state_before == PLAYING:          # the engine ignores touches during the goal pause
+                if q.kick_used and not self._kicked[k]:
+                    self.touches.append((m.tick, k, 1))
+                if q.in_contact and not self._contact[k]:
+                    self.touches.append((m.tick, k, 0))
+            self._contact[k] = q.in_contact
+            self._kicked[k] = q.kick_used
 
     def sample(self, d: complex, kick: bool, speed: int):
         """One row: the state now and the input the human holds for the coming step."""
@@ -126,6 +144,7 @@ class Recorder:
             "time_left": np.asarray(r["time_left"], np.float32), "score": np.asarray(r["score"], np.int16),
             "kickoff": np.asarray(r["kickoff"], np.int8), "speed": np.asarray(r["speed"], np.int8),
             "kickoff_team": np.asarray(r["kickoff_team"], np.int8), "calls": np.asarray(r["calls"], np.int8).reshape(len(self), len(self.players)),
+            "touches": np.asarray(self.touches, np.int32).reshape(-1, 3),
             "meta": np.array(json.dumps(meta, default=str)),
         }
         folder = data_dir()

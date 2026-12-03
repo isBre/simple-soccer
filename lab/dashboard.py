@@ -13,12 +13,16 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/dataset        the user's recorded play (data/human/, soccer/game/recorder.py) analysed for the Dataset page (il/analysis.py), plus
                       the nets' and the rule bots' behaviour numbers of the newest full evaluation as references
   /api/dataset/match/<id>  one recorded match, every decision, for the replay
+  /api/moments        the Moments page (lab/moments.py): the match metrics' event kinds, the user's labels and the agreement per kind
+  /api/moments/clip?kind=&mode=random|borderline&source=any|replay|human   one clip of an event to judge
+  /api/moments/label  POST {clip, kind, verdict, in_default, note}: appends the user's judgement to data/metrics/labels.jsonl
   /api/ranking        the Elo ranking (lab/ladder.py ranking(): every team of every league, rating history, recent matches)
   /api/live/opponents GET the opponents the Live page can play (rule teams, RL Team 4/5, older checkpoints) and the chosen one
   /api/live/mode      POST {"mode": "match"|"puzzle"}: puzzle = random layout of all players and the ball, 60 s, over at the first goal
-  /api/live/opponent  POST {"id": ...}: with the mode, the ONLY writes of this server: which opponent the live demo match plays next
+  /api/live/opponent  POST {"id": ...}: with the mode and the Moments labels, the only writes of this server: which opponent the live demo match plays next
                       (logs/live_opponent.json, read by lab/live.py); ids come from the list above, requests from another web site are refused
-Standard library only and no internet needed (the charts are drawn in the browser as SVG). It reads exp/ and logs/; the one write is the opponent choice.
+Standard library only and no internet needed (the charts are drawn in the browser as SVG). It reads exp/ and logs/; the writes are the
+live opponent and mode, and the Moments labels.
 The helpers beside the server (live relay, health sampler, the live demo match) are in web/lab_routes.py.
 There is NO login: use it on a trusted network only.
 

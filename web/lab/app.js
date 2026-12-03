@@ -56,7 +56,7 @@ function setPulse(ok) {
 
 // ---------- routing ----------
 const VIEWS = { now: () => viewNow(), live: () => viewLive(), runs: () => viewRuns(), run: (r) => viewRun(r.arg, r.tab), compare: (r) => viewCompare(r.params),
-  ranking: () => viewRanking(), events: () => viewEvents(), dataset: (r) => viewDataset(r.arg), machine: () => viewMachine(), docs: (r) => viewDocs(r.arg) };
+  ranking: () => viewRanking(), events: () => viewEvents(), dataset: (r) => viewDataset(r.arg), moments: () => viewMoments(), machine: () => viewMachine(), docs: (r) => viewDocs(r.arg) };
 function route() {
   const h = location.hash.replace(/^#\/?/, ""), [path, qs] = h.split("?"), parts = path.split("/"), params = new URLSearchParams(qs || "");
   if (parts[0] === "run" && parts[1]) return { view: "run", arg: decodeURIComponent(parts[1]), tab: parts[2], params };
@@ -83,6 +83,7 @@ function render() {
   for (const a of document.querySelectorAll("[data-v]")) a.classList.toggle("on", a.dataset.v === (r.view === "run" ? "runs" : r.view));
   document.body.dataset.view = r.view;
   if (!(r.view === "dataset" && r.arg)) stopReplay();
+  if (r.view !== "moments") stopClip();
   const before = new Set(Object.keys(chartData));
   const html = VIEWS[r.view](r);
   const cleaned = html.replace(/data-chart="c[a-z0-9]+"/g, "");
@@ -96,6 +97,7 @@ function render() {
   mountLive(view);
   if (focus) { const i = $(`[data-filter="${active.dataset.filter}"]`) || $("[data-filter]"); if (i) { i.focus(); i.setSelectionRange(caret, caret); } }
   if (r.view === "dataset" && r.arg) startReplay(r.arg);
+  if (r.view === "moments" && mo.clip && !mo.anim) startClip();
   document.title = (r.view === "run" ? r.arg + " · " : "") + "Soccer Lab · Simple Soccer";
   const dl = $("#runlist");
   if (dl && state.ov) dl.innerHTML = state.ov.runs.map((x) => `<option value="${esc(x.name)}">`).join("");

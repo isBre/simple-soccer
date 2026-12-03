@@ -306,8 +306,15 @@ def main():
             ok = ok and d["meta"]["complete"] and set(d["ctrl"].tolist()) == {gk["uid"]} and d["obs"].shape[1] == 46 and fwd > 0.9 \
                 and worst < 1e-5 and len(d["tick"]) > 400 and d["calls"].shape == (len(d["tick"]), 10) and len(d["kickoff_team"]) == len(d["tick"]) \
                 and len(human_data.slots(d, 0)) == 76
-            detail = "%d rows, slot-0 uid %d, forward moves %.0f%%, obs rebuilt within %.1g, calls and kickoff team stored" % (
-                len(d["tick"]), gk["uid"], 100 * fwd, worst)
+            # version 3: every touch of every tick, the same the engine counted (soccer/metrics reads them)
+            from soccer.metrics.analyze import analyze
+            from soccer.metrics.trace import from_recording
+            tr = from_recording(fs[0])
+            got = sum(r["touches"] for r in analyze(tr)["players"])
+            want = sum(t["touches"] for t in d["meta"]["result"]["team_stats"])
+            ok = ok and d["meta"]["version"] == 3 and tr.meta["exact"] and len(d["touches"]) > 0 and got == want
+            detail = "%d rows, slot-0 uid %d, forward moves %.0f%%, obs rebuilt within %.1g, calls and kickoff team stored, touches %d / %d" % (
+                len(d["tick"]), gk["uid"], 100 * fwd, worst, got, want)
         results.append(check("record", ok, detail))
 
         ds = json.loads(get(port, "/api/dataset")[1])

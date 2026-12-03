@@ -17,6 +17,10 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - `docs/ratings.md`: **the ratings**: Elo per player (from random pickup sides) and per team (from its own matches), two separate
   scales, per size (1v1 to 5v5), in a local database (`local/elo.db`) (`python3 -m elo init` once after cloning, a few hours; the
   web app refines in the background).
+- `docs/match_metrics.md`: **how a player plays**: goals, assists, xG / xA, passes, take-ons, saves, interceptions per player,
+  computed from a match trace (`soccer/metrics/`, intent-free, separate from the engine's counters that feed the rewards); traces
+  from replayed rated matches (`tools/metrics_corpus.py`, `local/traces/`), evidence `docs/match_metrics_data.md`
+  (`tools/metrics_explore.py`), validated by the user's labels on the Lab's Moments page (`tools/metrics_tune.py`).
 - `docs/lab_design.md`: the Lab's look (tokens, components, page layouts); read it before changing a Lab page.
 - `docs/public_view.md`: **what a player may know**. Every agent (rule-based, net, anything new) decides from the same public view
   (`soccer/core/view.py`): anonymous bodies, their recent history, clock, score, kickoff, last touch, the pitch and the physics, plus
@@ -118,4 +122,4 @@ code; pushes of results, notes or docs only are not held up.
 ## Live demo match
 The Live page plays the newest checkpoint of this machine's current run (started by the web app when the runner does not) against a **random opponent per match** (all handmade rule teams, RL Team 4/5, t48_u100, jit8 and the
 best checkpoint of every `x_*` run, i.e. every run's player). The Live page also has a **puzzle mode** (random layout of all players and the ball, 60 s, over at the first goal; `POST /api/live/mode`). The dropdown on the page pins one opponent (`POST /api/live/opponent`, same-origin only, the dashboard's only
-write; state in `logs/live_opponent.json`). Agents do not need it.
+write besides the mode and the Moments labels; state in `logs/live_opponent.json`). Agents do not need it.

@@ -99,6 +99,7 @@ card's real width), so a wide card never makes a tall chart.
 | **Compare** | Run chips + add / presets → Elo and goals table (the judging numbers) → Elo and goals charts → folded full-evaluation details. |
 | **Ranking** | Head with the size control → filter bar (entry, league, search) → paginated table → rating history · latest matches. |
 | **Events** | Filter bar → paginated feed with day separators. |
+| **Moments** | Head with the event kind (select), Random / Borderline and the source → row: the clip (s8: canvas, the event's player ringed in yellow, touches flash white, kicks orange, the moment's marker; teams always blue (attacks right) and red) · the question (s4: facts, Yes / No / Unsure buttons with Y / N / U keys, a note) → row: agreement per kind (s7) · the latest labels (s5). |
 
 ## 5. Implementation rules
 - Colours, sizes and spacing only through the tokens; inline `style` only for computed widths and run colours.
