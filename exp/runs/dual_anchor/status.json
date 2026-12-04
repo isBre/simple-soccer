@@ -1,5 +1,5 @@
 {
- "state": "running",
+ "state": "done",
  "spec": {
   "name": "dual_anchor",
   "obs": "team",
@@ -88,9 +88,9 @@
  "curriculum": null,
  "stage": null,
  "name": "dual_anchor",
- "updated": 1796310438,
- "update": 256,
- "train_pts": 2.9,
+ "updated": 1796311496,
+ "update": 300,
+ "train_pts": 2.88,
  "base_train": 2.83,
  "bad_checks": 0,
  "recorded": [],
@@ -99,8 +99,17 @@
   100,
   150,
   200,
-  250
+  250,
+  300
  ],
- "train_s": 1840,
- "no_gain": 4
+ "train_s": 2118,
+ "no_gain": 5,
+ "stop_reason": "budget",
+ "finished": 1796311496,
+ "final_update": 300,
+ "verdict": null,
+ "cost_hours": {
+  "train": 0.59,
+  "eval": 0.06
+ }
 }

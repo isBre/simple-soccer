@@ -243,3 +243,7 @@
 {"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "hkj_klconst", "stages": null, "position": null}
 {"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "slh_ppo_k03", "stages": null, "position": null}
 {"t": "2026-12-03T16:07:16", "action": "queue_add", "name": "slh_ppo_min", "stages": null, "position": null}
+{"t": "2026-12-04T08:15:51", "action": "queue_add", "name": "human_dual_jit", "stages": null, "position": null}
+{"t": "2026-12-04T08:15:51", "action": "queue_add", "name": "human_dual_long", "stages": null, "position": null}
+{"t": "2026-12-04T08:15:51", "action": "queue_add", "name": "klconst_jit", "stages": null, "position": null}
+{"t": "2026-12-04T08:15:51", "action": "queue_add", "name": "human_dual_s11", "stages": null, "position": null}

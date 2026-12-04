@@ -848,3 +848,31 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   (direction changes/s) against `human_kick_jit8`, `slh_ppo` and the user on the Dataset page.
 - Next if the slots imitation stays the better slots start: a 46-input teacher for slots runs (jit8 into the 76-input net;
   `rl/selfplay.py` refuses it today), the slots counterpart of `human_kick_jit8`.
+
+### Note 2026-12-04 08:20: the jit8 pull lifts the calm imitation to about 2000 but makes it twitch; four runs queued (user: "based on previous training add more training in queue")
+- **`human_dual`** (from `human_bc_t05`, constant KL 0.15 to jit8 + 0.1 to itself): a steady climb, estimates 1660 at u0 -> 1832
+  (u50) -> 1910-1974 (u250-u550) -> **2022 at u600**, still rising; player Oskar Pfeiffer **1972 [1865-2078]** (`human_ppo_t05`,
+  the same start pulled only to itself: Carl Ruud 1639). **`human_kick_t05`** (the same start, KL 0.3 to jit8 fading to 0 at u600):
+  1748 -> 1998 by u100, then 1740-2032; player Klara Vik **2001 [1856-2147]**, level with `human_dual` and above `human_kick_jit8`
+  (Oskar Carlsen 1913, from the T 1 imitation). The calm start is as good a start as the jittery one, slightly better.
+- **But every jit8-pulled net twitches**: 14-16.5 direction changes/s in the full evaluations (`human_dual` 16.4, `human_kick_t05`
+  14.5, `hkj_klconst` 14.2, `dual_anchor` 14.2, `klconst_now` 12.3), against 5.3-6.0 for the imitation's own runs (`human_ppo_t05`,
+  `slh_ppo`) and about 3 for the user. `human_dual`'s self-pull (0.1 to the calm imitation) did not keep it calm.
+- **`hkj_klconst`** (the klconst recipe from `best:human_kick_jit8`): no gain, 1829-1951, player Casper Quist 1903 [1710-2096].
+- **`dual_anchor`** (klconst_now + KL 0.02 to `human_bc_t05`): held but slid, 2286 -> 2081 at u300, player Aksel Vik 2134
+  [2032-2235] against `klconst_now`'s Johan Engel 2244: the human pull costs about 100 Elo and buys no calm (14.2 vs 12.3 changes/s).
+  `dual_anchor_h05` (0.05) stopped as regressed at u150 (2387 -> 1983-2113). The human anchor on team46_long is closed.
+- **Critic warm-up**: `human_free_vw` (46, `vf_warmup` 50) broke again (1666 -> 1261 by u100); `slh_free_vw` (slots) held without a
+  regression stop but oscillated 1398-1692, player Henrik Lorenz 1657 [1538-1776], under `slh_ppo` (1739). The slots free run
+  survives with the warm-up, the 46 one does not; neither beats a pulled run.
+- `slh_ppo_k03` running, `slh_ppo_min` next (queued 2026-12-03).
+- Queued after them, seed 7 unless said:
+  1. `human_dual_jit`: `human_dual` + `w_jitter` 0.004 (the jit7 value: 11 -> 2 changes/s on the old 54 net, never tried on the 46
+     net; control `human_dual`). Strength from jit8 and the user's calm at once?
+  2. `human_dual_long`: 600 more updates of `human_dual` from its best (u600, still climbing; control `human_dual`): does it reach
+     the jit8 family (players 2244-2373) or settle near 2000?
+  3. `klconst_jit`: `klconst_now` + `w_jitter` 0.004 (300 updates, control `klconst_now`): what a calm style costs the strongest
+     line; one term on a known anchor.
+  4. `human_dual_s11`: `human_dual` on seed 11 (control `human_dual`): the recipe or the seed?
+- About 13 h after the two slots runs (about 8 h). To compare: player Elo and goals at 5v5, and direction changes/s
+  (`behaviour.dir_changes_s` in the full evaluations) against `human_dual`, `klconst_now` and the user on the Dataset page.
