@@ -10,7 +10,9 @@ Our team: RL Team 5's squad played by the newest out_5v5/ckpt/<tag>_u<N>.json (-
 Opponent: logs/live_opponent.json (written by the dashboard's picker); "random" or missing = drawn for every match from the
 handmade (rule-based) teams, RL Team 4/5, t48_u100, jit8 and the best checkpoint of every x_* run.
 Mode: logs/live_mode.json "puzzle" = 60 s from a random layout of all players and the ball, over at the first goal; else a
-90 s match. A change of opponent or mode ends the shown match at once."""
+90 s match. A change of opponent or mode ends the shown match at once.
+It stops by itself within a second when the process that started it (the runner's --viewer or the web app) is gone, so a
+restarted web app or runner never leaves a second match streaming next to the new one."""
 import argparse
 import glob
 import json
@@ -33,6 +35,7 @@ STREAM_PORT = 7310
 FPS = 30                       # frames streamed per second; the match runs 60 ticks/s (2 ticks per frame)
 OUR_TEAM = "rl_team_5"
 NET_TEAM = "rl_team_4"         # squad used for a net opponent
+PARENT = os.getppid()          # the process that started this one: when it is gone, so is this match
 
 
 def read_text(name):
@@ -134,6 +137,8 @@ def play(tag, start, rng, sock):
             if m.state != ENDED and not intro.hold(m):
                 m.step()
         if n % FPS == 0:
+            if os.getppid() != PARENT:
+                raise SystemExit(0)                    # its starter is gone (restarted or stopped): leave the stream to the new one
             send(head)
             if read_text("live_mode.json") + read_text("live_opponent.json") != choices:
                 return                                 # the dashboard picked another opponent or mode
