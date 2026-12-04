@@ -356,7 +356,43 @@ def run_detail(run):
             "behaviour_refs": behaviour_refs(run, rows, names, k=10),
             "style_me": style_scalars(sc["scout"]) if sc else {},
             "heat": heatmaps(os.path.join(ROOT, last_full["file"])) if last_full and last_full.get("file") else [],
-            "minimal": tracker.MINIMAL, "defaults": tracker.DEFAULTS, "setup": training_setup(rj(os.path.join(LOGS, tag + "_config.json"), {}), st, lab.run_row(run, rows))}
+            "minimal": tracker.MINIMAL, "defaults": tracker.DEFAULTS, "setup": training_setup(rj(os.path.join(LOGS, tag + "_config.json"), {}), st, lab.run_row(run, rows)),
+            "play": run_play(run, (st.get("spec") or {}).get("size", 5))}
+
+
+def run_play(run, size=5):
+    """The run page's Play tab: how the run's player plays (elo/metrics.py card, with every player's values of the size for the
+    density strips) and the five strongest players of the size with enough traced matches, as marks. None: no player yet."""
+    try:
+        from elo import api as elo_api, metrics, roster
+        ros = roster.get()
+        eid = ros.by_run.get(run)
+        if not eid:
+            return None
+        size = size if size in ros.entries[eid].sizes() else metrics.main_size(ros, eid)
+        c = metrics.card(size, eid, ros=ros, values=True)
+        top = []
+        if c:
+            prof = metrics.profiles(size, ros=ros)["players"]
+            for r in sorted((x for x in elo_api.table(size) if x["entry"] == "player" and x["placed"]), key=lambda x: -x["elo"]):
+                q = prof.get(r["id"])
+                if q and q["matches"] >= metrics.MIN_MATCHES and r["id"] != eid:
+                    top.append({"id": r["id"], "name": r["name"], "run": r.get("run"), "elo": round(r["elo"]),
+                                "v": {k: m.get("v") for k, m in q["m"].items()}})
+                    if len(top) >= 5:
+                        break
+        return {"player": eid, "name": ros.entries[eid].name, "size": size, "card": c, "top": top}
+    except Exception as e:                                  # no ratings database here, or an older one
+        return {"error": "%s: %s" % (type(e).__name__, e)}
+
+
+def play_table(size=5):
+    """The Ranking page's Play view: every player's metrics per 90 s at one size (elo/metrics.py), keyed by entry id."""
+    from elo import metrics
+    p = metrics.profiles(size)
+    return {"size": size, "version": p["version"], "min_matches": p["min_matches"], "metrics": p["metrics"],
+            "ref": {k: {x: v[x] for x in ("med", "q1", "q3", "n")} for k, v in p["ref"].items()},
+            "players": {i: {"matches": x["matches"], "v": {k: m.get("v") for k, m in x["m"].items()}} for i, x in p["players"].items()}}
 
 
 def style_scalars(sc):

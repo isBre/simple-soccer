@@ -169,15 +169,24 @@ def pickup_jobs(ros, rat, size, k, rng, focus=None, pool=None):
 
 
 def play_pickups(conn, ros, jobs, workers):
-    """Plays pickup jobs and stores them (both legs): a side is stored as its players' ids and file versions."""
-    recs = play.play([j[:4] for j in jobs], workers)
+    """Plays pickup jobs and stores them (both legs): a side is stored as its players' ids and file versions, and what each
+    player did (the match metrics, table pmetrics) next to it."""
+    recs = play.play([j[:4] + (True,) for j in jobs], workers)
     rows = []
     for k, j in enumerate(jobs):
         A, B = j[4], j[5]
         for rec in recs[2 * k:2 * k + 2]:
             rows.append({**rec, "a": ",".join(ros.entries[i].pid for i in A), "b": ",".join(ros.entries[i].pid for i in B),
                          "a_sha": ",".join(ros.entries[i].sha for i in A), "b_sha": ",".join(ros.entries[i].sha for i in B)})
-    db.add_results(conn, rows, "pickups")
+    ids = db.add_results(conn, rows, "pickups")
+    try:
+        with conn:
+            for rid, r in zip(ids, rows):
+                if r.get("metrics") and not r.get("stalled"):
+                    db.add_metrics(conn, rid, r, r["metrics"])
+                r.pop("metrics", None)
+    except Exception as e:                                   # noqa: BLE001  the ratings are stored: never lose them for this
+        print("elo: could not store match metrics (%s: %s)" % (type(e).__name__, e), flush=True)
     return rows
 
 

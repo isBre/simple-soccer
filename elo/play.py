@@ -1,6 +1,7 @@
 """Plays rated matches: both legs of a pair (sides swapped, same seed) per job, on a pool of niced worker processes, so a round
 never starves a training run or a live match. A job is plain data (specs of the two entries, the size, a seed): the worker
-rebuilds the teams from the game's files."""
+rebuilds the teams from the game's files. A pickup job also traces its matches and returns what each player did (soccer/metrics):
+the Tracer only reads the match, the results are the same with or without it."""
 import multiprocessing as mp
 import os
 import time
@@ -27,31 +28,82 @@ def _team(spec, db, PlayerDef, Team):
     return t
 
 
-def play_pair(job):
-    """job = (spec_a, spec_b, size, seed): both legs, two result dicts (a is always the first entry)."""
-    from soccer.game.data import database
-    from soccer.core.public import ENDED
+def _match(home, away, teams, size, seed, db):
     from soccer.game import MatchConfig, new_match
+    c = MatchConfig()
+    c.pitch = db.pitches[PITCH]
+    c.teams = [teams[home["id"]], teams[away["id"]]]
+    c.team_size = size
+    c.duration = DURATION
+    c.match_seed = seed
+    return new_match(c)
+
+
+def _run(m, trace):
+    """Plays the match to its end (or MAX_TICKS); with trace, also what each player did (None if the analysis fails: a metrics
+    bug must never cost a rating)."""
+    from soccer.core.public import ENDED
+    tr = None
+    if trace:
+        from soccer.metrics.trace import Tracer
+        tr = Tracer(m)
+    while m.state != ENDED and m.tick < MAX_TICKS:
+        if tr is not None:
+            tr.step()
+        else:
+            m.step()
+    if tr is None or m.state != ENDED:
+        return None
+    try:
+        from soccer.metrics.analyze import analyze
+        r = analyze(tr.finish())
+        return {"version": r["version"], "play_ticks": r["play_ticks"], "players": r["players"]}
+    except Exception as e:                                  # noqa: BLE001
+        print("elo: match metrics failed (%s: %s)" % (type(e).__name__, e), flush=True)
+        return None
+
+
+def play_pair(job):
+    """job = (spec_a, spec_b, size, seed[, trace]): both legs, two result dicts (a is always the first entry). With trace, each
+    result also carries "metrics" (what each player did, elo/db.py add_metrics) when the analysis worked."""
+    from soccer.game.data import database
     from soccer.game.players import PlayerDef
     from soccer.game.teams import Team
-    sa, sb, size, seed = job
+    from soccer.core.public import ENDED
+    sa, sb, size, seed = job[:4]
+    trace = len(job) > 4 and bool(job[4])
     db = database()
     teams = {sa["id"]: _team(sa, db, PlayerDef, Team), sb["id"]: _team(sb, db, PlayerDef, Team)}
     out = []
     for home, away in ((sa, sb), (sb, sa)):
-        c = MatchConfig()
-        c.pitch = db.pitches[PITCH]
-        c.teams = [teams[home["id"]], teams[away["id"]]]
-        c.team_size = size
-        c.duration = DURATION
-        c.match_seed = seed
-        m = new_match(c)
-        while m.state != ENDED and m.tick < MAX_TICKS:
-            m.step()
+        m = _match(home, away, teams, size, seed, db)
+        met = _run(m, trace)
         g = {home["id"]: m.scores[0], away["id"]: m.scores[1]}
-        out.append({"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "size": size, "a": sa["id"], "b": sb["id"], "a_sha": sa["sha"], "b_sha": sb["sha"],
-                    "a_side": 0 if home is sa else 1, "ga": g[sa["id"]], "gb": g[sb["id"]], "seed": seed, "stalled": m.state != ENDED})
+        rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "size": size, "a": sa["id"], "b": sb["id"], "a_sha": sa["sha"], "b_sha": sb["sha"],
+               "a_side": 0 if home is sa else 1, "ga": g[sa["id"]], "gb": g[sb["id"]], "seed": seed, "stalled": m.state != ENDED}
+        if met is not None:
+            rec["metrics"] = met
+        out.append(rec)
     return out
+
+
+def replay_pickup(row):
+    """One stored pickup row (a dict of the pickups table) played again from its seed with a Tracer: {"id", "ok" (the stored
+    score came out again), "metrics"}. Only rows whose players' files are unchanged can come out the same (elo/metrics.py
+    checks the shas before)."""
+    from soccer.game.data import database
+    from soccer.game.players import PlayerDef
+    from soccer.game.teams import Team
+    from .roster import side_spec
+    db = database()
+    sa = side_spec("pickup_a", [{"id": i} for i in row["a"].split(",")])
+    sb = side_spec("pickup_b", [{"id": i} for i in row["b"].split(",")])
+    teams = {sa["id"]: _team(sa, db, PlayerDef, Team), sb["id"]: _team(sb, db, PlayerDef, Team)}
+    home, away = (sa, sb) if row["a_side"] == 0 else (sb, sa)
+    m = _match(home, away, teams, row["size"], row["seed"], db)
+    met = _run(m, True)
+    want = [row["ga"], row["gb"]] if row["a_side"] == 0 else [row["gb"], row["ga"]]
+    return {"id": row["id"], "ok": list(m.scores) == want, "metrics": met}
 
 
 def play(jobs, workers=3):

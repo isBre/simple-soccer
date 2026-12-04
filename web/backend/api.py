@@ -253,6 +253,18 @@ def rankings(size):
             "players": pl, "teams": tm}
 
 
+def player_metrics(pid, size=None):
+    """How a player plays (the Game's player page): its match metrics per 90 s of play at one size (its largest rated size by
+    default), each with its percentile among that size's players (elo/metrics.py card). None: no traced matches yet."""
+    from elo import metrics, roster
+    ros = roster.get()
+    eid = "player:" + pid
+    if eid not in ros.entries:
+        return None
+    size = size if size in (1, 2, 3, 4, 5) else metrics.main_size(ros, eid)
+    return metrics.card(size, eid, ros=ros)
+
+
 def _page_row(x):
     return {"name": x["name"], "elo": round(x["elo"]), "pm": round(1.96 * x["se"]), "games": x["games"], "placed": x["placed"],
             "w": x["w"], "d": x["d"], "l": x["l"], "agf": None if x["agf"] is None else round(x["agf"], 2),

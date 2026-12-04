@@ -1,22 +1,36 @@
 // The Lab (web/lab/core.js has the overview): the Ranking page: this machine's ratings of one team size (elo/, local/elo.db;
 // lab/ladder.py ranking; docs/ratings.md). Two separate ratings, never one list: players (their Elo in random pickup sides; every
-// finished run is a net player, linked to its run) and teams (their own Elo, from team matches only).
+// finished run is a net player, linked to its run) and teams (their own Elo, from team matches only). The players' Play view: how
+// they play, the match metrics of their traced pickups per 90 s (elo/metrics.py, /api/metrics), one group of metrics at a time.
 "use strict";
 
 const LEAGUES = [["all", "All leagues"], ["rules", "Rule based"], ["rl", "Reinforcement learning"], ["il", "Imitation learning"], ["mixed", "Mixed"], ["mine", "My teams"]];
 const LEAGUE_COLOR = { rules: "--c5", rl: "--c1", il: "--c2", mixed: "--c3", mine: "--c4" };
 const LEAGUE_SHORT = { rules: "Rules", rl: "RL", il: "IL", mixed: "Mixed", mine: "Mine" };
 const WHAT = [["player", "Players", "Player"], ["team", "Teams", "Team"]];
-const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false, sort: { key: "rank", dir: 1 } };
+const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false, sort: { key: "rank", dir: 1 }, view: "ratings", group: "Attack", play: null, playT: 0 };
+const PLAY_GROUPS_RK = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
 // the sortable columns: the value a row is sorted by (null sorts last either way) and the first direction of a click (1 up, -1 down)
 const RK_SORT = {
   rank: [(r) => r.rank, 1], name: [(r) => r.name.toLowerCase(), 1], league: [(r) => r.league, 1], made: [(r) => r.made, -1],
   elo: [(r) => r.elo, -1], games: [(r) => r.games, -1], wdl: [(r) => (r.games ? (r.w + r.d / 2) / r.games : null), -1],
   gf: [(r) => (r.games ? r.agf : null), -1], ga: [(r) => (r.games ? r.aga : null), 1], gd: [(r) => (r.games && r.agf != null ? r.agf - r.aga : null), -1],
 };
+const rkPlayVal = (r, k) => rk.play?.players?.[r.id]?.v?.[k] ?? null;
+function rkSortOf(key) {
+  if (key.startsWith("m:")) { const m = (rk.play?.metrics || []).find((x) => x.key === key.slice(2)); return [(r) => rkPlayVal(r, key.slice(2)), m && m.better === "lower" ? 1 : -1]; }
+  if (key === "traced") return [(r) => rk.play?.players?.[r.id]?.matches ?? null, -1];
+  return RK_SORT[key] || RK_SORT.rank;
+}
 function rkSorted(rows) {
-  const [val] = RK_SORT[rk.sort.key] || RK_SORT.rank, dir = rk.sort.dir;
+  const [val] = rkSortOf(rk.sort.key), dir = rk.sort.dir;
   return rows.map((r) => [val(r), r]).sort((a, b) => (a[0] == null) - (b[0] == null) || (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : a[1].rank - b[1].rank)).map((x) => x[1]);
+}
+function loadPlay(force) {
+  if (pending._rkp || (!force && rk.play && rk.play.size === rk.size && Date.now() - rk.playT < POLL_MS)) return;
+  pending._rkp = true;
+  getJSON("/api/metrics?size=" + rk.size).then((d) => { rk.play = d; rk.playT = Date.now(); render(); })
+    .catch(() => { rk.play = { error: true, size: rk.size }; rk.playT = Date.now(); render(); }).finally(() => { delete pending._rkp; });
 }
 function loadRanking(force) {
   if (pending._rk || (!force && rk.data && rk.data.size === rk.size && Date.now() - rk.t < POLL_MS)) return;
@@ -27,12 +41,14 @@ function loadRanking(force) {
 const leagueChip = (lg) => `<span class="chip" title="${esc((LEAGUES.find((l) => l[0] === lg) || [lg, lg])[1])} league" style="border-color:${css(LEAGUE_COLOR[lg] || "--muted")};color:${css(LEAGUE_COLOR[lg] || "--muted")}">${esc(LEAGUE_SHORT[lg] || lg)}</span>`;
 const madeText = (iso) => iso ? `<span title="${esc(iso)}">${esc(new Date(iso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</span>` : '<span class="muted">–</span>';
 const rkReset = () => { state.page.rank = 0; rerender(); };
-onSeg.rksize = (v) => { rk.size = +v; state.page.rank = 0; loadRanking(true); };
+onSeg.rksize = (v) => { rk.size = +v; state.page.rank = 0; loadRanking(true); if (rk.view === "play") loadPlay(true); };
+onSeg.rkview = (v) => { rk.view = v; if (v === "ratings" && (rk.sort.key.startsWith("m:") || rk.sort.key === "traced")) rk.sort = { key: "rank", dir: 1 }; rkReset(); };
+onSeg.rkgroup = (v) => { rk.group = v; rkReset(); };
 onSeg.rkwhat = (v) => { rk.what = v; rk.league = "all"; rkReset(); };
 onSeg.rkleague = (v) => { rk.league = v; rkReset(); };
 onSeg.rkplaced = (v) => { rk.placed = v; rkReset(); };
 onSeg.rksearch = (v) => { rk.q = v; rkReset(); };
-onSeg.rksort = (k) => { rk.sort = { key: k, dir: rk.sort.key === k ? -rk.sort.dir : RK_SORT[k][1] }; rkReset(); };
+onSeg.rksort = (k) => { rk.sort = { key: k, dir: rk.sort.key === k ? -rk.sort.dir : rkSortOf(k)[1] }; rkReset(); };
 function viewRanking() {
   loadRanking();
   const d = rk.data;
@@ -42,11 +58,15 @@ function viewRanking() {
   if (d.error) return head() + '<div class="empty">The ratings could not be computed (see the web app\'s log).</div>';
   if (!d.matches) return head() + '<div class="card"><h2>No matches yet</h2><p class="muted">Run <span class="mono">python3 -m elo init</span> once on this machine; after that the web app and the runner keep playing rounds whenever the machine is idle.</p></div>';
   if (!d.rows.some((r) => r.entry === rk.what)) rk.what = "player";
+  const playing = rk.what === "player" && rk.view === "play";
+  if (playing) loadPlay();
   const group = d.rows.filter((r) => r.entry === rk.what).map((r, i) => ({ ...r, rank: i + 1 }));     // ranked within its own list
   const q = rk.q.trim().toLowerCase();
   const rows = rkSorted(group).filter((r) => (rk.league === "all" || r.league === rk.league) && (!rk.placed || r.placed) && (!q || r.name.toLowerCase().includes(q)));
   const played = group.filter((r) => r.games), noun = WHAT.find((w) => w[0] === rk.what);
   const filters = `<div class="fbar">${seg("rkwhat", WHAT.map(([k, l]) => [k, l, d.rows.filter((r) => r.entry === k).length]), rk.what)}
+      ${rk.what === "player" ? seg("rkview", [["ratings", "Ratings"], ["play", "Play"]], rk.view) : ""}
+      ${playing ? seg("rkgroup", PLAY_GROUPS_RK.map((g) => [g, g]), rk.group) : ""}
       ${seg("rkleague", LEAGUES.filter(([k]) => k === "all" || group.some((r) => r.league === k)).map(([k, l]) => [k, l, group.filter((r) => k === "all" || r.league === k).length]), rk.league)}
       <input class="search" placeholder="Search a name…" value="${esc(rk.q)}" data-filter="rksearch">
       <label class="fchk ${rk.placed ? "on" : ""}"><input type="checkbox" data-sel="rkplaced" ${rk.placed ? "checked" : ""}> Placed only</label>
@@ -70,5 +90,31 @@ function viewRanking() {
   const name = Object.fromEntries(d.rows.map((r) => [r.id, r.name]));
   const pr = pager("rkrecent", d.recent.slice().reverse(), 8);
   const rec = `<section class="card flush s5">${cardHead("Latest matches", '<span class="muted small">left side\'s goals first</span>')}<table class="mini"><tbody>${pr.rows.map((m) => `<tr><td class="muted small nowrap">${esc(ago(m.t))}</td><td class="r">${esc(name[m.a] || m.a)}</td><td class="r"><b>${m.ga}–${m.gb}</b></td><td>${esc(name[m.b] || m.b)}</td></tr>`).join("")}</tbody></table>${pr.html}</section>`;
-  return head(filters) + `<div class="grid">${table}${hist}${rec}</div>`;
+  return head(filters) + `<div class="grid">${playing ? playTable(rows, noun) : table}${hist}${rec}</div>`;
+}
+// the Play view: one row per player, the metrics of the chosen group per 90 s of play; green / red outside the middle half of the
+// players on the better / worse side; dim: fewer traced matches than the reference needs
+function playTable(rows, noun) {
+  const P = rk.play;
+  if (!P) return '<section class="card s12"><div class="empty">Loading the play profiles…</div></section>';
+  if (P.error) return '<section class="card s12"><div class="empty">The play profiles could not be read (see the web app\'s log).</div></section>';
+  const ms = (P.metrics || []).filter((m) => m.group === rk.group);
+  const pg = pager("rank", rows, 25);
+  const th = (key, label, cls = "", tip = "") => `<th class="sort ${cls}" data-seg="rksort" data-val="${key}"${tip ? ` title="${esc(tip)}"` : ""}>${label}${rk.sort.key === key ? (rk.sort.dir > 0 ? " ↑" : " ↓") : ""}</th>`;
+  const cell = (r, m) => {
+    const v = rkPlayVal(r, m.key), ref = P.ref[m.key];
+    if (v == null) return '<td class="r muted">–</td>';
+    const cls = !ref || !m.better ? "" : v > ref.q3 ? (m.better === "higher" ? "pos" : "neg") : v < ref.q1 ? (m.better === "higher" ? "neg" : "pos") : "";
+    return `<td class="r ${cls}">${f(v, m.dec)}</td>`;
+  };
+  const body = pg.rows.map((r) => {
+    const t = P.players[r.id]?.matches || 0;
+    return `<tr class="${t >= P.min_matches ? "" : "dim"}"><td class="r muted">${r.rank}</td><td><b>${esc(r.name)}</b> <span class="muted small">${r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based"}</span></td><td>${leagueChip(r.league)}</td>
+      <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td class="r">${t || '<span class="muted">–</span>'}</td>${ms.map((m) => cell(r, m)).join("")}</tr>`;
+  }).join("");
+  const med = `<tr class="muted small"><td></td><td>median of the players</td><td></td><td></td><td></td>${ms.map((m) => `<td class="r">${P.ref[m.key] ? f(P.ref[m.key].med, m.dec) : "–"}</td>`).join("")}</tr>`;
+  return `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", noun[2])}${th("league", "League")}${th("elo", "Elo", "r")}${th("traced", "Traced", "r", "pickups traced (the match metrics), of its current file")}
+    ${ms.map((m) => th("m:" + m.key, esc(m.label), "r", "per 90 s of play" + (m.better ? ` · better ${m.better}` : " · style"))).join("")}</tr></thead>
+    <tbody>${med}${body || `<tr><td colspan="${5 + ms.length}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
+    <p class="muted small pad">Per 90 s of play, metrics v${P.version} (<a href="#/docs/docs__match_metrics.md">definitions</a>). Dim: fewer than ${P.min_matches} traced matches. New pickups are traced as they are played; <span class="mono">python3 -m elo metrics</span> fills older ones.</p></section>`;
 }

@@ -2,7 +2,8 @@
 // algorithm, settings and skill, or a trained net); teams are line-ups of players (data/players, data/teams; README "Players
 // and teams"). Every player decides alone. The list is also the player ranking (#/game/players/size/<n>: Elo from random pickup
 // sides at that size, this machine's ratings, elo/); the team ranking is on the Teams page (web/game/teams.js teamRanking).
-// One player (#/game/players/<id>) is a card in the style of a sticker album: face, Elo, archetype, then how it plays and was made.
+// One player (#/game/players/<id>) is a card in the style of a sticker album: face, Elo, archetype, then how it plays and was made,
+// and what it does in rated matches (its match metrics per 90 s, with a bar for where it stands among the players of that size).
 import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell, sizesText, table } from "./core.js";
 
 const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"], ["il", "Imitation"]];   // lab: nets made from the Lab's runs (origin.lab); il: imitation of the user's play
@@ -142,6 +143,21 @@ export function tilt(card) {
   });
   card.addEventListener("pointerleave", () => { card.style.transform = ""; });
 }
+// what a player does in rated matches (elo/metrics.py through /api/game/player_metrics): a few numbers per 90 s of play, each
+// with a bar for its percentile among the players of that size (full: more than all of them)
+const PLAY_KEYS = ["goals", "xg", "shots", "assists", "passes_ok", "pass_pct", "take_ons_won", "interceptions", "recoveries", "saves"];
+async function playStats(v, id, size) {
+  let c = null;
+  try { c = (await api("/api/game/player_metrics?id=" + encodeURIComponent(id) + (size ? "&size=" + size : ""))).card; } catch (e) { return; }
+  const host = $("#pl-play", v);
+  if (!c || !host || !host.isConnected) return;
+  const rows = PLAY_KEYS.map((k) => c.metrics.find((m) => m.key === k)).filter((m) => m && m.v != null);
+  const num = (m) => (m.key.endsWith("_pct") ? Math.round(m.v) + "%" : m.v.toFixed(m.dec));
+  host.innerHTML = `<h2>In rated matches · ${c.size}v${c.size}</h2>
+    <p class="g-caption">Per 90 s of play, from ${c.matches} pickup match${c.matches === 1 ? "" : "es"} with random teammates.${c.shown ? ` The bar: where it stands among the ${c.size}v${c.size} players (full: more than all of them).` : " Too few matches yet for a comparison."}</p>
+    ${rows.map((m) => `<div class="pl-bar pl-stat"><span>${esc(m.label)}<em>${num(m)}</em></span><i><b style="width:${c.shown && m.pct != null ? Math.max(2, m.pct) : 0}%"></b></i></div>`).join("")}`;
+  host.hidden = false;
+}
 export function playerPage(id) {
   const p = G.playerById[id];
   if (!p) { go("#/game/players"); return; }
@@ -167,12 +183,14 @@ export function playerPage(id) {
         <div class="pl-tiles">${tiles}</div>
         ${o.run ? `<a class="pl-run" href="#/run/${encodeURIComponent(o.run)}"><span><small>Trained in the Lab</small><b>${esc(o.run)}</b></span><span class="go">Open the training run ›</span></a>` : ""}
         <section class="gp-card"><h2>${al ? "Plays as: " + esc(al.name) : "How it plays"}</h2>${al ? `<p class="g-caption">${esc(al.description)}</p>${bars}` : '<p class="g-caption">A net has no hand-written algorithm: it plays as it was trained.' + (p.sizes.length < 5 ? " Its observation only fits 5 per side." : "") + "</p>"}</section>
+        <section class="gp-card" id="pl-play" hidden></section>
         <section class="gp-card"><h2>Plays for</h2>${teams.length ? `<div class="pl-teams">${teams.map((t) => `<a class="pl-team" href="#/game/teams/${encodeURIComponent(t.id)}">${Draw.logoTag(t.id, 34)}<span>${esc(t.name)}<small>${esc(t.league_name)} · ×${t.lineup.filter((x) => x === p.id).length}</small></span></a>`).join("")}</div>`
           : '<p class="gh-empty">No team fields this player yet: build one.</p>'}</section>
         ${origin ? `<section class="gp-card"><h2>How it was made</h2>${origin}</section>` : ""}
         ${p.description ? `<p class="pl-notes">${esc(p.description)}</p>` : ""}
       </div></div>`, [["Enter", "build a team with this player"], ["Esc", "back"]]));
   tilt($(".pc", v));
+  playStats(v, p.id, h?.size);
   const build = () => { G.builderSeed = p.id; go("#/game/build"); };
   $("#pl-build", v).onclick = build;
   G.keyHandler = (e, down) => {

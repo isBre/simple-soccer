@@ -4,6 +4,8 @@
   pickups   one row per pickup match (random players in random sides): the same columns, a side being the comma-joined ids of its
             players (a, b) and their file versions (a_sha, b_sha) in the same order
   history   a snapshot of the ratings of one size after a round (the Ranking page's chart), thinned as it ages
+  pmetrics  what each player did in a pickup (soccer/metrics: goals, xG, passes, take-ons, saves ...): one row per player and
+            pickup row, with the player's file version (sha) and the METRICS_VERSION it was computed with (elo/metrics.py)
   meta      small facts (the machine's name, when the database was created)
 
 Matches are never deleted: a result stops counting when a file it depends on changes (its sha no longer matches) or when ENGINE
@@ -31,6 +33,11 @@ CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, size INTEGER NOT NULL, matches INTEGER NOT NULL, elo TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS history_t ON history(size, t);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS pmetrics (
+  pickup INTEGER NOT NULL, k INTEGER NOT NULL, player TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL,
+  version INTEGER NOT NULL, team INTEGER NOT NULL, play_ticks INTEGER NOT NULL, gf INTEGER NOT NULL, ga INTEGER NOT NULL,
+  PRIMARY KEY (pickup, k, version));
+CREATE INDEX IF NOT EXISTS pmetrics_player ON pmetrics(size, version, player);
 """
 HISTORY_DENSE_H = 6               # hours of history kept after every round; older: the last snapshot of each hour
 HISTORY_MAX = 600                 # snapshots per size before thinning
@@ -56,6 +63,10 @@ def connect(path=None):
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=60000")
     conn.executescript(SCHEMA)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(pmetrics)")}
+    for c in metric_columns():                                       # a metric added to the analyzer: a new column
+        if c not in have:
+            conn.execute("ALTER TABLE pmetrics ADD COLUMN %s REAL NOT NULL DEFAULT 0" % c)
     conn.execute("INSERT OR IGNORE INTO meta VALUES ('created', ?)", (now(),))
     conn.execute("INSERT OR IGNORE INTO meta VALUES ('machine', ?)", (machine(),))
     conn.commit()
@@ -66,13 +77,44 @@ TABLES = ("results", "pickups")
 
 
 def add_results(conn, rows, table="results"):
-    """rows: dicts with size, a, b, a_sha, b_sha, a_side, ga, gb, seed (and optionally stalled, t). table: results | pickups."""
+    """rows: dicts with size, a, b, a_sha, b_sha, a_side, ga, gb, seed (and optionally stalled, t). table: results | pickups.
+    Returns the ids of the new rows, in order."""
     assert table in TABLES
-    conn.executemany(
-        "INSERT INTO " + table + " (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine, machine, stalled) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        [(r.get("t") or now(), r["size"], r["a"], r["b"], r["a_sha"], r["b_sha"], r["a_side"], r["ga"], r["gb"], r["seed"],
-          r.get("engine", ENGINE), r.get("machine") or machine(), 1 if r.get("stalled") else 0) for r in rows])
-    conn.commit()
+    ids = []
+    with conn:
+        for r in rows:
+            cur = conn.execute(
+                "INSERT INTO " + table + " (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine, machine, stalled) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (r.get("t") or now(), r["size"], r["a"], r["b"], r["a_sha"], r["b_sha"], r["a_side"], r["ga"], r["gb"], r["seed"],
+                 r.get("engine", ENGINE), r.get("machine") or machine(), 1 if r.get("stalled") else 0))
+            ids.append(cur.lastrowid)
+    return ids
+
+
+def metric_columns():
+    """The per-player numbers of the match metrics (soccer/metrics/analyze.py COUNTS + SUMS): the columns of pmetrics."""
+    from soccer.metrics.analyze import COUNTS, SUMS
+    return COUNTS + SUMS
+
+
+def add_metrics(conn, pickup_id, row, metrics):
+    """Stores what each player did in one pickup row (metrics: elo.play's {"version", "play_ticks", "players": [...]}, a
+    player's id in "id"). Players are matched to the row's ids and file versions; the side's goals are kept with each."""
+    ids = row["a"].split(",") + row["b"].split(",")
+    shas = dict(zip(ids, row["a_sha"].split(",") + row["b_sha"].split(",")))
+    side_a = set(row["a"].split(","))
+    cols = metric_columns()
+    out = []
+    for p in metrics["players"]:
+        if p["id"] not in shas:
+            continue
+        mine = p["id"] in side_a
+        out.append((pickup_id, p["k"], p["id"], shas[p["id"]], row["size"], metrics["version"], p["team"], metrics["play_ticks"],
+                    row["ga"] if mine else row["gb"], row["gb"] if mine else row["ga"]) + tuple(float(p.get(c, 0)) for c in cols))
+    conn.executemany("INSERT OR REPLACE INTO pmetrics (pickup, k, player, sha, size, version, team, play_ticks, gf, ga, %s) "
+                     "VALUES (%s)" % (", ".join(cols), ",".join("?" * (10 + len(cols)))), out)
+    return len(out)
 
 
 def version(conn, size=None):

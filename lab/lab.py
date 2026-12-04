@@ -13,6 +13,8 @@ so it works even when the dashboard is down. Every command prints one JSON objec
   python3 lab/lab.py ranking [--size 5] [--league rl|il]  ratings of one size (elo/, this machine): players (in random sides) and teams, 95% intervals
   python3 lab/lab.py players [sync [--yes]]          every run is a player: who is whose; sync = the backfill (lab/players.py)
   python3 lab/lab.py estimates [--run NAME]          estimated Elo of the checkpoints during training (lab/ladder.py estimate)
+  python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID] [--keys goals,xg]   how players play: per 90 s of their
+                                                     traced pickups (elo/metrics.py); one player: every metric, interval, percentile
   python3 lab/lab.py queue list | validate F | add F [--position N] | cancel NAME | move NAME N
   python3 lab/lab.py schema                          what every metric means (unit, direction, protocol)
   python3 lab/lab.py ladder archive [--label L] [--yes]   start the Elo ranking over (only when the user asks; matches kept)
@@ -517,13 +519,48 @@ def cmd_players(a):
     return rows
 
 
+METRIC_KEYS = ("goals", "xg", "shots", "assists", "xa", "passes_ok", "pass_pct", "take_ons_won", "interceptions", "recoveries",
+               "saves", "distance")
+
+
+def cmd_metrics(a):
+    """How players play (docs/match_metrics.md "Per player"): the match metrics of every player's traced pickups per 90 s of
+    play. Without --run / --player: one row per player of the size (--keys, default a compact set), most matches first; with
+    one: every metric with its 95% interval, its percentile among the size's players and their median and quartiles."""
+    from elo import metrics, roster
+    ros = roster.get()
+    eid = None
+    if a.run:
+        eid = ros.by_run.get(a.run)
+        if not eid:
+            raise LabError("run %r has no player yet" % a.run, "python3 lab/lab.py players")
+    elif a.player:
+        eid = a.player if ":" in a.player else "player:" + a.player
+        if eid not in ros.entries:
+            raise LabError("no player %r" % a.player, "python3 lab/lab.py ranking --size 5")
+    size = a.size or (metrics.main_size(ros, eid) if eid else 5)
+    if eid:
+        c = metrics.card(size, eid, ros=ros)
+        if c is None:
+            raise LabError("no traced matches of %s at %dv%d yet" % (eid, size, size),
+                           "new pickups are traced as they are played; python3 -m elo metrics --size %d fills older ones" % size)
+        return c
+    p = metrics.profiles(size, ros=ros)
+    keys = [k for k in (a.keys.split(",") if a.keys else METRIC_KEYS) if k]
+    rows = [{"id": x["id"], "name": x["name"], "kind": x["kind"], "matches": x["matches"],
+             **{k: (x["m"].get(k) or {}).get("v") for k in keys}} for x in p["players"].values()]
+    rows.sort(key=lambda r: -r["matches"])
+    return {"size": size, "version": p["version"], "unit": "per 90 s of play (ratios in %)", "min_matches": p["min_matches"],
+            "keys": keys, "medians": {k: p["ref"].get(k, {}).get("med") for k in keys}, "rows": rows}
+
+
 def cmd_schema(_a):
     return json.load(open(os.path.join(EXP, "schema.json")))
 
 
 COMMANDS = {"status": cmd_status, "runs": cmd_runs, "run": cmd_run, "evals": cmd_evals, "best": cmd_best, "compare": cmd_compare,
             "ablation": cmd_ablation, "events": cmd_events, "queue": cmd_queue, "schema": cmd_schema, "ranking": cmd_ranking,
-            "estimates": cmd_estimates, "ladder": cmd_ladder, "players": cmd_players}
+            "estimates": cmd_estimates, "ladder": cmd_ladder, "players": cmd_players, "metrics": cmd_metrics}
 
 
 def envelope(data):
@@ -568,6 +605,11 @@ def parser():
     p = sub.add_parser("ranking")
     p.add_argument("--league", help="rules | rl | il | mixed | mine")
     p.add_argument("--size", type=int, default=5, help="team size 1-5 (default 5)")
+    p = sub.add_parser("metrics", help="how players play: per 90 s of their traced pickups (elo/metrics.py)")
+    p.add_argument("--size", type=int, default=0, help="team size 1-5 (default: 5, or the player's largest)")
+    p.add_argument("--run", help="a run: its player's profile")
+    p.add_argument("--player", help="a player id: its profile")
+    p.add_argument("--keys", help="comma-separated metrics for the table (default: a compact set)")
     p = sub.add_parser("players", help="players [sync [--yes]]: every run's player (sync: the backfill)")
     p.add_argument("action", nargs="?", choices=["list", "sync"], default="list")
     p.add_argument("--yes", action="store_true", help="really write the new players (without it: only show them)")

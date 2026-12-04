@@ -17,6 +17,7 @@
        simulate  plays the rest of the matchday (your division by the match core, the others from Elo; your match too if unplayed)
        accept    {"club"} / decline: the transfer window's offers;  next_season;  retire;  view
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
+  GET  /api/game/player_metrics?id=P[&size=N]   how a player plays: its match metrics per 90 s with percentiles (elo/metrics.py)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
                                   the game (local/my_teams, this machine only; the teams of data/teams can only be copied)
 The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
@@ -218,6 +219,10 @@ def handle(method, path, body, query=None):
             if size not in (1, 2, 3, 4, 5):
                 raise BadRequest("size must be 1 to 5")
             return 200, api.rankings(size)
+        if method == "GET" and path.startswith("/api/game/player_metrics"):
+            q = query or {}
+            size = int(q["size"]) if str(q.get("size", "")).isdigit() else None
+            return 200, {"card": api.player_metrics(str(q.get("id", "")), size)}
         if method == "POST" and path == "/api/game/tournament":
             return 200, tournament(body or {})
         if method == "POST" and path == "/api/game/career":

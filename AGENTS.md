@@ -47,6 +47,7 @@ python3 lab/lab.py ranking [--size 5]      # this machine's ratings of one size 
 python3 lab/lab.py players                 # every run is a player: who is whose, with its 5v5 Elo (players sync [--yes]: the backfill)
 python3 -m elo status                      # matches and entries per size, what is still unplaced (python3 -m elo init after cloning)
 python3 lab/lab.py estimates --run NAME    # estimated Elo, GF, GA of a run's checkpoints during training (u0 = the start net)
+python3 lab/lab.py metrics --run NAME      # how its player plays: goals, xG, passes, take-ons, saves ... per 90 s, percentiles (--size 5: every player)
 ```
 Style / tactics: every full evaluation (and `python3 rl/eval_checkpoint.py --model M --out F --mode scout`, ~2 min) stores a `scout`
 summary: possession, field tilt, PPDA, pressing distances, how often the goal is guarded or empty, shape by depth rank in and out of
@@ -102,7 +103,10 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
    ratings of that time, before 2026-11-27 against the old team ladder: other scales.
 5. The full evaluation (`full/g1/d90`, matches against the rule teams) is kept for behaviour and scouting. Its league points (and
    the older `fast/g2/d60` checks) are not used to judge runs; if you compare them, only within one protocol and paired (`compare`, `ablation`).
-6. Training points (`train_pts_vs_rules`) are a trend signal from sampled play with random starts, not an evaluation.
+6. The **play profile** (`lab.py metrics`, the run page's Play tab: match metrics per 90 s of the player's traced pickups,
+   `docs/match_metrics.md` "Per player") describes how a player plays; it does not rank runs. Read it to explain an Elo change
+   ("it stopped shooting", "it passes twice as often"), not instead of it.
+7. Training points (`train_pts_vs_rules`) are a trend signal from sampled play with random starts, not an evaluation.
 
 ## Health
 - `lab.py status` shows `stalled` (no training output for 15 min outside an evaluation) and `last_reboot` (last health sample before it).

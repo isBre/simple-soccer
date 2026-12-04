@@ -524,6 +524,8 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .pl-bar { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 12px; font-size: 13.5px; color: var(--g-muted); }
 .pl-bar i { height: 8px; border-radius: 4px; background: var(--g-panel2); overflow: hidden; }
 .pl-bar b { display: block; height: 100%; background: var(--g-accent); border-radius: 4px; }
+.pl-stat { grid-template-columns: 190px 1fr; margin-top: 6px; }                                   /* a match metric: label, value, percentile bar */
+.pl-stat em { font-style: normal; font-weight: 600; color: var(--g-text); float: right; }
 .pl-teams { display: flex; flex-wrap: wrap; gap: 10px; }
 .pl-team { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 10px; background: var(--g-panel2); color: var(--g-text); text-decoration: none; }
 .pl-team:hover { background: var(--g-panel3); }

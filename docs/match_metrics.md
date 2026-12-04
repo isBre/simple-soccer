@@ -90,10 +90,35 @@ opponent's (pass failed, ball won).
 - Own goals by the path rule (version 2): 0.33 per match (0.19 with version 1's "a deflected shot belongs to the shooter").
 - xG v1 underestimates mid-range shots (150–250 px: 28% scored, xG 0.19): a fitted xG comes next.
 
+## Per player: how every rated player plays
+
+Every pickup the ratings play (`elo/api.py play_pickups`: the web app's refining, the runner's rounds, a run's placement) is
+traced while it is played (`elo/play.py`, ~3% slower, the result is the same) and what each player did is stored next to the
+result: table `pmetrics` of `local/elo.db` (one row per player and pickup row: the player's file version, the
+`METRICS_VERSION`, the play time, the side's goals, every count and sum of the analyzer). Older pickups are replayed from their
+seed by `python3 -m elo metrics [--size N] [--per-player 150]`, newest first, until every player has that many traced matches;
+a replay that does not give the stored score is not kept.
+
+A row counts while **three things still hold**: the player's file is unchanged (its sha, as for the ratings), the
+`METRICS_VERSION` is the current one, and it is a match of the current `elo.ENGINE` (old engines are never replayed). After a
+version bump the backfill refills the profiles.
+
+`elo/metrics.py` turns the rows into a **profile per player and size**: every metric per 90 s of play (the sum over its matches
+divided by its play time) with a 95% interval over matches, ratios from the sums (pass completion, shots on target, take-on
+success, pass length), goals − xG, and its **percentile** among the players of the size with at least 30 traced matches (their
+median and middle half too). Pickup sides are random: a profile averages over many teammates and opponents, but it is not
+adjusted for them (a later step). The profiles describe a style; they do not judge a run (its player's Elo does,
+AGENTS.md "Judge correctly").
+
+Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the run page's **Play** tab
+(every metric against every player of the size), the Ranking page's **Play** view (sortable per-90 columns by group), the Game's
+player page ("In rated matches": ten numbers with a percentile bar). `python3 -m elo metrics --status`: traced matches per size.
+
 ## Next
 
 1. Label clips on the Moments page (about 30 per kind, random and borderline), run `python3 tools/metrics_tune.py --sweep`,
    change the defaults that clearly disagree, bump `METRICS_VERSION`, note it here.
 2. A fitted xG (logistic, on the corpus shots: distance, angle, ball speed, defenders in the shot's triangle, the nearest
    defender, an empty goal), an xT grid for pass and carry value, and xPass (the chance a pass arrives) from the reach model.
-3. Then the metrics per player in the Lab (per 90 s, from the replayed rated matches) and per run (its player's profile).
+3. Opponent-adjusted rates (a per-player-match Poisson with the opponents' mean defence, `elo/model.py`), once the raw
+   profiles show where it matters.

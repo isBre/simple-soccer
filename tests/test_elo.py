@@ -8,6 +8,7 @@
   goals       the goals model recovers attack / defence strengths of players (from pickups) and of teams
   estimate    rating_with_offsets / strength_vs_fixed (the estimated Elo during training: one player in pickups) recover it
   database    two processes writing at once lose nothing; the rating history is thinned as it ages
+  metrics     pmetrics rows give per-90 rates and intervals over the current file and metrics version only (elo/metrics.py)
   schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
               without games is paired first
 
@@ -297,6 +298,38 @@ def test_database():
     check("database: old history thinned to one snapshot per hour", left == 10, "%d snapshots left of 20" % left)
 
 
+def test_play_metrics():
+    """pmetrics (elo/metrics.py): per 90 s of play over the matches of a player's current file and metrics version only."""
+    from elo import metrics
+    from soccer.metrics.defs import METRICS_VERSION as V
+    conn = db.connect(os.path.join(tempfile.mkdtemp(prefix="elo_test_"), "elo.db"))
+    row = {"size": 1, "a": "p1", "b": "p2", "a_sha": "s1", "b_sha": "s2", "a_side": 0, "ga": 1, "gb": 0, "seed": 1}
+    ids = db.add_results(conn, [row, dict(row, ga=1), dict(row, ga=0), dict(row, ga=0)], table="pickups")
+
+    def store(pid, r, goals, ticks, version=V):
+        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800}, {"id": "p2", "k": 1, "team": 1, "goals": 0, "saves": 1}]
+        db.add_metrics(conn, pid, r, {"version": version, "play_ticks": ticks, "players": pl})
+    store(ids[0], row, 1, 5400)
+    store(ids[1], dict(row, ga=1), 1, 2700)
+    store(ids[2], dict(row, ga=0, a_sha="old"), 5, 5400)            # an older file of p1: not counted
+    store(ids[3], dict(row, ga=0), 5, 5400, version=V - 1)          # another metrics version: not counted
+    ents = [FakeEntry("player:p1", "rules", sha="s1"), FakeEntry("player:p2", "net", sha="s2")]
+    for e in ents:
+        e.name = e.pid
+    p = metrics.profiles(1, conn, FakeRoster(ents))
+    p1 = p["players"]["player:p1"]
+    check("metrics: per 90 s over the current file and version", p1["matches"] == 2 and abs(p1["m"]["goals"]["v"] - 2 * 5400 / 8100) < 1e-3
+          and abs(p1["m"]["passes_ok"]["v"] - 3) < 1e-3, "%d matches, %.3f goals per 90 s" % (p1["matches"], p1["m"]["goals"]["v"]))
+    ci = p1["m"]["goals"]["ci"]
+    check("metrics: the interval of an exactly steady rate is 0, of a varying one positive", p1["m"]["passes_ok"]["ci"] < 1e-6 < ci,
+          "passes ± %.4f, goals ± %.4f" % (p1["m"]["passes_ok"]["ci"], ci))
+    gf = conn.execute("SELECT SUM(gf), SUM(ga) FROM pmetrics WHERE player = 'p2' AND version = ?", (V,)).fetchone()
+    check("metrics: a player's side's goals stored with it", tuple(gf) == (0, 2), str(tuple(gf)))
+    c = metrics.card(1, "player:p2", conn, FakeRoster(ents))
+    check("metrics: a card lists every metric, unshown below the minimum of matches",
+          c and not c["shown"] and len(c["metrics"]) == len(metrics.METRICS) and metrics.card(1, "player:nobody", conn, FakeRoster(ents)) is None, "")
+
+
 def test_schedule():
     strength, ents = players_world()
     rat = {e.id: {"se": 60.0} for e in ents}
@@ -328,6 +361,7 @@ if __name__ == "__main__":
     test_goals()
     test_estimate()
     test_database()
+    test_play_metrics()
     test_schedule()
     print("ALL PASS" if not FAILS else "FAILED: " + ", ".join(FAILS))
     sys.exit(1 if FAILS else 0)

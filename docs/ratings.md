@@ -118,7 +118,8 @@ run's player right away (`lab/ladder.py place`).
 SQLite in WAL mode (the web app, the runner and a terminal can write at once): `results` (one row per team match: time, size,
 both teams and their file hashes, the side, goals, seed, engine, machine), `pickups` (one row per pickup match, the same columns:
 a side is its players' ids, comma-joined, and their file hashes in the same order), `history` (a snapshot of a size's ratings after every
-round, thinned to one per hour after 6 hours), `meta`.
+round, thinned to one per hour after 6 hours), `pmetrics` (what each player did in a pickup: the match metrics, written as
+the pickup is played or by `python3 -m elo metrics`; `elo/metrics.py`, docs/match_metrics.md "Per player"), `meta`.
 
 ## Commands
 
@@ -134,7 +135,12 @@ python3 -m elo rank --size 3
 python3 -m elo round --pairs 8 --rounds 5 --kind pickup
 ```
 
-`roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal. The game shows the
+```bash
+python3 -m elo metrics --size 5
+```
+
+`roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal, `metrics` replays
+stored pickups until every player has 150 traced matches (`--status`: how many there are; new pickups are traced anyway). The game shows the
 player ranking on its Players page (`#/game/players/size/<size>`), the team ranking on Teams (`#/game/teams/ranking/<size>`) and every team's and player's Elo per size; the Lab's
 **Ranking** page shows the players (with the run each Lab net came from) and the teams of a size (`python3 lab/lab.py ranking --size 5`).
 

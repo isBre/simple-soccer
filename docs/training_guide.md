@@ -252,6 +252,7 @@ Cost today (MacBook Air M4): about 6 s per update at 5v5 while training, about 1
 ```bash
 python3 lab/lab.py runs           # every run: state, stop reason, its player and Elo
 python3 lab/lab.py players        # every run's player with its 5v5 Elo (lo / hi = the 95% interval)
+python3 lab/lab.py metrics --run NAME   # how that player plays: goals, xG, passes, take-ons, saves ... per 90 s
 ```
 
 Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md "Judge correctly"):
@@ -262,6 +263,8 @@ Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md
 - A new player keeps settling as more matches are played (the web app refines in the background). Look again a day later.
 - **Player Elo and team Elo are separate scales**: never compare a player's rating with a team's.
 - The estimated Elo during training shows a trend (improving? breaking?), not a ranking.
+- The run page's **Play** tab (or `lab.py metrics`) shows how the player plays against every player of its size: it explains a
+  change of Elo, it does not rank runs.
 - Points against the rule bots (training points, the full evaluation's league) saturate near 3: they're a health check, not a score.
 
 ## 7. Write it down (optional)

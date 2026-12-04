@@ -8,6 +8,9 @@
   status                                               matches and entries per size, what is still unplaced
   roster                                               who is rated, their sizes and file versions
   refine                                               background refining (forever; local/refine_off pauses it)
+  metrics [--size N] [--per-player 150] [--workers 3] [--minutes M]   replays stored pickups until every player has that many
+                                                       traced matches (what each player did: elo/metrics.py; new pickups are
+                                                       traced as they are played); --status: traced matches per size
   archive [--label L] [--yes]                          ONLY when the user asks: starts the ratings over (the database is moved aside)
 """
 import argparse
@@ -46,6 +49,13 @@ def main(argv=None):
     sub.add_parser("status")
     sub.add_parser("roster")
     sub.add_parser("refine")
+    p = sub.add_parser("metrics")
+    p.add_argument("--size", type=int, default=None)
+    p.add_argument("--per-player", type=int, default=150)
+    p.add_argument("--workers", type=int, default=3)
+    p.add_argument("--minutes", type=float, default=None)
+    p.add_argument("--max-load", type=float, default=None)
+    p.add_argument("--status", action="store_true")
     p = sub.add_parser("archive")
     p.add_argument("--label", default="")
     p.add_argument("--yes", action="store_true")
@@ -92,6 +102,18 @@ def main(argv=None):
             print("%-40s %-7s %-6s sizes %s sha %s" % (i, e.kind, e.sub, "".join(str(n) for n in e.sizes()), e.sha))
     elif a.cmd == "refine":
         api.refine(log=lambda s: print(time.strftime("%H:%M:%S"), s, flush=True))
+    elif a.cmd == "metrics":
+        from . import metrics
+        if a.status:
+            st = metrics.status()
+            print("match metrics version %d" % st["version"])
+            for s, v in st["sizes"].items():
+                print("%dv%d %7d player rows from %6d pickups, %3d players traced, %3d with at least %d matches (shown)" % (
+                    s, s, v["rows"], v["pickups"], v["players"], v["shown"], metrics.MIN_MATCHES))
+        else:
+            r = metrics.backfill(a.size, a.per_player, a.workers, a.max_load, a.minutes,
+                                 log=lambda s: print(time.strftime("%H:%M:%S"), s, flush=True))
+            print("replayed %(replayed)d pickups (%(mismatch)d did not give the stored score) in %(seconds)d s" % r)
     elif a.cmd == "archive":
         info = api.archive(a.label, dry_run=not a.yes)
         if not info["files"]:

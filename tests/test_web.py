@@ -19,6 +19,8 @@
   ranking    after one round of 3v3 ratings (elo/, a temporary database): the Lab's ranking of a size (/api/ranking?size=3) and the
              game's Rankings page (/api/game/rankings) list players and teams, sorted, each rating inside its interval, and the
              teams and players in the catalog carry their Elo per size
+  play metrics a pickup round is traced (pmetrics): goals add up to the scores, a pickup replays to the same numbers,
+             /api/metrics, /api/v1/metrics, /api/game/player_metrics and the run page's "play" answer
   tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament; a random-teams
              tournament (draft, then two legs): its made-up teams play a match and come back in the view
   career     Become a Legend (/api/game/career): new -> your match (you are in it under your name) -> record -> the rest of the
@@ -343,6 +345,37 @@ def main():
             and rated and os.path.exists(os.path.join(local_dir, "elo.db"))
         results.append(check("ranking", ok, "3v3: %d entries (%s), %d matches, game page %d players / %d teams, %d teams / players rated in the catalog" % (
             len(rows), ", ".join(sorted(kinds)), rk.get("matches", 0), len(gr["players"]), len(gr["teams"]), len(rated))))
+
+        # a pickup round traces every pickup (elo/metrics.py): one row per player, goals adding up to each side's score; a stored
+        # pickup replays to the same score and the same numbers; the Lab, the API and the game serve the profiles
+        import sqlite3
+        from elo.play import replay_pickup
+        subprocess.run([sys.executable, "-m", "elo", "round", "--size", "3", "--pairs", "3", "--workers", "2", "--kind", "pickup"],
+                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        con = sqlite3.connect(os.path.join(local_dir, "elo.db"))
+        con.row_factory = sqlite3.Row
+        picks = [dict(r) for r in con.execute("SELECT * FROM pickups WHERE size = 3 AND stalled = 0")]
+        pm = [dict(r) for r in con.execute("SELECT * FROM pmetrics WHERE size = 3")]
+        con.close()
+        by = {}
+        for r in pm:
+            by.setdefault(r["pickup"], []).append(r)
+        adds = all(len(by.get(r["id"], [])) == 6 and all(
+            sum(x["goals"] for x in by[r["id"]] if x["team"] == t) + sum(x["own_goals"] for x in by[r["id"]] if x["team"] != t)
+            == next(x["gf"] for x in by[r["id"]] if x["team"] == t) for t in (0, 1)) for r in picks)
+        rp = replay_pickup(picks[0]) if picks else {}
+        same = rp.get("ok") and sorted((p["id"], p["goals"], p["touches"]) for p in rp["metrics"]["players"]) == sorted(
+            (x["player"], x["goals"], x["touches"]) for x in by.get(picks[0]["id"], []))
+        mt = json.loads(get(port, "/api/metrics?size=3")[1])
+        v1 = json.loads(get(port, "/api/v1/metrics?size=3")[1]).get("data", {})
+        one = next(iter(mt.get("players", {})), "")
+        pc = json.loads(get(port, "/api/game/player_metrics?size=3&id=" + one.split(":", 1)[-1])[1]).get("card") or {}
+        play = json.loads(get(port, "/api/run/" + run)[1]).get("play")
+        ok = picks and adds and same and len(mt.get("players", {})) >= 6 and len(v1.get("rows", [])) == len(mt["players"]) \
+            and pc.get("id") == one and pc.get("matches", 0) >= 1 and len(pc.get("metrics", [])) > 20 and not (play or {}).get("error")
+        results.append(check("play metrics", ok, "%d pickups traced, %d player rows, replay %s, %d players profiled, %s: %s matches; run page %s" % (
+            len(by), len(pm), "same" if same else "DIFFERENT", len(mt.get("players", {})), one, pc.get("matches"),
+            "no player" if not play else (play.get("error") or "%s card %s" % (play["player"], "yes" if play.get("card") else "none")))))
 
         d = post(port, "/api/game/tournament", {"action": "new", "league": "rules", "user": "aurora", "count": 4, "format": 1,
                                                 "pitch": "classic", "size": 3, "duration": 60})

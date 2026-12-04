@@ -140,6 +140,11 @@ class Handler(BaseHTTPRequestHandler):
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
                 size = int(q.get("size", 5)) if str(q.get("size", 5)).isdigit() and 1 <= int(q.get("size", 5)) <= 5 else 5
                 return self.send(json.dumps(d.ladder.ranking(size), default=float).encode(), "application/json")
+            if path == "/api/metrics":                            # the Ranking page's Play view (elo/metrics.py)
+                from urllib.parse import parse_qsl
+                q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
+                size = int(q.get("size", 5)) if str(q.get("size", 5)).isdigit() and 1 <= int(q.get("size", 5)) <= 5 else 5
+                return self.send(json.dumps(d.play_table(size), default=float).encode(), "application/json")
             if path == "/api/dataset":
                 return self.send(json.dumps(d.dataset_view(), default=float).encode(), "application/json")
             if path.startswith("/api/dataset/match/"):
@@ -216,7 +221,8 @@ class Handler(BaseHTTPRequestHandler):
         from urllib.parse import parse_qsl
         parts = [p for p in path[len("/api/v1"):].split("/") if p]
         if not parts:
-            body = {"commands": ["status", "runs", "run/<name>", "evals", "best", "compare?a=&b=", "ablation", "events?since=", "queue", "schema", "ranking?league=", "players"],
+            body = {"commands": ["status", "runs", "run/<name>", "evals", "best", "compare?a=&b=", "ablation", "events?since=", "queue", "schema", "ranking?league=", "players",
+                                 "metrics?size=&run=&player=&keys="],
                     "docs": "AGENTS.md, exp/schema.json", "cli": "python3 lab/lab.py -h"}
             return self.send(json.dumps(lab.envelope(body)).encode(), "application/json")
         cmd, pos = parts[0], parts[1:]

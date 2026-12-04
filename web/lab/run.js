@@ -2,14 +2,14 @@
 "use strict";
 
 // ---------- RUN ----------
-const TABS = [["summary", "Summary"], ["training", "Training"], ["evaluation", "Evaluation"], ["behaviour", "Behaviour"], ["scouting", "Scouting"], ["setup", "Setup"]];
+const TABS = [["summary", "Summary"], ["training", "Training"], ["evaluation", "Evaluation"], ["behaviour", "Behaviour"], ["scouting", "Scouting"], ["play", "Play"], ["setup", "Setup"]];
 function viewRun(name, tab) {
   const d = state.detail[name]; ensureDetail(name);
   if (!d) return '<div class="empty">Loading…</div>';
   if (d.error) return `<div class="empty">${esc(d.error)}</div>`;
   tab = TABS.some((t) => t[0] === tab) ? tab : tab === "config" ? "setup" : "summary";
   return runHead(d, name) + `<nav class="tabs">${TABS.map(([t, l]) => `<a class="${t === tab ? "on" : ""}" href="#/run/${encodeURIComponent(name)}/${t}">${l}</a>`).join("")}</nav>`
-    + ({ summary: runSummary, training: runTraining, evaluation: runEvaluation, behaviour: runBehaviour, scouting: runScouting, setup: runSetup }[tab])(d);
+    + ({ summary: runSummary, training: runTraining, evaluation: runEvaluation, behaviour: runBehaviour, scouting: runScouting, play: runPlay, setup: runSetup }[tab])(d);
 }
 // the header: name, state, what it changes and its notes (2 lines, "more" opens them) on the left; the facts on the right
 function runHead(d, name) {
@@ -113,10 +113,16 @@ const BEHAVIOUR_GROUPS = [
 const quantile = (xs, q) => { const a = [...xs].sort((x, y) => x - y), p = (a.length - 1) * q, i = Math.floor(p); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (p - i); };
 function behaviourStrip(v, refs, src, k, dec, better, color) {
   const pts = refs.map((r, i) => ({ x: (src === "s" ? r.style : r.behaviour)?.[k], i, name: refName(r.name) })).filter((p) => p.x != null);
-  if (pts.length < 2 || v == null) return null;
-  const vals = pts.map((p) => p.x), n = vals.length, q1 = quantile(vals, 0.25), q3 = quantile(vals, 0.75);
-  // kernel density of the teams' values (Silverman's bandwidth): a curve that follows the data, two humps where there are two
-  // groups, a one-sided pile where many teams share a value (no fitted bell)
+  return densityStrip(v, pts.map((p) => p.x), dec, better, color, pts.filter((p) => p.i < TOP_N).map((p) => ({ x: p.x, color: css(TOP_COLORS[p.i]), title: `#${p.i + 1} ${p.name}` })), "top teams", "this run");
+}
+// the density strip (docs/lab_design.md): a kernel density of the reference values (vals), coloured marks on it, this value
+// (v) as a vertical line and one phrase ("higher than k of n <noun>"); green / red only outside the middle half, on the better /
+// worse side. Used by the Behaviour tab (the top teams) and the Play tab (every player of the size).
+function densityStrip(v, vals, dec, better, color, marks, noun, me) {
+  if (vals.length < 2 || v == null) return null;
+  const n = vals.length, q1 = quantile(vals, 0.25), q3 = quantile(vals, 0.75);
+  // kernel density of the values (Silverman's bandwidth): a curve that follows the data, two humps where there are two
+  // groups, a one-sided pile where many share a value (no fitted bell)
   const mean = vals.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
   const spread = Math.max(...vals) - Math.min(...vals) || Math.abs(mean) || 1;
   const h = Math.max(0.9 * Math.min(sd, (q3 - q1) / 1.34 || sd) * n ** -0.2, spread / 25);
@@ -130,13 +136,14 @@ function behaviourStrip(v, refs, src, k, dec, better, color) {
   let g = `<path d="${line}L${X(hi).toFixed(1)},${base}L${X(lo).toFixed(1)},${base}Z" fill="var(--muted)" opacity=".14"/>`;
   g += `<path d="${line}" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-linejoin="round"/>`;
   g += `<line x1="8" x2="${W - 8}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
-  pts.filter((p) => p.i < TOP_N).forEach((p) => {                 // the top teams: a coloured mark on the curve
-    g += `<circle cx="${X(p.x)}" cy="${Y(p.x)}" r="4" fill="${css(TOP_COLORS[p.i])}" stroke="var(--panel)" stroke-width="1.5"><title>#${p.i + 1} ${esc(p.name)}: ${f(p.x, dec)}</title></circle>`;
-  });
+  for (const m of marks || []) {                                   // the references named on the curve (the top teams / players)
+    if (m.x == null) continue;
+    g += `<circle cx="${X(m.x)}" cy="${Y(m.x)}" r="4" fill="${m.color}" stroke="var(--panel)" stroke-width="1.5"><title>${esc(m.title)}: ${f(m.x, dec)}</title></circle>`;
+  }
   const vx = X(v);
-  g += `<line x1="${vx}" x2="${vx}" y1="4" y2="${base}" stroke="${color}" stroke-width="2"><title>this run: ${f(v, dec)}</title></line>`;
+  g += `<line x1="${vx}" x2="${vx}" y1="4" y2="${base}" stroke="${color}" stroke-width="2"><title>${esc(me)}: ${f(v, dec)}</title></line>`;
   const below = vals.filter((x) => x < v).length, above = vals.filter((x) => x > v).length, tie = n - below - above;
-  const say = (better === "lower" ? `lower than ${above} of ${n} top teams` : `higher than ${below} of ${n} top teams`) + (tie ? `, level with ${tie}` : "");
+  const say = (better === "lower" ? `lower than ${above} of ${n} ${noun}` : `higher than ${below} of ${n} ${noun}`) + (tie ? `, level with ${tie}` : "");
   const out = v < q1 ? "low" : v > q3 ? "high" : "";
   const cls = !out || !better ? "" : (out === "high") === (better === "higher") ? "pos" : "neg";
   return { svg: `<svg viewBox="0 0 ${W} ${H}" class="bh-gauss">${g}</svg>`, say, cls, q1, q3 };
@@ -162,6 +169,34 @@ function runBehaviour(d) {
     <p class="muted small">Scouting numbers (possession, pressing, xG, …) exist for the teams with a scouting summary; a card counts only those.</p></section>
     <section class="card"><div class="card-h"><h2>Where the players are</h2><span class="muted small">share of time · attacking right</span></div><div class="heats">${heats || '<div class="empty">no heatmaps</div>'}</div>
     <div class="hlegend"><span>rare</span><i></i><span>often</span></div><p class="muted small">Per player slot: with no fixed roles a slot is not a position. Role-based views come with the scouting page.</p></section>`;
+}
+// ---------- PLAY ----------
+// how the run's player plays (elo/metrics.py: the match metrics of its traced pickups, per 90 s of play), every metric against
+// every player of the size with enough traced matches (density strips), the five strongest of them as marks
+const PLAY_GROUPS = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
+function runPlay(d) {
+  const p = d.play;
+  if (!p) return '<div class="empty">No player yet: the run\'s best checkpoint becomes a player when it finishes, and its pickups are traced from then on.</div>';
+  if (p.error) return `<div class="empty">The play profile could not be read (${esc(p.error)}).</div>`;
+  const c = p.card;
+  if (!c) return `<div class="empty">${esc(p.name)} has no traced pickups at ${p.size}v${p.size} yet. New pickups are traced as they are played; <span class="mono">python3 -m elo metrics --size ${p.size}</span> replays older ones.</div>`;
+  const me = css("--ink"), top = p.top || [];
+  const cell = (m) => {
+    if (m.v == null) return "";
+    const marks = top.map((t, i) => ({ x: t.v[m.key], color: css(TOP_COLORS[i]), title: `${t.name} (${t.elo})` }));
+    const gz = densityStrip(m.v, m.values || [], m.dec, m.better, me, marks, "players", c.name);
+    const ci = m.ci != null ? ` <span class="muted small">±${f(m.ci, m.dec)}</span>` : m.n != null ? ` <span class="muted small">of ${m.n}</span>` : "";
+    return `<div class="bh-cell"><div class="bh-h"><span>${esc(m.label)}</span><b>${f(m.v, m.dec)}${ci}</b></div>${gz ? gz.svg : ""}
+      <div class="bh-f"><span class="${gz?.cls || ""}">${gz ? gz.say : "no reference yet"}</span><span class="muted" title="the middle half of the players">${gz ? `typical ${f(gz.q1, m.dec)}–${f(gz.q3, m.dec)}` : ""}</span></div></div>`;
+  };
+  const groups = PLAY_GROUPS.map((g) => { const cs = c.metrics.filter((m) => m.group === g).map(cell).join(""); return cs ? `<h3 class="bh-group">${g}</h3><div class="bh-grid">${cs}</div>` : ""; }).join("");
+  const n = (c.metrics.find((m) => m.values) || {}).values?.length || 0;
+  const legend = `<span class="bh-k"><i class="me" style="background:${me}"></i>${esc(c.name)}</span>` + top.map((t, i) => `<span class="bh-k"><i style="background:${css(TOP_COLORS[i])}"></i>${t.run ? `<a href="#/run/${encodeURIComponent(t.run)}">${esc(t.name)}</a>` : esc(t.name)} <span class="muted small">${t.elo}</span></span>`).join("")
+    + `<span class="bh-k"><i class="area"></i>curve: the ${n} players with at least ${c.min_matches} traced matches</span>`;
+  return `<section class="card"><div class="card-h"><h2>How ${esc(c.name)} plays · ${c.size}v${c.size}</h2><span class="muted small">${c.matches} traced pickups (${f(c.minutes, 0)} min) · per 90 s of play · ± 95% · metrics v${c.version}</span></div>
+    ${c.shown ? "" : `<p class="neg small">Fewer than ${c.min_matches} traced matches: the numbers are still rough.</p>`}
+    <div class="bh-legend">${legend}</div>${groups}
+    <p class="muted small">Pickup sides are random, so a profile averages over many teammates and opponents. Marks: the five highest-rated players. Definitions: <a href="#/docs/docs__match_metrics.md">match metrics</a>. Green / red: outside the middle half of the players, on the better / worse side; metrics without a direction (style) stay grey.</p></section>`;
 }
 // ---------- SETUP ----------
 // how the run was trained (dashboard.training_setup), as four tables: what the net sees, what it can do, what it is rewarded for,
