@@ -166,12 +166,13 @@ def viewer_target():
     return (best[1], best[2]) if best else (None, None)
 
 
-def elo_estimate(model, tag, update, pairs, size=5, ci=200.0):
-    """lab/ladder.py estimate of one checkpoint at a team size (blocking): pickups until ±ci. The record, or None. pairs <= 0: off."""
+def elo_estimate(model, tag, update, pairs, size=5, ci=200.0, fg=1):
+    """lab/ladder.py estimate of one checkpoint at a team size (blocking): pickups until ±ci. The record, or None. pairs <= 0: off.
+    fg 1: on the performance cores (option est_fg, lab/ladder.py --fg)."""
     if pairs <= 0:
         return None
     p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", os.path.join(ROOT, model), "--tag", tag,
-                        "--update", str(update), "--ci", str(ci), "--workers", "3", "--size", str(size)], cwd=ROOT, stdout=subprocess.PIPE,
+                        "--update", str(update), "--ci", str(ci), "--workers", "3", "--size", str(size), "--fg", str(int(fg))], cwd=ROOT, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True)
     try:
         return json.loads(p.stdout.strip().splitlines()[-1])
@@ -249,10 +250,11 @@ def run_experiment(spec_path, viewer=False):
         start, start_update = first, 0
     elo_pairs = int(args.get("elo_pairs", 0) or 0) if opp == "rules" else 0
     est_ci = float(args.get("est_ci", 200) or 200)
+    est_fg = int(args.get("est_fg", 1))
     from lab import ladder
     if elo_pairs and start_json and not any(e.get("update") == 0 for e in ladder.estimates(run=name)):
         log("%s: estimated Elo of the start net at %dv%d" % (name, size, size))
-        elo_estimate(start_json, tag, 0, elo_pairs, size, est_ci)
+        elo_estimate(start_json, tag, 0, elo_pairs, size, est_ci, est_fg)
     commit, dirty = tracker.git_commit()
     tracker.set_status(name, state="running", spec=spec, baseline_run=base_name, started=st.get("started", int(time.time())), tag=tag,
                        target_updates=upd_end, effective_rewards=rewards, effective_args=args, seed=args.get("seed"), git_commit=commit,
@@ -342,7 +344,7 @@ def run_experiment(spec_path, viewer=False):
     if finished and final_ckpt and (size != 5 or opp != "rules"):   # a curriculum stage below 5v5: no full evaluation
         ests = {e["update"]: e for e in ladder.estimates(run=name) if e.get("update")}
         if elo_pairs and final_update not in ests:
-            rec = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci)
+            rec = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci, est_fg)
             if rec:
                 ests[final_update] = rec
         have = [u for u in ests if os.path.exists(os.path.join(CKPT, "%s_u%d.json" % (tag, u)))]
@@ -374,7 +376,7 @@ def run_experiment(spec_path, viewer=False):
     if full_evals and elo_pairs:
         ests = {e["update"]: e for e in ladder.estimates(run=name)}
         if final_update not in ests:
-            ests[final_update] = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci)
+            ests[final_update] = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci, est_fg)
         ok = [u for u in {r["update"] for r in full_evals} if ests.get(u)]
         if ok:
             best_u = max(ok, key=lambda u: ests[u]["elo"])

@@ -76,7 +76,7 @@ A spec: `{"name": "xga", "start": "out_5v5/ckpt/t48_u100.pt", "updates": 300, "l
 (`"start": "best:<run>"`; the first `"scratch"`), on the `slots` observation; `"plateau": K` stops a stage after K estimated Elos
 without progress (after `min_updates`); `"keep": "last"` makes a stage below 5v5 keep its last checkpoint as its best (default: the
 highest estimated Elo). A stage is rated and estimated at its own size.
-The runner (`lab/exp_runner.py`, started by `lab/run.sh`) trains the queue one spec at a time; every 50 updates it pauses for an **estimated Elo**
+The runner (`lab/exp_runner.py`, started by `lab/run.sh`) trains the queue one spec at a time; every 100 updates (50 before 2026-12-04) it pauses for an **estimated Elo**, played on the performance cores (`est_fg`)
 (pickups with placed players until ±`est_ci` 200, on while `elo_pairs` > 0; the older rule-bot fast check only with `fast_rules: 1`); it stops early on
 divergence / regression (two estimates in a row clearly below the start net's) / cancel, then
 runs full evaluations (last checkpoint and the one with the highest estimated Elo: behaviour, scouting), keeps the better of the two by

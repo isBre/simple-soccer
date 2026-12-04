@@ -42,6 +42,10 @@ The training defaults (`workers_rule 2`, `envs_per_worker 16`, `learn_threads 2`
 - `selfplay.py --trainer_fg 1` (default): the trainer process leaves background mode once its env workers are started. It only works
   in short bursts (the nets between two env steps, the learning step: 0.1 s instead of 0.6-1.0 s) and the workers no longer wait for
   it. Env workers and evaluations stay in background mode. `--trainer_fg 0` keeps the trainer there too (the coolest setting).
+- `est_fg 1` (default since 2026-12-04): the estimated Elo leaves background mode (`lab/ladder.py estimate --fg 1`) and plays on
+  the performance cores with its 3 worker processes: one match runs about 5x faster there (8,800 vs 1,660 ticks/s measured,
+  2026-12-04), so an estimate takes about 2 minutes instead of 10, warmer for those minutes. Training stays paused meanwhile.
+  With `fast_every 100` (was 50) a run spends about 7 s per update instead of 18.5. `est_fg 0` keeps it in background mode.
 - `lab/thermal_guard.py` (started by `lab/run.sh`, `lab/run.sh MAX RESUME`, defaults 33 and 32 °C of battery temperature) pauses the
   runner and its workers above MAX and resumes them at RESUME.
 

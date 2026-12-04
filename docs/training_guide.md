@@ -117,8 +117,9 @@ terms keep their own defaults (`w_pass_prog 0.3, w_pass_ok 0.05, w_pass_fail 0.0
 shows them for a run (`status.effective_rewards` / `effective_args`).
 
 **The training defaults** (`lab/tracker.py` `DEFAULTS`): `updates 300, lr 5e-5, rollout 256, minibatch 4096, seed 7,
-workers_rule 2, workers_self 1, envs_per_worker 16, learn_threads 2, ckpt_every 25, fast_every 50` (an Elo check every 50
-updates), `elo_pairs 12, est_ci 200, fast_rules 0`.
+workers_rule 2, workers_self 1, envs_per_worker 16, learn_threads 2, ckpt_every 25, fast_every 100` (an Elo check every 100
+updates; 50 for runs started before 2026-12-04), `elo_pairs 12, est_ci 200, est_fg 1` (the check plays on the performance cores
+of the Mac: about 5x faster, warmer for a few minutes; 0 = background mode like the training), `fast_rules 0`.
 
 Every option, with its help text:
 

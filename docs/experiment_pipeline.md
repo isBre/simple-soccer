@@ -32,7 +32,7 @@ How to use it: [training_guide.md](training_guide.md) (people), [AGENTS.md](../A
 `stages` is a curriculum (one run per stage). Every field: [training_guide.md](training_guide.md) "Write a spec".
 
 ## Measuring a run
-- **Estimated Elo** (every `fast_every` updates, default 50, and once for the start net): the checkpoint plays pickups with
+- **Estimated Elo** (every `fast_every` updates, default 100 since 2026-12-04 (was 50), and once for the start net; on the performance cores, `est_fg`): the checkpoint plays pickups with
   rated players until its rating is within ±200; only its own rating is fitted. Stored in `exp/elo_estimates.jsonl`, not in the
   ratings. A trend inside one run, not a ranking.
 - **Full evaluation** (end of a run, on the last checkpoint and the one with the highest estimated Elo): 32 matches against the

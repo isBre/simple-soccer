@@ -107,7 +107,7 @@ def elo_of(name, rows, st=None):
     return out
 
 
-OPERATIONAL = ("ckpt_every", "fast_every", "elo_pairs", "fast_rules", "learn_threads", "envs_per_worker", "trainer_fg")   # how fast it trains, not what it learns
+OPERATIONAL = ("ckpt_every", "fast_every", "elo_pairs", "fast_rules", "learn_threads", "envs_per_worker", "trainer_fg", "est_fg")   # how fast it trains, not what it learns
 
 
 def settings(st, spec):

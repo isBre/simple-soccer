@@ -164,7 +164,8 @@ def elo_estimate(model_path, args, log):
         json.dump({"pid": os.getpid(), "checkpoint": os.path.basename(model_path)[:-5], "started": int(t0), "paused": True, "what": "elo estimate"}, fh)
     try:
         p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", model_path, "--tag", args.tag,
-                            "--update", str(upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.size)], cwd=ROOT, stdout=subprocess.PIPE,
+                            "--update", str(upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.size),
+                            "--fg", str(args.est_fg)], cwd=ROOT, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True)
     finally:
         if os.path.exists(flag):

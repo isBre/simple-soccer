@@ -876,3 +876,15 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   4. `human_dual_s11`: `human_dual` on seed 11 (control `human_dual`): the recipe or the seed?
 - About 13 h after the two slots runs (about 8 h). To compare: player Elo and goals at 5v5, and direction changes/s
   (`behaviour.dir_changes_s` in the full evaluations) against `human_dual`, `klconst_now` and the user on the Dataset page.
+
+### Note 2026-12-04 15:20: estimates on the performance cores, every 100 updates (user: "let's do 3!")
+- Why: a run spent about 2/3 of its time in the estimated Elo (one 10-minute check every 50 updates, `slh_ppo_min`: 6.2 s of
+  training + 12 s of checks per update), all in background mode (efficiency cores, low clock). More background workers do not help:
+  6 processes there played 3,300 ticks/s in all against 4,140 for 3 (the efficiency cores are full).
+- Change (speed only, nothing learned changes): new option `est_fg` (default 1), the estimate leaves background mode
+  (`lab/ladder.py estimate --fg 1`) and plays on the performance cores (1,660 -> 8,790 ticks/s per match process); default
+  `fast_every` 100 (was 50). Runs started before this keep 50 and background mode (`tracker.EST_FG_ON`). Expected about 7 s per
+  update instead of 18.5 (600 updates in about 1.2 h instead of 3 h); training and placement stay on the efficiency cores and the
+  thermal guard still pauses at 33 °C.
+- Cost: half as many estimates per run: `regressed` (two in a row below the start) reacts after 200 updates instead of 100, a
+  curriculum's `plateau` K counts twice as many updates, and the best checkpoint is picked from half as many candidates.

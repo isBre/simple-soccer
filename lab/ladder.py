@@ -148,6 +148,17 @@ def place(run, size=SIZE, ci=PLACE_CI, max_matches=PLACE_MAX, workers=3):
     return {"player": pr, "elo": v.get("elo"), "se": v.get("se"), "games": v.get("games")}
 
 
+def foreground():
+    """macOS: this process leaves background mode (taskpolicy -b: efficiency cores only, low clock), and the worker processes it
+    starts afterwards inherit that. A no-op elsewhere or when it is not in background mode. Changes speed only."""
+    if sys.platform != "darwin":
+        return
+    import ctypes
+    libc = ctypes.CDLL(None)
+    if libc.getpriority(4, 0) == 1:                 # PRIO_DARWIN_PROCESS: 1 = in background mode
+        libc.setpriority(4, 0, 0)
+
+
 _EST_CACHE = {}                                   # path -> ((mtime_ns, size), every estimate in order): the dashboard asks ~200 times per request
 
 
@@ -205,6 +216,8 @@ def main():
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--out", default=ESTIMATES)
     p.add_argument("--size", type=int, default=SIZE, help="the team size it plays (the size the run trains)")
+    p.add_argument("--fg", type=int, default=0, help="macOS: 1 = leave background mode first (lab/run.sh starts the runner with taskpolicy -b),"
+                   " so the estimate and its worker processes play on the performance cores: about 5x faster, warmer. Speed only")
     a = ap.parse_args()
     if a.cmd == "roster":
         for i, e in sorted(elo_roster.get().entries.items()):
@@ -218,6 +231,8 @@ def main():
         print(("%(action)s %(name)s (%(id)s): " % r["player"]) + ("%.0f ± %.0f at %dv%d after %d games" % (r["elo"], 1.96 * r["se"], a.size, a.size, r["games"])
                                                                if r.get("elo") is not None else "not rated at %dv%d" % (a.size, a.size)))
     elif a.cmd == "estimate":
+        if a.fg:
+            foreground()
         r = estimate(a.model, a.tag, a.update, a.ci, a.max_matches, a.workers, a.seed, os.path.abspath(a.out), a.size)
         print(json.dumps({k: v for k, v in r.items() if k != "matches"}))
     else:
