@@ -78,44 +78,127 @@ def intercept(v, b, bpos: complex, bvel: complex, delay: float):
 _QTAB = {}
 
 
+_QUICK_F = [(float(t), q) for t, q in _QUICK]
+
+
 def quick_path(v, bpos: complex, bvel: complex):
-    """The ball's path at the 12 times reach_times looks at: [(t, x, y)]."""
+    """The ball's path at the 12 times reach_times looks at: [(t, x, y)] (t a float)."""
     hw, hh = v.pitch.half_w - 12.0, v.pitch.half_h - 12.0
+    nhw, nhh = -hw, -hh
+    bx, by, vx, vy = bpos.real, bpos.imag, bvel.real, bvel.imag
     out = []
-    for t, q in _QUICK:
-        x = bpos.real + bvel.real * q
-        y = bpos.imag + bvel.imag * q
-        out.append((t, -hw if x < -hw else (hw if x > hw else x), -hh if y < -hh else (hh if y > hh else y)))
+    add = out.append
+    for t, q in _QUICK_F:
+        x = bx + vx * q
+        y = by + vy * q
+        add((t, nhw if x < nhw else (hw if x > hw else x), nhh if y < nhh else (hh if y > hh else y)))
     return out
+
+
+def _qtab(rd: float):
+    """[(run, grow)] at the 12 quick times for a body that sees the ball rd ticks late (cached)."""
+    tab = _QTAB.get(rd)
+    if tab is None:
+        tab = _QTAB[rd] = [(TOP * max(t - rd, 0.0), TAU * (1.0 - math.exp(-max(t - rd, 0.0) / TAU))) for t, _ in _QUICK]
+    return tab
+
+
+def _reach(b, touch, tab, path):
+    """The first of the 12 path points body b can get to: its index, -1 if none (reach_times' test; a disc's reach bound
+    run + ex * grow + touch is never negative, so only d2 > lim^2 rules a point out early)."""
+    sqrt = math.sqrt
+    pos, vel = b.pos, b.vel
+    px, py, pvx, pvy = pos.real, pos.imag, vel.real, vel.imag
+    ex = sqrt(pvx * pvx + pvy * pvy) - TOP
+    if ex < 0.0:                                        # max(ex, 0.0), -0.0 kept as max keeps it
+        ex = 0.0
+    i = 0
+    for (t, x, y), (run, grow) in zip(path, tab):
+        dx, dy = x - px, y - py
+        d2 = dx * dx + dy * dy
+        lim = run + ex * grow + touch                   # out of reach for sure: skip the exact test
+        if d2 <= lim * lim:
+            dl = sqrt(d2)
+            if run + ((pvx * dx + pvy * dy) / (dl if dl > 1.0 else 1.0) - TOP) * grow >= dl - touch:
+                return i
+        i += 1
+    return -1
 
 
 def reach_times(v, bodies, path, delay=None) -> dict:
     """{body: (ticks, point)}: a quick estimate of intercept() (12 points of the ball's path, quick_path, instead of 80), each
     body judged with its generic reaction delay unless `delay` is given (INF and the last point if it never gets there)."""
-    sqrt = math.sqrt
     out = {}
+    ball_r = v.ball_r
     for b in bodies:
-        rd = float(b.reaction_delay if delay is None else delay) + 2.0
-        tab = _QTAB.get(rd)
-        if tab is None:
-            tab = _QTAB[rd] = [(TOP * max(t - rd, 0.0), TAU * (1.0 - math.exp(-max(t - rd, 0.0) / TAU))) for t, _ in _QUICK]
-        touch = (b.radius + v.ball_r) * 0.6
-        px, py, pvx, pvy = b.pos.real, b.pos.imag, b.vel.real, b.vel.imag
-        ex = max(sqrt(pvx * pvx + pvy * pvy) - TOP, 0.0)
-        r = (INF, complex(path[-1][1], path[-1][2]))
-        for (t, x, y), (run, grow) in zip(path, tab):
+        i = _reach(b, (b.radius + ball_r) * 0.6, _qtab(float(b.reaction_delay if delay is None else delay) + 2.0), path)
+        t, x, y = path[i]                               # i = -1: the last point
+        out[b] = (t, complex(x, y)) if i >= 0 else (INF, complex(x, y))
+    return out
+
+
+def reach_ticks(v, bodies, path) -> dict:
+    """{body: ticks} of reach_times with each body's generic reaction delay: the time only (a rule player's estimate of its
+    teammates' and opponents' times to the ball)."""
+    out = {}
+    ball_r = v.ball_r
+    sqrt = math.sqrt
+    rd0, pts = None, None
+    for b in bodies:
+        rd = float(b.reaction_delay) + 2.0
+        if rd != rd0:                                   # every body has the generic delay: the path and its table zipped once
+            rd0 = rd
+            pts = [(t, x, y, run, grow) for (t, x, y), (run, grow) in zip(path, _qtab(rd))]
+        touch = (b.radius + ball_r) * 0.6
+        pos, vel = b.pos, b.vel
+        px, py, pvx, pvy = pos.real, pos.imag, vel.real, vel.imag
+        ex = sqrt(pvx * pvx + pvy * pvy) - TOP          # _reach's test, inline
+        if ex < 0.0:
+            ex = 0.0
+        r = INF
+        for t, x, y, run, grow in pts:
             dx, dy = x - px, y - py
             d2 = dx * dx + dy * dy
-            lim = run + ex * grow + touch               # out of reach for sure: skip the exact test
-            if lim < 0.0 or d2 > lim * lim:
-                continue
-            dl = sqrt(d2)
-            if run + ((pvx * dx + pvy * dy) / (dl if dl > 1.0 else 1.0) - TOP) * grow >= dl - touch:
-                r = (float(t), complex(x, y))
-                break
+            lim = run + ex * grow + touch
+            if d2 <= lim * lim:
+                dl = sqrt(d2)
+                if run + ((pvx * dx + pvy * dy) / (dl if dl > 1.0 else 1.0) - TOP) * grow >= dl - touch:
+                    r = t
+                    break
         out[b] = r
     return out
 
+
+
+def reaches(v, bodies, path, n) -> bool:
+    """Whether some body (its generic reaction delay) gets to one of the first n points of the path: reach_ticks(...)[b] is one
+    of those points' times for some b. A question about the fastest teammate needs only the points before a limit, not every
+    body's own time."""
+    if n <= 0 or not bodies:
+        return False
+    ball_r = v.ball_r
+    sqrt = math.sqrt
+    rd0, pts = None, None
+    for b in bodies:
+        rd = float(b.reaction_delay) + 2.0
+        if rd != rd0:
+            rd0 = rd
+            pts = [(x, y, run, grow) for (_, x, y), (run, grow) in zip(path[:n], _qtab(rd))]
+        touch = (b.radius + ball_r) * 0.6
+        pos, vel = b.pos, b.vel
+        px, py, pvx, pvy = pos.real, pos.imag, vel.real, vel.imag
+        ex = sqrt(pvx * pvx + pvy * pvy) - TOP          # reach_ticks' test
+        if ex < 0.0:
+            ex = 0.0
+        for x, y, run, grow in pts:
+            dx, dy = x - px, y - py
+            d2 = dx * dx + dy * dy
+            lim = run + ex * grow + touch
+            if d2 <= lim * lim:
+                dl = sqrt(d2)
+                if run + ((pvx * dx + pvy * dy) / (dl if dl > 1.0 else 1.0) - TOP) * grow >= dl - touch:
+                    return True
+    return False
 
 # ---------------------------------------------------------------- running
 

@@ -155,4 +155,4 @@ what the reward was made of, per reward term, mean per agent-decision). The term
 
 ## Speed
 
-`python3 tools/bench.py` measures the match core: sim ticks/s of rule-vs-rule matches and training-environment steps/s.
+`python3 tools/bench.py` measures the match core: sim ticks/s of rule-vs-rule matches and training-environment steps/s; `--save` / `--check` fingerprint the matches so a speed-up can prove it plays the same (docs/architecture.md "Speed").

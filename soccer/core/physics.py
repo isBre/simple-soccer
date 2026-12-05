@@ -89,17 +89,27 @@ def resolve(movers, statics, bseg, pseg):
     n = len(movers)
     collide = collide_discs
     walls = collide_walls
+    # the movers' coordinates as floats, kept current after every contact: the pair test reads them without making a complex
+    # number per pair (the same subtraction a.pos - b.pos does on each part)
+    xs = [d.pos.real for d in movers]
+    ys = [d.pos.imag for d in movers]
+    rs = [d.radius for d in movers]
     for i in range(n):
         a = movers[i]
-        ar = a.radius
+        ar, ax, ay = rs[i], xs[i], ys[i]
         # the overlap test of collide_discs inline: most pairs are far apart and the call would return at once
         for j in range(i + 1, n):
-            b = movers[j]
-            diff = a.pos - b.pos
-            rsum = ar + b.radius
-            d2 = diff.real * diff.real + diff.imag * diff.imag
+            dx = ax - xs[j]
+            dy = ay - ys[j]
+            rsum = ar + rs[j]
+            d2 = dx * dx + dy * dy
             if not (d2 >= rsum * rsum or d2 < 0.00000001):
+                b = movers[j]
                 collide(a, b)
+                p = a.pos
+                ax, ay = p.real, p.imag
+                p = b.pos
+                xs[j], ys[j] = p.real, p.imag
         for b in statics:
             diff = a.pos - b.pos
             rsum = ar + b.radius

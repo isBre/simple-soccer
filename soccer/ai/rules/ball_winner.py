@@ -2,7 +2,7 @@
 even when a teammate is a little closer: two on the carrier), comes in from the goal side, and once it wins the ball gives it
 away at once to whoever calls "open" (or clears). With the ball ours it holds midfield behind the play."""
 from ...core.act import Act
-from ...core.vec import clamp, lerp
+from ...core.vec import INF, clamp, lerp
 from . import kit
 from .base import RuleAgent
 
@@ -19,7 +19,7 @@ class BallWinner(RuleAgent):
         if s.lost and abs(s.ball - s.me.pos) < hunt:
             # a second man on the carrier: unless a teammate already doubles up
             callers = len(s.calls.get("ball", []))
-            return callers < 2 and s.my_t < min(s.mate_t.values(), default=1e9) + 40.0 * self.set["bite"]
+            return callers < 2 and s.my_t != INF and not s.mate_first(s.my_t, 40.0 * self.set["bite"], strict=True)
         return False
 
     def on_ball(self, s):

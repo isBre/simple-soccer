@@ -175,7 +175,20 @@ where they were recorded.
 ## Speed
 
 `python3 tools/bench.py` (MacBook Air M4): rule-vs-rule 5v5 about 10,600 ticks/s (177x real time), the training environment
-about 5,700 steps/s per process.
+about 5,700 steps/s per process (an idle machine, before engine 3; under load the numbers drop by half or more, so compare two
+versions interleaved on the same machine, not against these).
+
+It plays fixed matches (rule teams at 5v5, 3v3, 1v1 and a net against a rule team) and also fingerprints them (final score and a
+hash of every body's position every tick): `--save FILE` before a speed-up, `--check FILE` after it must say "identical play".
+A speed-up never changes play (no engine bump, the ratings stay valid); anything that does is a behaviour change (`elo.ENGINE`,
+the goldens).
+
+Where the time goes (one 5v5 rule match): the rule players' decisions about 80%, the physics about 15%. Their decisions are mostly
+reading the situation (`soccer/ai/rules/base.py` Sit): who gets to the ball first (`kit.reach_times`, 12 points of the ball's
+path). Since 2026-12-05 the teammates' and opponents' times are worked out only when a decision asks for them (half the
+decisions never do: the player cannot reach the ball), and "does a teammate get there first?" only looks at the path before the
+limit (`kit.reaches`, `Sit.mate_first` / `mates_within`; tests/test_vec.py checks them against the original loop): rule matches
+about 22% faster, the training environment about 12%, play identical.
 
 ## History
 

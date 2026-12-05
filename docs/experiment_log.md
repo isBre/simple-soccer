@@ -923,6 +923,9 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   one, 9340 s, finished on the old sha). `e3_anchor` is queued; `local/exp/pending_e3/start_after_init.sh` (log
   `logs/start_after_init.out`) waits for init, starts `lab/run.sh`, then queues `e3_klconst`, `e3_anchor_s11`, `e3_league` (the two
   with control `e3_anchor` validate only once it exists). After a reboot before that: `lab/run.sh` and queue them from that folder.
+- **20:00, faster rule players** (user: "can we improve the rule based speed?", Python only): the same play, measured interleaved
+  with the old code under the rebuild's load: rule matches -22% time, the training environment -12% (docs/architecture.md
+  "Speed"). Nothing to re-rate: `tools/bench.py --check` and every golden say the matches are identical.
 - **Batch 1** (existing options only, `bootstrap_end` 1, 600 updates, constant jit8 pull 0.15; the engine-3 controls of what follows):
   1. `e3_anchor`: from `anchor_bigbatch`'s best (the top engine-2 player, about 2330): the strongest line under the klconst lesson.
   2. `e3_anchor_s11`: the same on seed 11 (control `e3_anchor`): the seed spread.

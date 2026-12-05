@@ -41,21 +41,59 @@ class Sit:
         self.have = lt is not None and lt.team == me.team
         self.lost = lt is not None and lt.team != me.team
         path = kit.quick_path(v, self.ball, self.bvel)
-        self.my_t, self.my_pt = kit.reach_times(v, [me], path, d)[me]
-        self.mate_t = {b: t for b, (t, _) in kit.reach_times(v, self.mates, path).items()}
+        self.my_t, self.my_pt = kit.reach_times(v, (me,), path, d)[me]
         self._path = path
-        self.calls = {}
+        self._mate_t = self._opp_t = None
+        calls = self.calls = {}
         for b in self.mates:                     # a person is listed as "human" and, while calling, under the call too
+            intent = b.intent
             if b.is_human:
-                self.calls.setdefault("human", []).append(b)
-            if not b.is_human or b.intent != "none":
-                self.calls.setdefault(b.intent, []).append(b)
+                calls.setdefault("human", []).append(b)
+            if intent != "none":                 # nobody reads the silent ones
+                calls.setdefault(intent, []).append(b)
         self.danger = self.ball.real * -self.ax > self.hw * 0.4
 
     @property
+    def mate_t(self) -> dict:
+        """{mate: ticks} (worked out when first asked: a player that cannot reach the ball, about half the decisions, never asks)."""
+        if self._mate_t is None:
+            self._mate_t = kit.reach_ticks(self.v, self.mates, self._path)
+        return self._mate_t
+
+    @property
     def opp_t(self) -> float:
-        """The fastest opponent's estimated time to the ball (worked out when asked)."""
-        return min((t for t, _ in kit.reach_times(self.v, self.opps, self._path).values()), default=INF)
+        """The fastest opponent's estimated time to the ball (worked out when first asked)."""
+        if self._opp_t is None:
+            self._opp_t = min(kit.reach_ticks(self.v, self.opps, self._path).values(), default=INF)
+        return self._opp_t
+
+    def mates_within(self, mates, until) -> bool:
+        """Whether one of `mates` gets to the ball by `until` ticks: some mate_t[b] <= until (the same answer, without working out
+        each mate's own time)."""
+        if self._mate_t is not None:
+            mt = self._mate_t
+            return any(mt[b] <= until for b in mates)
+        path = self._path
+        n = 0
+        while n < len(path) and path[n][0] <= until:
+            n += 1
+        return kit.reaches(self.v, mates, path, n)
+
+    def mate_first(self, my_t, lead, strict=False) -> bool:
+        """Whether a teammate beats it to the ball by more than `lead`: my_t > min(mate_t) + lead (strict: >=). Only the points
+        of the path before that limit are looked at. my_t must be finite (the callers stop first when it is INF)."""
+        if self._mate_t is not None:
+            best = min(self._mate_t.values(), default=INF)
+            return my_t >= best + lead if strict else my_t > best + lead
+        path = self._path
+        n = 0
+        if strict:
+            while n < len(path) and my_t >= path[n][0] + lead:
+                n += 1
+        else:
+            while n < len(path) and my_t > path[n][0] + lead:
+                n += 1
+        return kit.reaches(self.v, self.mates, path, n)
 
     def x(self, p: complex) -> float:
         """How far up the pitch a point is for us: -1 our goal line, +1 theirs."""
@@ -110,14 +148,13 @@ class RuleAgent:
         if s.my_t == INF:
             return False
         lead = margin + (12.0 if self._mine else 0.0)
-        for b in s.calls.get("human", []):
-            if s.mate_t[b] <= s.my_t + 20.0:
-                return False
-        for b in s.calls.get("ball", []):
-            if s.mate_t[b] <= s.my_t + (4.0 if self._mine else 12.0):
-                return False
-        best = min(s.mate_t.values(), default=INF)
-        return s.my_t <= best + lead
+        humans = s.calls.get("human")
+        if humans and s.mates_within(humans, s.my_t + 20.0):
+            return False
+        callers = s.calls.get("ball")
+        if callers and s.mates_within(callers, s.my_t + (4.0 if self._mine else 12.0)):
+            return False
+        return not s.mate_first(s.my_t, lead)               # my_t <= min(mate_t) + lead
 
     def wants_ball(self, s) -> bool:
         return self.ball_is_mine(s)
