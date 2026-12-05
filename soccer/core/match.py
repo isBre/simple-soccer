@@ -872,6 +872,12 @@ class Match:
                 "ticks": self.tick, "kickoff_waits": list(self.kickoff_waits), "zones": list(self.zone_ticks),
                 "idle": self.idle_ticks}
 
+    def reset_history(self):
+        """The public history (ball and player positions of the last HIST ticks) starts at the current layout: after placing
+        the ball and the players anywhere (a puzzle, a random training start), not a ball at the centre that seems to fly off."""
+        self.ball_hist = [self.ball.pos] * HIST
+        self.pos_hist = [{p.uid: p.pos for p in self.players} for _ in range(HIST)]
+
     def puzzle_layout(self, seed: int):
         """Puzzle (the Live page): every player and the ball at random places, play from the first tick.
         The layout is drawn from its own RandomNumberGenerator seeded with `seed`, so a seed always gives the same puzzle."""
@@ -893,3 +899,4 @@ class Match:
             p.pos = pos
             p.vel = 0j
             placed.append(pos)
+        self.reset_history()

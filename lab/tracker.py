@@ -43,10 +43,13 @@ def minimal_for(started):
     return m
 
 DEFAULTS = {"lr": 5e-5, "updates": 300, "workers_rule": 2, "workers_self": 1, "envs_per_worker": 16, "rollout": 256, "minibatch": 4096,
-            "ckpt_every": 25, "fast_every": 100, "elo_pairs": 12, "est_ci": 200, "est_fg": 1, "fast_rules": 0, "learn_threads": 2, "seed": 7}
+            "ckpt_every": 25, "fast_every": 100, "elo_pairs": 12, "est_ci": 200, "est_fg": 1, "fast_rules": 0, "learn_threads": 2, "seed": 7,
+            "bootstrap_end": 1}
 ROLLOUT_ON = 1795503346          # since this moment (2026-11-24, user decision after the batch-size runs `anchor_bigbatch*`) the default rollout is 256; earlier runs had 128
 EST_FG_ON = 1796393684          # since this moment (2026-12-04, user decision for speed) an estimated Elo every 100 updates (was 50), played on the
                                  # performance cores (est_fg 1); earlier runs had fast_every 50 and est_fg 0. Speed only, nothing learned changes
+BOOTSTRAP_ON = 1796477165       # since this moment (2026-12-05, user decision after the code review) a match cut off by the whistle or the
+                                 # step cap is valued on (selfplay.py --bootstrap_end 1: the net sees no clock); earlier runs: terminal (0)
 
 
 def defaults_for(started):
@@ -56,7 +59,11 @@ def defaults_for(started):
         d["rollout"] = 128
     if started is not None and not (isinstance(started, (int, float)) and started >= EST_FG_ON):
         d["fast_every"], d["est_fg"] = 50, 0
+    if started is not None and not (isinstance(started, (int, float)) and started >= BOOTSTRAP_ON):
+        d["bootstrap_end"] = 0
     return d
+
+
 FINISHED = ("done", "diverged", "regressed", "cancelled", "failed")
 
 

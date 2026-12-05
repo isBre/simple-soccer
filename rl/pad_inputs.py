@@ -11,6 +11,7 @@ import os
 import torch
 
 from rl.agent import Agent, load_padded
+from soccer.ai.nets.obs import SLOTS_NAME
 
 
 def main():
@@ -20,7 +21,8 @@ def main():
     ap.add_argument("--n_in", type=int, required=True)
     a = ap.parse_args()
     sd = torch.load(a.src)
-    agent = Agent(a.n_in, sd["actor.0.weight"].shape[0])
+    calls = sd["actor.4.weight"].shape[0] >= 15                     # a net that calls keeps its call head and its "obs" label
+    agent = Agent(a.n_in, sd["actor.0.weight"].shape[0], calls, SLOTS_NAME if calls else "")
     load_padded(agent, a.src)
     os.makedirs(os.path.dirname(os.path.abspath(a.dst)), exist_ok=True)
     torch.save(agent.state_dict(), a.dst)

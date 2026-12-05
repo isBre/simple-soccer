@@ -32,17 +32,18 @@ def _worker(conn, log_path):
                 conn.send({"envs": n_envs, "agents": envs[0].n_agents(), "obs_dim": envs[0].obs_dim(), "act_width": envs[0].act_width()})
             elif cmd == "S":
                 acts = payload
-                obs, rew = [], []
-                done, outc, epr, gf, ga = (np.zeros(len(envs), t) for t in (np.uint8, np.uint8, np.float32, np.uint8, np.uint8))
+                obs, rew, final = [], [], {}
+                done, outc, trunc = (np.zeros(len(envs), np.uint8) for _ in range(3))
                 for i, e in enumerate(envs):
                     r, d, o, indiv = e.step(acts[i])
                     rew.append(np.asarray([r + x for x in indiv], np.float32))
-                    done[i], outc[i], epr[i] = d, o, e.ep_return
-                    gf[i], ga[i] = min(e.sim.scores[0], 255), min(e.sim.scores[1], 255)
+                    done[i], outc[i], trunc[i] = d, o, e.truncated
                     if d:
+                        if e.truncated:                # the last state of a cut-off episode: the trainer values it (--bootstrap_end)
+                            final[i] = np.asarray(e.observe(), np.float32)
                         e.reset()                      # a finished env starts its next episode at once
                     obs.append(np.asarray(e.observe(), np.float32))
-                conn.send((np.stack(obs), np.stack(rew), done, outc, epr, gf, ga))
+                conn.send((np.stack(obs), np.stack(rew), done, outc, trunc, final))
             elif cmd == "T":
                 sums, steps = {}, 0
                 for e in envs:
@@ -137,15 +138,18 @@ class VecEnv:
             w.send("S", acts[i * self.epw:(i + 1) * self.epw])
 
     def step(self, actions):
-        """actions int8 [E, A, W] -> obs [E,A,D], reward [E,A], done [E], outcome [E], ep_return [E], gf [E], ga [E]"""
+        """actions int8 [E, A, W] -> step_wait()"""
         self.step_async(actions)
         return self.step_wait()
 
     def step_wait(self):
+        """-> obs [E,A,D], reward [E,A], done [E], outcome [E], truncated [E] (rl/env.py TRUNC_*), final {env index: obs [A,D]}
+        (the last observation of each episode that was cut off, before the reset)."""
         parts = [w.recv() for w in self.workers]
-        obs, rew, done, outc, epr, gf, ga = (np.concatenate([p[k] for p in parts]) for k in range(7))
+        obs, rew, done, outc, trunc = (np.concatenate([p[k] for p in parts]) for k in range(5))
         e, a, d = self.E, self.A, self.D
-        return obs.reshape(e, a, d), rew.reshape(e, a), done.astype(bool), outc, epr, gf, ga
+        final = {w * self.epw + i: o.reshape(a, d) for w, p in enumerate(parts) for i, o in p[5].items()}
+        return obs.reshape(e, a, d), rew.reshape(e, a), done.astype(bool), outc, trunc, final
 
     def close(self):
         for w in self.workers:
@@ -162,7 +166,7 @@ if __name__ == "__main__":
     n = 200
     for _ in range(n):
         act = np.stack([rng.integers(0, 9, (env.E, env.A)), rng.integers(0, 2, (env.E, env.A))], -1)
-        obs, rew, done, outc, epr, gf, ga = env.step(act)
+        obs, rew, done, outc, trunc, final = env.step(act)
     dt = time.time() - t0
     print("obs", obs.shape, "steps/s (decisions, all envs): %.0f" % (n * env.E / dt), "ticks/s: %.0f" % (n * env.E * 2 / dt))
     env.close()

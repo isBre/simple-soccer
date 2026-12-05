@@ -30,6 +30,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from rl.client import VecEnv
+from rl.env import TRUNC_CAP, TRUNC_WHISTLE
 from rl.agent import Agent, OUT, OUT_DRAW, OUT_GOAL, OUT_WIN, dists, load_padded, team_pools
 from soccer.ai.nets.obs import SLOTS_NAME
 from rl.selfplay_args import OBS_DIMS, parser
@@ -75,7 +76,12 @@ def load_net(path):
     """An Agent from a torch checkpoint (.pt) or a game-model JSON (sizes, W, B), whatever its input size and width."""
     if path.endswith(".json"):
         d = json.load(open(path))
-        a = Agent(d["sizes"][0], d["sizes"][1], d["sizes"][-1] >= 15, d.get("obs", ""))
+        sz = d["sizes"]
+        if len(sz) != 4 or sz[1] != sz[2] or sz[-1] not in (10, 15):
+            raise SystemExit("%s: a net of sizes %s does not fit the trainer's [in, h, h, 10 | 15] layout" % (path, sz))
+        if float(d.get("kick_bias", 0.0) or 0.0) != 0.0:
+            raise SystemExit("%s has kick_bias %s, which the trainer's net does not have" % (path, d["kick_bias"]))
+        a = Agent(sz[0], sz[1], sz[-1] >= 15, d.get("obs", ""))
         with torch.no_grad():
             for lin, w, b in zip([l for l in a.actor if isinstance(l, nn.Linear)], d["W"], d["B"]):
                 lin.weight.copy_(torch.tensor(w, dtype=torch.float32).view(lin.weight.shape))
@@ -123,15 +129,17 @@ def make_cfgs(args, log=None):
 
 
 def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
-    """Evaluation of a snapshot while training is PAUSED: this call returns when it is done, the env workers just wait, so the
-    evaluation gets the whole CPU (the viewer shows an "evaluation running" banner meanwhile).
-      full: rl/eval_checkpoint.py (league, behaviour, scouting, head to head): logs/sp_eval/<tag>.txt
-      fast: the check every --fast_every updates: the estimated Elo (on when --elo_pairs > 0; pickups until ±--est_ci, lab/ladder.py
-            estimate) and, with --fast_rules 1,
-            the older fixed check against the rule bots (logs/sp_eval/<tag>_fast.txt)"""
+    """A check of a snapshot.
+      full: rl/eval_checkpoint.py (league, behaviour, scouting, head to head: logs/sp_eval/<tag>.txt) while training is PAUSED
+      fast: the check every --fast_every updates. The estimated Elo (on when --elo_pairs > 0; pickups until ±--est_ci, lab/ladder.py
+            estimate) runs NEXT TO the training (Estimate below: the performance cores play it, the env workers keep the
+            efficiency cores); with --fast_rules 1 also the older fixed check against the rule bots (logs/sp_eval/<tag>_fast.txt),
+            with training paused."""
     rules = mode == "full" or args.fast_rules
     elo = mode == "fast" and args.elo_pairs > 0
-    if not rules and not elo:
+    if elo:
+        ESTIMATE.start(model_path, args, log, qos)
+    if not rules:
         return
     suffix = "_fast" if mode == "fast" else ""
     out = os.path.join(ROOT, "logs", "sp_eval", tag + suffix + ".txt")
@@ -144,50 +152,115 @@ def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
     if qos is not None:
         qos.bg()                                                    # the evaluation processes inherit background mode
     try:
-        if rules:
-            subprocess.run(cmd, cwd=os.path.join(ROOT, "rl"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if elo:
-            elo_estimate(model_path, args, log)
+        subprocess.run(cmd, cwd=os.path.join(ROOT, "rl"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     finally:
         if qos is not None:
             qos.fg()
     log("%s check of %s finished in %.1f min, training continues" % (mode, tag, (time.time() - t0) / 60.0))
 
 
+class Estimate:
+    """The estimated Elo of a snapshot (lab/ladder.py estimate: pickups with placed players until its 95% interval is within
+    ±--est_ci, its rating fitted with theirs held fixed; exp/elo_estimates.jsonl), played next to the training: at most one at
+    a time (the next one waits for it), and the trainer waits for the last one before it ends, so the runner sees every
+    estimate. logs/<tag>_eval_running.json says one is running ("parallel": the runner keeps counting training time). A failure
+    only costs the estimate."""
+
+    def __init__(self):
+        self.proc = None
+
+    def start(self, model_path, args, log, qos=None):
+        self.wait(log)
+        self.upd = int(re.search(r"_u(\d+)\.json$", model_path).group(1))
+        self.tag, self.log = args.tag, log
+        self.flag = os.path.join(ROOT, "logs", "%s_eval_running.json" % args.tag)
+        self.out = os.path.join(ROOT, "logs", "sp_eval", "%s_u%d_estimate.out" % (args.tag, self.upd))
+        os.makedirs(os.path.dirname(self.out), exist_ok=True)
+        self.t0 = time.time()
+        with open(self.flag, "w") as fh:
+            json.dump({"pid": os.getpid(), "checkpoint": os.path.basename(model_path)[:-5], "started": int(self.t0), "paused": False,
+                       "parallel": True, "what": "elo estimate"}, fh)
+        cmd = [sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", model_path, "--tag", args.tag,
+               "--update", str(self.upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.size), "--fg", str(args.est_fg)]
+        if qos is not None and not args.est_fg:
+            qos.bg()                                                # est_fg 0: it stays in background mode (inherited)
+        try:
+            self.fh = open(self.out, "w")
+            self.proc = subprocess.Popen(cmd, cwd=ROOT, stdout=self.fh, stderr=subprocess.STDOUT)
+        finally:
+            if qos is not None and not args.est_fg:
+                qos.fg()
+        log("estimated Elo of %s u%d: started next to the training" % (self.tag, self.upd))
+
+    def poll(self):
+        """Logs the result once the running estimate is done (called every update)."""
+        if self.proc is not None and self.proc.poll() is not None:
+            self._finish()
+
+    def wait(self, log=None):
+        if self.proc is not None:
+            if self.proc.poll() is None and log:
+                log("waiting for the estimated Elo of %s u%d" % (self.tag, self.upd))
+            self.proc.wait()
+            self._finish()
+
+    def stop(self):
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(30)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        if self.proc is not None:
+            self._finish(quiet=True)
+
+    def _finish(self, quiet=False):
+        self.fh.close()
+        self.proc = None
+        if os.path.exists(self.flag):
+            os.remove(self.flag)
+        if quiet:
+            return
+        try:
+            text = open(self.out).read().strip()
+            r = json.loads(text.splitlines()[-1])
+            self.log("estimated Elo of %s u%d: %.0f ± %.0f (GF %.2f, GA %.2f, %d games, %.0f s)" % (
+                self.tag, self.upd, r["elo"], 1.96 * r["se"], r["gf"], r["ga"], r["games"], time.time() - self.t0))
+            os.remove(self.out)
+        except (OSError, ValueError, IndexError, KeyError, TypeError):
+            self.log("estimated Elo of %s u%d failed: see %s" % (self.tag, self.upd, os.path.relpath(self.out, ROOT)))
+
+
+ESTIMATE = Estimate()
+
+
 def drop_old_train_states(tag, upd):
     """Only the newest optimizer state is ever read again (a resume starts from the newest checkpoint): the older ones of this run
     go once the new one is written (they were 60% of out_5v5/ckpt). The weights (.pt, .json) stay."""
     for f in glob.glob(os.path.join(CKPT, glob.escape(tag) + "_u*.train_state")):
-        m = re.search(r"_u(\d+)\.train_state$", f)
-        if m and os.path.basename(f)[:m.start()] == tag and int(m.group(1)) < upd:
+        b = os.path.basename(f)
+        m = re.search(r"_u(\d+)\.train_state$", b)
+        if m and b[:m.start()] == tag and int(m.group(1)) < upd:
             try:
                 os.remove(f)
             except OSError:
                 pass
 
 
-def elo_estimate(model_path, args, log):
-    """Estimated Elo of the snapshot (lab/ladder.py estimate: it plays pickups with placed players until its 95% interval is within
-    ±--est_ci, its rating is fitted with theirs held fixed; exp/elo_estimates.jsonl). The "evaluation running" flag is set meanwhile (the runner does not count it as training time,
-    the Lab shows "evaluating"). A failure only costs the estimate."""
-    upd = int(re.search(r"_u(\d+)\.json$", model_path).group(1))
-    flag = os.path.join(ROOT, "logs", "%s_eval_running.json" % args.tag)
-    t0 = time.time()
-    with open(flag, "w") as fh:
-        json.dump({"pid": os.getpid(), "checkpoint": os.path.basename(model_path)[:-5], "started": int(t0), "paused": True, "what": "elo estimate"}, fh)
-    try:
-        p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", model_path, "--tag", args.tag,
-                            "--update", str(upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.size),
-                            "--fg", str(args.est_fg)], cwd=ROOT, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True)
-    finally:
-        if os.path.exists(flag):
-            os.remove(flag)
-    try:
-        r = json.loads(p.stdout.strip().splitlines()[-1])
-        log("estimated Elo of %s u%d: %.0f ± %.0f (GF %.2f, GA %.2f, %d games, %.0f s)" % (args.tag, upd, r["elo"], 1.96 * r["se"], r["gf"], r["ga"], r["games"], time.time() - t0))
-    except (ValueError, IndexError, KeyError, TypeError):
-        log("estimated Elo of %s u%d failed: %s" % (args.tag, upd, p.stdout.strip()[-300:]))
+def compute_gae(rew, val, done, last_v, gamma, lam):
+    """GAE advantages [T, E, A] of a rollout: rewards and values [T, E, A], done [T, E] (1: the episode ended after step t, the
+    next row is a new episode), last_v [E, A] the value of the state after the last step. A cut-off episode keeps done = 1; its
+    value goes into its last reward (--bootstrap_end)."""
+    T = rew.shape[0]
+    adv = torch.zeros_like(rew)
+    gae = torch.zeros_like(rew[0])
+    for t in reversed(range(T)):
+        nv = last_v if t == T - 1 else val[t + 1]
+        nd = (1.0 - done[t]).unsqueeze(-1)
+        delta = rew[t] + gamma * nv * nd - val[t]
+        gae = delta + gamma * lam * nd * gae
+        adv[t] = gae
+    return adv
 
 
 def main():
@@ -206,6 +279,13 @@ def main():
     both = any(t is not None and not same(t) for t in (teacher, teacher2)) or any(n[0].in_features == N_LEGACY for _, n in strong)
     assert not both or args.obs in ("team", "rank"), "a 46 / 54-input teacher or 54-input opponents need --obs team or rank (a slots run takes a slots teacher)"
     env_obs = ("both" if args.obs == "team" else "both_rank") if both else args.obs
+    for name, n in strong:                                          # an opponent must read a part of the environment observation
+        k = n[0].in_features
+        ok = k == obs_dim or (both and k == N_LEGACY) or (k == N_TEAM and args.obs in ("team", "rank"))   # rank = team + 10
+        assert ok, "opponent %s reads %d inputs: a %s run's environment gives %s (use opponents of the run's observation%s)" % (
+            name, k, args.obs, "%d" % obs_dim if not both else "%d + %d" % (obs_dim, N_LEGACY),
+            "" if args.obs in ("team", "rank") else ", or a team / rank run for 54-input ones")
+    assert not (both and args.mix_seats > 0), "--mix_seats does not work with 46 / 54-input teachers or opponents (the combined observation has no 'net drives this slot' column)"
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs --obs slots"
     T_COL = obs_dim if args.call_coef > 0 else None                # extra env columns after the net's: the teacher's call,
     M_COL = obs_dim + (1 if args.call_coef > 0 else 0) if args.mix_seats > 0 else None   # then "the net drives this slot"
@@ -241,6 +321,9 @@ def main():
     qos = TrainerQos(args.trainer_fg)
     agent = Agent(obs_dim, args.hidden, calls, SLOTS_NAME if calls else "")
     if not scratch:
+        if args.start.endswith(".pt"):
+            w = torch.load(args.start, weights_only=False)["actor.0.weight"].shape[0]
+            assert w == args.hidden, "--hidden %d but the start checkpoint is %d wide" % (args.hidden, w)
         load_padded(agent, args.start)
     opt = torch.optim.Adam(agent.parameters(), lr=args.lr)
     baseline = load_net(args.baseline) if args.baseline else (copy.deepcopy(agent) if scratch else load_net(args.start))
@@ -257,6 +340,9 @@ def main():
         opt.load_state_dict(saved["opt"])
         pool = [pool[0]] + saved.get("pool", [])[1:]
         warm = 0
+        if "torch_rng" in saved:                                    # the same random draws as without the restart
+            torch.set_rng_state(saved["torch_rng"])
+            np.random.set_state(saved["np_rng"])
     NSLOT = 4
     snap_nets = [Agent(obs_dim, args.hidden, calls).actor for _ in range(NSLOT)]     # learner snapshots (slots 1-3)
     for n in snap_nets:
@@ -264,6 +350,10 @@ def main():
             p.requires_grad_(False)
     slot_net, slot_cols, slot_name = [baseline.actor] * NSLOT, [L] * NSLOT, ["bench"] * NSLOT
     strong_res = {name: deque(maxlen=60) for name, _ in strong}
+    if args.start_update > 0 and state_path and os.path.exists(state_path):
+        for name, xs in torch.load(state_path, weights_only=False).get("strong_res", {}).items():
+            if name in strong_res:
+                strong_res[name].extend(xs)
 
     def pfsp_pick():
         w = np.array([(1.0 - (np.mean(strong_res[n]) / 3.0 if strong_res[n] else 0.5)) ** 2 + 0.05 for n, _ in strong])
@@ -289,9 +379,10 @@ def main():
     es = VecEnv(workers=args.workers_self, envs_per_worker=args.envs_per_worker, base_port=args.base_port + 100,
                 log_path="logs/rl_workers_self.log") if cfg_self is not None and args.workers_self > 0 else None
     try:
-        er.configure(cfg_rule, seed=args.seed)
+        seed0 = args.seed + 7919 * args.start_update                # a resume plays new matches, not the first ones again
+        er.configure(cfg_rule, seed=seed0)
         if es is not None:
-            es.configure(cfg_self, seed=args.seed + 1)
+            es.configure(cfg_self, seed=seed0 + 1)
         qos.fg()                                                    # the workers are started (in background mode): see TrainerQos
         Er, Es = er.E, (es.E if es is not None else 0)
         E, A, D, T = Er + Es, args.size, D_env, args.rollout
@@ -302,7 +393,10 @@ def main():
 
         obs_r = torch.from_numpy(er.step(np.zeros((Er, A, W), np.int8))[0].copy())
         obs_s = torch.from_numpy(es.step(np.zeros((Es, 2 * A, W), np.int8))[0].copy()) if es is not None else torch.zeros(0, 2 * A, D)
-        stats = {"rule": deque(maxlen=200), "bench": deque(maxlen=120), "league": deque(maxlen=200), "goal": deque(maxlen=400)}
+        stats = {"rule": deque(maxlen=200), "bench": deque(maxlen=120), "league": deque(maxlen=200), "goal": deque(maxlen=400),
+                 "cut": deque(maxlen=400)}                          # share of episodes cut by the max_steps cap (not the whistle)
+        # a result bonus (--w_win / --w_draw) makes the whistle a real end: then only the step cap is a cut-off
+        boot_kinds = (TRUNC_CAP,) if args.w_win or args.w_draw else (TRUNC_WHISTLE, TRUNC_CAP)
         t_start = time.time()
         ent = torch.tensor(0.0)
         for upd in range(args.start_update + 1, args.updates + 1):
@@ -356,6 +450,14 @@ def main():
                 ns = es.step_wait() if es is not None else None
                 b_obs[t], b_m[t], b_k[t], b_c[t], b_lp[t], b_val[t] = obs_L, m, k, c, lp, v
                 b_rew[t] = torch.from_numpy(np.concatenate([nr[1][:, :A]] + ([ns[1][:, :A]] if ns else []), 0).copy())
+                cut = [(i, f) for i, f in nr[5].items() if nr[4][i] in boot_kinds]
+                cut += [(Er + i, f[:A]) for i, f in ns[5].items() if ns[4][i] in boot_kinds] if ns else []
+                stats["cut"].extend(int(x) == TRUNC_CAP for x in list(nr[4][nr[2]]) + (list(ns[4][ns[2]]) if ns else []))
+                if args.bootstrap_end and cut:                      # a cut-off episode is valued on: + gamma * V(its last state)
+                    with torch.no_grad():
+                        vf = agent.value(torch.from_numpy(np.stack([f for _, f in cut]))[..., L])
+                    for (i, _), vi in zip(cut, vf):
+                        b_rew[t, i] += args.gamma * vi
                 dn = np.concatenate([nr[2]] + ([ns[2]] if ns else []))
                 b_done[t] = torch.from_numpy(dn.astype(np.float32))
                 for i in np.nonzero(nr[2])[0]:
@@ -374,6 +476,7 @@ def main():
                 if ns:
                     obs_s = torch.from_numpy(ns[0].copy())
             t_sim = time.time() - t0
+            ESTIMATE.poll()
             sums, n_steps = {}, 0
             for venv in [er] + ([es] if es is not None else []):                               # what the reward was made of in this update (shown by the viewer's INSIGHT page)
                 got, n = venv.terms()
@@ -386,14 +489,7 @@ def main():
 
             with torch.no_grad():
                 last_v = agent.value(torch.cat([obs_r, obs_s[:, :A]], 0)[..., L])
-            adv = torch.zeros(T, E, A)
-            gae = torch.zeros(E, A)
-            for t in reversed(range(T)):
-                nv = last_v if t == T - 1 else b_val[t + 1]
-                nd = (1.0 - b_done[t]).unsqueeze(-1)
-                delta = b_rew[t] + args.gamma * nv * nd - b_val[t]
-                gae = delta + args.gamma * args.lam * nd * gae
-                adv[t] = gae
+            adv = compute_gae(b_rew, b_val, b_done, last_v, args.gamma, args.lam)
             ret = adv + b_val
             f_obs = b_obs.reshape(-1, D)
             f_m, f_k, f_c, f_lp = b_m.reshape(-1), b_k.reshape(-1), b_c.reshape(-1), b_lp.reshape(-1)
@@ -408,7 +504,7 @@ def main():
             f_val = b_val.reshape(-1)
             if M_COL is not None:
                 f_val = f_val[keep]
-            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": []}
+            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "gradnorm_actor": [], "gradnorm_critic": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": []}
             kl_ws = [c * max(0.0, 1.0 - upd / max(d, 1)) for _, _, c, d, _ in teachers]
             kl_w = kl_ws[0] if teachers and teacher is not None else 0.0
             kl2_w = kl_ws[-1] if teacher2 is not None else 0.0
@@ -455,7 +551,11 @@ def main():
                             health["call_agree"].append(float((zc.argmax(-1) == tgt[mk]).float().mean()))
                     opt.zero_grad()
                     loss.backward()
-                    gn = nn.utils.clip_grad_norm_(agent.parameters(), 0.5)
+                    gn_a = float(nn.utils.clip_grad_norm_(agent.actor.parameters(), 0.5 if args.clip_split else float("inf")))
+                    gn_c = float(nn.utils.clip_grad_norm_(agent.critic.parameters(), 0.5 if args.clip_split else float("inf")))
+                    gn = (gn_a ** 2 + gn_c ** 2) ** 0.5
+                    if not args.clip_split:                         # one clip over both nets (runs before --clip_split)
+                        nn.utils.clip_grad_norm_(agent.parameters(), 0.5)
                     if ce is not None and call_w > 0 and not critic_only:                 # added after the clip: it does not shrink the PPO step
                         (call_w * ce).backward()
                     opt.step()
@@ -463,7 +563,9 @@ def main():
                     health["clipfrac"].append(float(((ratio - 1.0).abs() > 0.2).float().mean().detach()))
                     health["vloss"].append(float(vl.detach()))
                     health["pg"].append(float(pg.detach()))
-                    health["gradnorm"].append(float(gn))
+                    health["gradnorm"].append(gn)
+                    health["gradnorm_actor"].append(gn_a)
+                    health["gradnorm_critic"].append(gn_c)
                     health["ent_move"].append(float(dm.entropy().mean().detach()))
                     health["ent_kick"].append(float(dk.entropy().mean().detach()))
                     if dc is not None:
@@ -482,29 +584,34 @@ def main():
                                                               t_sim, t_learn, elapsed))
                 with open(os.path.join(ROOT, "logs", args.tag + "_train.jsonl"), "a") as tf:     # the same numbers for lab/tracker.py train_rows
                     tf.write(json.dumps({"clock": time.strftime("%H:%M:%S"), "upd": upd, "size": A, "rules": m2(stats["rule"]), "n_rules": len(stats["rule"]),
-                                         "goal_rate": m2(stats["goal"]),
+                                         "goal_rate": m2(stats["goal"]), "cut": m2(stats["cut"]),
                                          "bench": m2(stats["bench"]), "league": m2(stats["league"]), "rew": float("%.4f" % b_rew.mean().item()),
                                          "ent": float("%.2f" % ent.item()), "dps": int("%.0f" % dps), "sim": float("%.1f" % t_sim),
                                          "learn": float("%.1f" % t_learn), "elapsed": int("%.0f" % elapsed)}) + "\n")
             if strong and upd % (args.log_every * 5) == 0:
                 log("strong opponents (pts/match, last 60): " + ", ".join("%s %s" % (n, ("%.2f(%d)" % (np.mean(r), len(r))) if r else "-") for n, r in strong_res.items()))
             if upd % args.ckpt_every == 0:
-                path = os.path.join(CKPT, "%s_u%d.json" % (args.tag, upd))
-                with open(path + ".tmp", "w") as fh:                  # each file whole or not at all: a resume never reads half a file
+                # each file whole or not at all, and the .pt last: the runner resumes from the newest .pt, whose optimizer state
+                # and game JSON are then always there
+                stem = os.path.join(CKPT, "%s_u%d" % (args.tag, upd))
+                path = stem + ".json"
+                torch.save({"opt": opt.state_dict(), "pool": pool, "torch_rng": torch.get_rng_state(), "np_rng": np.random.get_state(),
+                            "strong_res": {k: list(v) for k, v in strong_res.items()}}, stem + ".train_state.tmp")
+                os.replace(stem + ".train_state.tmp", stem + ".train_state")
+                with open(path + ".tmp", "w") as fh:
                     json.dump(agent.to_game_dict(), fh)
                 os.replace(path + ".tmp", path)
-                stem = os.path.join(CKPT, "%s_u%d" % (args.tag, upd))
                 torch.save(agent.state_dict(), stem + ".pt.tmp")
                 os.replace(stem + ".pt.tmp", stem + ".pt")
-                torch.save({"opt": opt.state_dict(), "pool": pool}, stem + ".train_state.tmp")   # for a faithful resume
-                os.replace(stem + ".train_state.tmp", stem + ".train_state")
                 drop_old_train_states(args.tag, upd)
                 if args.eval_every > 0 and upd % args.eval_every == 0:
                     eval_blocking(path, "%s_u%d" % (args.tag, upd), args, log, qos=qos)
                 elif args.fast_every > 0 and upd % args.fast_every == 0:
                     eval_blocking(path, "%s_u%d" % (args.tag, upd), args, log, "fast", qos=qos)
+        ESTIMATE.wait(log)                                          # the runner picks the best checkpoint from every estimate
         log("selfplay finished")
     finally:
+        ESTIMATE.stop()
         er.close()
         if es is not None:
             es.close()

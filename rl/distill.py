@@ -74,9 +74,8 @@ def collect(env, teacher, student, student_share, steps, n_s=N_TEAM):
 
 def fit(student, opt, X, Z, V, epochs, label):
     n = X.shape[0]
-    perm = torch.randperm(n)
-    cut = int(n * 0.9)
-    tr, va = perm[:cut], perm[cut:]
+    cut = int(n * 0.9)                      # the rows are in collection order: the last 10% of the steps validate (a random split
+    tr, va = torch.randperm(cut), torch.arange(cut, n)   # put near-identical neighbouring states on both sides)
 
     def losses(idx):
         z = student.actor(X[idx])
