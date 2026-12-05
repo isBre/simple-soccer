@@ -158,6 +158,7 @@ function render(c, vw) {
   for (const b of v.querySelectorAll("[data-release]")) b.onclick = () => { if (confirm(`Release ${c.players[b.dataset.release].name}? He becomes a free agent and you get nothing for him.`)) act(c, "release", "", { player: b.dataset.release }); };
   for (const b of v.querySelectorAll("[data-sign]")) b.onclick = () => act(c, "sign", "", { player: b.dataset.sign });
   for (const b of v.querySelectorAll("[data-bid]")) b.onclick = () => bidPanel(c, vw, b.dataset.bid);
+  for (const b of v.querySelectorAll(".co-squad [data-pl]")) b.onclick = () => playerPanel(c, vw, b.dataset.pl);
   wireLineup(v, c);
   wireMarket(v, c, vw);
   G.keyHandler = (e, down) => {
@@ -263,7 +264,8 @@ function squadTab(c, vw) {
       ${bids.map((b) => `<div class="co-bid"><span>${Draw.logoTag(b.club, 22)}<b>${nameOf(b.club)}</b> offers <b>${money(b.amount)}</b></span>
         <span><button type="button" class="ks-btn2" data-decline="${esc(pid)}">No</button><button type="button" class="ks-go" data-sell="${esc(b.id)}" ${vw.squad.length > vw.squad_min ? "" : "disabled"}>Sell</button></span>
         ${vw.squad.length > vw.squad_min ? "" : `<small>You need ${vw.squad_min} players: sign a free agent first to sell him.</small>`}</div>`).join("")}
-      ${vw.squad.length > vw.squad_min && !c.sacked && !c.retired ? `<button type="button" class="co-link" data-release="${esc(pid)}">Release</button>` : ""}</div></div>`;
+      <span class="co-sq-acts"><button type="button" class="co-link co-stats" data-pl="${esc(pid)}">His stats</button>
+      ${vw.squad.length > vw.squad_min && !c.sacked && !c.retired ? `<button type="button" class="co-link" data-release="${esc(pid)}">Release</button>` : ""}</span></div></div>`;
   }).join("");
   return `<section class="gp-card"><h2>Your squad <small class="g-caption">${vw.squad.length} of ${vw.squad_min}–${vw.squad_max} players · worth ${money(vw.worth)} · wages ${money(vw.wages)} a season</small></h2>
     <p class="g-caption">A player's value follows his match ratings: it rises when he plays well, more at a higher level, and falls when he
@@ -286,16 +288,18 @@ function marketTab(c, vw) {
   const full = vw.squad.length >= vw.squad_max;
   const btn = (r) => !r.pl.club ? `<button type="button" class="ks-btn2" data-sign="${esc(r.pid)}" ${full || c.sacked || c.retired ? "disabled" : ""}>Sign</button>`
     : `<button type="button" class="ks-btn2" data-bid="${esc(r.pid)}" ${vw.can_buy ? "" : 'disabled title="Bids only while the transfer window is open"'}>Bid</button>`;
-  const t = wtable([{ t: "Player" }, { t: "Club" }, { t: "Form", w: 64, a: "c" }, { t: "G / A", w: 70, a: "r" }, { t: "Value", w: 96, a: "r" }, { t: "Trend", w: 80, a: "r" }, { t: "Price", w: 96, a: "r" }, { t: "", w: 76, a: "r" }],
-    shown.map((r) => ({ cells: [`<span class="co-who">${face(c, r.pid, 32)}<span><b>${esc(r.pl.name)}</b><small>${esc(about(r.pl))}</small></span></span>`,
+  const t = wtable([{ t: "Player" }, { t: "Club" }, { t: "Form", w: 64, a: "c" }, { t: "G / A", w: 70, a: "r" }, { t: "Value", w: 96, a: "r" }, { t: "Trend", w: 80, a: "r" }, { t: "Price", w: 96, a: "r" }, { t: "Wage", w: 96, a: "r" }, { t: "", w: 76, a: "r" }],
+    shown.map((r) => ({ cells: [`<button type="button" class="co-who co-open" data-pl="${esc(r.pid)}" title="See his stats">${face(c, r.pid, 32)}<span><b>${esc(r.pl.name)}</b><small>${esc(about(r.pl))}</small></span></button>`,
       r.pl.club ? `<span class="teamcell">${Draw.logoTag(r.pl.club, 20)}<span>${nameOf(r.pl.club)}<small class="co-div">${esc(vw.divisions[r.p.div] || "")}</small></span></span>` : '<span class="g-caption">Free agent</span>',
-      formPill(r.p.form), `${r.pl.season.goals} / ${r.pl.season.assists}`, money(r.pl.value), arrow(change(r.pl)), r.pl.club ? money(r.p.ask) : "free", btn(r)] })));
+      formPill(r.p.form), `${r.pl.season.goals} / ${r.pl.season.assists}`, money(r.pl.value), arrow(change(r.pl)), r.pl.club ? money(r.p.ask) : "free",
+      `<span title="A season, if he signs for you now">${money(wageWithYou(vw, r.pl))}</span>`, btn(r)] })));
   return `<section class="gp-card"><h2>Transfer market <small class="g-caption">${c.window ? (c.window === "mid" ? "window open until the next matchday" : "window open until the new season") : `window closed: it opens after matchday ${Math.floor(vw.rounds / 2)} and at the end of the season`}</small></h2>
     <p class="g-caption">Prices come from performances only: a player's recent match ratings (recent ones count more), how much is known about him,
     and the level he earned them at. A club asks more for one of its best five, and decides on your bid by a threshold you do not see:
-    a refused bid can be raised once. Free agents can be signed any time, for their wage only.</p>
+    a refused bid can be raised once. Free agents can be signed any time, for their wage only. The wage is what he would earn with you
+    a season: a tenth of his value when he signs. Click a player for his stats.</p>
     <div class="co-filters" id="co-filters"></div>
-    ${t}${n > shown.length ? `<div class="gh-acts"><button type="button" class="ks-btn2" id="co-more">Show all ${n}</button></div>` : n ? "" : '<p class="gh-empty">No player fits.</p>'}</section>
+    <div class="co-mkt">${t}</div>${n > shown.length ? `<div class="gh-acts"><button type="button" class="ks-btn2" id="co-more">Show all ${n}</button></div>` : n ? "" : '<p class="gh-empty">No player fits.</p>'}</section>
     ${recentDeals(c)}`;
 }
 function wireMarket(v, c, vw) {
@@ -306,6 +310,63 @@ function wireMarket(v, c, vw) {
     seg("Division", ["All", "Top", "Second", "Third", "Fourth"], st.div + 1, (i) => { st.div = i - 1; st.more = false; redo(); }).el,
     seg("Sort by", SORTS.map((s) => s[0]), st.sort, (i) => { st.sort = i; redo(); }).el);
   $("#co-more", v)?.addEventListener("click", () => { st.more = true; redo(); });
+  // a click anywhere on a row (but its Bid / Sign button) opens the player's card
+  for (const b of v.querySelectorAll(".co-mkt [data-pl]")) {
+    const open = () => playerPanel(c, vw, b.dataset.pl);
+    b.onclick = open;
+    b.closest("tr").addEventListener("click", (e) => { if (!e.target.closest("button")) open(); });
+  }
+}
+// what a player would earn with you a season: a tenth of his value, set when he signs (coach.py WAGE_RATE, _move)
+const wageWithYou = (vw, pl) => Math.floor(pl.value * (vw.wage_rate ?? 0.1));
+const ratingPills = (pl, vw) => pl.r.slice(-12).map(([r, d]) => `<span class="lg-rt" style="--rc:${RAT(r)}" title="${esc(vw.divisions[d] || "")}">${r.toFixed(1)}</span>`).join("");
+// a player's card: price and wage, this season and his whole career, his last match ratings, his value over time, his moves
+function playerPanel(c, vw, pid) {
+  const pl = c.players[pid], p = vw.players[pid], mine = vw.squad.includes(pid);
+  const club = pl.club ? team(pl.club) : null, fee = pl.club && !mine ? p.ask : 0;
+  const wNew = mine ? pl.wage : wageWithYou(vw, pl), perDay = vw.rounds ? wNew / vw.rounds : 0;
+  const s = pl.season, tot = pl.total, per = (x, n) => (n ? (x / n).toFixed(2) : "–");
+  const tr = pl.trend, lo = Math.min(...tr), hi = Math.max(...tr), ch = tr.length > 1 ? (tr[tr.length - 1] - tr[0]) / tr[0] : 0;
+  const moves = c.transfers.filter((t) => t.player === pid).slice().reverse();
+  const full = vw.squad.length >= vw.squad_max, noClub = c.sacked || c.retired;
+  const action = mine ? "" : !pl.club ? `<button type="button" class="ks-go" id="co-pp-sign" ${full || noClub ? "disabled" : ""}>Sign him (free)</button>`
+    : `<button type="button" class="ks-go" id="co-pp-bid" ${vw.can_buy ? "" : 'disabled title="Bids only while the transfer window is open"'}>Make a bid</button>`;
+  const why = mine ? "" : !pl.club ? (full ? `Your squad is full (${vw.squad_max}): release or sell a player first.` : noClub ? "You have no club." : "")
+    : vw.can_buy ? "" : "The transfer window is closed: bids only while it is open.";
+  const after = vw.wages + wNew;
+  const o = overlay(`<div class="co-panel co-pp" role="dialog" aria-label="${esc(pl.name)}">
+      <div class="co-panel-top">${face(c, pid, 84)}<div><h2>${esc(pl.name)}</h2>
+        ${club ? `<span class="teamcell">${Draw.logoTag(pl.club, 22)}<span>${esc(club.name)} · <small class="g-caption">${esc(vw.divisions[p.div] || "")}</small></span></span>` : '<span class="g-caption">Free agent</span>'}
+        ${about(pl) ? `<small class="g-caption">${esc(about(pl))}</small>` : ""}${pl.unproven ? '<small class="co-tag">Unproven: little known about him yet</small>' : ""}</div>
+        <button type="button" class="co-x" id="co-pp-x" aria-label="Close">✕</button></div>
+      <h3>Price and salary</h3>
+      <div class="lg-stats">${stat("Value", money(pl.value))}${stat(mine ? "Signed for" : "Transfer fee", mine ? (pl.paid != null ? money(pl.paid) : "original") : pl.club ? money(fee) : "free")}
+        ${stat(mine ? "Wage a season" : "Wage with you", money(wNew))}${stat("Wage a matchday", money(perDay))}</div>
+      <p class="g-caption">${mine ? `He earns ${money(pl.wage)} a season (renewed from his value every new season).`
+        : `${club ? `He earns ${money(pl.wage)} a season at ${esc(club.name)}. ` : ""}With you he would earn <b>${money(wNew)}</b> a season, a tenth of his value
+        when he signs. Your wages would go from ${money(vw.wages)} to <b>${money(after)}</b> a season; the first season costs you <b>${money(fee + wNew)}</b>
+        (fee + wages) of your ${money(vw.money)} budget${fee + wNew > vw.money ? ' · <span class="g-bad">more than you have</span>' : ""}.`}</p>
+      <h3>Form</h3>
+      <div class="lg-stats">${stat("Form", p.form.toFixed(1))}${stat("Avg rating", p.avg != null ? p.avg.toFixed(1) : "–")}${stat("Value trend", tr.length > 1 ? `${ch >= 0 ? "+" : "−"}${Math.round(Math.abs(ch) * 100)}%` : "–")}</div>
+      ${pl.r.length ? `<div class="co-panel-row"><small class="g-caption">Last ${Math.min(12, pl.r.length)} match ratings, oldest first (hover: the division)</small><div class="co-rts">${ratingPills(pl, vw)}</div></div>`
+        : '<p class="g-caption">No matches yet: his form is what was known about him before.</p>'}
+      <div class="co-panel-row">${spark(tr, 500, 54)}<small class="g-caption">Value over his last ${plural(tr.length, "matchday")}: low ${money(lo)}, high ${money(hi)}</small></div>
+      <h3>Stats</h3>
+      ${table([{ t: "" }, { t: "Apps", a: "r" }, { t: "Goals", a: "r" }, { t: "Assists", a: "r" }, { t: "G / match", a: "r" }, { t: "G+A / match", a: "r" }],
+        [["This season", s], ["Career", tot]].map(([k, x]) => ({ cells: [`<b>${k}</b>`, x.apps, x.goals, x.assists, per(x.goals, x.apps), per(x.goals + x.assists, x.apps)] })))}
+      ${moves.length ? `<h3>Transfers</h3>${table([{ t: "When" }, { t: "From" }, { t: "To" }, { t: "Fee", a: "r" }],
+        moves.map((t) => ({ cells: [`S${t.season} · MD ${t.round}`, t.from ? nameOf(t.from) : "free", t.to ? nameOf(t.to) : "free", t.fee ? money(t.fee) : t.note || "–"] })))}` : ""}
+      ${why ? `<p class="g-caption">${why}</p>` : ""}
+      <div class="gh-acts"><button type="button" class="ks-btn2" id="co-pp-close">Close</button>${action}</div></div>`);
+  fillArt(o);
+  const close = () => o.remove();
+  $("#co-pp-x", o).onclick = close;
+  $("#co-pp-close", o).onclick = close;
+  o.addEventListener("click", (e) => { if (e.target === o) close(); });
+  $("#co-pp-bid", o)?.addEventListener("click", () => { close(); bidPanel(c, vw, pid); });
+  $("#co-pp-sign", o)?.addEventListener("click", () => { close(); act(c, "sign", "", { player: pid }); });
+  o.tabIndex = -1; o.focus();
+  o.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
 }
 function recentDeals(c) {
   const rows = c.transfers.filter((t) => t.fee > 0).slice(-8).reverse();
@@ -320,7 +381,7 @@ function bidPanel(c, vw, pid) {
   const swaps = vw.squad.map((id) => `<option value="${esc(id)}">${esc(c.players[id].name)} (${money(c.players[id].value)})</option>`).join("");
   const o = overlay(`<div class="co-panel" role="dialog" aria-label="Bid for ${esc(pl.name)}">
       <div class="co-panel-top">${face(c, pid, 72)}<div><h2>${esc(pl.name)}</h2><span class="teamcell">${Draw.logoTag(pl.club, 22)}${esc(seller.name)}</span></div></div>
-      <div class="lg-stats">${stat("Form", p.form.toFixed(1))}${stat("Value", money(pl.value))}${stat("Asking", money(p.ask))}${stat("Your budget", money(vw.money))}</div>
+      <div class="lg-stats">${stat("Form", p.form.toFixed(1))}${stat("Value", money(pl.value))}${stat("Asking", money(p.ask))}${stat("Wage with you", money(wageWithYou(vw, pl)))}${stat("Your budget", money(vw.money))}</div>
       <div class="co-panel-row">${spark(pl.trend, 260, 40)}<small class="g-caption">${plural(pl.season.apps, "match", "matches")} this season, ${plural(pl.season.goals, "goal")}, ${plural(pl.season.assists, "assist")}</small></div>
       <label class="lg-field"><span>Your offer</span><input id="co-amt" class="pl-q" inputmode="numeric"></label>
       <div class="co-steps">${[0.85, 0.95, 1, 1.1, 1.25].map((k) => `<button type="button" class="ks-btn2" data-k="${k}">${Math.round(k * 100)}%</button>`).join("")}</div>

@@ -747,6 +747,25 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .co-panel .pl-q { max-width: none; }
 .co-steps { display: flex; flex-wrap: wrap; gap: 6px; }
 .co-panel .gh-acts { justify-content: flex-end; }
+/* the market's rows open a player's card (coach.js playerPanel) */
+.co-mkt tbody tr { cursor: pointer; }
+.co-mkt tbody tr:hover td { background: color-mix(in srgb, var(--g-text, #fff) 5%, transparent); }
+.co-open { font: inherit; color: inherit; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; max-width: 100%; }
+.co-open:hover b, .co-open:focus-visible b { text-decoration: underline; }
+.co-sq-acts { display: flex; gap: 14px; margin-top: auto; }
+.co-sq-acts .co-link { margin-top: 0; }
+.co-link.co-stats:hover { color: var(--g-text, inherit); }
+.co-pp { width: min(640px, calc(100vw - 32px)); gap: 12px; }
+.co-pp > * { flex-shrink: 0; }   /* the panel scrolls; its tables (boxes that scroll sideways) must not shrink to nothing */
+.co-pp .co-panel-top > div { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.co-pp h3 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--g-muted); }
+.co-pp .lg-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.co-pp .lg-stats b { font-size: 21px; }
+.co-pp .g-caption b { color: var(--g-text, inherit); }
+.co-x { align-self: flex-start; font: inherit; font-size: 18px; border: 0; background: none; color: var(--g-muted); cursor: pointer; padding: 2px 6px; }
+.co-x:hover { color: inherit; }
+.co-rts { display: flex; flex-wrap: wrap; gap: 6px; }
+.co-pp .ks-go:disabled { opacity: .45; cursor: default; }
 @media (max-width: 860px) {
   .lg-new { grid-template-columns: 1fr; justify-items: center; }
   .lg-head .pc.small { display: none; }

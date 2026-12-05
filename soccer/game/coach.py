@@ -242,7 +242,7 @@ def view(c):
             "tables": [standings(c, d) for d in range(len(c["divisions"]))], "up": UP, "scorers": top_scorers(c, div),
             "title": t, "next_title": nxt, "titles": TITLES, "players": players, "squad": squad,
             "money": c["money"].get(c["club"], 0), "worth": squad_worth(c, c["club"]),
-            "wages": sum(c["players"][p]["wage"] for p in squad), "squad_min": SQUAD_MIN, "squad_max": SQUAD_MAX,
+            "wages": sum(c["players"][p]["wage"] for p in squad), "wage_rate": WAGE_RATE, "squad_min": SQUAD_MIN, "squad_max": SQUAD_MAX,
             "can_buy": bool(c["window"]) and not c["retired"] and not c["sacked"]}
 
 
