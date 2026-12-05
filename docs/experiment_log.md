@@ -944,3 +944,22 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   Expect a stick student of a 9-direction teacher to start slower (an uncertain teacher's expected direction is short); PPO must
   sharpen it.
 
+### Note 2026-12-05 20:45: batch 2 queued behind batch 1 (user: "it's time to train ... the goal is to create the best agent")
+- Each run is **one change against `e3_anchor`'s recipe** (start `anchor_bigbatch`'s best, constant KL 0.15 to jit8, 600 updates,
+  lr 5e-5, seed 7, `bootstrap_end` 1), ordered by what is most likely to break the ~2300 plateau of the 46-input line:
+  1. `e3_critic`: `critic full` + `vf_warmup` 30. A centralised critic for a 5-player team (credit assignment).
+  2. `e3_selfanchor`: the pull goes to the start net itself (the strongest engine-2 player) instead of jit8: is jit8 a ceiling?
+  3. `io_base`: the start distilled into `me+ball+mates+opps+flags` (56 inputs, 9 directions): what the distillation and the block
+     layout cost; the pair of 4.
+  4. `io_goalsclock`: distilled into `me+ball+ball_rel+goals+mates+opps+flags+clock+score` (68): do ball / goals relative to me,
+     clock and score help? (pair `io_base`)
+  5. `e3_puzzle`: `puzzle` 0.3. 6. `e3_replay`: `replay` 0.2.
+  7. `io_stick`: 4's blocks with `stick+kick` (pair `io_goalsclock`; a stick student of a 9-direction teacher starts slower).
+- The three io starts are distilled from `x_anchor_bigbatch_best` (`rl/distill.py --steps 1400 --rounds 6`, `out_5v5/io_*_start`,
+  logs `logs/distill_io_*.out`). The io pairs' dashboard control is `e3_anchor` (a control must exist at queue time).
+- Specs and scripts in `local/exp/pending_e3/batch2/`: `queue_batch2.sh` (log `logs/queue_batch2.out`) waits for the distills and
+  for `start_after_init.sh`, then queues 1-7 in order. After a reboot before that: run it again. About 11 h after batch 1 (~6 h).
+- Left out: `league 8` (waits for `e3_league`, the same question with fixed opponents), `io_min` (not a candidate for the best
+  player). Next: seed 11 of every change that beats `e3_anchor`, then the winners combined. Judge by player Elo and agf / aga at
+  5v5 (read again once the ratings settle), and direction changes/s.
+
