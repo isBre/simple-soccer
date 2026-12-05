@@ -918,6 +918,11 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   main checkout (user yes: "I run init, then queue"); batch 1 is queued when 5v5 players are placed, so its estimates and
   placements are on a settled ladder. Note: the player-style work (separate session) changes the rule players' files and the
   player sha (user: option B), so the ratings start over once more when it is merged; the runs of batch 1 are then re-placed.
+- **19:25, after the merge** (`ff4e19b`, code and docs on main, pushed; the web app restarted on it): the brain sha voided every
+  result again (0 matches counted), so `elo init --workers 6` was restarted on the merged code (`logs/elo_init_e3b.out`; the first
+  one, 9340 s, finished on the old sha). `e3_anchor` is queued; `local/exp/pending_e3/start_after_init.sh` (log
+  `logs/start_after_init.out`) waits for init, starts `lab/run.sh`, then queues `e3_klconst`, `e3_anchor_s11`, `e3_league` (the two
+  with control `e3_anchor` validate only once it exists). After a reboot before that: `lab/run.sh` and queue them from that folder.
 - **Batch 1** (existing options only, `bootstrap_end` 1, 600 updates, constant jit8 pull 0.15; the engine-3 controls of what follows):
   1. `e3_anchor`: from `anchor_bigbatch`'s best (the top engine-2 player, about 2330): the strongest line under the klconst lesson.
   2. `e3_anchor_s11`: the same on seed 11 (control `e3_anchor`): the seed spread.
