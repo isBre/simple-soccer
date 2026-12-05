@@ -59,8 +59,8 @@ export function controlsHtml({ pad = true, sw = true, session = false } = {}) {
     ["Paused: quit the match", k("M"), k("⧉")],
     ["Paused: options / controls", k("O") + " / " + k("K"), ""],
   ].filter(Boolean);
-  return `<table class="op-keys"><thead><tr><th>Action</th><th>Keyboard</th>${pad ? "<th>Controller</th>" : ""}</tr></thead><tbody>${rows.map(([a, kb, pd]) =>
-    `<tr><td>${a}</td><td>${kb}</td>${pad ? `<td>${pd || "–"}</td>` : ""}</tr>`).join("")}</tbody></table>`;
+  return `<div class="g-tscroll"><table class="op-keys"><thead><tr><th>Action</th><th>Keyboard</th>${pad ? "<th>Controller</th>" : ""}</tr></thead><tbody>${rows.map(([a, kb, pd]) =>
+    `<tr><td>${a}</td><td>${kb}</td>${pad ? `<td>${pd || "–"}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
 // ---------- the page ----------

@@ -15,7 +15,8 @@
 .game-only { display: none; }
 body[data-area="game"] .lab-only { display: none !important; }
 body[data-area="game"] .game-only { display: block; }
-body[data-area="game"] { background: var(--g-bg); color: var(--g-text); font-family: var(--g-font); }
+body[data-area="game"] { background: var(--g-bg); color: var(--g-text); font-family: var(--g-font); overflow-x: hidden; }   /* the Game never scrolls sideways */
+.g-tscroll { width: 100%; overflow-x: auto; }                       /* a table wider than a narrow window scrolls inside its card */
 body[data-area="game"] .bar { background: color-mix(in srgb, #0e1218 92%, transparent); border-bottom-color: var(--g-line); }
 body[data-area="game"] .bar .brand { color: var(--g-text); }
 body[data-area="game"] .bar .logo { background: radial-gradient(circle, #fff 0 24%, var(--g-accent) 25%); }
@@ -275,9 +276,13 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .rp-mid { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px; }
 .rp-score { font-size: 64px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .rp-note { font-size: 14px; color: color-mix(in srgb, var(--g-text) 75%, transparent); margin-bottom: 8px; }
-.rp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; margin: 16px 0; align-items: start; }
+.rp-grid { margin: 16px 0; }
+.rp-stats { align-items: center; }                                   /* the stats in the middle, under the score */
+.rp-stats > h2 { align-self: stretch; text-align: center; }
+.rp-stats > .rp-stat { width: 100%; max-width: 720px; }
 .rp-stat { display: grid; grid-template-columns: 90px 1fr 90px; align-items: center; row-gap: 5px; font-size: 14px; }
 .rp-stat > span { text-align: center; color: var(--g-muted); font-size: 13px; }
+.rp-stat > b:first-of-type { text-align: left; }
 .rp-stat > b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .rp-stat > b:last-of-type { text-align: right; }
 .rp-stat > b.lead { color: var(--g-text); font-weight: 800; }
