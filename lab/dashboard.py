@@ -39,8 +39,7 @@ from lab import tracker
 from lab import ladder
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-from soccer.paths import EXP
-LOGS = os.path.join(ROOT, "logs")
+from soccer.paths import EXP, LOGS   # noqa: E402
 STATIC = os.path.join(ROOT, "web")                 # the page shell, styles and scripts (Lab and Game)
 
 def rj(path, default=None):

@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "simple-soccer"
 version = "0.1.0"
 description = "Haxball-style 5v5 football: match core, rule-based and RL teams, the web game and the experiment Lab"
+requires-python = ">=3.10"
 dependencies = ["numpy"]              # the match core, the game, evaluations and the Lab
 
 [project.optional-dependencies]

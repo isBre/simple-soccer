@@ -52,8 +52,8 @@ _cache = {}                      # (file, defs) -> events
 
 
 def traces_dir():
-    import runpy
-    return runpy.run_path(os.path.join(ROOT, "tools", "metrics_corpus.py"), run_name="corpus")["traces_dir"]()
+    from soccer.paths import traces_dir as d          # this lab home's local/traces (tools/metrics_corpus.py writes them)
+    return d()
 
 
 def _files():

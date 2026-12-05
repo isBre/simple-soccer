@@ -25,7 +25,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):   # ti
     os.environ.setdefault(_v, "1")
 
 from web import lab_routes            # noqa: E402
-import ws                              # noqa: E402  (web/ws.py, next to this script)
+from web import ws                     # noqa: E402
 
 _game = None
 

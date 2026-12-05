@@ -65,11 +65,11 @@ def health_sampler():
 
 def follow_live(every=10):
     """The live demo match (lab/live.py) of this machine's current run: the running experiment, else the most recently updated one
-    (lab/exp_runner.py viewer_target). Only while no other lab/live.py runs (the runner's --viewer owns it while it trains: started
+    (lab/tracker.py viewer_target). Only while no other lab/live.py runs (the runner's --viewer owns it while it trains: started
     and paused by it and by lab/thermal_guard.py); this one steps back as soon as another appears. Only the server that receives the
     stream (Live.bound) plays it."""
     import subprocess
-    from lab import exp_runner
+    from lab import tracker
     own, cur = None, None
     while True:
         time.sleep(every)
@@ -82,7 +82,7 @@ def follow_live(every=10):
         except OSError:
             continue
         others = [p for p in pids if own is None or int(p) != own.pid]
-        tag, model = exp_runner.viewer_target()
+        tag, model = tracker.viewer_target()
         if tag and not (os.path.exists(os.path.join(d.ROOT, model)) or glob.glob(os.path.join(d.ROOT, "out_5v5", "ckpt", tag + "_u*.json"))):
             tag = None                                           # its nets are not on this machine (an imported run)
         if own is not None and (others or tag != cur):
@@ -93,7 +93,7 @@ def follow_live(every=10):
                 own.kill()
             own = cur = None
         if own is None and not others and tag:
-            own, cur = exp_runner.viewer_window(tag, model), tag
+            own, cur = tracker.viewer_window(tag, model), tag
             print("live demo: follows %s (pid %d)" % (tag, own.pid), flush=True)
 
 

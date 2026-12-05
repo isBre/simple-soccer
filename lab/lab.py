@@ -47,7 +47,7 @@ if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
 from lab import tracker
 
 ROOT, EXP = tracker.ROOT, tracker.EXP
-LOGS = os.path.join(ROOT, "logs")
+from soccer.paths import LOGS   # noqa: E402
 
 class LabError(Exception):
     def __init__(self, error, hint=""):

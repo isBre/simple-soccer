@@ -21,7 +21,8 @@ import subprocess
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-from soccer.paths import EXP     # local/exp (soccer/paths.py): this machine's experiments, never pushed
+from soccer import fileio        # noqa: E402
+from soccer.paths import EXP     # noqa: E402  local/exp (soccer/paths.py): this machine's experiments, never pushed
 RESULTS = os.path.join(EXP, "results.jsonl")
 SCHEMA_VERSION = 2
 MIN_SE_PER_MATCH = 0.5          # floor of the per-match spread of points (3/1/0) when a sample shows none (e.g. 8 wins out of 8)
@@ -324,24 +325,32 @@ def add_result(run, update, kind, path, extra=None):
     rec = {"schema": SCHEMA_VERSION, "id": "%s@u%d:%s:%d" % (run, update, kind, int(time.time())), "time": int(time.time()), "run": run,
            "update": update, "kind": kind, "file": os.path.relpath(os.path.abspath(path), ROOT), "git_commit": commit, "git_dirty": dirty,
            "checkpoint_sha1": file_hash(os.path.join(ROOT, ck)) if ck else None, **parsed, **(extra or {})}
-    os.makedirs(EXP, exist_ok=True)
-    with open(RESULTS, "a") as f:
-        f.write(json.dumps(rec) + "\n")
+    fileio.append_jsonl(RESULTS, rec)
     write_markdown()
     return rec
 
 
+_results_cache = {}              # path -> ((mtime_ns, size), records): the dashboard polls every 10 s, the file only grows per evaluation
+
+
 def load_results():
-    if not os.path.exists(RESULTS):
+    """Every evaluation record (a line a crash left half-written is skipped). Parsed again only when the file changed."""
+    try:
+        st = os.stat(RESULTS)
+    except OSError:
         return []
-    out = []
-    for line in open(RESULTS):
-        if line.strip():
-            rec = json.loads(line)
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _results_cache.get(RESULTS)
+    if hit is None or hit[0] != key:
+        out = []
+        for rec in fileio.read_jsonl(RESULTS):
+            if not isinstance(rec, dict) or "run" not in rec:
+                continue
             rec.setdefault("protocol", "full/g1/d90" if rec.get("kind") == "full" else "fast/g2/d60")
             rec.setdefault("matches", [])
             out.append(rec)
-    return out
+        hit = _results_cache[RESULTS] = (key, out)
+    return [dict(r) for r in hit[1]]
 
 
 def latest(run, kind="full", update=None, rows=None):
@@ -418,24 +427,49 @@ def holm(pvals, alpha=0.05):
 
 
 def run_status(name):
-    p = os.path.join(EXP, "runs", name, "status.json")
-    try:
-        return json.load(open(p))
-    except (OSError, ValueError):
-        return {}
+    return fileio.read_json(os.path.join(EXP, "runs", name, "status.json"), {}) or {}
 
 
 def set_status(name, **kw):
-    d = os.path.join(EXP, "runs", name)
-    os.makedirs(d, exist_ok=True)
+    """Updates a run's status.json (atomically). results.md shows the state only, so it is rewritten when the state changes
+    (the runner calls this every 30 s with the progress)."""
     st = run_status(name)
+    state_before = st.get("state")
     st.update(kw)
     st["name"] = name
     st["updated"] = int(time.time())
-    tmp = os.path.join(d, "status.json.tmp")
-    json.dump(st, open(tmp, "w"), indent=1)
-    os.replace(tmp, os.path.join(d, "status.json"))
-    write_markdown()
+    fileio.write_json(os.path.join(EXP, "runs", name, "status.json"), st, indent=1)
+    if st.get("state") != state_before:
+        write_markdown()
+
+
+def json_of(path):
+    """game-model JSON next to a checkpoint (.pt) or a model (.json), relative to the project"""
+    p = path[:-3] + ".json" if path.endswith(".pt") else path
+    return os.path.relpath(os.path.abspath(os.path.join(ROOT, p)), ROOT)
+
+
+def viewer_window(tag, model):
+    """The live demo match of a run: lab/live.py (the runner's --viewer and the web app's follow_live start it)."""
+    import sys
+    return subprocess.Popen([sys.executable, os.path.join(ROOT, "lab", "live.py"), "--tag", tag, "--start", model],
+                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def viewer_target():
+    """(tag, start model) the live demo should show: the running experiment, else the most recently updated one.
+    (None, None) when there is none."""
+    import glob
+    best = None
+    for f in glob.glob(os.path.join(EXP, "runs", "*", "status.json")):
+        try:
+            st = json.load(open(f))
+            key = (st.get("state") == "running", os.path.getmtime(f))
+            if st.get("tag") and (best is None or key > best[0]):
+                best = (key, st["tag"], json_of(st["spec"]["start"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return (best[1], best[2]) if best else (None, None)
 
 
 def write_markdown():
@@ -459,7 +493,4 @@ def write_markdown():
                 (h.get("RL Team 4") or {}).get("pts", "-"), (h.get("RL Team 5") or {}).get("pts", "-"),
                 b.get("dir_changes_s", "-"), b.get("idle_pct", "-"), ("%s (vs %s)" % (v.get("verdict"), v.get("reference"))) if v.get("verdict") else ""))
     lines += ["", "Runs: " + ", ".join("%s (%s)" % (r, run_status(r).get("state", "imported")) for r in runs), ""]
-    os.makedirs(EXP, exist_ok=True)
-    tmp = os.path.join(EXP, "results.md.tmp")
-    open(tmp, "w").write("\n".join(lines))
-    os.replace(tmp, os.path.join(EXP, "results.md"))
+    fileio.write_text(os.path.join(EXP, "results.md"), "\n".join(lines))

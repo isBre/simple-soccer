@@ -52,7 +52,7 @@ if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
 from lab import tracker
 
 ROOT, EXP = tracker.ROOT, tracker.EXP
-CKPT = os.path.join(ROOT, "out_5v5", "ckpt")
+from soccer.paths import CKPT, LOGS   # noqa: E402
 MINIMAL, DEFAULTS = tracker.MINIMAL, tracker.DEFAULTS
 DIVERGE_FRACTION = 0.7          # training points vs the rule bots below this share of their starting value: stop
 DIVERGE_MIN = 1.0               # ... only for a run that starts at least this strong (points per match): near 0 the share is noise
@@ -67,10 +67,7 @@ def log(msg):
         f.write(line + "\n")
 
 
-def json_of(path):
-    """game-model JSON next to a checkpoint (.pt) or a model (.json), relative to the project"""
-    p = path[:-3] + ".json" if path.endswith(".pt") else path
-    return os.path.relpath(os.path.abspath(os.path.join(ROOT, p)), ROOT)
+json_of = tracker.json_of
 
 
 def stop_stale_workers():
@@ -140,32 +137,6 @@ def progress(tag):
     return int(r["upd"]), r.get("rules"), int(r.get("n_rules") or 0)
 
 
-def start_viewer(tag, model):
-    """--viewer: the live demo match (lab/live.py: the newest checkpoint on the match core, streamed to the dashboard's Live page)."""
-    return [viewer_window(tag, model)]
-
-
-def viewer_window(tag, model):
-    """The match shown live: lab/live.py (restarted by the runner if it stops)."""
-    return subprocess.Popen([sys.executable, os.path.join(ROOT, "lab", "live.py"), "--tag", tag, "--start", model],
-                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def viewer_target():
-    """(tag, start model) the live demo should show: the running experiment, else the most recently updated one.
-    (None, None) when there is none."""
-    best = None
-    for f in glob.glob(os.path.join(EXP, "runs", "*", "status.json")):
-        try:
-            st = json.load(open(f))
-            key = (st.get("state") == "running", os.path.getmtime(f))
-            if st.get("tag") and (best is None or key > best[0]):
-                best = (key, st["tag"], json_of(st["spec"]["start"]))
-        except (OSError, ValueError, KeyError):
-            continue
-    return (best[1], best[2]) if best else (None, None)
-
-
 def elo_estimate(model, tag, update, pairs, size=5, ci=200.0, fg=1):
     """lab/ladder.py estimate of one checkpoint at a team size (blocking): pickups until ±ci. The record, or None. pairs <= 0: off.
     fg 1: on the performance cores (option est_fg, lab/ladder.py --fg)."""
@@ -198,7 +169,7 @@ def keep_best(tag, update):
     shutil.copy(src + ".json", os.path.join(CKPT, tag + "_best.json"))
     if os.path.exists(src + ".pt"):
         shutil.copy(src + ".pt", os.path.join(CKPT, tag + "_best.pt"))
-    with open(os.path.join(ROOT, "logs", tag + "_best.json"), "w") as f:
+    with open(os.path.join(LOGS, tag + "_best.json"), "w") as f:
         json.dump({"checkpoint": "%s_u%d" % (tag, update), "update": update, "by": "estimated Elo",
                    "model": os.path.relpath(os.path.join(CKPT, tag + "_best.json"), ROOT)}, f)   # the copy: u<N> files may be pruned
 
@@ -281,8 +252,8 @@ def run_experiment(spec_path, viewer=False):
     no_gain = st.get("no_gain", 0)
     if start_update < upd_end:
         if viewer and start_json:
-            procs += start_viewer(tag, start_json)
-        out = open(os.path.join(ROOT, "logs", tag + ".out"), "a")
+            procs.append(tracker.viewer_window(tag, start_json))
+        out = open(os.path.join(LOGS, tag + ".out"), "a")
         proc = subprocess.Popen(selfplay_cmd(spec, tag, os.path.join(ROOT, start) if start else None, start_update, st.get("started")), cwd=ROOT,
                                 stdout=out, stderr=subprocess.STDOUT)
         log("started %s (pid %d)" % (name, proc.pid))
@@ -290,16 +261,16 @@ def run_experiment(spec_path, viewer=False):
         while proc.poll() is None:
             time.sleep(30)
             now = time.time()
-            if not os.path.exists(os.path.join(ROOT, "logs", tag + "_eval_running.json")):
+            if not os.path.exists(os.path.join(LOGS, tag + "_eval_running.json")):
                 train_s += now - last                                    # wall time spent training (fast checks excluded)
             last = now
             if viewer and procs and procs[-1].poll() is not None:
                 log("viewer closed (exit %s): starting it again" % procs[-1].returncode)
-                procs[-1] = viewer_window(tag, start_json)
+                procs[-1] = tracker.viewer_window(tag, start_json)
             upd, pts, n = progress(tag)
             if pts is not None and n >= 96 and base_train is None:
                 base_train = pts
-            for path in sorted(glob.glob(os.path.join(ROOT, "logs", "sp_eval", tag + "_u*_fast.txt"))):
+            for path in sorted(glob.glob(os.path.join(LOGS, "sp_eval", tag + "_u*_fast.txt"))):
                 u = int(re.search(r"_u(\d+)_fast", path).group(1))
                 if u in done:
                     continue
