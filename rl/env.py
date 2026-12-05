@@ -16,7 +16,20 @@ Config (configure()):
   own_team     id of the learner's team (only matters for a rule-based keeper / lineup)
   varied_kickoffs  true -> every kickoff each team draws one of the size's formations and its players swap spots (soccer/core/
                match.py MatchSetup.variants); a rule-based keeper (own_keeper without with_keeper, opp "keeper") stays on the
-               deepest spot; the line-based terms (w_keeper, w_far, w_goalside, compactness) follow whoever is on the GK spot now"""
+               deepest spot; the line-based terms (w_keeper, w_far, w_goalside, compactness) follow whoever is on the GK spot now
+  obs          the observation of every agent: one layout ("legacy", "team", "rank", "slots", a block name like "me+ball+goals",
+               soccer/ai/nets/obs.py) or several joined by "|" (each agent's numbers are the layouts one after the other: the
+               learner's first, then those of a teacher or an opponent that reads another one); "both" = "team|legacy",
+               "both_rank" = "rank|legacy"
+  act          the learner's action heads (soccer/ai/nets/heads.py): "dirs9+kick" (default; "+call" with the slots
+               observation) or "stick+kick(+call)"; it sets what step() reads per agent (ActSpec.wire numbers)
+  puzzle       share of match-mode episodes that are a puzzle (the Live page's: every player and the ball at random places,
+               Match.puzzle_layout), over at the first goal (either side, +-10 as always) or after puzzle_s seconds (a cut-off)
+  replay       share of match-mode episodes restarted from a "danger" state: where the bodies and the ball were about 3 s before a
+               goal of an earlier match of this environment (both sides' goals; up to REPLAY_KEEP states), over at the first goal or
+               after replay_s seconds. Episodes of both kinds end with outcome OUT_GOAL / OUT_CONCEDED / OUT_TIMEOUT
+  critic       true: CRITIC_DIM more numbers per agent after the layouts and the extra columns, the full state for a centralised
+               critic (rl/selfplay.py --critic full; training only: never a net's input, docs/public_view.md)"""
 import math
 
 from soccer.ai.nets.heads import parse_act, to_disk
@@ -34,6 +47,11 @@ TRUNC_NONE, TRUNC_WHISTLE, TRUNC_CAP = 0, 1, 2   # how an episode ended (RLEnv.t
                                                 # the max_steps cap. The net sees no clock, so for it the last two are a cut-off,
                                                 # not an end (rl/selfplay.py --bootstrap_end)
 REPEAT = 2                 # sim ticks per decision (same as the match's AI_PERIOD)
+DECISIONS_PER_S = 30       # 60 ticks per second / REPEAT
+REPLAY_KEEP = 200          # danger states kept per environment (a new one replaces a random one when full)
+RING_EVERY = 15            # decisions between two recorded frames (0.5 s); the ring holds the last RING_LEN (4 s)
+RING_LEN = 8
+CRITIC_DIM = 64            # the centralised critic's numbers per agent (critic_features)
 OUT_NONE, OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS = range(8)
 OBS_LEGACY = LEGACY_OBS    # ego observation with the slot one-hot (the first RL teams)
 OBS_TEAM = TEAM_OBS        # role-free team observation (features_team)
@@ -47,7 +65,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
-                varied_kickoffs=False, act="")
+                varied_kickoffs=False, act="", puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -91,6 +109,10 @@ class RLEnv:
         self.prev_opp_xg = 0.0
         self.term_sums = {}
         self.term_steps = 0
+        self.short = None            # "puzzle" / "replay": a short episode, over at the first goal (puzzle, replay)
+        self.short_steps = 0
+        self.ring = []               # the last few frames of this match (replay): (step, frame)
+        self.replay_buf = []         # danger states of earlier matches (replay)
 
     # names in the config dict are the attribute names, except "pitch" / "size" / "obs" (kept as is)
     def configure(self, c):
@@ -114,7 +136,9 @@ class RLEnv:
         d = sum(layout_dim(x) for x in self.layouts())
         if self.teacher_calls:
             d += 1                                      # + the teacher's call (not an input of the net)
-        return d + 1 if self.learner_col else d         # + 1 / 0: is this slot driven by the net (mixed seats)
+        if self.learner_col:
+            d += 1                                      # + 1 / 0: is this slot driven by the net (mixed seats)
+        return d + CRITIC_DIM if self.critic else d     # + the full state for a centralised critic
 
     def act_spec(self):
         """The learner's heads: config "act", else 9 directions and the kick (and the call with the slots observation)."""
@@ -207,10 +231,18 @@ class RLEnv:
         for g in ghosts:
             self._ghost(g)
         self.views = [View(sim, 0), View(sim, 1)]   # what the agents observe: each team's public view, like every player in a match
+        self.short, self.ring = None, []
         if self.match_mode:
             sim.kickoff_team = self.rng.randi() % 2
             sim._reset_positions()
-            if self.random_start > 0.0 and self.rng.randf() < self.random_start:
+            # (a share drawn only when it is on: the random numbers of every other config stay as they were)
+            if self.puzzle > 0.0 and self.rng.randf() < self.puzzle:
+                sim.puzzle_layout(self.rng.randi())    # the Live page's puzzle (Match.puzzle_layout)
+                self.short, self.short_steps = "puzzle", int(self.puzzle_s * DECISIONS_PER_S)
+            elif self.replay > 0.0 and self.replay_buf and self.rng.randf() < self.replay:
+                self._restore(self.replay_buf[self.rng.randi() % len(self.replay_buf)])
+                self.short, self.short_steps = "replay", int(self.replay_s * DECISIONS_PER_S)
+            elif self.random_start > 0.0 and self.rng.randf() < self.random_start:
                 self._random_layout()
         else:
             self._random_start()
@@ -259,6 +291,54 @@ class RLEnv:
             p.vel = 0j
             placed.append(pos)
         sim.reset_history()                            # the bots must not see the ball still at the centre (and a huge speed)
+
+    def _frame(self):
+        """Where every player on the pitch and the ball are and how they move (for a danger replay)."""
+        sim = self.sim
+        return {"ball": (sim.ball.pos, sim.ball.vel),
+                "players": {(p.team, i): (p.pos, p.vel) for t in (0, 1) for i, p in enumerate(sim.team_lists[t]) if p in sim.players}}
+
+    def _restore(self, fr):
+        """Puts the bodies and the ball where a recorded frame had them (players by team and line-up index; one the frame does
+        not have stays on its kickoff spot); play starts at once."""
+        sim = self.sim
+        sim.kickoff_active = False
+        sim.kickoff_taker = None
+        sim.state = PLAYING
+        sim.ball.pos, sim.ball.vel = fr["ball"]
+        for t in (0, 1):
+            for i, p in enumerate(sim.team_lists[t]):
+                got = fr["players"].get((t, i))
+                if got is not None and p in sim.players:
+                    p.pos, p.vel = got
+        sim.last_touch = None
+        sim.assist_cand = None
+        sim.pending_shot_team = -1
+        sim.pending_block = None
+        sim.reset_history()
+
+    def critic_features(self, a):
+        """CRITIC_DIM numbers for agent a, from the match itself (training only, the centralised critic's input; a net never
+        sees them): me; both line-ups in line-up order (position, speed, on the pitch; mine first, 5 each, missing ones zeros);
+        the ball; time left, overtime; goal difference; kickoff on, ours, celebration. Mirrored so a's team attacks +x."""
+        sim = self.sim
+        s, pd = sim.attack_dir(a.team), sim.pitch
+        on = set(id(p) for p in sim.players)
+        out = []
+        push = lambda pos, vel: out.extend((pos.real * s / pd.out_x, pos.imag / pd.out_y, vel.real * s / 5.0, vel.imag / 5.0))
+        push(a.pos, a.vel)
+        for t in (a.team, 1 - a.team):
+            lst = sim.team_lists[t][:5]
+            for p in lst:
+                push(p.pos, p.vel)
+                out.append(1.0 if id(p) in on else 0.0)
+            out.extend([0.0] * (5 * (5 - len(lst))))
+        push(sim.ball.pos, sim.ball.vel)
+        out += [min(max(sim.time_left / max(sim.duration, 1.0), 0.0), 1.0), 1.0 if sim.overtime else 0.0,
+                min(max(sim.scores[a.team] - sim.scores[1 - a.team], -3), 3) / 3.0,
+                1.0 if sim.kickoff_active else 0.0, 1.0 if sim.kickoff_active and sim.kickoff_team == a.team else 0.0,
+                1.0 if sim.state == 1 else 0.0]
+        return out
 
     def _random_start(self):
         sim, rng = self.sim, self.rng
@@ -510,7 +590,7 @@ class RLEnv:
         sim = self.sim
         groups = [(v.refresh(sim), ps) for v, ps in zip(self.views, (self.agents, self.opp_agents)) if ps]
         out = []
-        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.learner_col:
+        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.learner_col and not self.critic:
             for v, ps in groups:                           # the fast path (one frame per tick, the numbers of features_team...)
                 out += features_many(v, [v.bodies[a.uid] for a in ps], team=o != "legacy", rank=o in ("rank", "both_rank"),
                                      legacy=o not in ("team", "rank"))
@@ -533,6 +613,8 @@ class RLEnv:
                     out.append(float(INTENTS.index(t.decide(v, b).intent)) if t is not None else -1.0)
                 if self.learner_col:
                     out.append(1.0 if ps is self.agents and a.uid in self.net_uids else 0.0)
+                if self.critic:
+                    out += self.critic_features(a)
         return out
 
     def step(self, actions):
@@ -595,7 +677,24 @@ class RLEnv:
                     r -= self.w_compact * stretch
                     self._acc("compact", -self.w_compact * stretch)
             self.prev_scores = [sim.scores[0], sim.scores[1]]
-            if sim.state == ENDED or self.steps >= self.max_steps:
+            if self.replay > 0.0 and self.short is None:    # record danger states: the frame ~3 s before each goal
+                if goal_r != 0.0:
+                    if len(self.ring) >= RING_LEN - 2:
+                        fr = self.ring[0][1]
+                        if len(self.replay_buf) < REPLAY_KEEP:
+                            self.replay_buf.append(fr)
+                        else:
+                            self.replay_buf[self.rng.randi() % REPLAY_KEEP] = fr
+                    self.ring = []                         # the kickoff teleports everybody
+                elif playing and self.steps % RING_EVERY == 0:
+                    self.ring = (self.ring + [(self.steps, self._frame())])[-RING_LEN:]
+            if self.short is not None:                     # puzzle / replay: over at the first goal, or a cut-off
+                if sim.scores[0] + sim.scores[1] > 0:
+                    done, outcome = True, OUT_GOAL if sim.scores[0] > 0 else OUT_CONCEDED
+                elif self.steps >= self.short_steps or sim.state == ENDED:
+                    done, outcome = True, OUT_TIMEOUT
+                    self.truncated = TRUNC_CAP
+            elif sim.state == ENDED or self.steps >= self.max_steps:
                 done = True
                 self.truncated = TRUNC_WHISTLE if sim.state == ENDED else TRUNC_CAP
                 outcome = OUT_WIN if sim.scores[0] > sim.scores[1] else (OUT_LOSS if sim.scores[0] < sim.scores[1] else OUT_DRAW)

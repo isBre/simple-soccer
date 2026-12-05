@@ -254,6 +254,15 @@ Teachers and opponents (`opp_models`) may read any layout: the environment then 
 (the learner's first). A stick run may meet 9-direction opponents (their moves become unit vectors); a 9-direction run cannot
 meet a stick net.
 
+**Training situations and opponents (2026-12-05, all off by default; change one at a time):**
+
+| `args` key | What it does |
+|---|---|
+| `puzzle` | share of the matches that are a puzzle instead (the Live page's random layout of everybody and the ball), over at the first goal or after 60 s: short episodes where a goal is near, so the net learns more per sample about scoring and stopping goals. The training log's `puzzle` column: share of them we scored first |
+| `replay` | share of the matches restarted from a **danger state**: where everybody was about 3 s before a goal of an earlier match of the same environment (ours or theirs), over at the first goal or after 20 s. The situations that decided matches, again and again |
+| `league` | N: the self-play opponents also include this machine's N strongest placed net players (player Elo), each picked more often the more it beats the learner (PFSP, `pfsp` share of the slots). A wider pool than the run's own snapshots: harder to forget how to beat old styles |
+| `critic` | `full`: a centralised critic (the value net reads the full state; the player still the public view, `docs/public_view.md`). A start net's critic is replaced by a fresh one: add `vf_warmup` (e.g. 30) |
+
 `vf_warmup`: up to that update only the critic learns and the policy stays as it is. An imitation start comes with a fresh
 critic, whose first advantages are noise (plain PPO from `human_bc` lost about 400 Elo in 100 updates).
 

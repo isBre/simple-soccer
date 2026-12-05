@@ -103,6 +103,12 @@ A new agent can use all of the view or any part of it; a new observation is a ne
 its heads (`soccer/ai/nets/heads.py`): 9 directions or a stick (any direction, any speed up to full, as a person's controller),
 the kick, optionally a call.
 
+**The one training-only exception: a centralised critic** (user yes, 2026-12-05; `rl/selfplay.py --critic full`, off by default).
+PPO's value net is not a player: it decides nothing and is never exported (a net file holds the actor only). With `--critic full`
+it reads the full state from the match itself (every body in line-up order, the ball, the clock, the score: `rl/env.py`
+`critic_features`) instead of the player's observation, which makes its estimates far less noisy in a 5-player team. The policy
+(the player) still sees only the public view.
+
 ## How it is enforced
 
 `tests/test_view.py` (part of `python3 tests/run_all.py`):

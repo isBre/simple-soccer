@@ -102,6 +102,14 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   `clip_split` (actor / critic clipped separately) is opt-in. (3) **The estimated Elo plays next to the training** instead of
   pausing it (it was about 19% of a run's time); worker counts unchanged. Runs before and after the cutover differ in these
   three ways: compare them only with that in mind.
+- **Inputs and outputs are picked per run** (user, 2026-12-05: "we can pick different options for training"): `obs` may be any
+  combination of observation blocks (`me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score`; all
+  functions of the public view, a block layout plays every size) and `act` any heads (`dirs9` or `stick`, `kick`, optional
+  `call`). A **stick** may walk slower than full speed, and so may a person's controller (the server keeps how far the stick is
+  pushed; the keyboard is unchanged). Calls no longer come with the slots observation only. **A centralised critic is allowed**
+  as an option (`--critic full`, training only, never a net's input; `docs/public_view.md`). Ratings identify a player by what its
+  brain uses (kind, algorithm, settings with skill, a net's model), not the file's bytes (user, 2026-12-05, from the
+  player-style work: a description or name edit no longer starts the ratings over).
 - **One machine** (user, 2026-11-28): the Raspberry Pi is retired (its services, watchdog and the sync are removed); one machine trains, evaluates, keeps the ratings and the results, serves the dashboard (`lab/SETUP.md`). The Pi's ratings database was not kept. Training stays on 3 workers (2 rule + 1 self-play), learning step on 2 threads, evaluation processes on 1 BLAS thread.
 
 ## History before the pipeline
@@ -904,3 +912,27 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   thermal guard still pauses at 33 °C.
 - Cost: half as many estimates per run: `regressed` (two in a row below the start) reacts after 200 updates instead of 100, a
   curriculum's `plateau` K counts twice as many updates, and the best checkpoint is picked from half as many candidates.
+
+### Note 2026-12-05 15:40: engine-3 restart, inputs and outputs to combine, new training situations (user: "we should continue training there is nothing in the queue"; "i want you to have [different combinations], so we can pick different options for training")
+- **Ratings**: engine 3 reset every rating this afternoon (0 of 256 players placed). `python3 -m elo init --workers 6` runs in the
+  main checkout (user yes: "I run init, then queue"); batch 1 is queued when 5v5 players are placed, so its estimates and
+  placements are on a settled ladder. Note: the player-style work (separate session) changes the rule players' files and the
+  player sha (user: option B), so the ratings start over once more when it is merged; the runs of batch 1 are then re-placed.
+- **Batch 1** (existing options only, `bootstrap_end` 1, 600 updates, constant jit8 pull 0.15; the engine-3 controls of what follows):
+  1. `e3_anchor`: from `anchor_bigbatch`'s best (the top engine-2 player, about 2330): the strongest line under the klconst lesson.
+  2. `e3_anchor_s11`: the same on seed 11 (control `e3_anchor`): the seed spread.
+  3. `e3_klconst`: `klconst_jit`'s best continued with its recipe (`w_jitter` 0.004).
+  4. `e3_league`: `e3_anchor` + `opp_models` = the 6 strongest engine-2 net players of 46 / 54 inputs, PFSP 0.5 (control `e3_anchor`).
+- **New code** (branch `claude/training-strategy-design-1aa59a`): observation blocks and action heads (`soccer/ai/nets/obs.py`
+  BLOCKS, `soccer/ai/nets/heads.py`), a stick head (2-D Normal, learned spread, projected onto the unit disk), teachers and
+  opponents of any layout or heads (a stick student learns a 9-direction teacher by the cross-entropy of its 9 directions under its
+  Normal: the mean goes to the teacher's expected direction), `rl/distill.py` into any layout / heads, and four training options:
+  `puzzle` (Live-page puzzles as short first-goal episodes), `replay` (restarts from where everybody was ~3 s before a goal of an
+  earlier match), `league` N (the N strongest placed net players as PFSP opponents), `critic full` (centralised critic).
+- **Next, after batch 1** (each one change against `e3_anchor`; judged by player Elo, agf / aga, direction changes per second):
+  `io_goalsclock` (team blocks + `goals` + `clock` + `score`, 9 directions, distilled from `e3_anchor`) vs the same without;
+  `io_stick` (the same blocks, `stick+kick`, distilled, then the jit8 pull) vs `io_goalsclock`; `io_min` (`me+ball`, `stick+kick`,
+  from scratch: a lower bound and a curiosity); `critic_full` (+ `vf_warmup` 30); `puzzle` 0.3; `replay` 0.2; `league` 8.
+  Expect a stick student of a 9-direction teacher to start slower (an uncertain teacher's expected direction is short); PPO must
+  sharpen it.
+

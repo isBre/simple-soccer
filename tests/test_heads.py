@@ -131,6 +131,27 @@ def main():
         played.append(all(abs(x - 0.4) < 0.1 for x in sp))
     check("stick net plays", all(played) and net.act.stick and net.n_out == 8,
           "a stick net at 2v2 and 5v5, temperature 0: walks at its mean's speed (0.4)")
+    # training situations (rl/env.py puzzle / replay / critic): short episodes end at the first goal or time out, danger states
+    # are recorded from goals of ordinary matches and replayed, the critic's columns come after the net's
+    import random
+    from rl.env import CRITIC_DIM, OUT_CONCEDED, OUT_GOAL, OUT_TIMEOUT
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 5, "n_active": 5, "with_keeper": True, "opp": "aurora", "match_mode": True,
+                 "duration": 30.0, "obs": "team", "puzzle": 0.3, "replay": 0.4, "replay_s": 10.0, "critic": True, "seed": 9})
+    e.reset()
+    rnd, kinds, short_out = random.Random(1), {}, set()
+    width = e.obs_dim() == 46 + CRITIC_DIM and len(e.observe()) == 5 * (46 + CRITIC_DIM)
+    for _ in range(12000):
+        kind = e.short or "match"
+        _, done, o, _ = e.step([x for _ in range(5) for x in (rnd.randrange(9), int(rnd.random() < 0.15))])
+        if done:
+            kinds[kind] = kinds.get(kind, 0) + 1
+            if kind != "match":
+                short_out.add(o)
+            e.reset()
+    check("situations", width and kinds.get("puzzle") and kinds.get("replay") and e.replay_buf
+          and short_out <= {OUT_GOAL, OUT_CONCEDED, OUT_TIMEOUT},
+          "episodes %s, %d danger states, critic +%d columns" % (kinds, len(e.replay_buf), CRITIC_DIM))
     print("TOTAL ->", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

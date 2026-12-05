@@ -31,7 +31,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from rl.client import VecEnv
-from rl.env import OBS_LEGACY, OBS_TEAM, OUT_DRAW, OUT_GOAL, OUT_WIN, TRUNC_CAP, TRUNC_WHISTLE
+from rl.env import CRITIC_DIM, OBS_LEGACY, OBS_TEAM, OUT_CONCEDED, OUT_DRAW, OUT_GOAL, OUT_TIMEOUT, OUT_WIN, TRUNC_CAP, TRUNC_WHISTLE
 from rl.agent import Agent, OUT, Policy, load_padded, read_io, teacher_loss, team_pools, to_wire
 from soccer.ai.nets.heads import ActSpec, parse_act
 from soccer.ai.nets.obs import SLOTS_NAME, layout_of
@@ -129,7 +129,8 @@ def make_cfgs(args, log=None):
             "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
-            "compact_len": args.compact_len, "compact_wid": args.compact_wid, "varied_kickoffs": bool(args.varied_kickoffs)}
+            "compact_len": args.compact_len, "compact_wid": args.compact_wid, "varied_kickoffs": bool(args.varied_kickoffs),
+            "puzzle": args.puzzle, "replay": args.replay, "critic": args.critic == "full"}
     if args.opp_mode == "none":                                    # the 1v0 stage: an empty pitch, first-goal episodes
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
     return {**base, "opp": pool, "mix_seats": args.mix_seats}, {**base, "opp": "owls", "opp_external": True}
@@ -281,7 +282,17 @@ def main():
     assert 1 <= args.size <= 5 and (args.size == 5 or any_size), "sizes below 5 need --obs slots or a block layout"
     scratch = args.start in ("", "scratch")
     rel = lambda p: p if os.path.isabs(p) else os.path.join(ROOT, p)
-    strong_nets = [(os.path.splitext(os.path.basename(p))[0], load_net(rel(p))) for p in args.opp_models.split(",") if p]
+    opp_paths = [p for p in args.opp_models.split(",") if p]
+    league = []
+    if args.league > 0:                                             # this machine's strongest placed net players (rl/opponents.py)
+        from rl import opponents
+        try:
+            league = opponents.league_models(args.size, args.league, exclude=[rel(p) for p in opp_paths])
+        except Exception as e:                                      # no ratings here: the run goes on without them
+            print("league: no players (%s)" % e, flush=True)
+        league = [x for x in league if spec.stick or not read_io(x[2])[2].stick]   # a stick net cannot play a 9-direction run
+        opp_paths += [x[2] for x in league]
+    strong_nets = [(os.path.splitext(os.path.basename(p))[0], load_net(rel(p))) for p in opp_paths]
     load_teacher = lambda p: load_net(rel(p)) if p else None
     teacher, teacher2 = load_teacher(args.teacher), load_teacher(args.teacher2)
     # the environment observation: the learner's layout first, then every other layout a teacher or an opponent reads (each
@@ -309,8 +320,10 @@ def main():
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs a net that calls (--act ...+call, or --obs slots)"
     T_COL = D_lay if args.call_coef > 0 else None                  # extra env columns after the layouts: the teacher's call,
     M_COL = D_lay + (1 if args.call_coef > 0 else 0) if args.mix_seats > 0 else None   # then "the net drives this slot"
-    D_env = D_lay + (T_COL is not None) + (M_COL is not None)
+    C0 = D_lay + (T_COL is not None) + (M_COL is not None)
+    D_env = C0 + (CRITIC_DIM if args.critic == "full" else 0)
     L = slice(0, obs_dim)                                           # the learner's columns of the environment observation
+    VC = slice(C0, C0 + CRITIC_DIM) if args.critic == "full" else L    # what the critic reads (the full state, or the same)
     for _, n, *_ in strong:
         for p in n.parameters():
             p.requires_grad_(False)
@@ -339,7 +352,8 @@ def main():
         logf.flush()
 
     qos = TrainerQos(args.trainer_fg)
-    agent = Agent(obs_dim, args.hidden, obs_name=SLOTS_NAME if args.obs == "slots" else (args.obs if any_size else ""), act=spec)
+    agent = Agent(obs_dim, args.hidden, obs_name=SLOTS_NAME if args.obs == "slots" else (args.obs if any_size else ""), act=spec,
+                  critic_in=CRITIC_DIM if args.critic == "full" else None)
     if not scratch:
         s_in, _, s_spec, _ = read_io(args.start)
         assert s_spec == spec, "--start %s has heads %s, the run %s: start from a net with the same heads (a new kind: " \
@@ -347,7 +361,7 @@ def main():
         if args.start.endswith(".pt"):
             w = torch.load(args.start, weights_only=False)["actor.0.weight"].shape[0]
             assert w == args.hidden, "--hidden %d but the start checkpoint is %d wide" % (args.hidden, w)
-        load_padded(agent, args.start)
+        load_padded(agent, args.start, fresh_critic=True)
     opt = torch.optim.Adam(agent.parameters(), lr=args.lr)
     baseline = load_net(args.baseline) if args.baseline else (copy.deepcopy(agent) if scratch else load_net(args.start))
     if not hasattr(baseline, "layout"):
@@ -395,6 +409,9 @@ def main():
                 slot_net[k], slot_cols[k], slot_name[k], slot_spec[k] = snap_nets[k], L, "league", spec
 
     assign_slots()
+    if args.league > 0:
+        log("league (--league %d): %s" % (args.league, ", ".join("%s %.0f" % (pid, elo) for pid, elo, _ in league)
+                                           or "no placed net player of this size yet (python3 -m elo status)"))
 
     cfg_rule, cfg_self = make_cfgs(args, log)
     cfg_rule["obs"], cfg_rule["act"] = env_obs, spec.name
@@ -419,6 +436,7 @@ def main():
         obs_r = torch.from_numpy(er.step(np.zeros((Er, A, W), np.float32))[0].copy())
         obs_s = torch.from_numpy(es.step(np.zeros((Es, 2 * A, W), np.float32))[0].copy()) if es is not None else torch.zeros(0, 2 * A, D)
         stats = {"rule": deque(maxlen=200), "bench": deque(maxlen=120), "league": deque(maxlen=200), "goal": deque(maxlen=400),
+                 "puzzle": deque(maxlen=400),                       # puzzles / danger replays: 1 we scored first, 0 they did or nobody
                  "cut": deque(maxlen=400)}                          # share of episodes cut by the max_steps cap (not the whistle)
         # a result bonus (--w_win / --w_draw) makes the whistle a real end: then only the step cap is a cut-off
         boot_kinds = (TRUNC_CAP,) if args.w_win or args.w_draw else (TRUNC_WHISTLE, TRUNC_CAP)
@@ -444,11 +462,11 @@ def main():
                 obs_L = torch.cat([obs_r, obs_s[:, :A]], 0)                    # [E, A, D] learner observations
                 with torch.no_grad():
                     ar_, lpr_ = agent.act(obs_r[..., L])
-                    vr_ = agent.value(obs_r[..., L])
+                    vr_ = agent.value(obs_r[..., VC])
                 er.step_async(ar_.numpy())                                       # rule workers simulate while we infer the self group
                 with torch.no_grad():
                     as_, lps_ = agent.act(obs_s[:, :A, L])
-                    vs_ = agent.value(obs_s[:, :A, L])
+                    vs_ = agent.value(obs_s[:, :A, VC])
                     oa = torch.zeros(Es, A, W)
                     for sl in range(NSLOT):
                         idx = np.nonzero(slot_of == sl)[0]
@@ -469,17 +487,23 @@ def main():
                 stats["cut"].extend(int(x) == TRUNC_CAP for x in list(nr[4][nr[2]]) + (list(ns[4][ns[2]]) if ns else []))
                 if args.bootstrap_end and cut:                      # a cut-off episode is valued on: + gamma * V(its last state)
                     with torch.no_grad():
-                        vf = agent.value(torch.from_numpy(np.stack([f for _, f in cut]))[..., L])
+                        vf = agent.value(torch.from_numpy(np.stack([f for _, f in cut]))[..., VC])
                     for (i, _), vi in zip(cut, vf):
                         b_rew[t, i] += args.gamma * vi
                 dn = np.concatenate([nr[2]] + ([ns[2]] if ns else []))
                 b_done[t] = torch.from_numpy(dn.astype(np.float32))
+                short = (OUT_GOAL, OUT_CONCEDED, OUT_TIMEOUT)            # a puzzle or a danger replay in a match run
                 for i in np.nonzero(nr[2])[0]:
-                    if args.opp_mode == "none":
+                    if args.opp_mode != "none" and int(nr[3][i]) in short:
+                        stats["puzzle"].append(1.0 if int(nr[3][i]) == OUT_GOAL else 0.0)
+                    elif args.opp_mode == "none":
                         stats["goal"].append(1.0 if int(nr[3][i]) == OUT_GOAL else 0.0)
                     else:
                         stats["rule"].append(pts(int(nr[3][i])))
                 for i in (np.nonzero(ns[2])[0] if ns else []):
+                    if int(ns[3][i]) in short:
+                        stats["puzzle"].append(1.0 if int(ns[3][i]) == OUT_GOAL else 0.0)
+                        continue
                     p_ = pts(int(ns[3][i]))
                     who = slot_name[slot_of[i]]
                     if who.startswith("strong:"):
@@ -502,7 +526,7 @@ def main():
                     tf.write(json.dumps({"upd": upd, "terms": {k: v / n_steps for k, v in sums.items()}}) + "\n")
 
             with torch.no_grad():
-                last_v = agent.value(torch.cat([obs_r, obs_s[:, :A]], 0)[..., L])
+                last_v = agent.value(torch.cat([obs_r, obs_s[:, :A]], 0)[..., VC])
             adv = compute_gae(b_rew, b_val, b_done, last_v, args.gamma, args.lam)
             ret = adv + b_val
             f_obs = b_obs.reshape(-1, D)
@@ -536,7 +560,7 @@ def main():
                     lp = pol.log_prob(f_a[idx])
                     ratio = torch.exp(lp - f_lp[idx])
                     pg = -torch.min(ratio * f_adv[idx], torch.clamp(ratio, 0.8, 1.2) * f_adv[idx]).mean()
-                    vl = 0.5 * (agent.value(x[:, L]) - f_ret[idx]).pow(2).mean()
+                    vl = 0.5 * (agent.value(x[:, VC]) - f_ret[idx]).pow(2).mean()
                     ent = pol.ent_move().mean() + dk.entropy().mean()
                     loss = pg + 0.5 * vl - args.ent * ent
                     if dc is not None:                              # the call head: its own coefficient (--ent_call), --ent by default
@@ -599,7 +623,7 @@ def main():
                                                               t_sim, t_learn, elapsed))
                 with open(os.path.join(ROOT, "logs", args.tag + "_train.jsonl"), "a") as tf:     # the same numbers for lab/tracker.py train_rows
                     tf.write(json.dumps({"clock": time.strftime("%H:%M:%S"), "upd": upd, "size": A, "rules": m2(stats["rule"]), "n_rules": len(stats["rule"]),
-                                         "goal_rate": m2(stats["goal"]), "cut": m2(stats["cut"]),
+                                         "goal_rate": m2(stats["goal"]), "cut": m2(stats["cut"]), "puzzle": m2(stats["puzzle"]),
                                          "bench": m2(stats["bench"]), "league": m2(stats["league"]), "rew": float("%.4f" % b_rew.mean().item()),
                                          "ent": float("%.2f" % ent.item()), "dps": int("%.0f" % dps), "sim": float("%.1f" % t_sim),
                                          "learn": float("%.1f" % t_learn), "elapsed": int("%.0f" % elapsed)}) + "\n")
