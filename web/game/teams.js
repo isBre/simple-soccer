@@ -88,6 +88,7 @@ export function teams(id) {
         <div class="g-caption">Every player has the same body and the same view of the match. Style: the tags its rated matches earn; Elo: the player's own, from pickups with random sides (a different scale from the team's). A match of N per side fields the first N of the line-up who can play that size. Click a player for who it is and how it was made.</div></section>`;
     $(".ks-mark", d).append(Draw.logoCanvas(t.logo, 560));
     $(".gt-crest", d).append(Draw.logoCanvas(t.logo, 150));
+    fillArt(d);                                                   // the line-up's faces
     $("#t-play", d).onclick = () => playWith(t);
   }
   const stepTeam = (d) => { const l = list(), k = l.indexOf(team); showTeam(l[(k + d + l.length) % l.length]); };

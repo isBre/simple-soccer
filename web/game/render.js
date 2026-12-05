@@ -185,7 +185,15 @@ export function drawPitch(ctx, m) {
   ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(0, hh); ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, P.center_r, 0, 2 * Math.PI); ctx.stroke();
   ctx.fillStyle = lc; ctx.beginPath(); ctx.arc(0, 0, 4, 0, 2 * Math.PI); ctx.fill();
-  if (P.box_depth > 0) { ctx.lineWidth = 2.5; ctx.strokeRect(-hw, -P.box_half, P.box_depth, 2 * P.box_half); ctx.strokeRect(hw - P.box_depth, -P.box_half, P.box_depth, 2 * P.box_half); }
+  ctx.lineWidth = 2.5;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {        // corner arcs
+    const a0 = Math.atan2(-sy, -sx);
+    ctx.beginPath(); ctx.arc(sx * hw, sy * hh, 18, a0 - Math.PI / 4, a0 + Math.PI / 4); ctx.stroke();
+  }
+  if (P.box_depth > 0) {
+    ctx.strokeRect(-hw, -P.box_half, P.box_depth, 2 * P.box_half); ctx.strokeRect(hw - P.box_depth, -P.box_half, P.box_depth, 2 * P.box_half);
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * (hw - P.box_depth * 0.7), 0, 3.5, 0, 2 * Math.PI); ctx.fill(); }   // penalty spots
+  }
 }
 export function drawNets(ctx, m) {                                   // nets in the colour of the team defending them, over the ball and players
   const P = m.pitch, hw = P.half_w, C = Draw.css;
@@ -200,30 +208,67 @@ export function drawNets(ctx, m) {                                   // nets in 
     frame(); ctx.lineWidth = 6.5; ctx.strokeStyle = "rgba(0,0,0,0.75)"; ctx.stroke();
     frame(); ctx.lineWidth = 3; ctx.strokeStyle = C(col); ctx.stroke();
   }
-  for (const [x, y, r] of P.statics) {                        // posts and obstacles
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = "#f2f2f2"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#000"; ctx.stroke();
+  for (const [x, y, r] of P.statics) {                        // posts (a dark tube ringed in the goal's colour) and obstacles (grey)
+    const post = Math.abs(Math.abs(x) - hw) < 1 && Math.abs(Math.abs(y) - P.goal_half) < 1;
+    ctx.beginPath(); ctx.ellipse(x + 2, y + 3, r, r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = post ? "#1b1f26" : "#8b939e"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#000"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r - 3, 0, 2 * Math.PI); ctx.lineWidth = 3;
+    ctx.strokeStyle = post ? C(m.goalCols[x < 0 ? 0 : 1]) : "#c3c9d1"; ctx.stroke();
   }
 }
-const ME = "rgba(222,226,232,0.6)", ME_SOLID = "#dee2e8";
-export const surname = (name) => { const w = String(name).trim().split(/\s+/); return w[w.length - 1] || ""; };        // the controlled player's ring and off-screen badge
+export const surname = (name) => { const w = String(name).trim().split(/\s+/); return w[w.length - 1] || ""; };
+const ME = "#ef5350";                                               // you (one person): the P1 red of the side picker, ring + off-screen badge
+// a person's player: a solid ring in their colour on a dark edge (it reads on grass and on any kit); the triangle above it is
+// drawn after every disc (pointer()), so a neighbour never covers it
+function ring(ctx, x, y, r, col) {
+  ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 2 * Math.PI);
+  ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.stroke();
+  ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
+}
+function pointer(ctx, x, y, r, col) {
+  const t = y - r - 12, bob = Math.sin(performance.now() / 260) * 1.5;
+  Draw.path(ctx, [[x - 7, t - 9 + bob], [x + 7, t - 9 + bob], [x, t + bob]]);
+  ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+}
+// the ball: white with dark patches that turn with the distance it rolls (M.roll), so it spins while it moves and rests when it stops
+const PATCH = [0, 1, 2, 3, 4].map((k) => -Math.PI / 2 + (k * 2 * Math.PI) / 5);
+function drawBall(ctx, M, x, y, r) {
+  const prev = M.ballAt;
+  if (prev) { const d = Math.hypot(x - prev[0], y - prev[1]); if (d < 4 * r) M.roll = (M.roll || 0) + d; }
+  M.ballAt = [x, y];
+  const ang = (M.roll || 0) / r;
+  ctx.beginPath(); ctx.ellipse(x + 2.5, y + 3.5, r, r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
+  ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = "#23272e";
+  Draw.path(ctx, PATCH.map((a) => [Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36])); ctx.fill();
+  for (const a of PATCH) { ctx.beginPath(); ctx.arc(Math.cos(a + Math.PI / 5) * r * 1.02, Math.sin(a + Math.PI / 5) * r * 1.02, r * 0.3, 0, 2 * Math.PI); ctx.fill(); }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(x, y, r - 0.75, 0, 2 * Math.PI); ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke();
+}
 // local multiplayer (more than one person): every person's player has a translucent ring in that person's colour (P1 red, P2 blue)
 const multi = (m) => (m.humans || []).length > 1;
 export function drawPlayers(ctx, M, m, a, b, L, f) {
   M.mes = [];
-  const many = multi(m), hu = f.hu || [];
+  const many = multi(m), hu = f.hu || [], ptr = [];
+  m.players.forEach((pl, i) => {                              // ground shadows first, so none falls on a neighbour's disc
+    if (2 * i + 1 >= b.p.length) return;
+    const x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]);
+    ctx.beginPath(); ctx.ellipse(x + 3, y + 4, pl.r, pl.r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.fill();
+  });
   m.players.forEach((pl, i) => {
     if (2 * i + 1 >= b.p.length) return;
     const x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]), r = pl.r, fl = b.h[i] || 0, kit = m.teams[pl.team];
     const who = many ? hu.findIndex((q) => q[0] === pl.uid) : -1, next = many ? hu.findIndex((q) => q[1] === pl.uid) : -1;
-    if (many && who >= 0) {                                   // a person's player: a translucent ring in their colour (off screen: drawOffscreen)
+    if (many && who >= 0) {                                   // a person's player: a ring and a triangle in their colour (off screen: drawOffscreen)
       M.mes.push({ x, y, pl, col: HUMAN_COLORS[who % 4], label: "P" + (who + 1) });
-      ctx.save(); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = HUMAN_COLORS[who % 4]; ctx.stroke(); ctx.restore();
+      ring(ctx, x, y, r, HUMAN_COLORS[who % 4]); ptr.push([x, y, r, HUMAN_COLORS[who % 4]]);
     } else if (many && next >= 0 && f.st !== 2) {             // who that person's next Q picks: a dashed ring in their colour
       ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 2 * Math.PI);
       ctx.globalAlpha = hu[next][2] ? 0.9 : 0.6; ctx.lineWidth = 1.5; ctx.strokeStyle = HUMAN_COLORS[next % 4]; ctx.stroke(); ctx.restore();
-    } else if (!many && fl & 1) {                             // you: a translucent light grey ring around the player (off screen: drawOffscreen)
-      M.mes.push({ x, y, pl, col: ME_SOLID });
-      ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = ME; ctx.stroke();
+    } else if (!many && fl & 1) {                             // you: a red ring and a triangle above (off screen: drawOffscreen)
+      M.mes.push({ x, y, pl, col: ME });
+      ring(ctx, x, y, r, ME); ptr.push([x, y, r, ME]);
     } else if (!many && pl.uid === f.nx && f.st !== 2) {      // who the next Q picks: a thin dashed ring, a bit brighter inside the 1 s window
       ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 2 * Math.PI);
       ctx.lineWidth = 1; ctx.strokeStyle = f.nw ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.45)"; ctx.stroke(); ctx.restore();
@@ -247,9 +292,8 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
       ctx.fillStyle = Draw.css(pal[j % 3], Math.max(0, Math.min(1, 1 - age / 110))); ctx.fill();
     }
   }
-  const bx = L(a.b[0], b.b[0]), by = L(a.b[1], b.b[1]), br = m.ball_r;
-  ctx.beginPath(); ctx.arc(bx, by, br, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill();
-  ctx.beginPath(); ctx.arc(bx, by, br - 1, 0, 2 * Math.PI); ctx.lineWidth = 2; ctx.strokeStyle = "#000"; ctx.stroke();
+  drawBall(ctx, M, L(a.b[0], b.b[0]), L(a.b[1], b.b[1]), m.ball_r);
+  if (f.st !== 2) for (const [x, y, r, col] of ptr) pointer(ctx, x, y, r, col);
 }
 // you cannot be seen (off screen, on its very edge, or under the scorebug): an arrow on the window edge pointing at you, with your number
 export function drawOffscreen(ctx, M, m, sp, W, H, me) {

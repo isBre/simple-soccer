@@ -261,6 +261,7 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .ks-more-btn { font: inherit; font-size: 13px; border: 0; background: none; color: var(--g-muted); height: 32px; padding: 0 10px; border-radius: 6px; cursor: pointer; }
 .ks-more-btn:hover, .ks-more-btn.on { color: var(--g-text); background: var(--g-panel); }
 .ks-go { font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; border: 0; border-radius: 8px; height: 40px; padding: 0 30px; cursor: pointer; background: var(--g-accent); color: var(--g-bg); }
+a.ks-go { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
 .ks-go:hover { background: color-mix(in srgb, var(--g-accent) 85%, #fff); }
 
 /* match report */

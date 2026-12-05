@@ -245,6 +245,7 @@ const Draw = (() => {
     else if (pattern === "halves") ctx.fillRect(x, y - r, r, 2 * r);
     else if (pattern === "hoops") { ctx.fillRect(x - r, y - 0.55 * r, 2 * r, 0.35 * r); ctx.fillRect(x - r, y + 0.2 * r, 2 * r, 0.35 * r); }
     else if (pattern === "band") ctx.fillRect(x - 0.3 * r, y - r, 0.6 * r, 2 * r);
+    else if (pattern === "chevron") { path(ctx, [[-1.2, -0.05], [0, 0.55], [1.2, -0.05], [1.2, -0.45], [0, 0.15], [-1.2, -0.45]].map(([px, py]) => [x + px * r, y + py * r])); ctx.fill(); }
     ctx.restore();
   }
 
