@@ -19,6 +19,10 @@ export { loadCo };
 const TABS = ["Match day", "Squad", "Market", "Table", "Divisions", "Club"];
 const st = { tab: 0, filter: 0, div: -1, sort: 0, more: false, picked: null };
 const KIND = { rules: "Rule-based", net: "Neural net" };
+// under a name: "unproven", and what drives him (rule-based or a net) only if you ask for it (the header's button; prefs.coachKinds)
+const about = (pl) => [prefs.coachKinds ? KIND[pl.kind] || pl.kind : "", pl.unproven ? "unproven" : ""].filter(Boolean).join(" · ");
+// the shirt number a starter wears in your next match: his place in the line-up + 1 (web/backend/session.py "number")
+const numOf = (c, pid) => c.teams[c.club].lineup.indexOf(pid) + 1;
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const wtable = (cols, rows) => `<div class="g-scroll">${table(cols, rows)}</div>`;   // a wide table scrolls by itself on a phone
 
@@ -36,10 +40,10 @@ function spark(vals, w = 120, h = 30) {
   const up = vals[vals.length - 1] >= vals[0];
   return `<svg class="co-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "var(--g-good)" : "var(--g-bad)"}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
-// a player's face in the shirt of his club in this career (free agents: the colours of their kind)
+// a player's face in the shirt of his club in this career (free agents: a plain shirt, not the colours of their kind)
 const face = (c, pid, px) => {
-  const pl = c.players[pid], base = G.playerById[pid] || { id: pid, kind: pl.kind };
-  return Draw.faceTagSpec(Draw.playerFace({ ...base, teams: pl.club ? [pl.club] : [] }, G.byId), px);
+  const pl = c.players[pid], base = G.playerById[pid] || { id: pid };
+  return Draw.faceTagSpec(Draw.playerFace({ ...base, kind: prefs.coachKinds ? pl.kind : "", teams: pl.club ? [pl.club] : [] }, G.byId), px);
 };
 const coachSpec = (c, club) => Draw.faceSpec("coach:" + c.coach.name, club ? { c1: club.colors[0], c2: club.colors[1], pattern: club.kit } : { c1: "1d1d1f", c2: "ffd54a" }, c.coach.face || {});
 
@@ -133,7 +137,7 @@ function render(c, vw) {
           <div class="lg-meter gold"><span>${esc(vw.title)}</span><i><b style="width:${vw.next_title ? Math.min(100, (100 * c.points) / vw.next_title) : 100}%"></b></i><em>${c.points}${vw.next_title ? " / " + vw.next_title : ""} pts</em></div></div>
         <div class="co-chips"><span><small>Budget</small><b>${money(vw.money)}</b></span><span><small>Wages a season</small><b>${money(vw.wages)}</b></span>
           <span><small>Squad</small><b>${vw.squad.length} / ${vw.squad_max}</b></span><span><small>Transfer window</small><b>${c.window ? "open" : "closed"}</b></span></div></div>
-      <div class="gt-actions"><a class="ks-btn2" href="#/game/coach/new">New career</a></div></section>
+      <div class="gt-actions"><button type="button" class="ks-btn2" id="co-kinds" aria-pressed="${!!prefs.coachKinds}">${prefs.coachKinds ? "Hide" : "Show"} player types</button><a class="ks-btn2 gt-edit" href="#/game/coach/new">New career</a></div></section>
     ${c.last ? `<div class="co-note ${c.last.ok ? "ok" : "no"}" role="status">${esc(c.last.text)}</div>` : ""}
     <nav class="gp-tabs" role="tablist">${tabs}</nav><div id="co-body" class="gh-body"></div>`, [["← →", "tab"], ["Esc", "menu (saved)"]]));
   const body = $("#co-body", v);
@@ -143,6 +147,7 @@ function render(c, vw) {
   const tab = (i) => { st.tab = (i + TABS.length) % TABS.length; st.more = false; render(c, vw); };
   for (const b of v.querySelectorAll("[data-tab]")) { b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = () => tab(Number(b.dataset.tab)); }
   for (const b of v.querySelectorAll("[data-go-tab]")) b.onclick = () => tab(Number(b.dataset.goTab));
+  $("#co-kinds", v).onclick = () => { prefs.coachKinds = !prefs.coachKinds; savePrefs(); render(c, vw); };
   $("#co-watch", v)?.addEventListener("click", () => watchMine(c));
   $("#co-sim", v)?.addEventListener("click", () => act(c, "simulate", "Playing the matchday…"));
   $("#co-next", v)?.addEventListener("click", () => act(c, "next_season", "Drawing the new season…"));
@@ -199,17 +204,24 @@ function matchDay(c, vw) {
         <div>${Draw.logoTag(mine.away, 84)}<b>${nameOf(mine.away)}</b><small>Away</small></div></div>
       ${i != null ? `<div class="gh-acts lg-acts"><button type="button" class="ks-btn2" id="co-sim" title="Every match of the matchday is played at once">Simulate</button><button type="button" class="ks-go" id="co-watch">Watch the match</button></div>`
         : vw.pending ? '<button type="button" class="ks-go" id="co-sim">Play the rest of the matchday</button>' : ""}</section>` : "";
-  return `${bidsBanner(c)}${windowBanner(c)}${big}${i != null ? lineupCard(c, vw) : ""}
+  return `${bidsBanner(c)}${windowBanner(c)}${big}${mine && i != null ? lineups(c, mine) : ""}${i != null ? lineupCard(c, vw) : ""}
     ${form ? `<section class="gp-card"><h2>Form</h2><div class="lg-form">${form}</div></section>` : ""}
     <section class="gp-card"><h2>${esc(vw.division_name)} · ${esc(r.name)}</h2><div class="gf-list">${r.fixtures.filter((f) => f.div === vw.division).map((f) => fixtureLine(c.club, f)).join("")}</div></section>`;
 }
-// your starting 5: every player of the squad with a tick; five ticks are sent at once
+// who wears which number in your match: both starting fives (the numbers on the pitch), yours kept up to date by the picker below
+const fiveList = (c, team) => c.teams[team].lineup.map((pid, k) => `<span><i>${k + 1}</i>${face(c, pid, 26)}<b>${esc(c.players[pid].name)}</b></span>`).join("");
+function lineups(c, f) {
+  const col = (team) => `<div class="co-five"><h3>${Draw.logoTag(team, 22)}${nameOf(team)}</h3><div ${team === c.club ? 'id="co-five-mine"' : ""}>${fiveList(c, team)}</div></div>`;
+  return `<section class="gp-card"><h2>Line-ups <small class="g-caption">the numbers on the pitch (press L in the match for the names)</small></h2>
+    <div class="co-fives">${col(f.home)}${col(f.away)}</div></section>`;
+}
+// your starting 5: every player of the squad with a tick; a new starter takes the number the one you dropped wore; five are sent at once
 function lineupCard(c, vw) {
   const lu = c.teams[c.club].lineup;
   const rows = vw.squad.map((pid) => {
-    const pl = c.players[pid], p = vw.players[pid];
-    return `<label class="co-lu-row"><input type="checkbox" data-lu="${esc(pid)}" ${lu.includes(pid) ? "checked" : ""}>${face(c, pid, 40)}
-      <span class="co-lu-name"><b>${esc(pl.name)}</b><small>${esc(KIND[pl.kind] || pl.kind)}${pl.unproven ? " · unproven" : ""}</small></span>
+    const pl = c.players[pid], p = vw.players[pid], n = lu.indexOf(pid) + 1;
+    return `<label class="co-lu-row"><input type="checkbox" data-lu="${esc(pid)}" ${n ? "checked" : ""}><b class="co-num" data-num="${esc(pid)}">${n || ""}</b>${face(c, pid, 40)}
+      <span class="co-lu-name"><b>${esc(pl.name)}</b><small>${esc(about(pl))}</small></span>
       ${formPill(p.form)}<span class="co-lu-n"><small>G / A</small>${pl.season.goals} / ${pl.season.assists}</span><span class="co-lu-n"><small>Value</small>${money(pl.value)}</span></label>`;
   }).join("");
   return `<section class="gp-card"><h2>Your starting five <small class="g-caption" id="co-lu-msg">${lu.length} picked</small></h2>
@@ -218,26 +230,36 @@ function lineupCard(c, vw) {
 function wireLineup(v, c) {
   const boxes = [...v.querySelectorAll("[data-lu]")];
   if (!boxes.length) return;
+  const cur = c.teams[c.club].lineup.slice();                      // cur[k]: who wears number k + 1 (null: nobody yet)
+  const show = () => { for (const el of v.querySelectorAll("[data-num]")) { const k = cur.indexOf(el.dataset.num); el.textContent = k >= 0 ? k + 1 : ""; } };
   for (const b of boxes) b.onchange = () => {
-    const ids = boxes.filter((x) => x.checked).map((x) => x.dataset.lu);
-    const msg = $("#co-lu-msg", v);
-    if (ids.length > 5) { b.checked = false; msg.textContent = "five at most: untick one first"; return; }
+    const pid = b.dataset.lu, msg = $("#co-lu-msg", v), n = cur.filter(Boolean).length;
+    if (b.checked) {
+      if (n >= 5) { b.checked = false; msg.textContent = "five at most: untick one first"; return; }
+      cur[cur.indexOf(null) >= 0 ? cur.indexOf(null) : cur.length] = pid;
+    } else cur[cur.indexOf(pid)] = null;
+    show();
+    const ids = cur.filter(Boolean);
     msg.textContent = ids.length === 5 ? "saved" : `${ids.length} picked: pick ${5 - ids.length} more`;
-    if (ids.length === 5) api("/api/game/coach", { action: "lineup", c, ids }).then((d) => { Object.assign(c, d.c); saveCo(d.c); }).catch((e) => { msg.textContent = e.message; });
+    if (ids.length === 5 && cur.length === 5) api("/api/game/coach", { action: "lineup", c, ids }).then((d) => {
+      Object.assign(c, d.c); saveCo(d.c);
+      const mine = $("#co-five-mine", v);
+      if (mine) { mine.innerHTML = fiveList(c, c.club); fillArt(mine); }
+    }).catch((e) => { msg.textContent = e.message; });
   };
 }
 
 // ---------- Squad ----------
 function squadTab(c, vw) {
   const cards = vw.squad.map((pid) => {
-    const pl = c.players[pid], p = vw.players[pid], starter = c.teams[c.club].lineup.includes(pid);
+    const pl = c.players[pid], p = vw.players[pid], starter = numOf(c, pid);
     const bids = c.bids.filter((b) => b.player === pid);
     const paid = pl.paid != null ? `<small>Signed for ${money(pl.paid)} · ${signed(pl.value - pl.paid)}</small>` : "";
-    const card = stickerCard({ name: pl.name, faceHtml: face(c, pid, 150), elo: money(pl.value), eloLabel: "VALUE", tag: `<span>${starter ? "Starter" : "Bench"}</span>`,
+    const card = stickerCard({ name: pl.name, faceHtml: face(c, pid, 150), elo: money(pl.value), eloLabel: "VALUE", tag: `<span>${starter ? "No. " + starter : "Bench"}</span>`,
       team: team(c.club), foot: `<span><small>Form</small><b>${p.form.toFixed(1)}</b></span><span><small>Goals</small><b>${pl.season.goals}</b></span><span><small>Apps</small><b>${pl.season.apps}</b></span>`,
       c1: team(c.club).colors[0], c2: team(c.club).colors[1], cls: "small co-card" });
     return `<div class="co-sq">${card}<div class="co-sq-info">${spark(pl.trend)}<div class="co-sq-line">${arrow(change(pl))}<small>wage ${money(pl.wage)} a season</small></div>${paid}
-      ${pl.unproven ? '<small class="co-tag">Unproven: little known about him yet</small>' : ""}
+      ${pl.unproven ? '<small class="co-tag">Unproven: little known about him yet</small>' : ""}${prefs.coachKinds ? `<small>${esc(KIND[pl.kind] || pl.kind)}</small>` : ""}
       ${bids.map((b) => `<div class="co-bid"><span>${Draw.logoTag(b.club, 22)}<b>${nameOf(b.club)}</b> offers <b>${money(b.amount)}</b></span>
         <span><button type="button" class="ks-btn2" data-decline="${esc(pid)}">No</button><button type="button" class="ks-go" data-sell="${esc(b.id)}" ${vw.squad.length > vw.squad_min ? "" : "disabled"}>Sell</button></span>
         ${vw.squad.length > vw.squad_min ? "" : `<small>You need ${vw.squad_min} players: sign a free agent first to sell him.</small>`}</div>`).join("")}
@@ -265,7 +287,7 @@ function marketTab(c, vw) {
   const btn = (r) => !r.pl.club ? `<button type="button" class="ks-btn2" data-sign="${esc(r.pid)}" ${full || c.sacked || c.retired ? "disabled" : ""}>Sign</button>`
     : `<button type="button" class="ks-btn2" data-bid="${esc(r.pid)}" ${vw.can_buy ? "" : 'disabled title="Bids only while the transfer window is open"'}>Bid</button>`;
   const t = wtable([{ t: "Player" }, { t: "Club" }, { t: "Form", w: 64, a: "c" }, { t: "G / A", w: 70, a: "r" }, { t: "Value", w: 96, a: "r" }, { t: "Trend", w: 80, a: "r" }, { t: "Price", w: 96, a: "r" }, { t: "", w: 76, a: "r" }],
-    shown.map((r) => ({ cells: [`<span class="co-who">${face(c, r.pid, 32)}<span><b>${esc(r.pl.name)}</b><small>${esc(KIND[r.pl.kind] || r.pl.kind)}${r.pl.unproven ? " · unproven" : ""}</small></span></span>`,
+    shown.map((r) => ({ cells: [`<span class="co-who">${face(c, r.pid, 32)}<span><b>${esc(r.pl.name)}</b><small>${esc(about(r.pl))}</small></span></span>`,
       r.pl.club ? `<span class="teamcell">${Draw.logoTag(r.pl.club, 20)}<span>${nameOf(r.pl.club)}<small class="co-div">${esc(vw.divisions[r.p.div] || "")}</small></span></span>` : '<span class="g-caption">Free agent</span>',
       formPill(r.p.form), `${r.pl.season.goals} / ${r.pl.season.assists}`, money(r.pl.value), arrow(change(r.pl)), r.pl.club ? money(r.p.ask) : "free", btn(r)] })));
   return `<section class="gp-card"><h2>Transfer market <small class="g-caption">${c.window ? (c.window === "mid" ? "window open until the next matchday" : "window open until the new season") : `window closed: it opens after matchday ${Math.floor(vw.rounds / 2)} and at the end of the season`}</small></h2>

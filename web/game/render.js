@@ -204,7 +204,8 @@ export function drawNets(ctx, m) {                                   // nets in 
     ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = "#f2f2f2"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#000"; ctx.stroke();
   }
 }
-const ME = "rgba(222,226,232,0.6)", ME_SOLID = "#dee2e8";        // the controlled player's ring and off-screen badge
+const ME = "rgba(222,226,232,0.6)", ME_SOLID = "#dee2e8";
+export const surname = (name) => { const w = String(name).trim().split(/\s+/); return w[w.length - 1] || ""; };        // the controlled player's ring and off-screen badge
 // local multiplayer (more than one person): every person's player has a translucent ring in that person's colour (P1 red, P2 blue)
 const multi = (m) => (m.humans || []).length > 1;
 export function drawPlayers(ctx, M, m, a, b, L, f) {
@@ -230,6 +231,7 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
     Draw.kit(ctx, x, y, r, "#" + kit.kit[0], "#" + kit.kit[1], kit.pattern);
     ctx.beginPath(); ctx.arc(x, y, r - 1, 0, 2 * Math.PI); ctx.lineWidth = 2.5; ctx.strokeStyle = fl & 2 && !(fl & 4) ? "#fff" : "#000"; ctx.stroke();
     text(ctx, String(pl.number), x - r, y + 5.5, "c", 2 * r, 14, "#fff", 5);
+    if (!M.hideNames && pl.name) text(ctx, surname(pl.name), x - 45, y + r + 11, "c", 90, 9.5, "rgba(255,255,255,0.92)", 3);   // who wears the number (L)
   });
   if (f.st === 1 && f.gs >= 0 && m.byUid[f.gs]) {             // celebration: pulsing rings and confetti around the scorer
     const sc = m.byUid[f.gs], i = sc.i, x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]);

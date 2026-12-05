@@ -32,7 +32,7 @@ export function match(p) {
   const v = mount('<div class="g-match"><canvas></canvas></div>');
   const cv = $("canvas", v);
   const M = G.match = { p, cv, ws: null, meta: null, frames: [], held: new Set(), pads: {}, sentIn: [], paused: false, speed: 1, result: null, error: "", stopped: false,
-    cam: null, parts: [], mes: [], goal: null, lastStep: 0, partAcc: 0, raf: 0, ended: false, hideCalls: prefs.calls === false };
+    cam: null, parts: [], mes: [], goal: null, lastStep: 0, partAcc: 0, raf: 0, ended: false, hideCalls: prefs.calls === false, hideNames: prefs.names === false };
   M.ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/match");
   M.ws.onopen = () => M.ws.send(JSON.stringify({ setup: p.setup, puzzle: p.puzzle ?? null }));
   M.ws.onmessage = (e) => {
@@ -96,11 +96,13 @@ export function onKey(M, e, down) {
   else if (c === "KeyQ") { const h = humanOf(M, devOfEvent(e)); if (h >= 0) wsSend(M, M.p.devices ? { switch: 1, h } : { switch: 1 }); }
   else if (c === "KeyN") { Sound.unlock(); M.toast = { text: Sound.toggle() ? "Sound on" : "Sound off", at: performance.now() }; }
   else if (c === "KeyC" && !e.metaKey && !e.ctrlKey) act(M, "calls");
+  else if (c === "KeyL" && !e.metaKey && !e.ctrlKey) act(M, "names");
 }
 // what a key or a card button does: pause / resume, restart (same teams, new seed), quit, the report after the final whistle
 export function act(M, a) {
   if (a === "pause") { M.paused = !M.paused; wsSend(M, { pause: M.paused }); Sound.pause(M.paused); }
   else if (a === "calls") { M.hideCalls = !M.hideCalls; prefs.calls = !M.hideCalls; savePrefs(); M.ovKind = null; M.toast = { text: M.hideCalls ? "Calls hidden" : "Calls shown", at: performance.now() }; }
+  else if (a === "names") { M.hideNames = !M.hideNames; prefs.names = !M.hideNames; savePrefs(); M.ovKind = null; M.toast = { text: M.hideNames ? "Names hidden" : "Names shown", at: performance.now() }; }
   else if (a === "restart") { const p = { ...M.p, setup: { ...M.p.setup, seed: Math.floor(Math.random() * 2147483647) } }; G.pending = null; stopMatch(); G.pending = p; match(p); }
   else if (a === "quit") { const q = M.p.quit; G.pending = null; stopMatch(); q(); }
   else if (a === "report" && M.result) { const res = M.result, done = M.p.done; G.pending = null; stopMatch(); done(res); }
@@ -128,8 +130,11 @@ export function syncOverlay(M, f) {
     <div class="mo-sc small">${esc(m.teams[0].name)} <b>${f.sc[0]} – ${f.sc[1]}</b> ${esc(m.teams[1].name)}</div>
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
       ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button>
-      <button type="button" class="ks-btn2" data-act="calls">${M.hideCalls ? "Show" : "Hide"} the calls ${k("C")}</button></div>
-    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("1")} ${k("2")} ${k("3")} ${k("4")} call: on ball / free / running / cover (again: drop it)</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
+      <button type="button" class="ks-btn2" data-act="calls">${M.hideCalls ? "Show" : "Hide"} the calls ${k("C")}</button>
+      <button type="button" class="ks-btn2" data-act="names">${M.hideNames ? "Show" : "Hide"} the names ${k("L")}</button></div>
+    <div class="mo-roster">${[0, 1].map((t) => `<div><b><em style="background:#${m.teams[t].kit[0]}"></em>${esc(m.teams[t].name)}</b>${m.players.filter((p) => p.team === t).sort((x, y) => x.number - y.number)
+      .map((p) => `<span><i>${p.number}</i>${esc(p.name)}</span>`).join("")}</div>`).join("")}</div>
+    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("1")} ${k("2")} ${k("3")} ${k("4")} call: on ball / free / running / cover (again: drop it)</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("L")} names</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
     ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("Right stick")} call: ↓ on ball, ↑ free, → running, ← cover</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
     <div class="mo-keys"><span>Paused:</span><span>${k("A")} resume</span>${M.p.session ? "" : `<span>${k("Y")} restart</span>`}<span>${k("⧉")} quit</span></div>` : ""}${who}</div>`;
   else {
