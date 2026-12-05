@@ -16,6 +16,14 @@
        record    {"index", "result"}: stores your live match
        simulate  plays the rest of the matchday (your division by the match core, the others from Elo; your match too if unplayed)
        accept    {"club"} / decline: the transfer window's offers;  next_season;  retire;  view
+  POST /api/game/coach            {"action": ..., "c": career?, ...} -> {"c": career, "view": {...}} (soccer/game/coach.py: Become a Coach)
+       new       {"coach": {"name", "face"}, "minutes", "pitch"}: made-up clubs, every player in one squad only (the rest free agents),
+                 priors from the players' match metrics (api.performance_priors, never Elo)
+       fixture   -> {"setup", "index"}: your next match, to watch live (nobody controls anybody)
+       record    {"index", "result"}: stores your watched match
+       simulate  plays the rest of the matchday by the match core, every division (your match too if unplayed)
+       lineup    {"ids"}: your starting 5;  bid {"player", "amount", "swap"?};  sign {"player"};  release {"player"}
+       sell      {"bid"}: accept a club's bid for your player;  decline {"player"?};  job {"club"}: after a sacking;  next_season;  retire;  view
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   GET  /api/game/player_metrics?id=P[&size=N]   how a player plays: its match metrics per 90 s with percentiles (elo/metrics.py)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
@@ -26,6 +34,7 @@ import random
 from elo import BASE
 from web.backend import api
 from soccer.game import career as cr
+from soccer.game import coach as co
 from soccer.game import tournament as tn
 
 
@@ -214,6 +223,79 @@ def career(b):
     return {"c": c, "view": career_view(c)}
 
 
+def coach_view(c):
+    v = co.view(c)
+    v["temp"] = {i: api.temp_team_info(d) for i, d in c["teams"].items()}
+    return v
+
+
+def new_coach(b):
+    you = b.get("coach") or {}
+    if not str(you.get("name", "")).strip():
+        raise BadRequest("your coach needs a name")
+    minutes = max(1, min(5, int(b.get("minutes", 2))))
+    pool = api.player_pool(co.SIZE)
+    per = co.per_division(len(pool))
+    seed = random.randrange(1 << 30)
+    clubs = api.random_teams(per * len(co.DIVISIONS), co.SIZE, random.Random(seed), deal=True)
+    used = {p for d in clubs for p in d["lineup"]}
+    free = [p for p in pool if p not in used]
+    db = api.players()
+    info = {p: {"name": db[p].name, "kind": db[p].kind} for p in pool}
+    return co.create(you, clubs, free, info, api.performance_priors(pool), seed, str(b.get("pitch", "arena")), 60.0 * minutes)
+
+
+def coach(b):
+    action = b.get("action")
+    if action == "new":
+        c = new_coach(b)
+        return {"c": c, "view": coach_view(c)}
+    c = b.get("c")
+    if not isinstance(c, dict) or not c.get("rounds") or "squads" not in c:
+        raise BadRequest("no coach career")
+    c["last"] = None
+    if action == "fixture":
+        i = co.my_fixture(c)
+        if i is None:
+            raise BadRequest("no match to play")
+        return {"setup": co.setup_for(c, i), "index": i}
+    if action == "record":
+        i, res = b.get("index"), b.get("result")
+        if i is None or not isinstance(res, dict) or cr.current_round(c)["fixtures"][int(i)]["played"]:
+            raise BadRequest("nothing to record")
+        co.record(c, int(i), dict(res, live=True))
+        co.finish_round(c)
+    elif action == "simulate":
+        if c["sacked"] or c["retired"] or c["season_over"]:
+            raise BadRequest("no matchday to play")
+        idx = cr.pending(c)
+        for i, res in zip(idx, api.simulate([co.setup_for(c, i) for i in idx])):
+            co.record(c, i, res)
+        co.finish_round(c)
+    elif action == "lineup":
+        co.set_lineup(c, b.get("ids") or [])
+    elif action == "bid":
+        swap = b.get("swap") or None
+        co.bid(c, str(b.get("player", "")), int(b.get("amount", 0)), str(swap) if swap else None)
+    elif action == "sign":
+        co.sign_free(c, str(b.get("player", "")))
+    elif action == "release":
+        co.release(c, str(b.get("player", "")))
+    elif action == "sell":
+        co.accept_bid(c, str(b.get("bid", "")))
+    elif action == "decline":
+        co.decline_bids(c, b.get("player"))
+    elif action == "job":
+        co.accept_job(c, str(b.get("club", "")))
+    elif action == "next_season":
+        co.next_season(c)
+    elif action == "retire":
+        co.retire(c)
+    elif action != "view":
+        raise BadRequest("unknown action %r" % action)
+    return {"c": c, "view": coach_view(c)}
+
+
 def handle(method, path, body, query=None):
     """(status, JSON-able answer) for /api/game/<...>."""
     try:
@@ -232,6 +314,8 @@ def handle(method, path, body, query=None):
             return 200, tournament(body or {})
         if method == "POST" and path == "/api/game/career":
             return 200, career(body or {})
+        if method == "POST" and path == "/api/game/coach":
+            return 200, coach(body or {})
         if method == "POST" and path == "/api/game/team":
             b = body or {}
             if b.get("action") == "save":

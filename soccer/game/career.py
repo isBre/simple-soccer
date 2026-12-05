@@ -59,8 +59,8 @@ def _round_robin(ids):
     return out
 
 
-def _season_rounds(c):
-    """14 matchdays: every division's double round robin, the second half mirrored."""
+def season_rounds(c):
+    """Every division's double round robin (8 per division: 14 matchdays), the second half mirrored. Also Become a Coach's."""
     per_div = []
     for d, ids in enumerate(c["divisions"]):
         order = list(ids)
@@ -90,7 +90,7 @@ def create(you, team_elos, seed, pitch="arena", duration=120.0):
          "me": _blank_stats(), "log": [], "history": [], "trophies": [], "scorers": {}, "ends": None}
     bottom = c["divisions"][-1][-3:]
     c["club"] = bottom[_rng(c, "club").randrange(len(bottom))]
-    c["rounds"] = _season_rounds(c)
+    c["rounds"] = season_rounds(c)
     return c
 
 
@@ -163,13 +163,13 @@ def _add(row, gf, ga):
         row["l"] += 1
 
 
-def title(points):
-    """(title, points of the next title or None)"""
-    cur, nxt = TITLES[0][1], None
-    for k, (p, name) in enumerate(TITLES):
+def title(points, titles=TITLES):
+    """(title, points of the next title or None) on a ladder of (points, title) (Become a Coach has its own)"""
+    cur, nxt = titles[0][1], None
+    for k, (p, name) in enumerate(titles):
         if points >= p:
             cur = name
-            nxt = TITLES[k + 1][0] if k + 1 < len(TITLES) else None
+            nxt = titles[k + 1][0] if k + 1 < len(titles) else None
     return cur, nxt
 
 
@@ -221,8 +221,9 @@ def quick_result(c, f, k):
             "players": [], "quick": True}
 
 
-def record(c, i, res):
-    """Stores the result of fixture i of the current matchday (a match result of the core, or quick_result)."""
+def store_result(c, i, res):
+    """Fixture i of the current matchday gets its score and goals, the division's scorers its players' goals and assists
+    (Become a Legend and Become a Coach). Returns the fixture."""
     f = current_round(c)["fixtures"][i]
     if f["played"]:
         raise ValueError("this match is already played")
@@ -230,13 +231,19 @@ def record(c, i, res):
     f["hg"], f["ag"] = int(res["scores"][0]), int(res["scores"][1])
     f["goals"] = [{"clock": e["clock"], "team": e["team"], "scorer": e.get("scorer_name", ""), "own": e.get("own", False)}
                   for e in res.get("events", [])]
-    for p in res.get("players", []):                         # the scorers of the divisions whose matches were played (yours)
+    for p in res.get("players", []):                         # the scorers of the divisions whose matches were played
         team = res["teams"][int(p["team"])]
         key = YOU if p["id"] == YOU else team + "/" + p["id"]
         row = c["scorers"].setdefault(str(f["div"]), {}).setdefault(key, {"name": p["name"], "team": team, "goals": 0, "assists": 0})
         row["team"] = team
         row["goals"] += int(p.get("goals", 0))
         row["assists"] += int(p.get("assists", 0))
+    return f
+
+
+def record(c, i, res):
+    """Stores the result of fixture i of the current matchday (a match result of the core, or quick_result)."""
+    f = store_result(c, i, res)
     if c["club"] in (f["home"], f["away"]):
         side = 0 if f["home"] == c["club"] else 1
         gf, ga = (f["hg"], f["ag"]) if side == 0 else (f["ag"], f["hg"])
@@ -273,9 +280,9 @@ def finish_round(c):
     return end_season(c)
 
 
-def end_season(c):
-    """Champions, promotion and relegation (for next season), your awards and the season's line in your history."""
-    div = division_of(c, c["club"])
+def promote_relegate(c):
+    """(the final tables, next season's divisions, {team: "promoted" | "relegated"}): the top UP of a division go up, the bottom UP
+    down (Become a Legend and Become a Coach)."""
     tables = [standings(c, d) for d in range(len(c["divisions"]))]
     new = [list(ids) for ids in c["divisions"]]
     moved = {}
@@ -289,6 +296,13 @@ def end_season(c):
             new[d - 1].remove(x)
             new[d].append(x)
             moved[x] = "relegated"
+    return tables, new, moved
+
+
+def end_season(c):
+    """Champions, promotion and relegation (for next season), your awards and the season's line in your history."""
+    div = division_of(c, c["club"])
+    tables, new, moved = promote_relegate(c)
     pos = next(k for k, r in enumerate(tables[div]) if r["id"] == c["club"]) + 1
     me = c["me"]
     avg = round(me["rating_sum"] / me["apps"], 2) if me["apps"] else 0.0
@@ -332,11 +346,17 @@ def make_offers(c, window):
     me = c["me"]
     avg = me["rating_sum"] / me["apps"] if me["apps"] else 6.0
     n = 3 if avg >= 7.2 else 2 if avg >= 6.8 else 1 if avg >= 6.4 or (window == "end" and c["contract"] <= 0) else 0
-    reach = len(divs) - 1 - min(len(divs) - 1, int(c["rep"] // 25))   # 0-24: the bottom division ... 75+: the top one
-    pool = [(d, t) for d in range(len(divs)) if reach - 1 <= d <= reach + 1 for t in divs[d] if t != c["club"]]
-    # mostly clubs of the division you reach, now and then one a level above or below
+    return [{"club": t, "div": d, "seasons": rng.choice([1, 2, 2, 3])} for d, t in reach_pool(divs, c["rep"], c["club"], rng)[:n]]
+
+
+def reach_pool(divs, rep, exclude, rng):
+    """[(division, club)] that a reputation of 0-100 reaches (0-24: the bottom division ... 75+: the top one), mostly clubs of that
+    division, now and then one a level above or below, in a random order; never `exclude` (Become a Legend's offers, Become a
+    Coach's jobs)."""
+    reach = len(divs) - 1 - min(len(divs) - 1, int(rep // 25))
+    pool = [(d, t) for d in range(len(divs)) if reach - 1 <= d <= reach + 1 for t in divs[d] if t != exclude]
     pool.sort(key=lambda x: abs(x[0] - reach) + 1.2 * rng.random())
-    return [{"club": t, "div": d, "seasons": rng.choice([1, 2, 2, 3])} for d, t in pool[:n]]
+    return pool
 
 
 def accept(c, club):
@@ -368,7 +388,7 @@ def next_season(c):
     if c["contract"] <= 0:
         c["contract"] = 2
     c["me"], c["log"], c["scorers"], c["ends"] = _blank_stats(), [], {}, None
-    c["rounds"] = _season_rounds(c)
+    c["rounds"] = season_rounds(c)
     return c
 
 

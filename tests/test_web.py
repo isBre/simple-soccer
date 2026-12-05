@@ -25,6 +25,9 @@
              tournament (draft, then two legs): its made-up teams play a match and come back in the view
   career     Become a Legend (/api/game/career): new -> your match (you are in it under your name) -> record -> the rest of the
              matchday -> view; a career of random teams: 32 made-up teams, your match is set up from their dicts
+  coach      Become a Coach (/api/game/coach): new (every player in one squad only) -> your starting 5 -> the match you watch has
+             them -> record -> the rest of the matchday by the match core -> every player who played has a rating and a new value;
+             a bid outside the transfer window is refused
   my team    a team built in the game (/api/game/team): saved in My Teams (a temporary folder here), plays 3v3 without its 5v5-only net
              and 5v5 with it, refused when a player is unknown, when it would edit a team of data/teams or from another origin; deleted
 
@@ -417,6 +420,25 @@ def main():
         results.append(check("random career", len(d["c"]["teams"]) == 32 and len(d["view"]["temp"]) == 32 and isinstance(fx["setup"]["home"], dict)
                              and any(p["id"] == "you" and p["name"] == "Ada Pitch" for p in res["players"]),
                              "%s in the %s" % (d["c"]["teams"][d["c"]["club"]]["name"], d["view"]["division_name"])))
+        # Become a Coach: unique squads, your five in your match, a whole matchday by the match core, values from the ratings
+        d = post(port, "/api/game/coach", {"action": "new", "coach": {"name": "Ada Bench"}, "minutes": 1})
+        c = d["c"]
+        squads = [p for sq in c["squads"].values() for p in sq]
+        five = list(reversed(c["squads"][c["club"]]))[:5]
+        d = post(port, "/api/game/coach", {"action": "lineup", "c": c, "ids": five})
+        fx = post(port, "/api/game/coach", {"action": "fixture", "c": d["c"]})
+        side = 0 if fx["setup"]["home"]["id"] == d["c"]["club"] else 1
+        res = api.play({**fx["setup"], "duration": 15.0})
+        d = post(port, "/api/game/coach", {"action": "record", "c": d["c"], "index": fx["index"], "result": res})
+        d = post(port, "/api/game/coach", {"action": "simulate", "c": d["c"]})
+        c = d["c"]
+        rated = [p for p in c["players"].values() if p["r"]]
+        other = next(p for t, sq in c["squads"].items() if t != c["club"] for p in sq)
+        closed = post_status(port, "/api/game/coach", {"action": "bid", "c": c, "player": other, "amount": 1})
+        results.append(check("coach", len(squads) == len(set(squads)) and (fx["setup"]["home"], fx["setup"]["away"])[side]["lineup"] == five
+                             and c["round_index"] == 1 and len(rated) == 10 * sum(len(x) for x in c["divisions"]) // 2
+                             and all(len(p["trend"]) == 2 for p in c["players"].values()) and closed[0] == 400 and len(d["view"]["temp"]) == len(c["teams"]),
+                             "%d clubs, %d free agents, %s %s" % (len(c["teams"]), len(c["free"]), c["log"][0]["gf"], c["log"][0]["ga"])))
         # a mixed tournament: "all" draws its teams from every league
         d = post(port, "/api/game/tournament", {"action": "new", "league": "all", "user": "aurora", "count": len(cat["teams"]), "format": 0,
                                                 "pitch": "arena", "size": 5, "duration": 60})

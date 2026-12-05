@@ -1,10 +1,11 @@
 // The Game area: Simple Soccer in the browser. The pages (main menu, quick match, teams and players,
-// tournaments, Become a Legend, match report) are drawn here and the match itself is played by the Python match core on the server: web/backend/session.py streams
+// tournaments, Become a Legend, Become a Coach, match report) are drawn here and the match itself is played by the Python match core on the server: web/backend/session.py streams
 // every tick over a WebSocket, this page draws it and sends the keyboard (or a controller, game/pad.js) back. Local multiplayer:
 // the quick match shows who plays where (game/seats.js: a chip per keyboard and controller); each device then moves its own person.
 // Routes: #/game · #/game/quick · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /size/<size>]
 //         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
-//         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend) · #/game/match · #/game/report
+//         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
+//         · #/game/coach[/new] (Become a Coach) · #/game/match · #/game/report
 //         · #/game/sounds (every sound and song on its own button; not linked)
 // Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab; menu clicks, the two sound
 // buttons in the top bar and the M (music) / N (all sound) keys are set up at the bottom of this file. In a match, C shows / hides
@@ -14,6 +15,7 @@
 // This entry module routes #/game/... to them and exposes window.Game for the Lab's router (web/lab/app.js waits for "game-ready").
 import { $, G, catalog, esc, header, mount, overlay } from "./game/core.js";
 import { match, prepareMeta, stopMatch } from "./game/match.js";
+import { coachHub, coachNew } from "./game/coach.js";
 import { legendHub, legendNew } from "./game/legend.js";
 import { menu } from "./game/menu.js";
 import { padStep } from "./game/pad.js";   // Xbox / standard controller: polled and turned into the same keys
@@ -52,6 +54,8 @@ async function show(parts) {
   if (a === "tournament") return tourHub();
   if (a === "legend" && b === "new") return legendNew();
   if (a === "legend") return legendHub();
+  if (a === "coach" && b === "new") return coachNew();
+  if (a === "coach") return coachHub();
   if (a === "match" && G.pending) return match(G.pending);
   if (a === "report" && G.report) return report(G.report.result, G.report.cont);
   if (a === "match" || a === "report") { history.replaceState(null, "", "#/game"); }

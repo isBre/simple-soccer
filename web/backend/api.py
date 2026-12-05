@@ -480,13 +480,20 @@ def _color_dist(a, b):
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(ra, rb)))
 
 
-def random_teams(n, size, rng=None, taken=()):
+def player_pool(size):
+    """The ids of every player who can play `size` (not hidden)."""
+    return sorted(p.id for p in players().values() if not p.hidden and p.can_play(size))
+
+
+def random_teams(n, size, rng=None, taken=(), deal=False):
     """n temporary teams (the dict of a data/teams file, id tmp_<k>): a made-up name, colours, kit and crest, and five different
-    random players who can play `size` (rule-based and nets mixed). `taken`: team dicts already made (names are not repeated)."""
+    random players who can play `size` (rule-based and nets mixed). `taken`: team dicts already made (names are not repeated).
+    deal=True (Become a Coach): no player is in two of the teams (the pool must hold 5 per team)."""
     rng = rng or random.Random()
-    pool = sorted(p.id for p in players().values() if not p.hidden and p.can_play(size))
-    if len(pool) < LINEUP:
-        raise ValueError("not enough players for %dv%d" % (size, size))
+    pool = player_pool(size)
+    if len(pool) < LINEUP * (n if deal else 1):
+        raise ValueError("not enough players for %d teams of %dv%d" % (n if deal else 1, size, size))
+    deck = rng.sample(pool, len(pool)) if deal else None
     names = {d["name"] for d in taken}
     ids = {d["id"] for d in taken}
     out = []
@@ -505,10 +512,40 @@ def random_teams(n, size, rng=None, taken=()):
         d = {"id": "tmp_%d" % k, "name": name, "short": noun[:3].upper(), "colors": {"primary": c1, "secondary": c2},
              "kit": rng.choice(KITS), "logo": {"shape": rng.choice(CREST["shape"]), "pattern": rng.choice(CREST["pattern"]),
                                                "symbol": rng.choice(CREST["symbol"]), "c1": c1, "c2": c2, "c3": c3},
-             "lineup": rng.sample(pool, LINEUP), "league": RANDOM_LEAGUE}
+             "lineup": [deck.pop() for _ in range(LINEUP)] if deal else rng.sample(pool, LINEUP), "league": RANDOM_LEAGUE}
         names.add(name)
         ids.add(d["id"])
         out.append(d)
+    return out
+
+
+# what a player's measured play says before a coach career has seen him (Become a Coach's prior): the percentiles of his match
+# metrics among the players of 5v5 (elo/metrics.py), the better of attacking and defending output, as a match rating 5.6-7.2
+PRIOR_ATTACK = ("goals", "xg", "assists", "xa", "key_passes", "shots_on_target")
+PRIOR_DEFEND = ("interceptions", "recoveries", "blocks", "saves", "goals_prevented")
+PRIOR_LOW, PRIOR_SPAN = 5.6, 1.6
+
+
+def performance_priors(ids, size=5):
+    """{player id: prior match rating, or None when the player has no traced matches at that size (unproven)}. Built from how he
+    played (match metrics), never from his Elo. All None when the ratings database cannot be read."""
+    out = {pid: None for pid in ids}
+    try:
+        from elo import metrics
+        prof = metrics.profiles(size)["players"]
+    except Exception as e:                                   # no database yet: every player is unproven
+        print("game: match metrics unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
+        return out
+    for pid in ids:
+        p = prof.get("player:" + pid)
+        if not p or not p.get("pct"):
+            continue
+        pct = p["pct"]
+
+        def avg(keys):
+            vals = [pct[k] for k in keys if k in pct]
+            return sum(vals) / len(vals) / 100.0 if vals else 0.0
+        out[pid] = round(PRIOR_LOW + PRIOR_SPAN * max(avg(PRIOR_ATTACK), avg(PRIOR_DEFEND)), 2)
     return out
 
 

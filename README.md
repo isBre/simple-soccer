@@ -73,6 +73,12 @@ controller: LT / RT and the right stick), Enter kicks off.
 - **Become a Legend**: a career of one player you make (name, face, role) and play yourself in your club's line-up: four divisions
   of eight (the league teams, or 32 random teams made up for the career), home-and-away seasons, promotion and relegation, match
   ratings, reputation, transfer offers and a legend ladder.
+- **Become a Coach**: run a club from the bench: pick the starting five, watch the match or simulate it, and build the squad with a
+  budget. Four divisions of made-up clubs where every player plays for one club only (6 or 8 clubs a division, as many as the
+  players fill; the rest are free agents). A player's **price comes from his performances**, never his Elo: his recent match
+  ratings, how much is known about him (his measured match metrics before the first match) and the level he earned them at. Bid in
+  the transfer windows (one raise per player, part-exchange allowed), sign free agents any time, sell to clubs that bid for your
+  in-form players; TV money, prizes and wages; a board with a target every season that can sack you; a coaching ladder.
 - **Teams, Players**: every player with a face and a sticker card (Elo, style tags, how it plays and was made, its training run),
   and the player ranking of each team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on

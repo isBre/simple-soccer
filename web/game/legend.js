@@ -4,23 +4,20 @@
 // tabs: Match day (play your match or let the AI play it; the rest of the matchday is simulated), Table (your division: the top 2 go
 // up, the bottom 2 down), Divisions, Career (seasons, trophies, the legend ladder), Transfers (the offers of an open window).
 // The career is kept in this browser (localStorage "soccer.career"), like a tournament.
-import { $, G, RAT, api, esc, fillArt, go, mount, overlay, prefs, savePrefs, shell, table, teamCell } from "./core.js";
+import { $, G, api, esc, fillArt, go, mount, prefs, savePrefs, shell, table } from "./core.js";
 import { play } from "./match.js";
 import { seg } from "./quick.js";
 import { showReport } from "./report.js";
 import { withTemp } from "./tournament.js";
 import { stickerCard, tilt } from "./players.js";
+import { actor, champions, divisionsGrid, facePicker, fixtureLine, nameOf, ordinal, randomFace, ratingPill, standings, stat, store, team, zoneCaption } from "./season.js";
 
-const SAVE = "soccer.career";
-export const loadC = () => { try { return JSON.parse(localStorage.getItem(SAVE) || "null"); } catch (e) { return null; } };
-const saveC = (c) => { try { localStorage.setItem(SAVE, JSON.stringify(c)); } catch (e) {} };
+const { load: loadC, save: saveC } = store("soccer.career");
+export { loadC };
 const ROLES = [["fwd", "Forward"], ["mid", "Midfielder"], ["def", "Defender"]];
-const MINUTES = [1, 2, 3, 5];
+export const MINUTES = [1, 2, 3, 5];
 const TABS = ["Match day", "Table", "Divisions", "Career", "Transfers"];
 const st = { tab: 0 };
-const team = (id) => G.byId[id] || { id, name: id, colors: ["888888", "ffffff"], logo: {}, kit: "solid" };
-const nameOf = (id) => esc(team(id).name);
-const ratingPill = (r) => `<span class="lg-rt" style="--rc:${RAT(r)}">${r.toFixed(1)}</span>`;
 
 // your face: the traits you picked, the shirt of your club
 export const youSpec = (you, club) => Draw.faceSpec("you:" + you.name, club ? { c1: club.colors[0], c2: club.colors[1], pattern: club.kit } : { c1: "ffd54a", c2: "1d1d1f" }, you.face || {});
@@ -33,14 +30,9 @@ function youCard(c, vw, cls = "") {
 }
 
 // ---------- a new career: name, face, role, match length ----------
-const TRAITS = [["skin", "Skin", () => Draw.SKINS], ["hair", "Hair", () => Draw.FACE.hair], ["hairCol", "Hair colour", () => Draw.HAIRS],
-  ["beard", "Beard", () => ["none", "stubble", "full", "moustache", "goatee"]], ["eyes", "Eyes", () => Draw.FACE.eyes], ["mouth", "Mouth", () => Draw.FACE.mouth],
-  ["brows", "Brows", () => Draw.FACE.brows]];
-const TRAIT_KEYS = ["skin", "hair", "hairCol", "eyes", "mouth", "beard", "brows", "band", "bg", "freckles"];
-const pickTraits = (spec) => Object.fromEntries(TRAIT_KEYS.map((k) => [k, spec[k]]));
 export function legendNew() {
   const s = { name: prefs.legendName || "", role: prefs.legendRole || "fwd", minutes: MINUTES.includes(prefs.legendMinutes) ? prefs.legendMinutes : 2,
-    face: pickTraits(Draw.faceSpec("face:" + Math.random())), random: !!prefs.legendRandom };
+    face: randomFace(), random: !!prefs.legendRandom };
   const v = mount(shell(`<div class="lg-new">
       <div class="lg-new-card" id="ln-card"></div>
       <section class="gp-card lg-new-form"><div class="gp-pill">Become a Legend</div><h1 class="gt-name">Your player</h1>
@@ -57,15 +49,8 @@ export function legendNew() {
       tag: `<span>${esc(ROLES.find((r) => r[0] === s.role)[1])}</span>`, team: null, foot: '<span><small>Title</small><b>Rookie</b></span><span><small>Division</small><b>Fourth</b></span>', c1: spec.c1, c2: spec.c2 });
     fillArt($("#ln-card", v)); tilt($("#ln-card .pc", v));
   };
-  const traits = () => {
-    $("#ln-traits", v).innerHTML = TRAITS.map(([k, label]) => `<div class="lg-trait"><span>${label}</span><button type="button" data-k="${k}" data-d="-1" aria-label="${label}: previous">‹</button><button type="button" data-k="${k}" data-d="1" aria-label="${label}: next">›</button></div>`).join("");
-    for (const b of v.querySelectorAll("#ln-traits button")) b.onclick = () => {
-      const [, , list] = TRAITS.find((t) => t[0] === b.dataset.k), l = list(), k = l.indexOf(s.face[b.dataset.k]);
-      s.face[b.dataset.k] = l[((k < 0 ? 0 : k) + Number(b.dataset.d) + l.length) % l.length]; card();
-    };
-  };
   $("#ln-name", v).oninput = (e) => { s.name = e.target.value; prefs.legendName = s.name; savePrefs(); card(); };
-  $("#ln-roll", v).onclick = () => { s.face = pickTraits(Draw.faceSpec("face:" + Math.random())); card(); };
+  $("#ln-roll", v).onclick = () => { s.face = randomFace(); card(); };
   const segs = $("#ln-segs", v);
   segs.append(seg("Role", ROLES.map((r) => r[1]), Math.max(0, ROLES.findIndex((r) => r[0] === s.role)), (i) => { s.role = ROLES[i][0]; prefs.legendRole = s.role; savePrefs(); card(); }).el,
     seg("Match length (minutes)", MINUTES.map(String), MINUTES.indexOf(s.minutes), (i) => { s.minutes = MINUTES[i]; prefs.legendMinutes = s.minutes; savePrefs(); }).el,
@@ -88,7 +73,7 @@ export function legendNew() {
   }
   $("#ln-go", v).onclick = start;
   $("#ln-name", v).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });   // inputs keep their keys (web/game.js)
-  traits(); card();
+  facePicker($("#ln-traits", v), s, card); card();
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const inField = document.activeElement?.tagName === "INPUT";
@@ -107,19 +92,7 @@ export async function legendHub() {
   render(d.c, d.view);
   if (!d.c.season_over && !d.c.retired && d.view.my_fixture === null && d.view.pending > 0) act(d.c, "simulate", "Playing the rest of the matchday…");
 }
-async function act(c, action, wait = "", extra = {}) {
-  if (G.busy) return;
-  G.busy = true;
-  const o = wait ? overlay(`<div>${esc(wait)}</div><div class="bar2"><i></i></div>`) : null;
-  try {
-    const d = await api("/api/game/career", { action, c, ...extra });
-    saveC(d.c); o?.remove();
-    if (location.hash.startsWith("#/game/legend")) render(d.c, d.view);
-  } catch (e) {
-    if (o) { o.innerHTML = `<div>That did not work:<br><span style="font-size:18px">${esc(e.message)}</span></div><button class="g-btn primary">Close</button>`; $(".g-btn", o).onclick = () => o.remove(); }
-    else alert(e.message);
-  } finally { G.busy = false; }
-}
+const act = actor("/api/game/career", saveC, "#/game/legend", (c, vw) => render(c, vw));
 async function playMine(c) {
   if (G.busy) return;
   let fx;
@@ -164,12 +137,6 @@ function render(c, vw) {
   };
 }
 
-function fixtureLine(c, f) {
-  const mine = f.home === c.club || f.away === c.club;
-  const sc = f.played ? `${f.hg} – ${f.ag}` : '<span class="vs">vs</span>';
-  return `<div class="gf${mine ? " mine" : ""}"><span class="h">${mine && f.home === c.club ? '<span class="you-pill">You</span>' : ""}${nameOf(f.home)}</span>${Draw.logoTag(f.home, 28)}
-    <span class="sc">${sc}</span>${Draw.logoTag(f.away, 28)}<span class="a">${nameOf(f.away)}${mine && f.away === c.club ? '<span class="you-pill">You</span>' : ""}</span></div>`;
-}
 const offersBanner = (c) => (c.offers.length ? `<button type="button" class="lg-banner" id="lg-offers"><b>Transfer window open</b><span>${c.offers.length} club${c.offers.length > 1 ? "s want" : " wants"} you: see the offers ›</span></button>` : "");
 function matchDay(c, vw) {
   if (c.retired) {
@@ -185,7 +152,7 @@ function matchDay(c, vw) {
       <p class="lg-big">${esc(team(h.club).name)} finished <b>${ordinal(e.pos)}</b> in the ${esc(vw.divisions[e.div])}. ${moved}</p>
       <div class="lg-stats">${stat("Apps", h.apps)}${stat("Goals", h.goals)}${stat("Assists", h.assists)}${stat("Avg rating", h.avg ? h.avg.toFixed(2) : "–")}</div>
       ${h.awards?.length ? `<div class="lg-awards">${h.awards.map((a) => `<span>🏆 ${esc(a)}</span>`).join("")}</div>` : ""}
-      <h2>Champions</h2><div class="lg-champs">${(e.champions || []).map((id, d) => `<div>${Draw.logoTag(id, 30)}<span><small>${esc(vw.divisions[d])}</small>${nameOf(id)}</span></div>`).join("")}</div>
+      <h2>Champions</h2>${champions(e.champions, vw)}
       <div class="gh-acts"><button type="button" class="ks-btn2" id="lg-retire">Retire</button><button type="button" class="ks-go" id="lg-next">Start season ${c.season + 1}</button></div></section>`;
   }
   const r = c.rounds[c.round_index], i = vw.my_fixture;
@@ -198,33 +165,17 @@ function matchDay(c, vw) {
         : vw.pending ? '<button type="button" class="ks-go" id="lg-sim">Play the rest of the matchday</button>' : ""}</section>` : "";
   return `${offersBanner(c)}${big}
     ${form ? `<section class="gp-card"><h2>Your form</h2><div class="lg-form">${form}</div></section>` : ""}
-    <section class="gp-card"><h2>${esc(vw.division_name)} · ${esc(r.name)}</h2><div class="gf-list">${r.fixtures.filter((f) => f.div === vw.division).map((f) => fixtureLine(c, f)).join("")}</div></section>`;
-}
-const stat = (label, val) => `<div><b>${val}</b><small>${esc(label)}</small></div>`;
-const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
-function standings(c, vw, d, compact = false) {
-  const rows = vw.tables[d], last = vw.tables.length - 1;
-  const cols = compact ? [{ t: "#", w: 34 }, { t: "Team" }, { t: "P", w: 40, a: "r" }, { t: "GD", w: 48, a: "r" }, { t: "Pts", w: 52, a: "r" }]
-    : [{ t: "#", w: 40 }, { t: "Team" }, { t: "P", w: 48, a: "r" }, { t: "W", w: 48, a: "r" }, { t: "D", w: 48, a: "r" }, { t: "L", w: 48, a: "r" },
-      { t: "GF", w: 52, a: "r" }, { t: "GA", w: 52, a: "r" }, { t: "GD", w: 56, a: "r" }, { t: "Pts", w: 60, a: "r" }];
-  return table(cols, rows.map((r, k) => {
-    const mine = r.id === c.club, gd = { text: r.gd > 0 ? "+" + r.gd : r.gd, color: r.gd > 0 ? "var(--g-good)" : r.gd < 0 ? "var(--g-bad)" : "var(--g-muted)" };
-    const cells = compact ? [{ text: k + 1, color: "var(--g-muted)" }, teamCell(team(r.id), team(r.id).name, "", 22, mine), r.p, gd, { text: r.pts, bold: true }]
-      : [{ text: k + 1, color: "var(--g-muted)" }, teamCell(team(r.id), team(r.id).name, "", 24, mine), r.p, r.w, r.d, r.l, r.gf, r.ga, gd, { text: r.pts, bold: true }];
-    return { hl: mine, zone: d > 0 ? k < vw.up : k === 0, down: d < last && k >= rows.length - vw.up, cells };
-  }));
+    <section class="gp-card"><h2>${esc(vw.division_name)} · ${esc(r.name)}</h2><div class="gf-list">${r.fixtures.filter((f) => f.div === vw.division).map((f) => fixtureLine(c.club, f)).join("")}</div></section>`;
 }
 function tableTab(c, vw) {
   const sc = vw.scorers.length ? table([{ t: "#", w: 36 }, { t: "Player" }, { t: "Team" }, { t: "Goals", w: 70, a: "r" }],
     vw.scorers.map((s, k) => ({ hl: s.name === c.you.name && s.team === c.club, cells: [{ text: k + 1, color: "var(--g-muted)" }, esc(s.name), `<span class="teamcell">${Draw.logoTag(s.team, 20)}${nameOf(s.team)}</span>`, { text: s.goals, bold: true }] })))
     : '<p class="gh-empty">No goals in the division yet.</p>';
-  return `<section class="gp-card"><h2>${esc(vw.division_name)}</h2>${standings(c, vw, vw.division)}
-      <div class="g-caption">${vw.division > 0 ? "Green: promoted. " : "Green: champions. "}${vw.division < vw.tables.length - 1 ? "Red: relegated." : ""}</div></section>
+  return `<section class="gp-card"><h2>${esc(vw.division_name)}</h2>${standings(c.club, vw, vw.division)}
+      <div class="g-caption">${zoneCaption(vw)}</div></section>
     <section class="gp-card"><h2>Top scorers</h2>${sc}</section>`;
 }
-function divisionsTab(c, vw) {
-  return `<div class="gh-grid">${vw.tables.map((_, d) => `<section class="gp-card"><h2>${esc(vw.divisions[d])}${d === vw.division ? ' <span class="you-pill">You</span>' : ""}</h2>${standings(c, vw, d, true)}</section>`).join("")}</div>`;
-}
+const divisionsTab = (c, vw) => divisionsGrid(c.club, vw);
 function careerTab(c, vw) {
   const all = c.history.concat(c.season_over ? [] : [{ season: c.season, club: c.club, div: vw.division, pos: null, apps: c.me.apps, goals: c.me.goals, assists: c.me.assists,
     avg: vw.avg, note: "now", awards: [] }]);
