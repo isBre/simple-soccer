@@ -22,6 +22,8 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* no sideways trackpad swipe: no rubber-band bounce (Safari), no swipe back / forward through the pages (Chrome), which left a match */
+html, body { overscroll-behavior-x: none; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-body)/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; }
 a { color: var(--c1); text-decoration: none; }
 a:hover { text-decoration: underline; }
