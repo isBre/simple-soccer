@@ -300,24 +300,30 @@ def place(pid, size, ci=PLAYER_CI, max_matches=800, pairs=12, workers=3, log=Non
     own = conn is None
     conn = conn or db.connect()
     try:
-        played = 0
-        while played < max_matches:
-            r = ratings(size, conn)
-            if pid not in r.rat:
-                return None
-            if 1.96 * r.rat[pid]["se"] <= ci:
-                break
-            out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn)
-            if not out["matches"]:
-                break
-            played += out["matches"]
-            if log:
-                v = ratings(size, conn).rat[pid]
-                log("placing %s at %dv%d: %d matches, %.0f ± %.0f" % (pid, size, size, played, v["elo"], 1.96 * v["se"]))
+        with play.shared_pool(workers):                     # one pool of workers for every round of the placement
+            _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn)
         return ratings(size, conn).rat.get(pid)
     finally:
         if own:
             conn.close()
+
+
+def _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn):
+    played = 0
+    while played < max_matches:
+        r = ratings(size, conn)
+        if pid not in r.rat:
+            return played
+        if 1.96 * r.rat[pid]["se"] <= ci:
+            break
+        out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn)
+        if not out["matches"]:
+            break
+        played += out["matches"]
+        if log:
+            v = ratings(size, conn).rat[pid]
+            log("placing %s at %dv%d: %d matches, %.0f ± %.0f" % (pid, size, size, played, v["elo"], 1.96 * v["se"]))
+    return played
 
 
 def refine(pairs=4, workers=2, max_load=None, log=None):

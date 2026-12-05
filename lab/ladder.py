@@ -22,6 +22,7 @@ import os
 import random
 import sys
 import time
+import zlib
 
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
@@ -132,37 +133,36 @@ def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3,
     if len(placed) < 2 * size - 1:
         raise SystemExit("the %dv%d ratings have too few placed players for pickups: python3 -m elo init" % (size, size))
     me = checkpoint_desc(model_path)
-    rng = random.Random(seed if seed is not None else hash((tag, update)) & 0xFFFFFFFF)
+    rng = random.Random(seed if seed is not None else zlib.crc32(("%s@%s" % (tag, update)).encode()))   # hash() differs per process
     even = {i: {"se": 1.0} for i in placed}
     games, log_matches, out = [], [], None
-    while len(games) < max_matches:
-        k = max(1, min(EST_BATCH, (max_matches - len(games) + 1) // 2))
-        jobs = elo_api.pickup_jobs(ros, even, size, k, rng, focus=me, pool=placed)
-        recs = play.play([j[:4] for j in jobs], workers)
-        for q, j in enumerate(jobs):
-            A, B = j[4], j[5]
-            mine, other = (A, B) if me["id"] in A else (B, A)
-            mates = [m for m in mine if m != me["id"]]
-            for x in recs[2 * q:2 * q + 2]:
-                gf, ga = (x["ga"], x["gb"]) if mine is A else (x["gb"], x["ga"])
-                games.append((mates, other, gf, ga))
-                side = x["a_side"] if mine is A else 1 - x["a_side"]
-                log_matches.append({"mates": mates, "opps": other, "opp": " + ".join(ros.entries[o].name for o in other),
-                                    "opp_elo": round(sum(r.rat[o]["elo"] for o in other) / len(other)),
-                                    "mates_elo": round(sum(r.rat[m]["elo"] for m in mates) / len(mates)) if mates else None,
-                                    "gf": gf, "ga": ga, "side": side, "seed": x["seed"]})
-        out = _summarise(games, r, size)
-        if 1.96 * out["se"] <= ci:
-            break
+    with play.shared_pool(workers):                  # one pool of workers for every batch
+        while len(games) < max_matches:
+            k = max(1, min(EST_BATCH, (max_matches - len(games) + 1) // 2))
+            jobs = elo_api.pickup_jobs(ros, even, size, k, rng, focus=me, pool=placed)
+            recs = play.play([j[:4] for j in jobs], workers)
+            for q, j in enumerate(jobs):
+                A, B = j[4], j[5]
+                mine, other = (A, B) if me["id"] in A else (B, A)
+                mates = [m for m in mine if m != me["id"]]
+                for x in recs[2 * q:2 * q + 2]:
+                    gf, ga = (x["ga"], x["gb"]) if mine is A else (x["gb"], x["ga"])
+                    games.append((mates, other, gf, ga))
+                    side = x["a_side"] if mine is A else 1 - x["a_side"]
+                    log_matches.append({"mates": mates, "opps": other, "opp": " + ".join(ros.entries[o].name for o in other),
+                                        "opp_elo": round(sum(r.rat[o]["elo"] for o in other) / len(other)),
+                                        "mates_elo": round(sum(r.rat[m]["elo"] for m in mates) / len(mates)) if mates else None,
+                                        "gf": gf, "ga": ga, "side": side, "seed": x["seed"]})
+            out = _summarise(games, r, size)
+            if 1.96 * out["se"] <= ci:
+                break
     out = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "protocol": "estimate/pickup/%dv%d/%s" % (size, size, ELO_PROTOCOL), "tag": tag,
            "run": tag[2:] if tag.startswith("x_") else tag, "update": update, "size": size, "model": me["model"],
            "sha": elo_roster.file_sha(os.path.join(ROOT, me["model"])), **out, "ci_target": ci,
            "seconds": round(time.time() - t0, 1), "ladder_matches": r.matches}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(matches_path(path), "a") as f:          # the match list first: a summary line never points at nothing
-        f.write(json.dumps({k: out[k] for k in ("t", "run", "tag", "update", "size")} | {"matches": log_matches}) + "\n")
-    with open(path, "a") as f:
-        f.write(json.dumps(out) + "\n")
+    from soccer import fileio                       # locked appends: a run's estimate and a hand-run one may end together
+    fileio.append_jsonl(matches_path(path), {k: out[k] for k in ("t", "run", "tag", "update", "size")} | {"matches": log_matches})   # first: a summary never points at nothing
+    fileio.append_jsonl(path, out)
     return {**out, "matches": log_matches}
 
 

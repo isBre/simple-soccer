@@ -458,12 +458,12 @@ def doc_list():
     """The Markdown files the Docs page shows (a fixed list: nothing else is ever served): [{id, path, title, group, size, updated}]."""
     out = []
     for group, rel in DOC_FILES:
-        full = os.path.join(ROOT, rel)
+        full = os.path.join(EXP, rel[4:]) if rel.startswith("exp/") else os.path.join(ROOT, rel)   # exp/ lives in local/exp now
         if not os.path.isfile(full):
             continue
         text = open(full, encoding="utf-8", errors="replace").read(4000)
         m = re.search(r"^#\s+(.+)$", text, re.M)
-        out.append({"id": rel.replace("/", "__"), "path": rel, "title": m.group(1).strip() if m else rel, "group": group,
+        out.append({"id": rel.replace("/", "__"), "path": rel, "file": full, "title": m.group(1).strip() if m else rel, "group": group,
                     "size": os.path.getsize(full), "updated": os.path.getmtime(full)})
     return out
 

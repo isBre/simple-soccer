@@ -649,13 +649,13 @@ def cmd_players(a):
         return {"dry_run": not a.yes, "changes": made, "unchanged": len(out) - len(made),
                 **({"hint": "add --yes to write them (data/players/nets/, models/)"} if not a.yes and made else {})}
     rows = players.table()
+    try:
+        from lab import ladder
+        table = ladder.rows_cached(5)                  # once, not once per player
+    except Exception:
+        table = {}
     for x in rows:
-        p = None
-        try:
-            from lab import ladder
-            p = ladder.rows(5).get("player:" + x["player"])
-        except Exception:
-            pass
+        p = table.get("player:" + x["player"])
         x["elo_5v5"] = None if not p else {k: p.get(k) for k in ("elo", "lo", "hi", "games", "placed")}
     return rows
 

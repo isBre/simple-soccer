@@ -125,12 +125,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/live":
                 return self.live()
             if path == "/api/docs":
-                return self.send(json.dumps({"docs": d.doc_list()}).encode(), "application/json")
+                return self.send(json.dumps({"docs": [{k: v for k, v in x.items() if k != "file"} for x in d.doc_list()]}).encode(), "application/json")
             if path.startswith("/api/docs/"):
                 doc = next((x for x in d.doc_list() if x["id"] == path[len("/api/docs/"):]), None)
                 if doc is None:
                     return self.send(json.dumps({"error": "unknown document"}).encode(), "application/json", 404)
-                return self.send(open(os.path.join(d.ROOT, doc["path"]), "rb").read(), "text/markdown; charset=utf-8")
+                return self.send(open(doc.pop("file"), "rb").read(), "text/markdown; charset=utf-8")
             if path == "/api/docfile":                              # images of the documents: only pictures under docs/ and icon.svg
                 from urllib.parse import parse_qsl
                 rel = dict(parse_qsl(self.path.split("?", 1)[1] if "?" in self.path else "")).get("path", "")

@@ -56,7 +56,12 @@ CREATE TABLE IF NOT EXISTS checkpoints (path TEXT PRIMARY KEY, run TEXT, tag TEX
   mtime REAL, kept INTEGER NOT NULL DEFAULT 1, pruned_at TEXT);
 CREATE INDEX IF NOT EXISTS checkpoints_run ON checkpoints(run, "update");
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE INDEX IF NOT EXISTS metrics_src ON metrics(src);
+CREATE INDEX IF NOT EXISTS evaluations_src ON evaluations(src);
+CREATE INDEX IF NOT EXISTS estimates_src ON estimates(src);
+CREATE INDEX IF NOT EXISTS estimate_matches_src ON estimate_matches(src);
 """
+_ready = set()                   # databases whose schema this process has already applied (a read takes no write lock)
 RUN_COLUMNS = ("name", "tag", "state", "stop_reason", "start", "control", "size", "stage", "curriculum", "seed", "update", "target",
                "started", "finished", "train_s", "cost_train_h", "cost_eval_h", "git_commit", "notes", "net", "recipe")
 NOT_RECIPE = ("name", "notes", "control")          # spec keys that do not change what is trained
@@ -78,12 +83,16 @@ def connect(path=None, readonly=False):
         conn.execute("PRAGMA query_only=1")
         return conn
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fresh = not os.path.exists(path) or os.path.getsize(path) == 0
     conn = sqlite3.connect(path, timeout=60, isolation_level=None)       # transactions are explicit (BEGIN IMMEDIATE per file)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=60000")
-    conn.executescript(SCHEMA)
-    conn.execute("INSERT OR IGNORE INTO meta VALUES ('created', ?)", (time.strftime("%Y-%m-%dT%H:%M:%S"),))
+    key = os.path.abspath(path)
+    if fresh or key not in _ready:
+        conn.executescript(SCHEMA)
+        conn.execute("INSERT OR IGNORE INTO meta VALUES ('created', ?)", (time.strftime("%Y-%m-%dT%H:%M:%S"),))
+        _ready.add(key)
     return conn
 
 
