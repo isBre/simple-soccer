@@ -22,7 +22,7 @@ from soccer.game import data as sd
 from soccer import game as sg
 from soccer.game import humans as sc
 from soccer.game.data import database, resolve_kits, team_colors   # resolve_kits: also api.resolve_kits for session.py
-from elo.roster import file_sha
+from elo.roster import brain_sha, file_sha
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 
@@ -52,11 +52,6 @@ def league_name(league_id):
     return LEAGUES[i]["name"] if i < len(LEAGUES) else league_id.capitalize()
 
 
-def stars(strength):
-    """0..5 stars in half steps from the team rating (50 -> 0 stars, 89+ -> 5 stars), as TeamDef.stars."""
-    return math.floor(min(1.0, max(0.0, (strength - 50.0) / 39.0)) * 10.0 + 0.5) / 2.0
-
-
 # ---------- the teams of the game: every team of data/teams (line-ups of data/players) ----------
 def teams():
     """{id: Team}: the teams of data/teams."""
@@ -69,15 +64,11 @@ def players():
 
 
 def team_sha(t):
-    """The files a team's play depends on, as a short hash: its line-up (the team file) and every player in it (the player file
-    and, for a net player, its model). A team has no brain of its own: editing one of its players changes how it plays."""
+    """What a team's play depends on, as a short hash: its line-up (the team file) and the brain of every player in it
+    (elo/roster.py brain_sha). A team has no brain of its own: changing one of its players' brains changes how it plays."""
     import hashlib
-    files = [os.path.join(sd.my_teams_dir() if t.custom else os.path.join(ROOT, "data", "teams"), t.id + ".json")]
-    for p in {p.id: p for p in t.players}.values():
-        files.append(p.path)
-        if p.kind == "net":
-            files.append(p.model_path)
-    parts = [file_sha(f) for f in files if os.path.exists(f)]
+    f = os.path.join(sd.my_teams_dir() if t.custom else os.path.join(ROOT, "data", "teams"), t.id + ".json")
+    parts = ([file_sha(f)] if os.path.exists(f) else []) + [brain_sha(p) for p in {p.id: p for p in t.players}.values()]
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10] if parts else ""
 
 
@@ -201,27 +192,65 @@ def describe(tid):
     return s[0].upper() + s[1:]
 
 
-def player_info(p, elo=None):
-    """A player for the page: who it is, what drives it, how it was made, the sizes it can play."""
+def style_table():
+    """{player id: style} of every profiled player at its main size (5v5 if it plays it, else its largest; elo/metrics.py styles,
+    soccer/metrics/style.py): tags with their evidence, the players it plays like, a generated sentence. Empty when the ratings
+    cannot be read (the game still works, just without styles)."""
+    try:
+        from elo import metrics, roster
+        ros = roster.get()
+        out, by_size = {}, {}
+        for eid, e in ros.entries.items():
+            if e.unit:
+                size = metrics.main_size(ros, eid)
+                if size not in by_size:
+                    by_size[size] = metrics.styles(size, ros=ros)
+                st = by_size[size].get(eid)
+                if st:
+                    out[e.pid] = {**st, "size": size}
+        return out
+    except Exception as e:                                   # no database yet, a broken file: never stop the game for the styles
+        print("game: styles unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
+        return {}
+
+
+def brain_label(p):
+    """What drives a player, as the page says it: "Rule-based (poacher algorithm)", "Neural net (RL)", "Neural net (imitation)"."""
+    if p.kind == "rules":
+        from soccer.ai.rules import ALGORITHMS
+        alg = ALGORITHMS.get(p.algorithm)
+        return "Rule-based (%s algorithm)" % (alg.NAME.lower() if alg else p.algorithm)
+    return "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind)
+
+
+def player_info(p, elo=None, styles=None):
+    """A player for the page: who it is, its Elo, how it plays (the style its match statistics give: tags, a sentence, the players
+    it plays like), what drives it (the brain and its recipe: an algorithm and its settings, or a net), how it was made, the sizes it
+    can play. Every kind of player alike: no strength but the Elo, no style but the measured one."""
     from soccer.ai.rules import ALGORITHMS
     alg = ALGORITHMS.get(p.algorithm) if p.kind == "rules" else None
-    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind), "league": p.league, "skill": p.skill if p.kind != "net" else None,
-            "algorithm": p.algorithm if alg else "", "plays": alg.NAME if alg else "",
-            "settings": {k: p.settings.get(k, d) for k, (d, _) in alg.SETTINGS.items()} if alg else {}, "description": p.description,
+    st = (styles or {}).get(p.id) or {}
+    rs = _ratings((elo or {}).get("player:" + p.id))
+    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind),
+            "league": p.league, "brain": brain_label(p), "algorithm": p.algorithm if alg else "",
+            "settings": {k: p.settings.get(k, d) for k, (d, _) in alg.SETTINGS.items()} if alg else {},
+            "description": p.description if p.kind != "rules" else "",
+            "elo": _headline(rs), "ratings": rs,
+            "tags": [{"id": t["id"], "label": t["label"], "score": t["score"], "evidence": t["evidence"]} for t in st.get("tags", [])],
+            "style": st.get("text", ""), "style_size": st.get("size"), "style_ready": bool(st.get("enough")),
+            "like": [{"id": x["id"].split(":", 1)[-1], "name": x["name"]} for x in st.get("like", [])],
             "origin": p.origin, "sizes": p.sizes(),
-            "teams": sorted(t.id for t in teams().values() if p.id in t.lineup_ids), "ratings": _ratings((elo or {}).get("player:" + p.id))}
+            "teams": sorted(t.id for t in teams().values() if p.id in t.lineup_ids)}
 
 
 def team_info(t, elo=None):
     net = bool(t.net_model)
-    s = t.strength()
     elo = elo_table() if elo is None else elo
     rs = _ratings(elo.get("team:" + t.id))
     return {"id": t.id, "name": t.name, "short": t.short, "league": t.league,
             "league_name": league_name(t.league), "colors": team_colors(t), "kit": str(t.raw.get("kit", "solid")),
             "logo": t.raw.get("logo", {}), "net": net, "kinds": t.kinds(),
             "plays": describe(t.id), "elo": _headline(rs), "ratings": rs,
-            "strength": s, "stars": stars(s),
             "sizes": [n for n in range(1, 6) if t.can_play(n)],
             "lineup": [p.id for p in t.players], "custom": t.custom,
             "lineup_for": {str(n): [p.id for p, _, _, _ in t.lineup(n)] for n in range(1, 6) if t.can_play(n)}}
@@ -280,10 +309,10 @@ def players_algorithms():
 def catalog():
     db = database()
     pitches = sorted(db.pitches.values(), key=lambda p: p.half_w)
-    elo = elo_table()
+    elo, styles = elo_table(), style_table()
     return {"leagues": [{**lg, "count": sum(1 for t in teams().values() if t.league == lg["id"])} for lg in LEAGUES],
             "teams": [team_info(t, elo) for t in team_list() if all(p.available for p in t.players)],   # a net not here: left out
-            "players": [player_info(p, elo) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
+            "players": [player_info(p, elo, styles) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
             "pitches": [{"id": p.id, "name": p.name, "sizes": p.sizes, "recommended": int(p.sizes[-1]) if p.sizes else 3,
                          "half_w": p.half_w, "half_h": p.half_h, "goal_half": p.goal_half,
                          "colors": {k: str(p.raw.get("colors", {}).get(k, d)).lstrip("#")
@@ -486,11 +515,10 @@ def random_teams(n, size, rng=None, taken=()):
 def temp_team_info(d):
     """A temporary team for the page, in the fields of team_info (no ratings: it lives for one tournament)."""
     t = team_from(d)
-    s = t.strength()
     who = ", ".join(p.name for p in t.players)
     return {"id": t.id, "name": t.name, "short": t.short, "league": RANDOM_LEAGUE, "league_name": "Random team",
             "colors": team_colors(t), "kit": str(d.get("kit", "solid")), "logo": d.get("logo", {}), "net": False, "kinds": t.kinds(),
-            "plays": "A random line-up: %s." % who, "elo": None, "ratings": {}, "strength": s, "stars": stars(s),
+            "plays": "A random line-up: %s." % who, "elo": None, "ratings": {},
             "sizes": [n for n in range(1, 6) if t.can_play(n)], "lineup": [p.id for p in t.players], "custom": False, "temp": True,
             "lineup_for": {str(n): [p.id for p, _, _, _ in t.lineup(n)] for n in range(1, 6) if t.can_play(n)}}
 

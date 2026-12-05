@@ -6,10 +6,9 @@
  "settings": {
   "greed": 0.76,
   "depth": 0.52,
-  "drop": 0.43
+  "drop": 0.43,
+  "skill": 66
  },
- "skill": 66,
- "description": "Poacher: Shoots at the first sight of goal.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype poacher"

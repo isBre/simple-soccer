@@ -84,7 +84,7 @@ class MyBot:
 
 The rule-based players (`soccer/ai/rules/`) are archetypes, each with its own algorithm on the shared base (`base.py`:
 senses, kickoff, whose ball, guarding, striking) and toolkit (`soccer/ai/rules/kit.py`: ball prediction, interception, lanes,
-shots, running, goal guarding). A player of `data/players` names its archetype (`algorithm`), its `settings` and its `skill`.
+shots, running, goal guarding). A player of `data/players` names its archetype (`algorithm`) and its `settings` (its hidden `skill` among them).
 
 Nets use the same interface through `NetBot` (`soccer/ai/nets/net.py`): an observation built from the view
 (`features_group(view, bodies, n_in)`), one forward pass for all the net's players of the tick, then `act(view, me, outputs)` returns its Act (the nets of this

@@ -6,10 +6,9 @@
  "settings": {
   "width": 0.98,
   "cut_in": 0.05,
-  "track": 0.3
+  "track": 0.3,
+  "skill": 86
  },
- "skill": 86,
- "description": "Winger: To the byline every time, cut back every time.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype winger"

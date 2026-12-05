@@ -5,10 +5,9 @@
  "algorithm": "target_man",
  "settings": {
   "height": 0.9,
-  "turn": 0.15
+  "turn": 0.15,
+  "skill": 83
  },
- "skill": 83,
- "description": "Target man: Stands on the last line and lays everything off.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype target_man"

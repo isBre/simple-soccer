@@ -189,6 +189,41 @@ def test_stale():
     check("stale: team results of a changed file stop counting", len(model.valid_groups(ros, N, tg)) == len(tg) - 1, "")
 
 
+def test_brain_sha():
+    """A player's sha is its brain (elo/roster.py brain_sha): a name or description edit, or the file's older form, keeps it; a
+    change of algorithm, settings, skill or a net's model resets it."""
+    import json
+    from elo.roster import brain_sha
+    from soccer.game.players import PlayerDef
+    root = tempfile.mkdtemp(prefix="elo_brain_")
+    base = {"id": "p", "name": "Pat Doe", "kind": "rules", "algorithm": "poacher", "settings": {"greed": 0.7, "skill": 66},
+            "origin": {"made": "2026-12-05"}}
+    sha = lambda d: brain_sha(PlayerDef(d, root))                                    # noqa: E731
+    s0 = sha(base)
+    keeps = {"description": dict(base, description="Lives on the shoulder."), "name": dict(base, name="Pat Roe"),
+             "origin": dict(base, origin={"made": "2027-01-01"}),
+             "old form": {**{k: v for k, v in base.items() if k != "settings"}, "settings": {"greed": 0.7}, "skill": 66,
+                          "description": "Poacher: shoots first."},
+             "int vs float": dict(base, settings={"greed": 0.70, "skill": 66.0})}
+    resets = {"skill": dict(base, settings={"greed": 0.7, "skill": 67}), "setting": dict(base, settings={"greed": 0.71, "skill": 66}),
+              "algorithm": dict(base, algorithm="winger")}
+    kept = [k for k, d in keeps.items() if sha(d) == s0]
+    reset = [k for k, d in resets.items() if sha(d) != s0]
+    check("brain sha: a description, name or origin edit (and the old file form) keeps it", kept == list(keeps),
+          "kept for %s" % ", ".join(kept))
+    check("brain sha: a settings, skill or algorithm change resets it", reset == list(resets), "reset by %s" % ", ".join(reset))
+    os.makedirs(os.path.join(root, "models"))
+    model = os.path.join(root, "models", "n.json")
+    net = {"id": "n", "name": "Net", "kind": "net", "model": "models/n.json", "description": "from run x"}
+    with open(model, "w") as f:
+        json.dump({"sizes": [10, 4]}, f)
+    n0 = sha(net)
+    same = sha(dict(net, description="renamed run", name="Other")) == n0
+    with open(model, "w") as f:
+        json.dump({"sizes": [10, 5]}, f)
+    check("brain sha: a net keeps it through a description edit, a new model resets it", same and sha(net) != n0, "")
+
+
 def poisson(rng, lam):
     k, p, L = 0, 1.0, math.exp(-lam)
     while True:
@@ -307,7 +342,8 @@ def test_play_metrics():
     ids = db.add_results(conn, [row, dict(row, ga=1), dict(row, ga=0), dict(row, ga=0)], table="pickups")
 
     def store(pid, r, goals, ticks, version=V):
-        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800}, {"id": "p2", "k": 1, "team": 1, "goals": 0, "saves": 1}]
+        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800, "pos_t": ticks, "depth_s": 0.5 * ticks},
+              {"id": "p2", "k": 1, "team": 1, "goals": 0, "saves": 1, "pos_t": ticks, "depth_s": -0.25 * ticks}]
         db.add_metrics(conn, pid, r, {"version": version, "play_ticks": ticks, "players": pl})
     store(ids[0], row, 1, 5400)
     store(ids[1], dict(row, ga=1), 1, 2700)
@@ -325,6 +361,10 @@ def test_play_metrics():
           "passes ± %.4f, goals ± %.4f" % (p1["m"]["passes_ok"]["ci"], ci))
     gf = conn.execute("SELECT SUM(gf), SUM(ga) FROM pmetrics WHERE player = 'p2' AND version = ?", (V,)).fetchone()
     check("metrics: a player's side's goals stored with it", tuple(gf) == (0, 2), str(tuple(gf)))
+    check("metrics: positions average over the play ticks (depth), not per 90 s", abs(p1["m"]["depth"]["v"] - 0.5) < 1e-6
+          and abs(p["players"]["player:p2"]["m"]["depth"]["v"] + 0.25) < 1e-6, "depth %.3f" % p1["m"]["depth"]["v"])
+    st = p["players"]["player:p1"].get("style") or {}
+    check("metrics: every profile has a style, none below the minimum of matches", not st.get("enough") and st.get("tags") == [], str(st))
     c = metrics.card(1, "player:p2", conn, FakeRoster(ents))
     check("metrics: a card lists every metric, unshown below the minimum of matches",
           c and not c["shown"] and len(c["metrics"]) == len(metrics.METRICS) and metrics.card(1, "player:nobody", conn, FakeRoster(ents)) is None, "")
@@ -358,6 +398,7 @@ if __name__ == "__main__":
     test_intervals()
     test_pinned()
     test_stale()
+    test_brain_sha()
     test_goals()
     test_estimate()
     test_database()

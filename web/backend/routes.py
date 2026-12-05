@@ -23,6 +23,7 @@
 The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
 import random
 
+from elo import BASE
 from web.backend import api
 from soccer.game import career as cr
 from soccer.game import tournament as tn
@@ -129,25 +130,29 @@ def tournament(b):
     return {"t": t, "view": view(t)}
 
 
+UNRATED = BASE                   # an unrated entry counts as the average of its scale (1500) until it is placed
+
+
 def career_elos():
-    """{team id: 5v5 Elo} of every team that can play 5v5; an unrated team gets an Elo from its players' skill."""
+    """{team id: 5v5 Elo} of every team that can play 5v5; an unrated team counts as average (UNRATED)."""
     elo = api.elo_table()
     out = {}
     for t in api.teams().values():
         if not t.can_play(cr.SIZE):
             continue
         r = api._ratings(elo.get("team:" + t.id)).get(str(cr.SIZE))
-        out[t.id] = float(r["elo"]) if r and r["games"] else 1300.0 + 10.0 * (t.strength() - 50.0)
+        out[t.id] = float(r["elo"]) if r and r["games"] else UNRATED
     return out
 
 
 def random_team_elos(teams):
     """{team id: Elo} of made-up teams, for the divisions and the quick results: the average 5v5 player Elo of the line-up (an
-    unrated player counts from its skill). An estimate on the player scale; it only has to order the teams."""
-    elo, db = api.elo_table(), api.players()
+    unrated player counts as average, UNRATED). An estimate on the player scale; it only has to order the teams."""
+    elo = api.elo_table()
+
     def one(pid):
         r = api._ratings(elo.get("player:" + pid)).get(str(cr.SIZE))
-        return float(r["elo"]) if r and r["games"] else 1300.0 + 10.0 * (db[pid].skill - 50.0)
+        return float(r["elo"]) if r and r["games"] else UNRATED
     return {d["id"]: sum(one(p) for p in d["lineup"]) / len(d["lineup"]) for d in teams}
 
 

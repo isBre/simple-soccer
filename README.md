@@ -73,7 +73,7 @@ controller: LT / RT and the right stick), Enter kicks off.
 - **Become a Legend**: a career of one player you make (name, face, role) and play yourself in your club's line-up: four divisions
   of eight (the league teams, or 32 random teams made up for the career), home-and-away seasons, promotion and relegation, match
   ratings, reputation, transfer offers and a legend ladder.
-- **Teams, Players**: every player with a face and a sticker card (Elo, archetype, how it plays and was made, its training run),
+- **Teams, Players**: every player with a face and a sticker card (Elo, style tags, how it plays and was made, its training run),
   and the player ranking of each team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on
   this machine only (`local/my_teams/`).
@@ -84,12 +84,22 @@ controller: LT / RT and the right stick), Enter kicks off.
 
 ## Players and teams
 
-A **player** is a brain with a name: a rule-based **archetype** with its own settings and a skill (0-100), or a trained **net**.
-Every player has the same body (speed, kick, size); the skill only sets a rule-based player's precision and reactions. Every player
-**decides alone**: there is no team brain, no positions, no keeper and no tactics. Teammates talk only through **calls** (`ball`,
-`open`, `run`, `cover`), and whoever is deepest guards the goal when nobody calls `cover`.
+A **player** is a brain with a name: a **rule-based** brain (an algorithm and its settings) or a trained **net** (reinforcement
+learning, or an imitation of the user's play). Every player has the same body (speed, kick, size) and is the same kind of agent to
+everything outside its brain: its **strength is only its Elo** (see Ratings) and its **style is only what its match statistics say**.
+The style comes from the player's rated pickups (`soccer/metrics/style.py`, [docs/match_metrics.md](docs/match_metrics.md)
+"Style"): **tags** earned by standing in the top fifth of the players of its size (Finisher: shots and xG; Creator: xA and key
+passes; Dribbler: take-ons; Ball winner: interceptions and recoveries; Presser: close to the ball when the other side has it; Deep;
+Wide; Talker: calls), each with its evidence, the three players it **plays like** and a generated sentence. Rule-based players and
+nets go through exactly the same path; nothing hand-written says how good a player is or how it plays. Every player **decides
+alone**: there is no team brain, no positions, no keeper and no tactics. Teammates talk only through **calls** (`ball`, `open`,
+`run`, `cover`), and whoever is deepest guards the goal when nobody calls `cover`.
 
-| Archetype | How it plays |
+A rule-based brain's recipe is one of ten algorithms; its settings include `skill`, a hidden setting for its precision and
+reactions (aim errors, perception delay) that is never shown and never used as strength. The game shows it as "Brain: rule-based
+(poacher algorithm)". What each algorithm tries to do:
+
+| Algorithm | Its recipe |
 |---|---|
 | Poacher | lives on the last defender's shoulder, calls `run`, shoots first time, barely defends |
 | Playmaker | drops deep to receive (`open`), plays through balls to runners, rarely shoots; screens the defence |
@@ -161,9 +171,11 @@ code now behaves differently; if that is intended, re-record with `--update` and
 **Adding content**
 
 - Pitch: `data/pitches/<id>.json` (copy `classic.json`).
-- Player: `data/players/rules/<archetype>/<id>.json` (rule-based: `algorithm`, `settings`, `skill`) or `data/players/nets/<id>.json`
-  (a net: `model`, a game-model JSON, and `league`: `rl` by default, `il` for an imitation of the user's play), plus `name`,
-  `description` and `origin`. `python3 rl/export_team.py` turns a training
+- Player: `data/players/rules/<algorithm>/<id>.json` (rule-based: `algorithm` and `settings`, `skill` among them) or
+  `data/players/nets/<id>.json` (a net: `model`, a game-model JSON, `league`: `rl` by default, `il` for an imitation of the user's
+  play, and a `description` of how it was made), plus `name` and `origin`. No strength and no style label: those come from its Elo
+  and its statistics (files of the older form, a top-level `skill` and a hand-written `description`, are still read;
+  `python3 tools/migrate_players.py` converts them). `python3 rl/export_team.py` turns a training
   checkpoint into a net player (and, with `--team`, a team).
 - Team: `data/teams/<id>.json`: name, short name, colours, kit, crest, `lineup` (5 player ids) and `league` (`rules`, `rl`, `il` or
   `mixed`). Re-run `python3 tools/team_profiles.py` afterwards for its play-style sentence.

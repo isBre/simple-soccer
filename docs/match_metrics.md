@@ -77,6 +77,14 @@ opponent's (pass failed, ball won).
 | save, goals prevented | the first touch on a ball that would cross our goal line inside the mouth within `save_horizon` (2.5 s), whoever played it (a teammate's pass aimed at the saver is a reception, not a save); not counted when the goal comes anyway within 0.75 s. Goals prevented = 1, or `save_shared` (0.4) when a teammate could still have reached the ball before the line |
 | block | the first touch after an opponent's shot that was not heading in |
 | box touches, carry px, progressive carries, distance | where and how far |
+| depth, width | (version 3) the average position while the ball is in play (no kickoff pending), in the player's own attacking frame: depth −1 at its own goal line, +1 at the other; width 0 in the middle, 1 at a touchline |
+| to the ball, our ball / their ball | the average distance (px) to the ball while its side has it / the other side has it. **Possession** at a tick is the side of the last controlling spell (deflections skipped) of the period; before the period's first one, nobody's (not counted) |
+| deepest %, most advanced % | the share of the play time it is its side's deepest / most advanced player (sides of 2 or more) |
+| to the nearest teammate | the average distance (px) to its nearest teammate (sides of 2 or more) |
+| calls, calling ball / open / run / cover % | (version 3; the trace records every player's call after each tick) new calls (a call that starts: none → a call, or one call → another) per 90 s, and the share of the play time it calls each. A recording before calls were recorded has none |
+
+The positions are stored as sums over the play ticks with the ticks they were taken over (`analyze.py POS`), so any number of
+matches averages exactly; a profile shows them as averages, never per 90 s.
 
 ## What the data says (summary of match_metrics_data.md)
 
@@ -99,7 +107,7 @@ result: table `pmetrics` of `local/elo.db` (one row per player and pickup row: t
 seed by `python3 -m elo metrics [--size N] [--per-player 150]`, newest first, until every player has that many traced matches;
 a replay that does not give the stored score is not kept.
 
-A row counts while **three things still hold**: the player's file is unchanged (its sha, as for the ratings), the
+A row counts while **three things still hold**: the player's brain is unchanged (its sha, as for the ratings: `elo/roster.py brain_sha`), the
 `METRICS_VERSION` is the current one, and it is a match of the current `elo.ENGINE` (old engines are never replayed). After a
 version bump the backfill refills the profiles.
 
@@ -113,6 +121,44 @@ AGENTS.md "Judge correctly").
 Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the run page's **Play** tab
 (every metric against every player of the size), the Ranking page's **Play** view (sortable per-90 columns by group), the Game's
 player page ("In rated matches": ten numbers with a percentile bar). `python3 -m elo metrics --status`: traced matches per size.
+
+## Style: tags, look-alikes and a sentence
+
+Since 2026-12-05 every player (rule-based, net, imitation) is described **only by its statistics**: no hand-written description,
+no archetype label, no skill (the player files hold only the brain's recipe, README "Players and teams"). `soccer/metrics/style.py`
+turns the profiles of one size into a style per player with at least 30 traced matches (`elo/metrics.py profiles` adds it as
+`style`), the same path for every kind of player; its strength is its Elo, never a tag.
+
+- **Tags**: a tag is earned when the mean percentile of its statistics among the size's players is at least 80 (the top fifth;
+  for a "lower" statistic the percentile counts from the other end). At most three, the strongest first; each carries its
+  evidence (every statistic with the player's value and percentile).
+
+  | Tag | Statistics |
+  |---|---|
+  | Finisher | shots, xG |
+  | Creator | xA, key passes |
+  | Dribbler | take-ons won |
+  | Ball winner | interceptions, recoveries |
+  | Presser | distance to the ball when the other side has it (lower) |
+  | Deep | depth (lower), deepest % |
+  | Wide | width |
+  | Talker | calls |
+
+- **Plays like**: the three nearest players by the standardized profile (z-scores over the size's players) of the shooting,
+  creating, passing, dribbling, ball-winning, position and call statistics (`LIKE_KEYS`), as a root-mean-square distance.
+- **A sentence**, built like the team sentence (`web/backend/api.py describe`): one phrase per beat (where it plays; with the
+  ball; without it; how much it talks), each the most extreme of the beat's statistics beyond the 80th (or below the 20th)
+  percentile; "A bit of everything" when nothing stands out.
+
+What the tags say about the rule-based algorithms (30 one-minute 5v5 matches between the Rule Based League teams, 2026-12-05,
+each player's match a profile; `tests/test_players.py` checks the same on 10): sweepers are tagged Deep 95% of the time, wingers Wide 97%, pressers Presser 56% and poachers Finisher 47% (sweepers
+and shadows never), but the ball winners are rarely Ball winners (6%): their algorithm hunts the carrier, and the
+interceptions and recoveries it is meant for do not show up more often than anyone else's. The label said otherwise; the
+statistics are what the game now shows.
+
+Where: the Game's player page ("How it plays": the sentence, the tags with their evidence, the look-alikes; the top tag on the
+card), the player list, the team page and the team builder (the tags next to the Elo), `python3 lab/lab.py players` (every run's
+player with its tags) and `python3 lab/lab.py metrics` (a `tags` column; a card with `style`).
 
 ## Next
 

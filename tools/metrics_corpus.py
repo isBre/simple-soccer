@@ -50,12 +50,8 @@ def _nice():
 
 
 def _shas(db):
-    from elo.roster import file_sha
-    out = {}
-    for p in db.players.values():
-        files = [p.path] + ([p.model_path] if p.kind == "net" else [])
-        out[p.id] = file_sha(*files)
-    return out
+    from elo.roster import brain_sha
+    return {p.id: brain_sha(p) for p in db.players.values()}
 
 
 def replayable(conn, size, n, engine, shas):

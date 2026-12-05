@@ -1,5 +1,6 @@
 """Teams (data/teams/*.json): an identity (name, colours, kit, logo) and a line-up of players (soccer/game/players.py). A team has
-no tactic and no brain: every player decides alone and plays the same in any team.
+no tactic and no brain: every player decides alone and plays the same in any team. How strong a team is comes only from its own
+Elo (elo/, docs/ratings.md: rated from its own matches), never from its players.
 
   lineup     five player ids in order of preference; a match of size N fields the first N who can play that size (the same
              player may appear several times: a team of five copies of one player is the usual case)
@@ -58,8 +59,3 @@ class Team:
         team as that net."""
         p = self.net_player
         return p.model if p is not None else ""
-
-    def strength(self):
-        """Average skill of the line-up's first five (rule-based tiers in rl/evaluate.py)."""
-        sk = [p.skill for p in self.players[:5]]
-        return sum(sk) / len(sk) if sk else 0.0

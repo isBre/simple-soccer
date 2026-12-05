@@ -108,9 +108,9 @@ def add_results(conn, rows, table="results"):
 
 
 def metric_columns():
-    """The per-player numbers of the match metrics (soccer/metrics/analyze.py COUNTS + SUMS): the columns of pmetrics."""
-    from soccer.metrics.analyze import COUNTS, SUMS
-    return COUNTS + SUMS
+    """The per-player numbers of the match metrics (soccer/metrics/analyze.py COUNTS + SUMS + POS): the columns of pmetrics."""
+    from soccer.metrics.analyze import COUNTS, POS, SUMS
+    return COUNTS + SUMS + POS
 
 
 def add_metrics(conn, pickup_id, row, metrics):

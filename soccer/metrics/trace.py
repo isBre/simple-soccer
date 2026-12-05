@@ -8,6 +8,9 @@
   score    int16 (T, 2)
   touches  int32 (N, 3)            tick, player index (meta order), kicked (0 body contact, 1 kick): every start of a contact and
                                    every kick that landed, raw (no merging; the analyzer merges)
+  calls    int8 (T, P) or None     what each player calls to its teammates after the tick (its intent: index in public.INTENTS,
+                                   0 = none); what its teammates hear, the only talk there is. None: not recorded (a human
+                                   recording, a trace made before calls were recorded)
   meta     players [{uid, team, slot, id, name, kind}], pitch {half_w, half_h, goal_half, ...}, source ("replay" | "recording"),
            exact (touches seen by the engine: True; inferred from positions: False), goals [{tick, team}], scores, plus where it
            came from (seed, Elo row, file)
@@ -22,16 +25,17 @@ import os
 
 import numpy as np
 
-from ..core.public import BALL_DAMPING, ENDED, GOAL, KICK_RANGE, KICK_STRENGTH, PLAYING
+from ..core.public import BALL_DAMPING, ENDED, GOAL, INTENTS, KICK_RANGE, KICK_STRENGTH, PLAYING
 
 BALL_R = 10.0
 PLAYER_R = 15.0
 CONTACT = BALL_R + PLAYER_R + 0.6        # centres closer than this: a touch (soccer/core/match.py, the contact check after physics)
 POS_Q, VEL_Q = 10.0, 100.0               # storage scales (int16)
+CALL_INDEX = {c: i for i, c in enumerate(INTENTS)}
 
 
 class Trace:
-    def __init__(self, bodies, tick, state, kickoff, score, touches, meta):
+    def __init__(self, bodies, tick, state, kickoff, score, touches, meta, calls=None):
         self.bodies = np.asarray(bodies, np.float32)
         self.tick = np.asarray(tick, np.int32)
         self.state = np.asarray(state, np.int8)
@@ -39,6 +43,7 @@ class Trace:
         self.score = np.asarray(score, np.int16).reshape(-1, 2)
         self.touches = np.asarray(touches, np.int32).reshape(-1, 3)
         self.meta = meta
+        self.calls = None if calls is None else np.asarray(calls, np.int8).reshape(len(self.tick), -1)
         self._row = None
 
     # ------------------------------------------------------------ access
@@ -77,8 +82,9 @@ class Trace:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "wb") as f:
+            extra = {} if self.calls is None else {"calls": self.calls}
             np.savez_compressed(f, bodies=q, tick=self.tick, state=self.state, kickoff=self.kickoff, score=self.score,
-                                touches=self.touches, meta=np.array(json.dumps(self.meta, default=str)))
+                                touches=self.touches, meta=np.array(json.dumps(self.meta, default=str)), **extra)
         os.replace(tmp, path)
         return path
 
@@ -88,7 +94,8 @@ class Trace:
             q = z["bodies"].astype(np.float32)
             q[..., :2] /= POS_Q
             q[..., 2:] /= VEL_Q
-            return Trace(q, z["tick"], z["state"], z["kickoff"], z["score"], z["touches"], json.loads(str(z["meta"])))
+            return Trace(q, z["tick"], z["state"], z["kickoff"], z["score"], z["touches"], json.loads(str(z["meta"])),
+                         z["calls"] if "calls" in z.files else None)
 
 
 def pitch_meta(pd):
@@ -109,6 +116,7 @@ class Tracer:
         self.m = m
         self.players = [p for t in (0, 1) for p in m.team_lists[t]]
         self.rows, self.ticks, self.states, self.kickoffs, self.scores, self.touches = [], [], [], [], [], []
+        self.calls = []
         self.goals = []
         self.contact = [p.in_contact for p in self.players]
         self.kicked = [p.kick_used for p in self.players]
@@ -138,6 +146,7 @@ class Tracer:
         b = m.ball
         row.append((b.pos.real, b.pos.imag, b.vel.real, b.vel.imag))
         self.rows.append(row)
+        self.calls.append([CALL_INDEX.get(p.intent, 0) for p in self.players])
         self.ticks.append(m.tick)
         self.states.append(m.state)
         self.kickoffs.append(1 if m.kickoff_active else 0)
@@ -155,7 +164,7 @@ class Tracer:
                 "ended": m.state == ENDED}
         meta.update(self.extra)
         return Trace(np.asarray(self.rows, np.float32).reshape(len(self.rows), len(players) + 1, 4), self.ticks, self.states,
-                     self.kickoffs, self.scores, self.touches, meta)
+                     self.kickoffs, self.scores, self.touches, meta, np.asarray(self.calls, np.int8).reshape(len(self.rows), len(players)))
 
 
 # ------------------------------------------------------------ human recordings (no touch events: inferred)
@@ -242,4 +251,5 @@ def from_recording(path):
             "scores": list(res.get("scores") or final),
             "ticks": int(tick[-1]) if len(tick) else 0, "file": os.path.basename(path), "human_team": m.get("human_team"),
             "ctrl": d["ctrl"].astype(int).tolist(), "complete": m.get("complete")}
-    return Trace(bodies, tick, state, d["kickoff"], score, touches, meta)
+    calls = d["calls"].astype(np.int8).reshape(len(tick), n) if "calls" in d else None    # recorder version 2 on
+    return Trace(bodies, tick, state, d["kickoff"], score, touches, meta, calls)

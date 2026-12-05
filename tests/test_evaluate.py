@@ -4,7 +4,7 @@ so their format matters as much as their numbers.
   league     the LEAGUE table and SUMMARY lines from a fixed set of made-up results (every team, both sides)
   h2h        the MATCH and H2H lines from made-up head-to-head results
   behaviour  4 behaviour matches of RL Team 5 against the rule bots: every printed line (behaviour, HEAT, scores, SCOUT)
-  teams      rl/teams_info.json still matches the teams in data/teams
+  teams      rl/teams_info.json (the league protocol: order, tiers, held-out teams) lists exactly the rl_eval teams of data/teams
   record     the JSON record rl/eval_checkpoint.py builds from the RESULT lines equals what lab/tracker.py parse_eval reads from
              the text of the same evaluation (the text and the JSON can never drift apart)
 
@@ -77,9 +77,13 @@ def record_ok(beh_lines, beh_res):
 
 
 def teams_info_ok():
-    ids, info = ev.league_teams()
-    ok = open(os.path.join(ROOT, "rl", "teams_info.json")).read() == ev._godot_json([info[i] for i in ids])
-    print("%-24s %s" % ("teams_info.json", "OK" if ok else "FAIL  differs from data/teams (rl/evaluate.py writes it)"))
+    try:
+        ids, info = ev.league_teams()
+        held = sorted(info[i]["tier"] for i in ids if info[i]["held_out"])
+        ok, why = held == sorted(ev.TIERS), "the held-out teams are not one per tier: %s" % held
+    except (OSError, ValueError, KeyError) as e:
+        ok, why = False, str(e)
+    print("%-24s %s" % ("teams_info.json", "OK" if ok else "FAIL  " + why))
     return ok
 
 

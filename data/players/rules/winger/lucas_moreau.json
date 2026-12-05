@@ -6,10 +6,9 @@
  "settings": {
   "width": 0.94,
   "cut_in": 0.24,
-  "track": 0.44
+  "track": 0.44,
+  "skill": 67
  },
- "skill": 67,
- "description": "Winger: Pure pace down the flank.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype winger"

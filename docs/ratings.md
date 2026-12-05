@@ -29,6 +29,13 @@ itself whenever the machine is idle (see Background).
 | Player | `player:<id>` | every player of `data/players` (rule-based or a net), at every size it can play: pickups only |
 | Team | `team:<id>` | every team (curated, mixed, one player five times, built in the game), at every size it can play: team matches only |
 
+**The Elo is the only strength.** Since 2026-12-05 nothing else in the game says how good a player or a team is: a rule-based
+player's `skill` is a hidden setting of its brain (its precision, `soccer/ai/rules/skill.py`), never shown and never used to rank,
+and how a player plays comes from its statistics (`soccer/metrics/style.py`, [match_metrics.md](match_metrics.md) "Style").
+Where something needs a number for an entry that has none yet (the career's divisions, the random teams of a tournament), an
+unrated entry counts as average, 1500; the pages say "unrated". The RL evaluation league's tiers (`rl/teams_info.json`: weak to
+elite, the held-out teams) were set once from the skill of that time and are kept as a fixed protocol, group labels only.
+
 **Every Lab run is a player.** When a run finishes, its best checkpoint becomes a net player with a name of its own
 (`lab/players.py`: `data/players/nets/<id>.json` with `origin.run`, the net copied to `models/`) and is placed right away (pickups
 with it in every match until ±200). `python3 lab/lab.py players` lists who is whose; `players sync --yes` gives every earlier run
@@ -96,9 +103,14 @@ It is on the scale of player Elo: the run's final number is its player's Elo aft
 
 ## When results stop counting
 
-- **A file changes:** every entry carries a hash of the files its play depends on (a player's file or its net; a team's line-up
-  and its players). A changed file makes the old results it took part in stop counting: that player's pickups (every side it was
-  in) and the matches of every team it plays in. They stay in the database, marked stale on the Ranking page.
+- **A brain changes:** every entry carries a hash of what its play depends on: a player's **brain** (`elo/roster.py brain_sha`: its
+  kind, a rule-based player's algorithm and settings with its skill, a net's model file), a team's line-up of player brains. A
+  player's name, description, origin or the form of its file are not in it: renaming a player or editing its notes keeps its
+  ratings. A changed brain makes the old results it took part in stop counting: that player's pickups (every side it was in) and
+  the matches of every team it plays in. They stay in the database, marked stale on the Ranking page. The hash moved from the
+  raw bytes of the player's file to its brain on 2026-12-05 (the user's choice, together with the migration of the rule-based
+  player files, `tools/migrate_players.py`): every result from before stops counting once, and `python3 -m elo init` refills
+  them, when the user decides.
 - **The game changes:** `elo.ENGINE` is bumped together with a re-recording of the golden tests (`tests/golden/`) for an
   intended change of behaviour; results of another engine stop counting. Engine 3 (2026-12-05, docs/experiment_log.md): after
   the bump every rating starts again from the matches of the new engine, so `python3 -m elo init` (a few hours) refills them.

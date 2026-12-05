@@ -5,10 +5,9 @@
  "algorithm": "target_man",
  "settings": {
   "height": 0.69,
-  "turn": 0.36
+  "turn": 0.36,
+  "skill": 87
  },
- "skill": 87,
- "description": "Target man: Lays it off and spins in behind.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype target_man"

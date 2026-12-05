@@ -14,13 +14,17 @@ The layers (docs/match_metrics.md has the definitions and why):
              heading into our goal mouth)
   take-ons   a carry (one player's spells, with only deflections in between) that gets past an opponent who was goal-side and
              close, keeping the ball
+  positions  where a player is while the ball is in play (own-attack frame): depth and width, distance to the ball with and
+             without the ball (possession: the side of the last controlling spell), how often it is its side's deepest or most
+             advanced player, distance to its nearest teammate, and what it calls (its intent, when the trace has the calls).
+             Stored as sums over the play ticks with their own tick counts (POS), so any number of matches averages exactly
 
 Players are indexed in the trace's meta order. Positions in events are world coordinates (team 0 attacks right)."""
 import math
 
 import numpy as np
 
-from ..core.public import PLAYING
+from ..core.public import INTENTS, PLAYING
 from ..core.rating import shot_xg
 from .defs import DEFAULT, METRICS_VERSION
 from .reach import BALL_R, ball_path, reach_ticks
@@ -28,8 +32,17 @@ from .reach import BALL_R, ball_path, reach_ticks
 COUNTS = ("touches", "passes_ok", "passes_failed", "progressive_passes", "combos", "key_passes", "assists", "shots",
           "shots_on_target", "goals", "own_goals", "big_chances", "take_ons_won", "take_ons_failed", "dispossessed", "knock_ons",
           "clearances", "loose_kicks", "interceptions", "recoveries", "blocks", "saves", "box_touches",
-          "progressive_carries")
+          "progressive_carries", "calls")
 SUMS = ("xg", "xa", "pass_px", "goals_prevented", "carry_px", "distance")
+# positions: sums over the play ticks (a tick weighs the trace's rate) and the ticks they were taken over; averages are the ratio of
+# two of them (elo/metrics.py RATIOS), never a rate per 90 s
+#   pos_t        play ticks                          depth_s / width_s   depth (-1 own goal line .. +1 the other) / |y| / half height
+#   ball_in_*    distance to the ball (px) while its side has the ball    ball_out_*  ... while the other side has it
+#   mate_*       distance to the nearest teammate (px), ticks with a teammate (sides of 2 or more)
+#   deepest_t / highest_t   ticks as its side's deepest / most advanced player (taken over mate_t)
+#   call_t       ticks with known calls       call_<c>_t   ticks calling c (ball, open, run, cover)
+POS = ("pos_t", "depth_s", "width_s", "ball_in_s", "ball_in_t", "ball_out_s", "ball_out_t", "mate_s", "mate_t", "deepest_t",
+       "highest_t", "call_t") + tuple("call_%s_t" % c for c in INTENTS[1:])
 
 
 class Spell:
@@ -71,7 +84,7 @@ class _Match:
         self.goals = sorted(trace.meta.get("goals", []), key=lambda g: g["tick"])
         self.goal_ticks = [int(g["tick"]) for g in self.goals]
         self.st = {k: [0] * self.n for k in COUNTS}
-        self.st.update({k: [0.0] * self.n for k in SUMS})
+        self.st.update({k: [0.0] * self.n for k in SUMS + POS})
         self.events = []
 
     # ------------------------------------------------------------ helpers
@@ -473,6 +486,62 @@ class _Match:
         for k in range(self.n):
             self.st["distance"][k] = float(step[play, k].sum())
 
+    def possession(self):
+        """(T,) the side that has the ball at each row: the team of the last controlling spell (deflections skipped) of the
+        period, -1 before the period's first one."""
+        tick = self.tr.tick
+        poss = np.full(len(tick), -1, np.int8)
+        ctrl = [s for s in self.sp if not s.defl]
+        for j, s in enumerate(ctrl):
+            nxt = ctrl[j + 1] if j + 1 < len(ctrl) and ctrl[j + 1].period == s.period else None
+            end = nxt.t0 if nxt is not None else (self.goal_ticks[s.period] + 1 if s.period < len(self.goal_ticks) else int(tick[-1]) + 1)
+            i0, i1 = np.searchsorted(tick, s.t0, side="left"), np.searchsorted(tick, end, side="left")
+            poss[i0:i1] = s.team
+        return poss
+
+    def positions(self):
+        """The POS sums of every player over the play rows (the ball in play, no kickoff pending: the rows of play_ticks)."""
+        tr = self.tr
+        mask = (tr.state == PLAYING) & (tr.kickoff == 0)
+        if not mask.any():
+            return
+        w = float(tr.meta.get("rate", 1))
+        hh = float(self.pitch.get("half_h", 300.0))
+        P = tr.bodies[mask, :-1, :2].astype(np.float64)
+        B = tr.bodies[mask, -1, :2].astype(np.float64)
+        poss = self.possession()[mask]
+        calls = tr.calls[mask] if tr.calls is not None else None
+        ball = np.hypot(P[:, :, 0] - B[:, None, 0], P[:, :, 1] - B[:, None, 1])
+        for t in (0, 1):
+            idx = [k for k in range(self.n) if self.team[k] == t]
+            if not idx:
+                continue
+            depth = P[:, idx, 0] * self.ax(t) / self.hw
+            deepest, highest = np.argmin(depth, axis=1), np.argmax(depth, axis=1)
+            for j, k in enumerate(idx):
+                st = self.st
+                st["pos_t"][k] = w * len(depth)
+                st["depth_s"][k] = w * float(depth[:, j].sum())
+                st["width_s"][k] = w * float((np.abs(P[:, k, 1]) / hh).sum())
+                mine, theirs = poss == t, poss == 1 - t
+                st["ball_in_s"][k], st["ball_in_t"][k] = w * float(ball[mine, k].sum()), w * float(mine.sum())
+                st["ball_out_s"][k], st["ball_out_t"][k] = w * float(ball[theirs, k].sum()), w * float(theirs.sum())
+                if len(idx) > 1:
+                    mates = [q for q in idx if q != k]
+                    near = np.min(np.hypot(P[:, mates, 0] - P[:, k, None, 0], P[:, mates, 1] - P[:, k, None, 1]), axis=1)
+                    st["mate_s"][k], st["mate_t"][k] = w * float(near.sum()), w * len(near)
+                    st["deepest_t"][k] = w * float((deepest == j).sum())
+                    st["highest_t"][k] = w * float((highest == j).sum())
+                if calls is not None:
+                    c = calls[:, k]
+                    st["call_t"][k] = w * len(c)
+                    for i, name in enumerate(INTENTS[1:], 1):
+                        st["call_%s_t" % name][k] = w * float((c == i).sum())
+        if tr.calls is not None:                                      # a new call (none -> a call, or one call -> another) in play
+            new = (tr.calls[1:] != tr.calls[:-1]) & (tr.calls[1:] != 0) & mask[1:, None]
+            for k in range(self.n):
+                self.st["calls"][k] = int(new[:, k].sum())
+
     def run(self):
         self.spells()
         self.kicks()
@@ -481,13 +550,14 @@ class _Match:
         self.scoring()
         self.carries()
         self.distance()
+        self.positions()
         players = []
         for k, p in enumerate(self.tr.meta["players"]):
             row = {"k": k, "uid": p["uid"], "team": p["team"], "id": p.get("id", ""), "name": p.get("name", ""),
                    "kind": p.get("kind", "")}
             for key in COUNTS:
                 row[key] = int(self.st[key][k])
-            for key in SUMS:
+            for key in SUMS + POS:
                 row[key] = round(float(self.st[key][k]), 3)
             players.append(row)
         self.events.sort(key=lambda e: e["tick"])

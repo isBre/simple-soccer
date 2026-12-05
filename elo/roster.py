@@ -6,12 +6,15 @@ never mix (elo/model.py):
   team:<id>     a team (curated, mixed, one player five times, or built in the game): one rating of its own, from team-vs-team
                 matches only
 
-Every entry knows the sizes it can play and the version of the files its results depend on (`sha`): when a player's file or
-its net changes, the results it took part in stop counting (its pickups, and the team results of every team it plays in). Code
-is not hashed: a change of behaviour bumps elo.ENGINE (with the golden tests), so a change that keeps every match identical (a
+Every entry knows the sizes it can play and the version of what its results depend on (`sha`): a player's is its brain
+(`brain_sha`: its kind, a rule-based player's algorithm and settings with its skill, a net's model file), never its name, its
+origin or a note, so renaming a player or editing its description keeps its ratings (since 2026-12-05; before, the raw bytes of
+its file). When the brain changes, the results it took part in stop counting (its pickups, and the team results of every team it
+plays in). Code is not hashed: a change of behaviour bumps elo.ENGINE (with the golden tests), so a change that keeps every match identical (a
 speed-up, a comment) keeps the ratings."""
 import glob
 import hashlib
+import json
 import os
 import threading
 
@@ -30,6 +33,26 @@ def file_sha(*paths):
     for p in paths:
         try:
             with open(p, "rb") as f:
+                h.update(f.read())
+        except OSError:
+            h.update(b"?")
+    return h.hexdigest()[:10]
+
+
+def brain_sha(p):
+    """The first 10 hex digits of the SHA-1 of what a player's brain uses (p: a PlayerDef): its kind, a rule-based player's
+    algorithm and settings (skill included, numbers as the brain reads them), a net's model file. The file's other fields (name,
+    description, origin, league, hidden) are not in it, nor is the form of the file (top-level `skill` or `settings.skill`)."""
+    brain = {"kind": p.kind}
+    if p.kind != "net":
+        brain["algorithm"] = p.algorithm
+        brain["settings"] = {k: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+                             for k, v in p.settings.items()}
+        brain["skill"] = int(p.skill)
+    h = hashlib.sha1(json.dumps(brain, sort_keys=True).encode())
+    if p.kind == "net":
+        try:
+            with open(p.model_path, "rb") as f:
                 h.update(f.read())
         except OSError:
             h.update(b"?")
@@ -139,8 +162,7 @@ def _build():
         if p.hidden or not p.available:                 # a net whose model is not on this machine: not rated (nor its teams)
             continue
         eid = "player:" + p.id
-        files = [p.path] + ([p.model_path] if p.kind == "net" else [])
-        e = Entry(eid, "player", p.name, p.league, None, file_sha(*files), p.kind, p.model or None)
+        e = Entry(eid, "player", p.name, p.league, None, brain_sha(p), p.kind, p.model or None)
         e.players = [p]
         e.team = _solo_team(eid, p.name, [p] * 5)          # only to ask which sizes it can play
         entries[eid] = e
@@ -151,7 +173,7 @@ def _build():
             continue                                                    # a player that is not rated (hidden): the team is not either
         eid = "team:" + t.id
         kinds = {p.kind for p in t.players}
-        e = Entry(eid, "team", t.name, t.league, t, _sha_of(units_sha[i] for i in ids),   # the line-up's player files in order (as before: old results keep counting)
+        e = Entry(eid, "team", t.name, t.league, t, _sha_of(units_sha[i] for i in ids),   # the line-up's player brains in order
                   "mixed" if len(kinds) > 1 else kinds.pop())
         e.players = list(t.players)
         entries[eid] = e

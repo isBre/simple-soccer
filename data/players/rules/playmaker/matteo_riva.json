@@ -6,10 +6,9 @@
  "settings": {
   "vision_bias": 0.92,
   "patience": 0.4,
-  "shoot": 0.15
+  "shoot": 0.15,
+  "skill": 91
  },
- "skill": 91,
- "description": "Playmaker: Threads the ball through the smallest gap.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype playmaker"

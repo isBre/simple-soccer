@@ -5,10 +5,9 @@
  "algorithm": "dribbler",
  "settings": {
   "daring": 0.7,
-  "shoot": 0.61
+  "shoot": 0.61,
+  "skill": 82
  },
- "skill": 82,
- "description": "Dribbler: Curls past defenders on the run.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype dribbler"

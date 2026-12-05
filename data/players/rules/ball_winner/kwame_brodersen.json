@@ -5,10 +5,9 @@
  "algorithm": "ball_winner",
  "settings": {
   "range": 0.44,
-  "bite": 0.48
+  "bite": 0.48,
+  "skill": 89
  },
- "skill": 89,
- "description": "Ball winner: Hunts the ball all over the pitch.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype ball_winner"

@@ -180,7 +180,7 @@ def main():
                              "%d teams, %d players, %d pitches" % (len(cat["teams"]), len(players), len(cat["pitches"]))))
         # teams are line-ups of players: a mixed team plays every size its players can, a team of 5v5 nets only 5v5
         rated = [t for t in cat["teams"] if t["elo"] is not None]
-        described = [p for p in players.values() if p["description"]]
+        described = [p for p in players.values() if p["brain"] and "tags" in p and "style" in p and "skill" not in p and "plays" not in p]
         mixed = api.play({"home": "all_stars", "away": "high_flyers", "pitch": "arena", "size": 3, "duration": 20.0, "seed": 5, "control": "none"})
         names = {p["name"] for p in mixed["players"] if p["team"] == 0}
         try:
@@ -191,7 +191,7 @@ def main():
         nets_only = [t for t in cat["teams"] if t["net"]]
         results.append(check("team select", refused and names == {"Lars Holm", "Viktor Lund", "Mateo Alonso"} and all(t["sizes"] == [5] for t in nets_only)
                              and len(described) == len(players) and all("plays" in t and "elo" in t for t in cat["teams"]),
-                             "%d players described, %d teams rated, 3v3 all_stars fields %s" % (len(described), len(rated), ", ".join(sorted(names)))))
+                             "%d players with a brain and a style (no skill, no archetype label), %d teams rated, 3v3 all_stars fields %s" % (len(described), len(rated), ", ".join(sorted(names)))))
 
         setup = {"home": "cobalt", "away": "rl_team_4", "pitch": "arena", "size": 5, "duration": 40.0, "seed": 21, "control": "none",
                  "allow_draw": False}

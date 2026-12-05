@@ -5,10 +5,9 @@
  "algorithm": "shadow",
  "settings": {
   "tight": 0.57,
-  "read": 0.82
+  "read": 0.82,
+  "skill": 86
  },
- "skill": 86,
- "description": "Shadow: Reads the pass before it is made.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype shadow"
