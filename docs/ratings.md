@@ -149,4 +149,4 @@ player ranking on its Players page (`#/game/players/size/<size>`), the team rank
 - Two ratings of the same kind differ when their 95% intervals do not overlap; a player's and a team's are not comparable.
 - Ratings are **this machine's**: another machine has its own database and its own numbers, close but not identical.
 - The old team ladder (`exp/ladder.jsonl`, before players existed) is archived and not on this scale; so are the estimated Elo
-  values of training runs before 2026-11-27 (`exp/elo_estimates.jsonl`).
+  values of training runs before 2026-11-27 (`local/exp/elo_estimates.jsonl`).

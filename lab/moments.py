@@ -6,7 +6,7 @@ that come back. The labels are the ground truth the thresholds are tuned on (too
                      mode "borderline"  an event that one threshold decides: it appears or disappears when one of the kind's
                                         thresholds moves (low / high below). It may not be an event by the default definitions
                                         (in_default false): those catch what the definitions miss
-  label(body)        appends one judgement to data/metrics/labels.jsonl: {clip, kind, verdict yes|no|unsure, note, in_default,
+  label(body)        stores one judgement in local/data.db (labels; soccer/game/datadb.py): {clip, kind, verdict yes|no|unsure, note, in_default,
                      version, t}; agreement = the share of yes/no labels where the user and the definitions agree
   summary()          the kinds, what the user is asked for each, the labels so far and the agreement per kind"""
 import glob
@@ -19,7 +19,7 @@ import time
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LABELS = os.path.join(ROOT, "data", "metrics", "labels.jsonl")
+LABELS = os.path.join(ROOT, "data", "metrics", "labels.jsonl")   # before 2026-12-05; tools/migrate_local.py imports it into data.db
 CLIP_S = 3.0                     # seconds of play shown before and after the event
 
 # kind -> (the question, the thresholds whose low / high values make the borderline cases)
@@ -215,23 +215,15 @@ def label(body):
                                                               "k": int(c.get("k", -1))},
            "kind": body["kind"], "verdict": body["verdict"], "in_default": bool(body.get("in_default")),
            "note": str(body.get("note", ""))[:400], "why": str(body.get("why", ""))[:120], "version": METRICS_VERSION}
-    os.makedirs(os.path.dirname(LABELS), exist_ok=True)
-    with _lock, open(LABELS, "a") as f:
-        f.write(json.dumps(row) + "\n")
+    from soccer.game import datadb
+    with _lock:
+        datadb.add_label(row)
     return row
 
 
 def labels():
-    out = []
-    try:
-        for line in open(LABELS):
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                pass
-    except OSError:
-        pass
-    return out
+    from soccer.game import datadb
+    return datadb.labels()
 
 
 def summary():
@@ -243,4 +235,4 @@ def summary():
         agree = sum(1 for x in judged if (x["verdict"] == "yes") == x["in_default"])
         kinds.append({"kind": k, "question": q, "thresholds": [t[0] for t in th], "labels": len(mine), "judged": len(judged),
                       "agree": agree, "agree_pct": round(100.0 * agree / len(judged), 1) if judged else None})
-    return {"kinds": kinds, "recent": L[-15:][::-1], "file": os.path.relpath(LABELS, ROOT), "traces": len(_files())}
+    return {"kinds": kinds, "recent": L[-15:][::-1], "file": "local/data.db (labels)", "traces": len(_files())}

@@ -10,8 +10,13 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   current when the runner, the spec format or the defaults change.
 - `docs/rewards.md`: every reward term sorted into beneficial / unsure / not good, with the evidence (update it after each review).
 - `docs/experiment_log.md`: history, **standing decisions** (do not violate them without asking the user), conclusions, reviews.
-- `exp/schema.json`: what every metric means, its unit and direction, the evaluation protocols and the comparison rules.
-- Players and teams: a player (`data/players/rules/<archetype>/`, `data/players/nets/`) is a brain with a name (a rule-based archetype with its own algorithm + skill, or a net) that decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
+- `lab/schema.json`: what every metric means, its unit and direction, the evaluation protocols and the comparison rules.
+- **Where the data lives** (`soccer/paths.py`, `lab/SETUP.md` "What is not in git"): git holds code, docs, the game's data and the
+  starter nets (`models/README.md`); everything made or recorded on this machine is in `local/` and never pushed: the experiments
+  (`local/exp`), the tracking database (`local/lab.db`, `lab/labdb.py`), the ratings (`local/elo.db`), the players made from runs and
+  their nets (`local/players/nets`, `local/models`), the recorded play and the Moments labels (`local/recordings`, `local/data.db`,
+  `soccer/game/datadb.py`); `logs/` and `out_5v5/` stay where they are. `python3 lab/lab.py backup` copies all of it to a folder.
+- Players and teams: a player (`data/players/rules/<archetype>/`, `data/players/nets/`, this machine's `local/players/nets/`) is a brain with a name (a rule-based archetype with its own algorithm + skill, or a net) that decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
   is a line-up of 5 players (mixed allowed), with no tactic. No keeper role, golden-goal overtime, no shootouts (README "Players and
   teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md).
 - `docs/ratings.md`: **the ratings**: Elo per player (from random pickup sides) and per team (from its own matches), two separate
@@ -37,6 +42,10 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 ```
 python3 lab/lab.py status                  # machine + runner + running experiment (progress, ETA, stalled?) + last reboot
 python3 lab/lab.py runs                    # every run: what it changed, state, stop reason, latest estimated Elo, cost
+python3 lab/lab.py runs --where "w_wall > 0 and lr < 1e-4" --sort elo --group seed   # filter on any setting, mean ± sd over seeds
+python3 lab/lab.py query "SELECT run, step, value FROM metrics WHERE key = 'ppo.kl' AND run = 'x'"   # read-only SQL (lab/labdb.py)
+python3 lab/lab.py db status | sync | rebuild   # the tracking database local/lab.db (an index of the files, rebuildable)
+python3 lab/lab.py data status | sync      # the recordings index and the Moments labels (local/data.db)
 python3 lab/lab.py run NAME --tail 20      # one run in detail (evaluations, training / PPO / reward-term tail, config)
 python3 lab/lab.py evals --kind full       # evaluation records (filters: --run, --kind, --protocol)
 python3 lab/lab.py best                    # checkpoints ranked by the lower 95% bound of league points (one protocol)
@@ -56,14 +65,16 @@ possession, who plays where (role shares per slot), shots for / against with xG,
 The dashboard serves the same data at `GET /api/v1/<command>` (e.g. `/api/v1/compare?a=minimal&b=start:t48_u100&kind=full`).
 Every response is `{"schema_version", "generated_at", "data"}`; errors are `{"error", "hint"}` with exit code 1 / HTTP 404.
 
-## Act (local files only; every write is logged in exp/audit.jsonl)
+## Act (local files only; every write is logged in local/exp/audit.jsonl)
 ```
 python3 lab/lab.py queue list
 python3 lab/lab.py queue validate spec.json       # checks name, start checkpoint, option names
 python3 lab/lab.py queue add spec.json [--position 1]
 python3 lab/lab.py queue move NAME --position 1
-python3 lab/lab.py queue cancel NAME              # running: stops within 30 s ('cancelled'); queued: moved to exp/parked/
+python3 lab/lab.py queue cancel NAME              # running: stops within 30 s ('cancelled'); queued: moved to local/exp/parked/
 python3 lab/lab.py ladder archive [--label L] [--yes]   # ONLY when the user asks: starts the Elo ranking over
+python3 lab/lab.py ckpt prune [--run NAME] [--yes]       # checkpoints finished runs no longer need (lab/retention.py); the runner does it per run
+python3 lab/lab.py backup [--to DIR] [--yes]             # copies local/, logs/ and the kept checkpoints to DIR (lab/backup.py)
 ```
 `ladder archive` moves this machine's ratings database (`local/elo.db`) to `local/elo_archive/<date>[_<label>].db` (kept, no longer
 counted); without `--yes` it only shows what would move. The user decides when the ratings are reset; never do it on your own.
@@ -80,7 +91,8 @@ The runner (`lab/exp_runner.py`, started by `lab/run.sh`) trains the queue one s
 (pickups with placed players until ±`est_ci` 200, on while `elo_pairs` > 0; the older rule-bot fast check only with `fast_rules: 1`); it stops early on
 divergence / regression (two estimates in a row clearly below the start net's) / cancel, then
 runs full evaluations (last checkpoint and the one with the highest estimated Elo: behaviour, scouting), keeps the better of the two by
-estimated Elo as `x_<run>_best`, makes it the run's player (`lab/players.py`: a net player with a name, model copied to `models/`) and
+estimated Elo as `x_<run>_best`, makes it the run's player (`lab/players.py`: a net player with a name in `local/players/nets`, model copied to `local/models/`), prunes the checkpoints
+it no longer needs (`lab/retention.py`: keeps `_best`, the last and the best's `u<N>.json`, every pinned start / teacher) and
 places it at the run's size (`elo/`). There is no better / worse verdict.
 
 ## Judge correctly
@@ -114,14 +126,16 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
 - Processes, not services: `lab/run.sh` starts the runner (`logs/runner.out`), the health sampler and the thermal guard
   (`lab/thermal_guard.py`: pauses the run while the machine is too warm); `python3 web/app.py` serves the dashboard on port 8080.
   After a reboot or sleep nothing restarts by itself: run `lab/run.sh` again and the runner resumes the running experiment.
-- **The lab lives in the main checkout** (lab/SETUP.md "One home"): its runs, checkpoints, logs and ratings are files there. Started in a
+- **The lab lives in the main checkout** (lab/SETUP.md "One home"): its runs, checkpoints, logs and ratings are files there (`local/`, `logs/`, `out_5v5/`). Started in a
   git worktree, every lab command above runs in the main checkout instead (`lab/home.py`, a note on stderr), so the commands here give
   the same answers from any session; `SOCCER_LAB_HERE=1` only for a preview of changed code on the worktree's own data.
 
 ## Commit
-Results, specs and the notebook are versioned: commit them with the repository owner's identity (the one of the existing commits)
-and a `Co-Authored-By` line, then `git push`. The test hook (`.githooks/`, `docs/architecture.md` "Tests") runs the tests before a push that changes
-code; pushes of results, notes or docs only are not held up.
+Code and docs are versioned (the notebook `docs/experiment_log.md`, `docs/rewards.md`, `lab/schema.json`); results, specs, run
+players, weights and recordings are not (decided 2026-12-05: they stay in `local/`, see "Where the data lives"). Commit with the
+repository owner's identity (the one of the existing commits) and a `Co-Authored-By` line, then `git push`. The test hook
+(`.githooks/`, `docs/architecture.md` "Tests") runs the tests before a push that changes code; pushes of docs only are not held up.
+A committed team (`data/teams`) may field only committed players whose nets are committed (`python3 tools/migrate_local.py --check`).
 
 ## Live demo match
 The Live page plays the newest checkpoint of this machine's current run (started by the web app when the runner does not) against a **random opponent per match** (all handmade rule teams, RL Team 4/5, t48_u100, jit8 and the

@@ -1,4 +1,5 @@
-"""Experiment tracker: parses evaluation files, keeps one record per evaluation in exp/results.jsonl and writes exp/results.md.
+"""Experiment tracker: parses evaluation files, keeps one record per evaluation in local/exp/results.jsonl and writes local/exp/results.md
+(local/exp: this machine's experiments, soccer/paths.py; never pushed). The tracking database (lab/labdb.py, local/lab.db) indexes them.
 
 Plain files on purpose: the runner, the web dashboard (lab/dashboard.py), the agent CLI (lab/lab.py) and people all read the same ones.
 Standard library only, so every one of them can import it.
@@ -9,7 +10,7 @@ Standard library only, so every one of them can import it.
   exp/results.md               table for humans, regenerated after every evaluation
 Comparisons (compare()) are only made within one evaluation protocol (fast and full are never mixed). When both records have the
 per-match results they are PAIRED (same opponent, side and seed), which removes most of the noise; otherwise unpaired with a floor
-on the standard error. Optional MLflow mirror (`pip install mlflow-skinny`, no server): EXP_MLFLOW=1 writes exp/mlruns/.
+on the standard error.
 """
 import hashlib
 import json
@@ -20,7 +21,7 @@ import subprocess
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXP = os.path.join(ROOT, "exp")
+from soccer.paths import EXP     # local/exp (soccer/paths.py): this machine's experiments, never pushed
 RESULTS = os.path.join(EXP, "results.jsonl")
 SCHEMA_VERSION = 2
 MIN_SE_PER_MATCH = 0.5          # floor of the per-match spread of points (3/1/0) when a sample shows none (e.g. 8 wins out of 8)
@@ -314,7 +315,7 @@ def file_hash(path):
 
 
 def add_result(run, update, kind, path, extra=None):
-    """Appends one evaluation to exp/results.jsonl (kind: 'fast' | 'full'), regenerates results.md, mirrors to MLflow if enabled.
+    """Appends one evaluation to exp/results.jsonl (kind: 'fast' | 'full'), regenerates results.md.
     The numbers come from the JSON record rl/eval_checkpoint.py writes next to the text file; text files without one (written
     before it existed) are parsed."""
     parsed = load_eval(path)
@@ -327,8 +328,6 @@ def add_result(run, update, kind, path, extra=None):
     with open(RESULTS, "a") as f:
         f.write(json.dumps(rec) + "\n")
     write_markdown()
-    if os.environ.get("EXP_MLFLOW") == "1":
-        _mlflow(rec)
     return rec
 
 
@@ -464,22 +463,3 @@ def write_markdown():
     tmp = os.path.join(EXP, "results.md.tmp")
     open(tmp, "w").write("\n".join(lines))
     os.replace(tmp, os.path.join(EXP, "results.md"))
-
-
-def _mlflow(rec):
-    try:
-        import mlflow
-    except ImportError:
-        return
-    mlflow.set_tracking_uri("file://" + os.path.join(EXP, "mlruns"))
-    mlflow.set_experiment("simple-soccer")
-    with mlflow.start_run(run_name="%s_u%d_%s" % (rec["run"], rec["update"], rec["kind"])):
-        mlflow.log_params({"run": rec["run"], "update": rec["update"], "kind": rec["kind"], "protocol": rec.get("protocol"), "git_commit": rec.get("git_commit")})
-        for k, v in rec["league"].get("all", {}).items():
-            if v is not None:
-                mlflow.log_metric("league_" + k, v)
-        for name, h in rec["h2h"].items():
-            mlflow.log_metric("h2h_%s_pts" % name.replace(" ", "_"), h["pts"])
-        for k, v in rec["behaviour"].items():
-            if v is not None:
-                mlflow.log_metric(k, v)

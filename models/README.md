@@ -1,5 +1,9 @@
-# Model weights (Git LFS: the `.pt` and the `.json` files)
+# Starter nets (Git LFS: the `.pt` and the `.json` files)
 
-Best checkpoint of every run (`*_best.pt`), the reference nets (`jit8_best`, `t48_u100`) and the distilled
-46-number starts (`team46_*`). Copied from `out_5v5/ckpt/` (which stays local); each `.json` is the net's metadata.
-Needs `git lfs install` once, then a normal clone pulls them.
+The nets the committed teams (`data/teams`) field, so a fresh clone plays every team: the reference nets (`jit8_best`, `t48_best`),
+the imitation nets (`human_bc`, `il_*`), the distilled start (`team46_long`) and a few run players (`x_*_best`); `data/models/`
+holds the RL Team nets. Needs `git lfs install` once, then a normal clone pulls them.
+
+The nets of the players made from Lab runs are not here: they stay on the machine that trained them (`local/models/`, players in
+`local/players/nets/`; `lab/SETUP.md` "What is not in git"). A committed team may field only nets that are committed here
+(`python3 tools/migrate_local.py --check`).

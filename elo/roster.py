@@ -130,7 +130,7 @@ def _build():
     db = sd.database()
     entries, units_sha = {}, {}
     for p in sorted(db.players.values(), key=lambda p: p.id):
-        if p.hidden:
+        if p.hidden or not p.available:                 # a net whose model is not on this machine: not rated (nor its teams)
             continue
         eid = "player:" + p.id
         files = [p.path] + ([p.model_path] if p.kind == "net" else [])

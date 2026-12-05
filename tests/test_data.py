@@ -4,6 +4,8 @@
   placement  every player sits in the folder of its kind (rules/<archetype>/, nets/); one in the wrong folder, at the top of
              data/players or with a file name that is not its id stops the loading with the file's name
   my teams   a broken team built in the game (local/my_teams) is skipped, the others still load
+  local      the players made on this machine (local/players/nets) load next to data/'s; one whose net is missing here plays no
+             size (listed, never fielded), a broken file or a taken id is skipped, never fatal
   kits       resolve_kits: every pair of teams wears shirts at least KIT_CONTRAST apart; a team keeps its own when it already is,
              a team against itself changes, mirrored halves (red / black against black / red) are not taken as different (white)
 
@@ -103,6 +105,26 @@ def main():
         db = Database(tmp)
         results.append(check("my teams", "my_ok" in db.teams and db.teams["my_ok"].custom and "my_gone" not in db.teams,
                              "built teams loaded: %s" % sorted(t for t in db.teams if t.startswith("my_"))))
+
+        net = next(p for p in sorted(db.players.values(), key=lambda p: p.id) if p.kind == "net" and not p.local)
+        lp, lm = os.path.join(tmp, "local", "players", "nets"), os.path.join(tmp, "local", "models")
+        os.makedirs(lp)
+        os.makedirs(lm)
+        shutil.copy(os.path.join(ROOT, "data", "models", "rl_5v5_arena_v5.json"), os.path.join(lm, "zz_here.json"))   # a 5v5 net
+        for pid, model in (("zz_here", "local:models/zz_here.json"), ("zz_gone", "local:models/zz_gone.json")):
+            with open(os.path.join(lp, pid + ".json"), "w") as f:
+                f.write('{"id": "%s", "name": "%s", "kind": "net", "model": "%s"}' % (pid, pid, model))
+        with open(os.path.join(lp, "zz_broken.json"), "w") as f:
+            f.write("{not json")
+        with open(os.path.join(lp, net.id + ".json"), "w") as f:
+            f.write('{"id": "%s", "name": "Twin", "kind": "net", "model": "local:models/zz_here.json"}' % net.id)
+        db = Database(tmp)
+        here, gone = db.players.get("zz_here"), db.players.get("zz_gone")
+        results.append(check("local", here is not None and gone is not None and here.local and here.sizes() == [5]
+                             and gone.sizes() == [] and not gone.available and "zz_broken" not in db.players
+                             and not db.players[net.id].local,
+                             "local players: %s here (%s), zz_gone plays no size, broken and taken ids skipped"
+                             % ("zz_here" if here else "none", here and here.sizes())))
         ok = all(results)
         print("TOTAL -> %s" % ("PASS" if ok else "FAIL"))
         return 0 if ok else 1

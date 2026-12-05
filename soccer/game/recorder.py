@@ -19,7 +19,8 @@ While a match with a human player is in play, every AI_PERIOD (2) ticks, the sam
 Rows are taken from the state BEFORE the tick in which the input is applied; the human's reaction lag is NOT corrected here
 (the training code shifts the labels).
 
-One file per match: data/human/<UTC time>_<home>-<away>.npz (numpy, compressed, no pickles: meta is a JSON string), written when
+One file per match: local/recordings/<UTC time>_<home>-<away>.npz (this machine's, never pushed; indexed in local/data.db,
+soccer/game/datadb.py) (numpy, compressed, no pickles: meta is a JSON string), written when
 the match ends, or when the player quits / closes the page after at least MIN_ROWS rows (meta "complete": false). A puzzle round
 (web/backend/session.py) is kept from 30 rows (1 s): it is short by design, and ends at the first goal.
 $SOCCER_HUMAN_DIR overrides the folder (tests)."""
@@ -42,7 +43,9 @@ _UNIT = [d / abs(d) if abs(d) > 0 else 0j for d in DIRS]
 
 
 def data_dir():
-    return os.environ.get("SOCCER_HUMAN_DIR") or os.path.join(ROOT, "data", "human")
+    """local/recordings (soccer/paths.py; never pushed), or $SOCCER_HUMAN_DIR (tests)."""
+    from ..paths import recordings_dir
+    return recordings_dir()
 
 
 def move_index(d: complex, attack: float) -> int:
@@ -156,6 +159,11 @@ class Recorder:
             np.savez_compressed(f, **arrays)
         os.replace(tmp, path)
         self.saved = path
+        try:                                       # the index (local/data.db): a failure there never loses the recording
+            from .datadb import add_recording
+            add_recording(path)
+        except Exception as e:
+            print("recorder: %s not indexed (%r)" % (path, e))
         return path
 
 

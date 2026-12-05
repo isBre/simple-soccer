@@ -15,6 +15,7 @@ logits after the kick). Calls are unrewarded unless --w_call_pass pays passes th
   python3 rl/selfplay.py --updates 1500
 """
 import copy
+import glob
 import json
 import os
 import re
@@ -151,6 +152,18 @@ def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
         if qos is not None:
             qos.fg()
     log("%s check of %s finished in %.1f min, training continues" % (mode, tag, (time.time() - t0) / 60.0))
+
+
+def drop_old_train_states(tag, upd):
+    """Only the newest optimizer state is ever read again (a resume starts from the newest checkpoint): the older ones of this run
+    go once the new one is written (they were 60% of out_5v5/ckpt). The weights (.pt, .json) stay."""
+    for f in glob.glob(os.path.join(CKPT, glob.escape(tag) + "_u*.train_state")):
+        m = re.search(r"_u(\d+)\.train_state$", f)
+        if m and os.path.basename(f)[:m.start()] == tag and int(m.group(1)) < upd:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
 
 
 def elo_estimate(model_path, args, log):
@@ -477,10 +490,15 @@ def main():
                 log("strong opponents (pts/match, last 60): " + ", ".join("%s %s" % (n, ("%.2f(%d)" % (np.mean(r), len(r))) if r else "-") for n, r in strong_res.items()))
             if upd % args.ckpt_every == 0:
                 path = os.path.join(CKPT, "%s_u%d.json" % (args.tag, upd))
-                with open(path, "w") as fh:
+                with open(path + ".tmp", "w") as fh:                  # each file whole or not at all: a resume never reads half a file
                     json.dump(agent.to_game_dict(), fh)
-                torch.save(agent.state_dict(), os.path.join(CKPT, "%s_u%d.pt" % (args.tag, upd)))
-                torch.save({"opt": opt.state_dict(), "pool": pool}, os.path.join(CKPT, "%s_u%d.train_state" % (args.tag, upd)))  # for a faithful resume
+                os.replace(path + ".tmp", path)
+                stem = os.path.join(CKPT, "%s_u%d" % (args.tag, upd))
+                torch.save(agent.state_dict(), stem + ".pt.tmp")
+                os.replace(stem + ".pt.tmp", stem + ".pt")
+                torch.save({"opt": opt.state_dict(), "pool": pool}, stem + ".train_state.tmp")   # for a faithful resume
+                os.replace(stem + ".train_state.tmp", stem + ".train_state")
+                drop_old_train_states(args.tag, upd)
                 if args.eval_every > 0 and upd % args.eval_every == 0:
                     eval_blocking(path, "%s_u%d" % (args.tag, upd), args, log, qos=qos)
                 elif args.fast_every > 0 and upd % args.fast_every == 0:

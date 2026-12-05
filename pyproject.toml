@@ -13,7 +13,6 @@ dependencies = ["numpy"]              # the match core, the game, evaluations an
 
 [project.optional-dependencies]
 train = ["torch"]                     # rl/selfplay.py, rl/ppo.py, rl/distill.py, il/train.py
-mlflow = ["mlflow-skinny"]            # optional mirror of exp/results.jsonl (EXP_MLFLOW=1, lab/tracker.py)
 
 [tool.setuptools.packages.find]
 include = ["soccer*", "web*", "rl*", "lab*", "il*", "elo*"]

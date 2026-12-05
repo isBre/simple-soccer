@@ -1,7 +1,7 @@
 # Setup: one machine runs everything
 
 One machine trains, runs the experiment queue, serves the dashboard (port 8080) with the live demo match, keeps the ratings
-(`local/elo.db`) and commits the specs, results and notebook (`exp/`, `docs/`). Agents and people add, move and cancel specs on it with
+(`local/elo.db`) and the experiments (`local/exp`), and commits the code and the notebook (`docs/`). Agents and people add, move and cancel specs on it with
 `python3 lab/lab.py queue ...` (AGENTS.md). Running a training yourself, step by step: [docs/training_guide.md](../docs/training_guide.md).
 
 ## Once
@@ -12,14 +12,32 @@ source .venv/bin/activate                                                    # e
 sh .githooks/install.sh                                                      # the tests before a push that changes code
 python3 -m elo init                                                          # the ratings database of this machine (docs/ratings.md)
 ```
-Checkpoints (`out_5v5/`), logs (`logs/`) and the ratings database (`local/`) are not in git: a fresh clone starts without them.
+## What is not in git
+A fresh clone holds the code, the docs, the game's data and the **starter nets** (the nets the committed teams field: `models/`,
+`data/models/`, `models/README.md`): the game, its teams and the tests work with nothing else. Everything this machine makes or
+records stays here, never pushed (`soccer/paths.py`; decided 2026-12-05):
+
+| Where | What |
+|---|---|
+| `local/exp/` | the experiments: queue, running, done, parked, failed, `runs/<name>/status.json`, `results.jsonl`, `elo_estimates.jsonl` + `estimate_matches.jsonl`, `audit.jsonl`, `runner.log` |
+| `local/lab.db` | the tracking database: runs, settings, curves, evaluations, estimates, checkpoints (`lab/labdb.py`; an index, `lab.py db rebuild` remakes it) |
+| `local/elo.db` | the ratings (`docs/ratings.md`) |
+| `local/players/nets/`, `local/models/` | the players made from runs and their nets (`lab/players.py`; a model path `local:models/...`) |
+| `local/recordings/`, `local/data.db` | the recorded play (`.npz`) with its index, and the Moments labels (`soccer/game/datadb.py`) |
+| `local/my_teams/`, `local/traces/` | the teams built in the game, match traces |
+| `logs/`, `out_5v5/` | training logs and checkpoints (`lab/retention.py` prunes what finished runs no longer need) |
+
+A net player whose model is not here plays no size (listed, never fielded): nothing crashes on a clone without `local/`.
+**Back it up**, this machine holds the only copy: `python3 lab/lab.py backup --to "/Volumes/Disk/soccer-backup" --yes` once (the
+folder is remembered), then `python3 lab/lab.py backup --yes`. To move to another computer, copy `local/`, `logs/` and `out_5v5/`
+over a fresh clone.
 
 ## Every time
 ```
 lab/run.sh                     # the runner (background QoS, no idle sleep), the health sampler and the thermal guard (.venv/bin/python)
 python3 web/app.py             # the dashboard and the game: http://localhost:8080 (#/ = Lab, #/game = Game)
 ```
-**One home: the main checkout.** The lab's state is plain files next to the code (`exp/`, `logs/`, `out_5v5/`, `local/elo.db`), so
+**One home: the main checkout.** The lab's state is plain files next to the code (`local/`, `logs/`, `out_5v5/`), so
 a git worktree has copies of its own. Every lab entry point (`lab/run.sh`, `lab/exp_runner.py`, `lab/lab.py`, `lab/health_log.py`,
 `lab/thermal_guard.py`, `web/app.py`, `python3 -m elo`) started in a worktree runs the same command in the main checkout instead, with
 its `.venv` (`lab/home.py`; it says so on stderr): whatever folder, session or port, one runner, one ratings database, and every

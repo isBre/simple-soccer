@@ -1,4 +1,4 @@
-"""Training data from the user's recorded play (data/human/, soccer/game/recorder.py) for the ML / DL leagues (docs/imitation_plan.md).
+"""Training data from the user's recorded play (local/recordings/, soccer/game/recorder.py; indexed in local/data.db) for the ML / DL leagues (docs/imitation_plan.md).
 
   X        the 46-number observation of the controlled player (the nets' input)
   move     the move label 0..8 (soccer.core.public.DIRS, the player's own frame), taken `lag` decisions LATER than the observation: the

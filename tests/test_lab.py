@@ -103,11 +103,11 @@ def test_players():
         put("models/x_old_best.json", {"sizes": [46, 10], "v": 1})
         put("models/t48_u100.json", {"sizes": [46, 10]})
         for run, state, v in (("alpha", "done", 1), ("beta", "regressed", 2), ("gamma", "running", 3), ("old", "done", 1)):
-            put("exp/runs/%s/status.json" % run, {"state": state, "spec": {"size": 3 if run == "alpha" else 5, "notes": "why " + run, "start": "x.pt"}})
+            put("local/exp/runs/%s/status.json" % run, {"state": state, "spec": {"size": 3 if run == "alpha" else 5, "notes": "why " + run, "start": "x.pt"}})
             put("out_5v5/ckpt/x_%s_best.json" % run, {"sizes": [46, 10], "v": v})
         dry = players.sync(root, dry_run=True)
         made = {x["run"] or x["model"]: x for x in dry}
-        if os.path.exists(os.path.join(root, "models", "x_alpha_best.json")) or len(players.players(root)) != 1:
+        if os.path.exists(os.path.join(root, "local", "models", "x_alpha_best.json")) or len(players.players(root)) != 1:
             bad.append("the dry run wrote files")
         if set(made) != {"alpha", "beta", "old", "models/t48_u100.json"} or made["old"]["action"] != "same":
             bad.append("candidates %s" % {k: v["action"] for k, v in made.items()})
@@ -116,14 +116,15 @@ def test_players():
             bad.append("the dry run promised other names")
         ps = {p["id"]: p for p in players.players(root)}
         alpha = ps.get(made["alpha"]["id"], {})
-        if alpha.get("model") != "models/x_alpha_best.json" or not os.path.exists(os.path.join(root, "models", "x_alpha_best.json")) \
+        if alpha.get("model") != "local:models/x_alpha_best.json" or not os.path.exists(os.path.join(root, "local", "models", "x_alpha_best.json")) \
+                or not os.path.exists(os.path.join(root, "local", "players", "nets", alpha.get("id", "-") + ".json")) \
                 or alpha.get("origin", {}).get("run") != "alpha" or alpha.get("origin", {}).get("size") != 3 or "why alpha" not in alpha.get("description", ""):
             bad.append("alpha's player %s" % alpha)
         if len({p["name"] for p in ps.values()}) != len(ps) or players.player_of("alpha", root) != alpha.get("id") or players.player_of("gamma", root):
             bad.append("names or player_of")
         put("out_5v5/ckpt/x_alpha_best.json", {"sizes": [46, 10], "v": 9})
         again = players.promote("alpha", root=root)
-        with open(os.path.join(root, "models", "x_alpha_best.json")) as f:
+        with open(os.path.join(root, "local", "models", "x_alpha_best.json")) as f:
             swapped = json.load(f).get("v") == 9
         if again["action"] != "updated" or again["id"] != alpha.get("id") or not swapped or len(players.players(root)) != len(ps):
             bad.append("promoting again %s" % again)

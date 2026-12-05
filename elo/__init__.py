@@ -16,7 +16,8 @@ import math
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOCAL = os.environ.get("SOCCER_LOCAL") or os.path.join(ROOT, "local")     # everything that belongs to this machine only (git-ignored)
+from soccer.paths import local_dir as _local_dir
+LOCAL = _local_dir()     # everything that belongs to this machine only (git-ignored; soccer/paths.py)
 
 SIZES = (1, 2, 3, 4, 5)           # team sizes that are rated; the pitch is always the arena (5v5 large)
 PITCH = "arena"

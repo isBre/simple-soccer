@@ -1,7 +1,7 @@
 # Reward register: what helps, what is unsure, what hurt
 
 One place for every reward term (and the loss terms around them), with the evidence we have. Updated by the agent after each review;
-the experiment log (`docs/experiment_log.md`) has the full story, `exp/results.md` the numbers. Standing rules: reward terms come back one at a time,
+the experiment log (`docs/experiment_log.md`) has the full story, `local/exp/results.md` the numbers. Standing rules: reward terms come back one at a time,
 no hand-made positioning for defence or keeper (decided by the user, 2026-11-14 / 2026-11-16). Weights are per decision unless said otherwise.
 
 ## 1. Beneficial or in use (the minimal set, plus w_wall)
@@ -36,7 +36,7 @@ Not rewards but loss terms and settings that proved essential:
 | (nothing at the moment) | | | the communication and spacing runs of 2026-11-29 moved to section 2 |
 
 ## 2. Unsure (never tested alone on a stable line, or tested only inside a mix)
-Parked in `exp/parked/`; `xga` was retested first (2026-11-21, `anchor_xga`: worse, see section 3). The test belongs on the anchored line (start `kickstart` u600, KL on), one term per run against `anchor_ctrl`-style controls.
+Parked in `local/exp/parked/`; `xga` was retested first (2026-11-21, `anchor_xga`: worse, see section 3). The test belongs on the anchored line (start `kickstart` u600, KL on), one term per run against `anchor_ctrl`-style controls.
 | Term | Idea | What we know |
 |---|---|---|
 | `w_call_pass` (2026-11-29) | passer and receiver of a completed pass whose receiver was calling `open` (unmarked) / `run` (going forward) when the pass was kicked; 0.25, inside `coop_cap` | about one rewarded pass per match; no Elo cost (`call_pass25` 1910 vs control 1886, overlapping); no call gained meaning (the receiver's call says nothing about who gets the ball). Too sparse alone |

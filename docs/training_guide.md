@@ -144,7 +144,7 @@ python3 rl/selfplay.py --help
  "notes": "Does a penalty for the expected goals we concede cut goals against without losing Elo?"}
 ```
 
-**B. The same recipe on another seed** (slots, 5v5; copy a finished run's spec from `exp/done/`, give it a new name and seed):
+**B. The same recipe on another seed** (slots, 5v5; copy a finished run's spec from `local/exp/done/`, give it a new name and seed):
 
 ```json
 {"name": "my_spc3_s53_5v5", "start": "best:spc3_s23_4v4", "obs": "slots", "size": 5, "updates": 600, "lr": 3e-5,
@@ -212,11 +212,11 @@ Then make sure a runner is working (`lab.py status`; if not, `lab/run.sh`).
 ```bash
 python3 lab/lab.py queue list                       # what is running and what waits
 python3 lab/lab.py queue move my_xga --position 1   # move a queued run
-python3 lab/lab.py queue cancel my_xga              # running: stops within 30 s; queued: parked in exp/parked/
+python3 lab/lab.py queue cancel my_xga              # running: stops within 30 s; queued: parked in local/exp/parked/
 ```
 
-The queue is the files in `exp/queue/`, run in file-name order. Finished specs move to `exp/done/`, broken ones to
-`exp/failed/`. Every queue edit is logged in `exp/audit.jsonl`.
+The queue is the files in `local/exp/queue/`, run in file-name order. Finished specs move to `local/exp/done/`, broken ones to
+`local/exp/failed/`. Every queue edit is logged in `local/exp/audit.jsonl`.
 
 ## 5. Watch it
 
@@ -229,7 +229,7 @@ From the terminal:
 python3 lab/lab.py status                   # update, ETA, stalled, thermal pause
 python3 lab/lab.py estimates --run my_xga   # estimated Elo of each checked checkpoint (u0 = the start net)
 python3 lab/lab.py run my_xga --tail 20     # everything about one run
-tail -f exp/runner.log                      # what the runner is doing, line by line
+tail -f local/exp/runner.log                      # what the runner is doing, line by line
 ```
 
 What happens to a run:
@@ -271,23 +271,23 @@ Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md
 ## 7. Write it down (optional)
 
 The notebook is [experiment_log.md](experiment_log.md): a short entry with the question, the runs, the Elo and what you take
-from it is enough. If a reward term proved itself (or hurt), update [rewards.md](rewards.md). Then save it in git, from the main
-checkout:
+from it is enough. If a reward term proved itself (or hurt), update [rewards.md](rewards.md). Then save the notes in git, from the
+main checkout (the runs themselves, their specs and results stay in `local/` and are not pushed: `lab/SETUP.md` "What is not in git"):
 
 ```bash
-cd ~/simple-soccer && git add exp docs && git commit -m "Lab results: my_xga" && git push
+cd ~/simple-soccer && git add docs && git commit -m "Notes: my_xga" && git push
 ```
 
-Pushes of results and notes only don't run the tests.
+Pushes of notes only don't run the tests. To find runs again later: `python3 lab/lab.py runs --where "w_xga > 0" --group seed`.
 
 ## 8. When something goes wrong
 
 | What you see | What to do |
 |---|---|
 | `runner.active: false` with specs in the queue | the runner exited (queue done, reboot, crash): `lab/run.sh` |
-| `stalled: true` | no training output for 15 min outside an evaluation: `tail -50 logs/runner.out` and `tail exp/runner.log`; stop and restart (`pkill -f lab/exp_runner.py`, then `lab/run.sh`), the run resumes |
+| `stalled: true` | no training output for 15 min outside an evaluation: `tail -50 logs/runner.out` and `tail local/exp/runner.log`; stop and restart (`pkill -f lab/exp_runner.py`, then `lab/run.sh`), the run resumes |
 | `thermal_pause` set | the machine is warm (battery above 33 °C); it resumes on its own at 32 °C. Not an error |
-| a spec landed in `exp/failed/` | `python3 lab/lab.py run NAME` shows `status.error` (and `exp/runner.log` the details); fix the spec, **give it a new name**, queue it again |
+| a spec landed in `local/exp/failed/` | `python3 lab/lab.py run NAME` shows `status.error` (and `local/exp/runner.log` the details); fix the spec, **give it a new name**, queue it again |
 | `queue validate`: "unknown selfplay option" | a typo in `rewards` / `args`: check `python3 rl/selfplay.py --help` |
 | `queue validate`: "name ... is already used" | names are unique forever: pick another |
 | the run is slow | other work on the efficiency cores slows it the most: `ps -Ao pcpu,nice,command -r \| head` |

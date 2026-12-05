@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the tests (tests/run_all.py with the project venv's Python, .venv/bin/python, ~40 s) before a push whose commits change code, and stops the push if they fail.
-# A push that only changes results, notes or docs (exp/, docs/, *.md, logs/) is not held up.
+# A push that only changes notes or docs (docs/, *.md; exp/ and logs/ are no longer in git: local/, soccer/paths.py) is not held up.
 # Installed by .githooks/install.sh (once per clone). Skip once: git push --no-verify
 # git passes the refs being pushed on stdin: <local ref> <local sha> <remote ref> <remote sha>
 zero=0000000000000000000000000000000000000000

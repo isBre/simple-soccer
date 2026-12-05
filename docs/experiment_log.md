@@ -2,10 +2,15 @@
 
 What was tried, what came out, and what we concluded. Up to 2026-11-21 numbers are league points per match against the 16 rule-based teams
 (3 = always win), mean ± standard error, unless stated; from then on runs are judged by Elo and goals scored / conceded (standing decision below). Full evaluations use 90 s matches (32 matches); fast checks use 60 s matches
-against every 3rd team (24 matches) and are only comparable with other fast checks. Raw results: `exp/results.jsonl`, table: `exp/results.md`,
+against every 3rd team (24 matches) and are only comparable with other fast checks. Raw results: `local/exp/results.jsonl` (this machine's, not in git), table: `local/exp/results.md`, queries: `lab.py runs --where`, `lab.py query`,
 dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appends a review after every finished experiment.
 
 ## Standing decisions (read first)
+- **This machine's data stays out of git** (user, 2026-12-05): experiments (`local/exp`), the players made from runs and their nets
+  (`local/players`, `local/models`), the recorded play and the Moments labels (`local/recordings`, `local/data.db`), checkpoints and
+  logs are never pushed; git holds code, docs (this notebook, `rewards.md`, `lab/schema.json`) and the starter nets the committed teams
+  field. Runs are found and compared with the tracking database (`local/lab.db`, `lab.py runs --where ... --group seed`, `lab.py query`);
+  `lab.py backup` copies the local data to a folder. History before 2026-12-05 keeps the old files in git.
 - **Every run is a player; a run is judged by its player's Elo in random teams** (user, 2026-11-29; replaces the five-copies rating of
   2026-11-27 below): the best checkpoint of every finished run becomes a net player with a name of its own (`lab/players.py`,
   `origin.run`; `lab.py players sync` did the backfill), so the Runs page and the Players list are one thing. **Player Elo and team
@@ -86,7 +91,7 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   `defaults_for`). The plain controls `anchor_wall_repro` / `_s11` / `_s23` / `_s31` are rollout 128; the `anchor_bigbatch*` runs are
   the controls of the new default.
 - **Learning rate 5e-5** with a 30-update warm-up after every (re)start. 3e-4 and 1e-4 runs drifted away from the warm start.
-- **One machine** (user, 2026-11-28): the Raspberry Pi is retired (its services, watchdog and the sync are removed); one machine trains, evaluates, keeps the ratings, serves the dashboard and commits the results (`lab/SETUP.md`). The Pi's ratings database was not kept. Training stays on 3 workers (2 rule + 1 self-play), learning step on 2 threads, evaluation processes on 1 BLAS thread.
+- **One machine** (user, 2026-11-28): the Raspberry Pi is retired (its services, watchdog and the sync are removed); one machine trains, evaluates, keeps the ratings and the results, serves the dashboard (`lab/SETUP.md`). The Pi's ratings database was not kept. Training stays on 3 workers (2 rule + 1 self-play), learning step on 2 threads, evaluation processes on 1 BLAS thread.
 
 ## History before the pipeline
 | Run | What | Result |

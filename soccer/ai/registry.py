@@ -15,7 +15,7 @@ def _net_brain(pdef, seed, net, temperature):
 
 KINDS = {
     "rules": (_rules_brain, lambda pdef: list(SIZES)),
-    "net": (_net_brain, lambda pdef: [n for n in SIZES if obs.fits(pdef.n_in, n)]),   # needs the loaded net: make(..., net=)
+    "net": (_net_brain, lambda pdef: [] if pdef.n_in is None else [n for n in SIZES if obs.fits(pdef.n_in, n)]),   # needs the loaded net: make(..., net=)
 }
 
 

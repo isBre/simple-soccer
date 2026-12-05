@@ -23,7 +23,7 @@ if __name__ == "__main__":      # started in a git worktree: the same command in
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEALTH = os.path.join(ROOT, "logs", "health.log")
 STATE = os.path.join(ROOT, "logs", "thermal_guard.json")
-RUNNER_LOG = os.path.join(ROOT, "exp", "runner.log")
+RUNNER_LOG = os.path.join(os.environ.get("SOCCER_LOCAL") or os.path.join(ROOT, "local"), "exp", "runner.log")   # = soccer.paths EXP
 
 
 MATCH = "lab/exp_runner.py"

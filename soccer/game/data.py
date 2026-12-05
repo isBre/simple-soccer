@@ -3,6 +3,7 @@
 import glob
 import json
 import os
+import sys
 import time
 
 from ..core.pitch import Pitch
@@ -19,8 +20,9 @@ def res_path(path: str) -> str:
 
 
 def local_dir():
-    """Everything that belongs to this machine only (git-ignored): local/, or $SOCCER_LOCAL (tests)."""
-    return os.environ.get("SOCCER_LOCAL") or os.path.join(ROOT, "local")
+    """Everything that belongs to this machine only (git-ignored): local/, or $SOCCER_LOCAL (tests; soccer/paths.py)."""
+    from ..paths import local_dir as _local
+    return _local()
 
 
 def my_teams_dir():
@@ -108,7 +110,9 @@ class Database:
                                                                     os.path.relpath(p.path, root)))
             if p.id in self.players:
                 raise ValueError("%s: player id %s is already used by %s" % (f, p.id, self.players[p.id].path))
+            p.local = False
             self.players[p.id] = p
+        self._load_local_players(root)
         self.teams = {}
         mine = my_teams_dir() if my_teams else None
         for d in [os.path.join(data, "teams")] + ([mine] if mine else []):
@@ -129,6 +133,27 @@ class Database:
                             pass
                 t.players = [self.players[i] for i in t.lineup_ids]
                 self.teams[t.id] = t
+
+    def _load_local_players(self, root):
+        """The net players made on this machine (local/players/nets, lab/players.py): never fatal, a broken file or a taken id is
+        left out with a note. Their models are "local:models/..." (soccer/paths.py)."""
+        from ..paths import local_players_dir
+        from .players import PlayerDef
+        for f in sorted(glob.glob(os.path.join(local_players_dir(root if root != ROOT else None), "*.json"))):
+            try:
+                with open(f) as fh:
+                    d = json.load(fh)
+                if str(d.get("id", "")) != os.path.basename(f)[:-5] or d.get("kind") != "net":
+                    raise ValueError("the file name must be the id of a net player")
+                p = PlayerDef(d, root)
+            except (OSError, ValueError) as e:
+                print("data: %s skipped (%s)" % (f, e), file=sys.stderr)
+                continue
+            if p.id in self.players:
+                print("data: %s skipped (player id %s is already used by %s)" % (f, p.id, self.players[p.id].path), file=sys.stderr)
+                continue
+            p.path, p.local = f, True
+            self.players[p.id] = p
 
 
 def _hex(c, default):

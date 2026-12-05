@@ -10,12 +10,12 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/v1/<command>   the agent interface (lab/lab.py, read-only): status, runs, run/<name>, evals, best, compare?a=&b=, ablation, events?since=,
                       queue, schema; query parameters = the CLI options (e.g. /api/v1/evals?run=minimal&kind=full). See AGENTS.md.
   /api/docs, /api/docs/<id>  the project's Markdown files (AGENTS.md, docs/*.md, exp/results.md, READMEs): the Docs page
-  /api/dataset        the user's recorded play (data/human/, soccer/game/recorder.py) analysed for the Dataset page (il/analysis.py), plus
+  /api/dataset        the user's recorded play (local/recordings/, soccer/game/recorder.py; indexed in local/data.db) analysed for the Dataset page (il/analysis.py), plus
                       the nets' and the rule bots' behaviour numbers of the newest full evaluation as references
   /api/dataset/match/<id>  one recorded match, every decision, for the replay
   /api/moments        the Moments page (lab/moments.py): the match metrics' event kinds, the user's labels and the agreement per kind
   /api/moments/clip?kind=&mode=random|borderline&source=any|replay|human   one clip of an event to judge
-  /api/moments/label  POST {clip, kind, verdict, in_default, note}: appends the user's judgement to data/metrics/labels.jsonl
+  /api/moments/label  POST {clip, kind, verdict, in_default, note}: stores the user's judgement in local/data.db (labels)
   /api/ranking        the Elo ranking (lab/ladder.py ranking(): every team of every league, rating history, recent matches)
   /api/live/opponents GET the opponents the Live page can play (rule teams, RL Team 4/5, older checkpoints) and the chosen one
   /api/live/mode      POST {"mode": "match"|"puzzle"}: puzzle = random layout of all players and the ball, 60 s, over at the first goal
@@ -39,7 +39,7 @@ from lab import tracker
 from lab import ladder
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXP = os.path.join(ROOT, "exp")
+from soccer.paths import EXP
 LOGS = os.path.join(ROOT, "logs")
 STATIC = os.path.join(ROOT, "web")                 # the page shell, styles and scripts (Lab and Game)
 
@@ -329,6 +329,20 @@ def overview():
             "health": lab.thin(hl, 120), "now": int(time.time())}
 
 
+def runs_where(where_sql=""):
+    """The Runs page's SQL filter and seed groups: {names (the runs matching the condition over run_view, every run without one),
+    recipes {name: recipe hash}, error} from the tracking database (lab/labdb.py, synced first)."""
+    import sqlite3
+    from lab import labdb
+    try:
+        labdb.sync(checkpoints=False)
+        names = labdb.run_names(where_sql or None)
+        extra = labdb.run_extra(names)
+        return {"names": names, "recipes": {n: x.get("recipe") for n, x in extra.items()}, "error": None}
+    except (sqlite3.Error, ValueError, OSError) as e:
+        return {"names": None, "recipes": {}, "error": str(e)}
+
+
 def run_detail(run):
     rows, names = lab.all_runs()
     if run not in names:
@@ -351,7 +365,7 @@ def run_detail(run):
             "scout_ref": {"name": "RL Team 4", **ref_sc["scout"]} if ref_sc and run != "team:RL Team 4" else None, "config": rj(os.path.join(LOGS, tag + "_config.json"), {}),
             "training": lab.thin(lab.training(tag), 500), "ppo": lab.thin(lab.latest_segment(lab.jl(os.path.join(LOGS, tag + "_ppo.jsonl"))), 400),
             "terms": lab.thin(lab.latest_segment([{"upd": t["upd"], **t["terms"]} for t in lab.jl(os.path.join(LOGS, tag + "_terms.jsonl"))]), 300),
-            "evals": evals, "reference": {"name": ref_name, "evals": ref}, "estimates": ladder.estimates(run=run),
+            "evals": evals, "reference": {"name": ref_name, "evals": ref}, "estimates": ladder.estimates(run=run, matches=True),
             "start_elo": start_elo(st, run),
             "behaviour_refs": behaviour_refs(run, rows, names, k=10),
             "style_me": style_scalars(sc["scout"]) if sc else {},
@@ -478,7 +492,7 @@ NET_LABELS = {"rl_5v5_arena_v4": "RL Team 4", "rl_5v5_arena_v5": "RL Team 5"}
 
 
 def dataset_view():
-    """The Dataset page: the analysis of data/human/ and, as references, the behaviour of the newest full evaluation (the net
+    """The Dataset page: the analysis of local/recordings/ and, as references, the behaviour of the newest full evaluation (the net
     and the rule bots it played, same definitions)."""
     from il import analysis
     out = dict(analysis.summary())

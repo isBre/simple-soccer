@@ -1,4 +1,4 @@
-"""Reads the dataset of the user's play (data/human/*.npz, written by soccer/game/recorder.py; format in its docstring).
+"""Reads the dataset of the user's play (local/recordings/*.npz, indexed in local/data.db, written by soccer/game/recorder.py; format in its docstring).
 
   python3 il/human_data.py                 one line per recorded match and the totals
   python3 il/human_data.py --check         also rebuilds every row's observation from the stored raw state and compares it
@@ -28,7 +28,13 @@ MOVES = ["stand", "up", "up-fwd", "fwd", "down-fwd", "down", "down-back", "back"
 
 
 def files(folder=None):
-    return sorted(glob.glob(os.path.join(folder or data_dir(), "*.npz")))
+    """The recordings (local/recordings/*.npz), without the ones left out in the index (local/data.db recordings.use = 0)."""
+    fs = sorted(glob.glob(os.path.join(folder or data_dir(), "*.npz")))
+    if folder is None:
+        from soccer.game import datadb
+        out = datadb.left_out()
+        fs = [f for f in fs if os.path.basename(f) not in out]
+    return fs
 
 
 def load(path):

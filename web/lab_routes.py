@@ -118,6 +118,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(json.dumps({"error": e.error}).encode(), "application/json", 404)
             if path.startswith("/api/v1/") or path == "/api/v1":
                 return self.api_v1(path, self.path.split("?", 1)[1] if "?" in self.path else "")
+            if path == "/api/runs/where":                          # the Runs page's SQL filter and seed groups (lab/labdb.py)
+                from urllib.parse import parse_qsl
+                q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
+                return self.send(json.dumps(d.runs_where(q.get("q", "")), default=str).encode(), "application/json")
             if path == "/api/live":
                 return self.live()
             if path == "/api/docs":
@@ -182,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """The writes, same-origin only (a page on another site cannot trigger them): the live opponent and mode, and a label of
-        the Moments page (data/metrics/labels.jsonl)."""
+        the Moments page (local/data.db labels, soccer/game/datadb.py)."""
         path = unquote(self.path.split("?")[0])
         host, origin = self.headers.get("Host", ""), self.headers.get("Origin", "")
         if path == "/api/moments/label":
@@ -221,16 +225,18 @@ class Handler(BaseHTTPRequestHandler):
         from urllib.parse import parse_qsl
         parts = [p for p in path[len("/api/v1"):].split("/") if p]
         if not parts:
-            body = {"commands": ["status", "runs", "run/<name>", "evals", "best", "compare?a=&b=", "ablation", "events?since=", "queue", "schema", "ranking?league=", "players",
-                                 "metrics?size=&run=&player=&keys="],
-                    "docs": "AGENTS.md, exp/schema.json", "cli": "python3 lab/lab.py -h"}
+            body = {"commands": ["status", "runs?where=&sort=&group=seed", "run/<name>", "evals", "best", "compare?a=&b=", "ablation", "events?since=", "queue", "schema", "ranking?league=", "players",
+                                 "metrics?size=&run=&player=&keys=", "query?sql=", "db", "data"],
+                    "docs": "AGENTS.md, lab/schema.json", "cli": "python3 lab/lab.py -h"}
             return self.send(json.dumps(lab.envelope(body)).encode(), "application/json")
         cmd, pos = parts[0], parts[1:]
         q = dict(parse_qsl(qs))
-        if cmd not in lab.COMMANDS or cmd == "queue" and q.get("action", "list") != "list" or cmd == "ladder" \
+        if cmd not in lab.COMMANDS or cmd == "queue" and q.get("action", "list") != "list" or cmd in ("ladder", "ckpt", "backup") \
+                or cmd in ("db", "data") and pos[:1] not in ([], ["status"]) \
                 or cmd == "players" and (pos[:1] not in ([], ["list"]) or "yes" in q):
             return self.send(json.dumps({"error": "unknown or not allowed: %s" % cmd, "hint": "GET /api/v1 lists the commands (read-only)"}).encode(), "application/json", 404)
-        argv = [cmd] + ([q.pop("a", ""), q.pop("b", "")] if cmd == "compare" else ["list"] if cmd == "queue" else pos)
+        argv = [cmd] + ([q.pop("a", ""), q.pop("b", "")] if cmd == "compare" else ["list"] if cmd == "queue"
+                        else [q.pop("sql", "")] if cmd == "query" else pos)
         q.pop("action", None)
         for k, v in q.items():
             argv += ["--" + k, v]

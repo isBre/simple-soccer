@@ -11,7 +11,7 @@ Each layer uses only the ones below it (`tests/test_core.py` and `tests/test_vie
 web/      the web app: one server (app.py) for the Game and the Lab
 lab/      experiments: queue, runner, the Lab's data, live demo match, agent CLI (lab.py)
 rl/       training and evaluation of the nets (PPO, environment, league / head-to-head / scouting)
-il/       imitation learning from your recorded play (data/human/)
+il/       imitation learning from your recorded play (local/recordings/)
 elo/      the ratings: per-size Elo for players and teams, local database (python3 -m elo)
 soccer/   the game in three layers:
   game/   a match between two teams: config, who sits in each seat, the people at the controls, data, tournaments, recorder
@@ -71,7 +71,7 @@ which the report shows. Tournament rounds are simulated in one request (`/api/ga
   in play, one row: the 46-number observation of your player (the nets' input), the raw positions and speeds of everyone and the
   ball, your direction as one of the nets' 9 moves (in your player's own frame) and your kick; from version 3 also every touch of
   every player at every tick (for the match metrics). One compressed `.npz` per match in
-  `data/human/` (Git LFS, about 1 MB per 90 s), written at the final whistle, or when you quit after at least 10 s.
+  `local/recordings/` (Git LFS, about 1 MB per 90 s), written at the final whistle, or when you quit after at least 10 s.
   `python3 il/human_data.py [--check]` lists the files (and rebuilds every observation from the raw state). Plan:
   [imitation_plan.md](imitation_plan.md).
 - **Nets in a match**: `MatchConfig.nets[team]` (`{"model": path}` or `{"dict": model}`, loaded in the match's own process); a
@@ -161,7 +161,11 @@ where they were recorded.
 - `test_tournament.py`: tournaments of every format with made-up results: teams, fixtures, match seeds, standings, statistics;
   home and away (aggregate, away goals, replay) and random teams.
 - `test_career.py`: Become a Legend: the divisions, a season's fixtures, match ratings, promotion and relegation, offers.
-- `test_web.py`: the web app serves its pages and APIs, a match played live over the WebSocket ends exactly like the same setup
+- `test_local_store.py`: this machine's data outside git (`soccer/paths.py`): the tracking database (`lab/labdb.py`: incremental
+  sync, `--where`, seed groups, a rewritten file, rebuild), the estimates split from their matches, which checkpoints a finished
+  run keeps (`lab/retention.py`), the recordings index and the Moments labels (`soccer/game/datadb.py`). `test_data.py` also loads
+  players from `local/players/nets` and leaves a net whose model is missing out of every size.
+- `test_web.py`: the web app serves its pages and APIs (the Lab on a temporary `local/` with one fixture run), a match played live over the WebSocket ends exactly like the same setup
   simulated in one go, the keys move the player, a recorded match saves the right file, a tournament (also of random teams) and a career can be created and played.
 
 ## Speed

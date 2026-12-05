@@ -210,7 +210,7 @@ def infer_touches(bodies, tick, team=None, state=None):
 
 
 def from_recording(path):
-    """A human recording (data/human/*.npz) as a trace: the stored touches (recorder version 3, meta.exact True), else touches
+    """A human recording (local/recordings/*.npz) as a trace: the stored touches (recorder version 3, meta.exact True), else touches
     inferred from the positions (meta.exact False)."""
     with np.load(path, allow_pickle=False) as z:
         d = {k: z[k] for k in z.files}

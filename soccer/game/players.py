@@ -12,9 +12,14 @@ positions, no keeper role and no tactics, and players talk only through their ca
 Where a player's file lives says what it is (the loader, soccer/game/data.py, refuses a file in the wrong folder):
 
   data/players/rules/<algorithm>/<id>.json   a rule-based player, in the folder of its archetype
-  data/players/nets/<id>.json                a net player (its model stays where `model` points: data/models/, models/)"""
+  data/players/nets/<id>.json                a net player (its model stays where `model` points: data/models/, models/)
+  local/players/nets/<id>.json               a net player made on this machine (a Lab run's; its model "local:models/...")
+
+A net player whose model file is missing here (a clone without this machine's local/) plays no size: it is listed but never
+fielded, and nothing crashes."""
 import json
 import os
+import sys
 
 KINDS = ("rules", "net")
 LEAGUES = ("rules", "rl", "il")   # how a player was made: handmade rules, reinforcement learning, imitation learning (the user's play)
@@ -54,22 +59,35 @@ class PlayerDef:
         self._root = root
         self.path = player_file(root, {**d, "id": self.id})   # its file (the loader checks the file it came from is this one)
         self._n_in = None
+        self._missing = False
         if self.kind == "net" and not self.model:
             raise ValueError("player %s: a net player needs a model" % self.id)
 
     @property
     def model_path(self):
-        return os.path.join(self._root, self.model) if self.model else ""
+        from ..paths import model_file
+        return model_file(self.model, self._root)
 
     @property
     def n_in(self):
-        """Input size of a net player's model (None for rule-based players)."""
-        if self.kind != "net":
+        """Input size of a net player's model (None for rule-based players, and for a net whose model file is missing or
+        unreadable here: such a player plays no size)."""
+        if self.kind != "net" or self._missing:
             return None
         if self._n_in is None:
-            with open(self.model_path) as f:
-                self._n_in = int(json.load(f)["sizes"][0])
+            try:
+                with open(self.model_path) as f:
+                    self._n_in = int(json.load(f)["sizes"][0])
+            except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+                self._missing = True
+                print("data: player %s plays no size (model %s: %s)" % (self.id, self.model, type(e).__name__), file=sys.stderr)
+                return None
         return self._n_in
+
+    @property
+    def available(self):
+        """False for a net player whose model is not on this machine."""
+        return self.kind != "net" or self.n_in is not None
 
     def sizes(self):
         """Team sizes this player can play (its kind's brain says: a net only those its observation fits)."""

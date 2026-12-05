@@ -1,4 +1,4 @@
-"""What the Lab's Dataset page shows about the user's recorded play (data/human/, soccer/game/recorder.py): served by lab/dashboard.py
+"""What the Lab's Dataset page shows about the user's recorded play (local/recordings/, soccer/game/recorder.py; indexed in local/data.db): served by lab/dashboard.py
 as /api/dataset (everything below, cached until a file changes) and /api/dataset/match/<id> (one match for the replay).
 
 All positions are normalised to [-1, 1] in the user's attacking frame (the user's team always attacks to the right), as the

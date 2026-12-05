@@ -5,7 +5,7 @@
   humans.py   the people at the controls: who drives which seat, the Q switch and auto-switch of TEAM control
   play.py     new_match(cfg) / new_game(cfg): the match, ready to step
   data.py     the JSON files under data/: pitches, kickoff spots, players (players.py PlayerDef), teams (teams.py Team)
-  tournament.py  knockout cups and leagues between teams      recorder.py  a person's play saved as a dataset (data/human/)"""
+  tournament.py  knockout cups and leagues between teams      recorder.py  a person's play saved as a dataset (local/recordings/)"""
 from .play import Game, new_game, new_match
 from .setup import MatchConfig, make_config
 

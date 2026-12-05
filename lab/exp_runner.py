@@ -181,6 +181,15 @@ def elo_estimate(model, tag, update, pairs, size=5, ci=200.0, fg=1):
         return None
 
 
+def sync_tracking():
+    """Reads what changed into the tracking database (local/lab.db, lab/labdb.py); never stops the runner."""
+    try:
+        from lab import labdb
+        labdb.sync()
+    except Exception as e:
+        log("tracking database sync failed: %r" % e)
+
+
 def keep_best(tag, update):
     """Makes checkpoint `update` the run's best (out_5v5/ckpt/<tag>_best.json/.pt, logs/<tag>_best.json): the ladder entry of the run."""
     src = os.path.join(CKPT, "%s_u%d" % (tag, update))
@@ -190,7 +199,8 @@ def keep_best(tag, update):
     if os.path.exists(src + ".pt"):
         shutil.copy(src + ".pt", os.path.join(CKPT, tag + "_best.pt"))
     with open(os.path.join(ROOT, "logs", tag + "_best.json"), "w") as f:
-        json.dump({"checkpoint": "%s_u%d" % (tag, update), "update": update, "by": "estimated Elo", "model": os.path.relpath(src + ".json", ROOT)}, f)
+        json.dump({"checkpoint": "%s_u%d" % (tag, update), "update": update, "by": "estimated Elo",
+                   "model": os.path.relpath(os.path.join(CKPT, tag + "_best.json"), ROOT)}, f)   # the copy: u<N> files may be pruned
 
 
 def place_in_ladder(name, size=5):
@@ -301,10 +311,12 @@ def run_experiment(spec_path, viewer=False):
                                                                                      "paired" if c["paired"] else "unpaired", c["z"]))
             ests = ladder.estimates(run=name)
             e0 = next((e for e in ests if e.get("update") == 0), None)
+            new_est = False
             for e in ests:                                             # the regression check: estimated Elo against the start net's
                 if not e.get("update") or e["update"] in done_est:
                     continue
                 done_est.add(e["update"])
+                new_est = True
                 best_before = max((x["elo"] for x in ests if x.get("update") and x["update"] < e["update"]), default=None)
                 no_gain = 0 if best_before is None or e["elo"] > best_before + PLATEAU_GAIN else no_gain + 1
                 if e0:
@@ -312,6 +324,8 @@ def run_experiment(spec_path, viewer=False):
                     bad_checks = bad_checks + 1 if z < -REGRESS_SE else 0
                     log("%s u%d estimated Elo %.0f ± %.0f, vs start %+.0f (z %.1f), GF %.2f GA %.2f" % (name, e["update"], e["elo"], 1.96 * e["se"],
                                                                                                     e["elo"] - e0["elo"], z, e["gf"], e["ga"]))
+            if new_est:
+                sync_tracking()                                        # a new estimate: the tracking database follows
             tracker.set_status(name, update=upd, train_pts=pts, base_train=base_train, bad_checks=bad_checks, recorded=sorted(done),
                                recorded_est=sorted(done_est), train_s=round(train_s), no_gain=no_gain)
             if os.path.exists(cancel_flag):
@@ -392,6 +406,14 @@ def run_experiment(spec_path, viewer=False):
     log("%s finished: %s" % (name, state))
     if os.path.exists(os.path.join(CKPT, tag + "_best.json")) and state != "failed":
         place_in_ladder(name, size=size)
+    if state == "done":
+        try:                                       # the checkpoints the finished run no longer needs (lab/retention.py)
+            from lab import retention
+            pr = retention.prune(run=name, dry_run=False)
+            log("%s: pruned %d checkpoint files (%.0f MB)" % (name, pr["files"], pr["bytes"] / 1e6))
+        except Exception as e:
+            log("%s: pruning checkpoints failed: %r" % (name, e))
+    sync_tracking()
 
 
 def next_spec():

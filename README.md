@@ -80,7 +80,7 @@ controller: LT / RT and the right stick), Enter kicks off.
 - **Local multiplayer**: every device (the keyboard and each controller) picks a side and what it controls on the Quick match
   screen. Opponents may each control a whole team or one player; people on the same side
   each control one player for the whole match. Each person's player wears a ring in their colour.
-- **Record my play** (on by default): every match you play is saved as a training file for imitation learning (`data/human/`).
+- **Record my play** (on by default): every match you play is saved as a training file for imitation learning (`local/recordings/`).
 
 ## Players and teams
 

@@ -123,7 +123,7 @@ def rounds_off():
     and the training runner's rounds (a finished run is still placed). The older exp/ladder_off still counts (with a note once)."""
     if os.path.exists(refine_off_path()):
         return True
-    if os.path.exists(os.path.join(ROOT, "exp", "ladder_off")):
+    if os.path.exists(os.path.join(ROOT, "exp", "ladder_off")) or os.path.exists(os.path.join(LOCAL, "exp", "ladder_off")):
         if not _legacy_told:
             _legacy_told.append(1)
             print("elo: exp/ladder_off is the old switch, use local/refine_off", flush=True)

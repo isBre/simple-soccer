@@ -29,10 +29,11 @@ from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCO
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-EXP = os.path.join(ROOT, "exp")
+from soccer.paths import EXP
 SIZE = 5                          # the experiments are 5v5 (the curriculum will add sizes)
 PROTOCOL = "ladder/5v5/" + ELO_PROTOCOL
-ESTIMATES = os.path.join(EXP, "elo_estimates.jsonl")
+ESTIMATES = os.path.join(EXP, "elo_estimates.jsonl")             # one summary line per estimate (small: read often)
+ESTIMATE_MATCHES = os.path.join(EXP, "estimate_matches.jsonl")   # the matches of each estimate {t, run, tag, update, size, matches}
 EST_CI = 200.0                    # an estimate plays until its 95% interval is within ± this (Elo) ...
 EST_MAX = 800                     # ... or this many matches are played (5v5: ~360 matches for ±200, est_matches)
 EST_BATCH = 24                    # pickups per batch (2 matches each) between two looks at the interval
@@ -131,10 +132,45 @@ def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3,
     out = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "protocol": "estimate/pickup/%dv%d/%s" % (size, size, ELO_PROTOCOL), "tag": tag,
            "run": tag[2:] if tag.startswith("x_") else tag, "update": update, "size": size, "model": me["model"],
            "sha": elo_roster.file_sha(os.path.join(ROOT, me["model"])), **out, "ci_target": ci,
-           "seconds": round(time.time() - t0, 1), "ladder_matches": r.matches, "matches": log_matches}
+           "seconds": round(time.time() - t0, 1), "ladder_matches": r.matches}
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(matches_path(path), "a") as f:          # the match list first: a summary line never points at nothing
+        f.write(json.dumps({k: out[k] for k in ("t", "run", "tag", "update", "size")} | {"matches": log_matches}) + "\n")
     with open(path, "a") as f:
         f.write(json.dumps(out) + "\n")
+    return {**out, "matches": log_matches}
+
+
+def matches_path(path=ESTIMATES):
+    """The match lists that go with an estimates file (estimate_matches.jsonl next to it)."""
+    return os.path.join(os.path.dirname(path), os.path.basename(ESTIMATE_MATCHES)) if path != ESTIMATES else ESTIMATE_MATCHES
+
+
+def estimate_matches(run, path=ESTIMATES):
+    """{update: match list} of a run's estimates (the last list per update wins, as in estimates()): from the tracking database
+    (lab/labdb.py, indexed) when it is there, else by reading estimate_matches.jsonl."""
+    if path == ESTIMATES:
+        try:
+            from lab import labdb
+            got = labdb.estimate_matches(run)
+            if got is not None:
+                return got
+        except Exception:
+            pass
+    out = {}
+    try:
+        with open(matches_path(path)) as f:
+            for line in f:
+                if ('"run": "%s"' % run) not in line:
+                    continue
+                try:
+                    x = json.loads(line)
+                except ValueError:
+                    continue
+                if x.get("run") == run:
+                    out[x.get("update")] = x.get("matches") or []
+    except OSError:
+        pass
     return out
 
 
@@ -162,9 +198,10 @@ def foreground():
 _EST_CACHE = {}                                   # path -> ((mtime_ns, size), every estimate in order): the dashboard asks ~200 times per request
 
 
-def estimates(path=ESTIMATES, run=None):
+def estimates(path=ESTIMATES, run=None, matches=False):
     """The stored estimates (one per checkpoint; a repeated one replaces the older line), optionally of one run, in update order.
-    The file is parsed again only when it changes; the caller gets copies."""
+    The file is parsed again only when it changes; the caller gets copies. matches (with run): each with its match list
+    (estimate_matches); lines written before the split carry theirs inline."""
     try:
         st = os.stat(path)
         key = (st.st_mtime_ns, st.st_size)
@@ -184,7 +221,13 @@ def estimates(path=ESTIMATES, run=None):
         except OSError:
             pass
         hit = _EST_CACHE[path] = (key, sorted(by.values(), key=lambda x: (x.get("run") or "", x.get("update") or 0)))
-    return [dict(x) for x in hit[1] if run is None or x.get("run") == run]
+    out = [dict(x) for x in hit[1] if run is None or x.get("run") == run]
+    if matches and run is not None:
+        ms = estimate_matches(run, path)
+        for x in out:
+            if "matches" not in x and x.get("update") in ms:
+                x["matches"] = ms[x["update"]]
+    return out
 
 
 def main():

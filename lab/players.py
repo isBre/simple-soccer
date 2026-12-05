@@ -1,12 +1,12 @@
-"""Every run is a player: the best checkpoint of a finished Lab run becomes a net player of data/players/nets with a name of its
-own, so a run and its player are one thing (the Runs page shows the run's player and its Elo; the player shows the run it came
+"""Every run is a player: the best checkpoint of a finished Lab run becomes a net player with a name of its own (this machine's,
+never pushed: local/players/nets, its net in local/models; soccer/paths.py), so a run and its player are one thing (the Runs page shows the run's player and its Elo; the player shows the run it came
 from in `origin.run`). Its rating is that player's Elo in random pickup sides (elo/, docs/ratings.md).
 
-  promote(run)     after a run: copies out_5v5/ckpt/<tag>_best.json to models/ (tracked, so a clone can play it) and writes or
+  promote(run)     after a run: copies out_5v5/ckpt/<tag>_best.json to local/models/ ("local:models/..." in the player) and writes or
                    updates the run's player (a new run gets a new name; a run that is promoted again keeps its name and gets the
                    new net, so its old results stop counting)
-  sync()           the backfill: a player for every finished run with a best checkpoint and for every models/*.json net that is
-                   no player's yet (start nets, earlier checkpoints)
+  sync()           the backfill: a player for every finished run with a best checkpoint and for every models/*.json or
+                   local/models/*.json net that is no player's yet (start nets, earlier checkpoints)
   player_of(run)   the player id of a run (None if it has none)
 
   python3 lab/lab.py players                 who is whose (run -> player)
@@ -21,6 +21,8 @@ import os
 import random
 import re
 import shutil
+
+from soccer.paths import LOCAL_PREFIX, exp_dir, local_dir, local_players_dir, model_file
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -41,9 +43,10 @@ def _rel(path, root):
 
 
 def players(root=ROOT):
-    """Every player file: [{file, id, name, kind, model, origin, ...}]."""
+    """Every player file, the repository's and this machine's: [{file, id, name, kind, model, origin, ...}]."""
     out = []
-    for f in sorted(glob.glob(os.path.join(root, "data", "players", "**", "*.json"), recursive=True)):
+    for f in sorted(glob.glob(os.path.join(root, "data", "players", "**", "*.json"), recursive=True)) + \
+            sorted(glob.glob(os.path.join(local_players_dir(root), "*.json"))):
         try:
             with open(f) as fh:
                 d = json.load(fh)
@@ -55,7 +58,7 @@ def players(root=ROOT):
 
 def _status(run, root):
     try:
-        with open(os.path.join(root, "exp", "runs", run, "status.json")) as f:
+        with open(os.path.join(exp_dir(root), "runs", run, "status.json")) as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
@@ -105,12 +108,21 @@ def _description(run, st, label):
     return "".join(parts) + (": " + (notes[:280] + ("…" if len(notes) > 280 else "")) if notes else ".")
 
 
+def _model(path, root):
+    """The file of a model path ("local:models/..." under local/, else from root)."""
+    return model_file(path, root)
+
+
+def _same_path(a, b, root):
+    return os.path.normpath(_model(a, root)) == os.path.normpath(_model(b, root))
+
+
 def candidates(root=ROOT):
-    """What sync() would give a player: [{run, source (the net, from root), target (its place in models/)}]. A run: every
-    finished one with a best checkpoint. A net in models/ that no player has: `run` is the run it was the best of (x_<run>_best)
-    or None (a start net or an earlier checkpoint, then it is named by its file)."""
+    """What sync() would give a player: [{run, source (the net), target (its place: local:models/...)}]. A run: every finished
+    one with a best checkpoint. A net in models/ or local/models/ that no player has: `run` is the run it was the best of
+    (x_<run>_best) or None (a start net or an earlier checkpoint, then it is named by its file)."""
     out, seen = [], set()
-    for d in sorted(glob.glob(os.path.join(root, "exp", "runs", "*", "status.json"))):
+    for d in sorted(glob.glob(os.path.join(exp_dir(root), "runs", "*", "status.json"))):
         run = os.path.basename(os.path.dirname(d))
         st = _status(run, root)
         if st.get("state") in ("running", "queued", None):
@@ -118,11 +130,13 @@ def candidates(root=ROOT):
         tag = _tag(run, st)
         src = os.path.join(root, "out_5v5", "ckpt", tag + "_best.json")
         if os.path.exists(src) and _is_net(src):
-            out.append({"run": run, "source": _rel(src, root), "target": "models/%s_best.json" % tag})
-            seen.add("models/%s_best.json" % tag)
-    for f in sorted(glob.glob(os.path.join(root, "models", "*.json"))):
-        rel = _rel(f, root)
-        if rel in seen or not _is_net(f):
+            target = LOCAL_PREFIX + "models/%s_best.json" % tag
+            out.append({"run": run, "source": _rel(src, root), "target": target})
+            seen.add(os.path.normpath(_model(target, root)))
+    nets = [(f, _rel(f, root)) for f in sorted(glob.glob(os.path.join(root, "models", "*.json")))] + \
+        [(f, LOCAL_PREFIX + _rel(f, local_dir(root))) for f in sorted(glob.glob(os.path.join(local_dir(root), "models", "*.json")))]
+    for f, rel in nets:
+        if os.path.normpath(f) in seen or not _is_net(f):
             continue
         stem = os.path.basename(f)[:-5]
         run = stem[2:-5] if stem.startswith("x_") and stem.endswith("_best") else None
@@ -145,19 +159,19 @@ def promote(run=None, source=None, target=None, checkpoint=None, root=ROOT, dry_
     st = _status(run, root) if run else {}
     if source is None:
         source = "out_5v5/ckpt/%s_best.json" % _tag(run, st)
-    target = target or "models/%s" % os.path.basename(source)
-    if not os.path.exists(os.path.join(root, source)):
+    target = target or LOCAL_PREFIX + "models/%s" % os.path.basename(source)
+    if not os.path.exists(_model(source, root)):
         raise FileNotFoundError("no checkpoint %s" % source)
     ps = players(root) + list(reserved)
     mine = next((p for p in ps if p.get("kind") == "net" and run and (p.get("origin") or {}).get("run") == run), None) or \
-        next((p for p in ps if p.get("kind") == "net" and os.path.normpath(p.get("model", "")) == os.path.normpath(target)), None)
+        next((p for p in ps if p.get("kind") == "net" and _same_path(p.get("model", ""), target, root)), None)
     today = today or datetime.date.today().isoformat()
     if mine:
         model = mine["model"]
-        if os.path.normpath(os.path.join(root, source)) == os.path.normpath(os.path.join(root, model)) or _same(os.path.join(root, source), os.path.join(root, model)):
+        if _same_path(source, model, root) or _same(_model(source, root), _model(model, root)):
             return {"action": "same", "id": mine["id"], "name": mine["name"], "run": run, "model": model}
         if not dry_run:
-            shutil.copy2(os.path.join(root, source), os.path.join(root, model))
+            shutil.copy2(_model(source, root), _model(model, root))
             mine.setdefault("origin", {})["updated"] = today
             _write(mine)
         return {"action": "updated", "id": mine["id"], "name": mine["name"], "run": run, "model": model}
@@ -173,11 +187,11 @@ def promote(run=None, source=None, target=None, checkpoint=None, root=ROOT, dry_
     else:
         origin["checkpoint"] = label
     d = {"id": pid, "name": name, "kind": "net", "model": target, "description": _description(run, st, label), "origin": origin,
-         "file": os.path.join(root, "data", "players", "nets", pid + ".json")}
+         "file": os.path.join(local_players_dir(root), pid + ".json")}
     if not dry_run:
-        if os.path.normpath(os.path.join(root, source)) != os.path.normpath(os.path.join(root, target)):
-            os.makedirs(os.path.dirname(os.path.join(root, target)), exist_ok=True)
-            shutil.copy2(os.path.join(root, source), os.path.join(root, target))
+        if not _same_path(source, target, root):
+            os.makedirs(os.path.dirname(_model(target, root)), exist_ok=True)
+            shutil.copy2(_model(source, root), _model(target, root))
         _write(d)
     return {"action": "created", "id": pid, "name": name, "run": run, "model": target}
 

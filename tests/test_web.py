@@ -139,7 +139,12 @@ def main():
     my_dir = tempfile.mkdtemp(prefix="soccer_my_teams_")
     os.environ["SOCCER_MY_TEAMS"] = my_dir                  # the teams built in the game: a temporary folder, here and in the server
     local_dir = tempfile.mkdtemp(prefix="soccer_local_")
-    os.environ["SOCCER_LOCAL"] = local_dir                  # the ratings database: a temporary one
+    os.environ["SOCCER_LOCAL"] = local_dir                  # the ratings database and the Lab's experiments: temporary ones
+    os.makedirs(os.path.join(local_dir, "exp", "runs", "fixture"))   # one finished run for the Lab pages (local/exp, soccer/paths.py)
+    with open(os.path.join(local_dir, "exp", "runs", "fixture", "status.json"), "w") as f:
+        json.dump({"name": "fixture", "state": "done", "tag": "x_fixture", "started": 1795467463, "update": 100, "size": 5,
+                   "spec": {"name": "fixture", "start": "out_5v5/ckpt/t48_u100.pt", "updates": 100, "lr": 5e-5,
+                            "rewards": {"w_wall": 0.02}, "args": {"seed": 7}, "notes": "test fixture"}}, f)
     os.environ["SOCCER_LAB_HERE"] = "1"                     # the server and `-m elo` of this checkout, even in a worktree (lab/home.py)
     srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "app.py"), "--port", str(port), "--host", "127.0.0.1", "--no-helpers"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "SOCCER_HUMAN_DIR": rec_dir})

@@ -1,7 +1,7 @@
 // The Lab (web/lab/core.js has the overview): the Dataset page and the replay of a recorded match.
 "use strict";
 
-// ---------- DATASET: the user's recorded play (data/human/, soccer/game/recorder.py), analysed by il/analysis.py ----------
+// ---------- DATASET: the user's recorded play (local/recordings/, soccer/game/recorder.py; indexed in local/data.db), analysed by il/analysis.py ----------
 const MOVE_NAMES = ["stand", "up", "up + forward", "forward", "down + forward", "down", "down + back", "back", "up + back"];
 const MOVE_VEC = [[0, 0], [0, -1], [0.707, -0.707], [1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707]];
 const ds = { data: null, t: 0, replay: null };

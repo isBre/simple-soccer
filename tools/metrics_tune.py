@@ -1,4 +1,4 @@
-"""How well the match metrics agree with the user's labels (data/metrics/labels.jsonl, from the Lab's Moments page), and which value
+"""How well the match metrics agree with the user's labels (local/data.db labels, soccer/game/datadb.py, from the Lab's Moments page), and which value
 of each threshold agrees best. A label says whether the clip's moment IS an event of its kind (yes / no); a definition agrees when
 it finds that event (same kind, same player, within 2 ticks) exactly when the user said yes.
 

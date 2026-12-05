@@ -282,8 +282,8 @@ def catalog():
     pitches = sorted(db.pitches.values(), key=lambda p: p.half_w)
     elo = elo_table()
     return {"leagues": [{**lg, "count": sum(1 for t in teams().values() if t.league == lg["id"])} for lg in LEAGUES],
-            "teams": [team_info(t, elo) for t in team_list()],
-            "players": [player_info(p, elo) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden],
+            "teams": [team_info(t, elo) for t in team_list() if all(p.available for p in t.players)],   # a net not here: left out
+            "players": [player_info(p, elo) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
             "pitches": [{"id": p.id, "name": p.name, "sizes": p.sizes, "recommended": int(p.sizes[-1]) if p.sizes else 3,
                          "half_w": p.half_w, "half_h": p.half_h, "goal_half": p.goal_half,
                          "colors": {k: str(p.raw.get("colors", {}).get(k, d)).lstrip("#")

@@ -4,7 +4,7 @@ this machine replayed tick by tick, and the user's recorded play.
   replays    rows of the ratings database (local/elo.db, table pickups) are played again from their seed, as elo/play.py played
              them, with a Tracer (exact touches). Only rows of the current elo.ENGINE whose players' files are unchanged (the
              stored shas) can be replayed; the replay's score must equal the stored one (meta.replay_ok), else it is not kept.
-  recordings data/human/*.npz converted (soccer.metrics.trace.from_recording: touches inferred from the positions)
+  recordings local/recordings/*.npz converted (soccer.metrics.trace.from_recording: touches inferred from the positions)
 
 Everything goes to <lab home>/local/traces/ (this machine only, never pushed): replay_<elo row id>.npz, human_<file>.npz.
 
@@ -108,7 +108,7 @@ def replay(job):
 
 def convert_humans(folder, human_dir=None):
     from soccer.metrics.trace import from_recording
-    src = human_dir or os.path.join(lab_home(), "data", "human")
+    src = human_dir or os.environ.get("SOCCER_HUMAN_DIR") or os.path.join(os.environ.get("SOCCER_LOCAL") or os.path.join(lab_home(), "local"), "recordings")
     done = 0
     for f in sorted(glob.glob(os.path.join(src, "*.npz"))):
         out = os.path.join(folder, "human_" + os.path.basename(f))
@@ -125,7 +125,7 @@ def main():
     ap.add_argument("--size", type=int, default=5)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--db", default=None, help="ratings database (default: the lab home's local/elo.db)")
-    ap.add_argument("--humans", action="store_true", help="also convert the recordings of data/human")
+    ap.add_argument("--humans", action="store_true", help="also convert the recordings of local/recordings")
     ap.add_argument("--humans-only", action="store_true")
     a = ap.parse_args()
     folder = traces_dir()

@@ -1,5 +1,5 @@
 // The Lab (web/lab/core.js has the overview): the Moments page. Short clips of the match metrics' events (soccer/metrics) for you
-// to judge: your yes / no is stored (data/metrics/labels.jsonl) and the thresholds are tuned to agree with you
+// to judge: your yes / no is stored (local/data.db, labels) and the thresholds are tuned to agree with you
 // (lab/moments.py, tools/metrics_tune.py, docs/match_metrics.md). A clip comes in the Game's own stream format and the Game's
 // renderer plays it (Game.viewer, as on the Live page); this page only adds the marks of the event (M.overlay) and the controls.
 "use strict";

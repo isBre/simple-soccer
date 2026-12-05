@@ -51,7 +51,8 @@ def net_level(start, size, tag=""):
         except Exception:
             pass
     try:
-        with open(os.path.join(ROOT, "exp", "elo_estimates.jsonl")) as f:
+        from soccer.paths import EXP
+        with open(os.path.join(EXP, "elo_estimates.jsonl")) as f:
             est = [json.loads(l) for l in f if l.strip()]
         e0 = [e for e in est if e.get("tag") == tag and e.get("update") == 0 and e.get("size", 5) == size
               and not str(e.get("protocol", "")).startswith("estimate/pickup")]

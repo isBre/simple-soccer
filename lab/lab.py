@@ -4,6 +4,13 @@ so it works even when the dashboard is down. Every command prints one JSON objec
 
   python3 lab/lab.py status                          machine, runner, running experiment (progress, ETA, stalled?), last reboot
   python3 lab/lab.py runs [--state done]             one row per run: settings changed, progress, cost, its player and its Elo
+        [--where "w_wall > 0 and seed = 11"] [--sort elo|agf|aga|estimate|<any column or setting>] [--asc] [--group seed] [--limit N]
+                                                     --where: SQL over run_view (lab/labdb.py: every run column and every setting)
+                                                     --group seed: one row per recipe (the spec without its seed): mean ± sd over seeds
+  python3 lab/lab.py query "SELECT ..."              read-only SQL on the tracking database (local/lab.db, lab/labdb.py)
+  python3 lab/lab.py db status | sync | rebuild      the tracking database: what is in it, read what changed, start it over
+  python3 lab/lab.py ckpt prune [--run NAME] [--yes] checkpoints a finished run no longer needs (lab/retention.py; without --yes: the list)
+  python3 lab/lab.py backup [--to DIR] [--yes]       copies this machine's data (local/, logs/, kept checkpoints) to DIR (lab/backup.py)
   python3 lab/lab.py run NAME [--tail 20]            one run: status, evaluations (summaries), training / PPO tail
   python3 lab/lab.py evals [--run R] [--kind full] [--protocol full/g1/d90]
   python3 lab/lab.py best [--protocol full/g1/d90] [--k 5]       checkpoints ranked by the lower 95% bound of league points
@@ -18,7 +25,7 @@ so it works even when the dashboard is down. Every command prints one JSON objec
   python3 lab/lab.py queue list | validate F | add F [--position N] | cancel NAME | move NAME N
   python3 lab/lab.py schema                          what every metric means (unit, direction, protocol)
   python3 lab/lab.py ladder archive [--label L] [--yes]   start the Elo ranking over (only when the user asks; matches kept)
-Definitions: AGENTS.md and exp/schema.json.
+Definitions: AGENTS.md and lab/schema.json. The experiments are this machine's (local/exp, soccer/paths.py), never pushed.
 """
 import argparse
 import datetime
@@ -27,6 +34,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -291,15 +299,132 @@ def est_row(e, matches=False):
 
 def cmd_estimates(a):
     from lab import ladder
-    return [est_row(e, a.matches) for e in ladder.estimates(run=a.run)]
+    return [est_row(e, a.matches) for e in ladder.estimates(run=a.run, matches=bool(a.matches and a.run))]
+
+
+PLAYER_KEYS = ("elo", "se", "lo", "hi", "games", "agf", "aga")
+
+
+def sort_value(r, key, extra):
+    """The value a run row is sorted by: its player's Elo / agf / aga ..., its latest estimate, one of its own columns, or one of its
+    settings (from the tracking database)."""
+    if key in PLAYER_KEYS:
+        return (r.get("player") or {}).get(key)
+    if key == "estimate":
+        return (r.get("elo_estimate") or {}).get("elo")
+    if key in r and not isinstance(r[key], (dict, list)):
+        return r[key]
+    return ((extra or {}).get(r["name"]) or {}).get("params", {}).get(key)
+
+
+def _sorted(out, key, asc, extra):
+    have = [r for r in out if isinstance(sort_value(r, key, extra), (int, float, str))]
+    rest = [r for r in out if r not in have]
+    kinds = {type(sort_value(r, key, extra)) is str for r in have}
+    if len(kinds) > 1:
+        have.sort(key=lambda r: str(sort_value(r, key, extra)), reverse=not asc)
+    else:
+        have.sort(key=lambda r: sort_value(r, key, extra), reverse=not asc)
+    return have + rest
+
+
+def _mean_sd(xs):
+    xs = [x for x in xs if isinstance(x, (int, float))]
+    if not xs:
+        return None, None
+    m = sum(xs) / len(xs)
+    sd = (sum((x - m) ** 2 for x in xs) / (len(xs) - 1)) ** 0.5 if len(xs) > 1 else None
+    return round(m, 3), (round(sd, 3) if sd is not None else None)
+
+
+def group_seeds(out, extra):
+    """One row per recipe (the spec without name, notes, control and seed; lab/labdb.py recipe): its runs, seeds and the mean ± sd
+    of their players' Elo, agf and aga and of their latest estimated Elo. A difference between two recipes smaller than the sd
+    over seeds is noise."""
+    groups = {}
+    for r in out:
+        x = (extra or {}).get(r["name"]) or {}
+        groups.setdefault(x.get("recipe") or "run:" + r["name"], []).append((r, x))
+    res = []
+    for key, members in groups.items():
+        rs = [m[0] for m in members]
+        g = {"recipe": key, "n": len(rs), "runs": [r["name"] for r in rs], "seeds": [r.get("seed") for r in rs],
+             "states": sorted({r["state"] for r in rs})}
+        for k in ("elo", "agf", "aga"):
+            g[k], g[k + "_sd"] = _mean_sd([(r.get("player") or {}).get(k) for r in rs])
+        g["estimate"], g["estimate_sd"] = _mean_sd([(r.get("elo_estimate") or {}).get("elo") for r in rs])
+        rj = members[0][1].get("recipe_json")
+        g["spec"] = json.loads(rj) if rj else None
+        res.append(g)
+    return res
 
 
 def cmd_runs(a):
+    for k, v in (("where", None), ("group", None), ("sort", None), ("asc", False), ("limit", None)):
+        if not hasattr(a, k):                     # called by the dashboard with only --state
+            setattr(a, k, v)
     rows, names = all_runs()
+    extra = None
+    if a.where or a.group or a.sort:
+        from lab import labdb
+        try:
+            labdb.sync(checkpoints=False)
+            if a.where:
+                keep = set(labdb.run_names(a.where))
+                names = [n for n in names if n in keep]
+            extra = labdb.run_extra(names)
+        except sqlite3.Error as e:
+            raise LabError("tracking database: %s" % e, 'the columns: python3 lab/lab.py query "SELECT * FROM run_view LIMIT 1"')
     out = [run_row(n, rows) for n in names]
     if a.state:
         out = [r for r in out if r["state"] == a.state]
+    if a.group == "seed":
+        out = group_seeds(out, extra)
+        key = a.sort if a.sort in ("elo", "agf", "aga", "estimate", "n") else "elo"
+        out = _sorted(out, key, a.asc, None)
+    elif a.sort:
+        out = _sorted(out, a.sort, a.asc, extra)
+    return out[:a.limit] if a.limit else out
+
+
+def cmd_query(a):
+    from lab import labdb
+    try:
+        labdb.sync(checkpoints=False)
+        return labdb.query(a.sql, limit=a.limit)
+    except (sqlite3.Error, ValueError) as e:
+        raise LabError("query: %s" % e, "SELECT / WITH only; tables: runs, params, metrics, evaluations, estimates, estimate_matches, "
+                                        "checkpoints, run_view (lab/labdb.py)")
+
+
+def cmd_db(a):
+    from lab import labdb
+    if a.action == "sync":
+        return labdb.sync()
+    if a.action == "rebuild":
+        return labdb.rebuild()
+    return labdb.status()
+
+
+def cmd_ckpt(a):
+    from lab import retention
+    out = retention.prune(run=a.run, dry_run=not a.yes)
+    if a.yes:
+        audit("ckpt_prune", run=a.run, files=out["files"], bytes=out["bytes"])
     return out
+
+
+def cmd_backup(a):
+    from lab import backup
+    out = backup.backup(a.to, dry_run=not a.yes)
+    if a.yes:
+        audit("backup", to=out["to"], files=out["copied"], bytes=out["copied_bytes"])
+    return out
+
+
+def cmd_data(a):
+    from soccer.game import datadb
+    return datadb.sync() if a.action == "sync" else datadb.status()
 
 
 def cmd_run(a):
@@ -387,6 +512,7 @@ def cmd_events(a):
 
 # ---------------------------------------------------------------- queue (writes: local files only, audited)
 def audit(action, **kw):
+    os.makedirs(EXP, exist_ok=True)
     with open(os.path.join(EXP, "audit.jsonl"), "a") as f:
         f.write(json.dumps({"t": iso(time.time()), "action": action, **kw}) + "\n")
 
@@ -555,12 +681,13 @@ def cmd_metrics(a):
 
 
 def cmd_schema(_a):
-    return json.load(open(os.path.join(EXP, "schema.json")))
+    return json.load(open(os.path.join(ROOT, "lab", "schema.json")))
 
 
 COMMANDS = {"status": cmd_status, "runs": cmd_runs, "run": cmd_run, "evals": cmd_evals, "best": cmd_best, "compare": cmd_compare,
             "ablation": cmd_ablation, "events": cmd_events, "queue": cmd_queue, "schema": cmd_schema, "ranking": cmd_ranking,
-            "estimates": cmd_estimates, "ladder": cmd_ladder, "players": cmd_players, "metrics": cmd_metrics}
+            "estimates": cmd_estimates, "ladder": cmd_ladder, "players": cmd_players, "metrics": cmd_metrics,
+            "query": cmd_query, "db": cmd_db, "ckpt": cmd_ckpt, "backup": cmd_backup, "data": cmd_data}
 
 
 def envelope(data):
@@ -574,6 +701,25 @@ def parser():
     sub.add_parser("status")
     p = sub.add_parser("runs")
     p.add_argument("--state")
+    p.add_argument("--where", help='SQL condition over run_view (every run column and setting), e.g. "w_wall > 0 and seed = 11"')
+    p.add_argument("--sort", help="elo | agf | aga | estimate | a run column | a setting (default order: as started)")
+    p.add_argument("--asc", action="store_true", help="ascending (default: descending)")
+    p.add_argument("--group", choices=["seed"], help="seed: one row per recipe, mean ± sd over its seeds")
+    p.add_argument("--limit", type=int)
+    p = sub.add_parser("query", help='read-only SQL on the tracking database: query "SELECT ..."')
+    p.add_argument("sql")
+    p.add_argument("--limit", type=int, default=2000)
+    p = sub.add_parser("db", help="the tracking database (local/lab.db): status | sync | rebuild")
+    p.add_argument("action", nargs="?", choices=["status", "sync", "rebuild"], default="status")
+    p = sub.add_parser("ckpt", help="ckpt prune [--run NAME] [--yes]: remove the checkpoints finished runs no longer need")
+    p.add_argument("action", choices=["prune"])
+    p.add_argument("--run", help="only this run")
+    p.add_argument("--yes", action="store_true", help="really remove them (without it: only the list and the space)")
+    p = sub.add_parser("backup", help="backup [--to DIR] [--yes]: copy this machine's data to DIR (remembered in local/backup.json)")
+    p.add_argument("--to", help="the backup folder (an external disk, an iCloud Drive folder); default: the last one")
+    p.add_argument("--yes", action="store_true", help="really copy (without it: only what would be copied)")
+    p = sub.add_parser("data", help="data status | sync: the index of the recordings and the Moments labels (local/data.db)")
+    p.add_argument("action", nargs="?", choices=["status", "sync"], default="status")
     p = sub.add_parser("run")
     p.add_argument("name")
     p.add_argument("--tail", type=int, default=20)
