@@ -20,6 +20,10 @@ code=$(printf '%s\n' "$files" | grep -v '^$' | grep -vE '^(exp|docs|logs)/|\.md$
 [ -z "$code" ] && exit 0
 py=python3
 [ -x .venv/bin/python ] && py=.venv/bin/python                           # the installed project (README "Setup")
+if [ "$py" = python3 ]; then                                            # a git worktree has no .venv of its own: the main checkout's
+  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
+  [ -x "$main/.venv/bin/python" ] && py="$main/.venv/bin/python"
+fi                                                                      # (tests/run_all.py puts this checkout first on PYTHONPATH)
 echo "pre-push: code changed, running the tests ($py tests/run_all.py; skip once with git push --no-verify)" >&2
 if ! "$py" tests/run_all.py >&2; then
   echo "pre-push: tests failed, push stopped. A FAIL from an intended change: re-record with --update and commit the new tests/golden files." >&2

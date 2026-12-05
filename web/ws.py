@@ -6,6 +6,8 @@ import json
 import select
 import struct
 
+MAX_FRAME = 1 << 20              # bytes: the largest frame accepted from a page (the match setup is a few KB)
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
@@ -76,6 +78,9 @@ class WebSocket:
                 if len(self.buf) < 10:
                     break
                 n, i = struct.unpack(">Q", self.buf[2:10])[0], 10
+            if n > MAX_FRAME or len(self.buf) > MAX_FRAME + 14:      # a page sends a few hundred bytes: anything this big is not ours
+                self.closed = True
+                return None
             mask = b""
             if b1 & 0x80:
                 mask, i = self.buf[i:i + 4], i + 4
@@ -83,8 +88,9 @@ class WebSocket:
                 break
             payload = self.buf[i:i + n]
             self.buf = self.buf[i + n:]
-            if mask:
-                payload = bytes(c ^ mask[k % 4] for k, c in enumerate(payload))
+            if mask:                                          # unmask with one integer XOR instead of byte by byte
+                m = int.from_bytes((mask * (len(payload) // 4 + 1))[:len(payload)], "big")
+                payload = (int.from_bytes(payload, "big") ^ m).to_bytes(len(payload), "big")
             opcode = b0 & 0x0F
             if opcode == 8:                                   # close
                 self._control(8, payload[:2])

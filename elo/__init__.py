@@ -31,7 +31,8 @@ TEAM_SHARE = 0.2                  # share of the background rounds that are team
 
 # Bump when the behaviour of the game changes on purpose (the same moment the golden tests in tests/golden/ are re-recorded):
 # results played with another ENGINE no longer count (they stay in the database).
-ENGINE = 2
+ENGINE = 3                        # 3 (2026-12-05): integer-tick clock, no bot decisions in the goal celebration, history reset
+                                  # after random layouts, person kick kinds, deflected-shot stats, knockouts never level
 
 BASE = 1500.0                     # the average rule-based player of a size is pinned here
 PRIOR_SD = 400.0                  # Elo: prior of a strength (keeps a player or a team with few games finite)

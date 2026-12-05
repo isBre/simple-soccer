@@ -47,6 +47,11 @@ def recordings_dir(root=None):
     return os.environ.get("SOCCER_HUMAN_DIR") or os.path.join(local_dir(root), "recordings")
 
 
+def traces_dir(root=None):
+    """Match traces (soccer/metrics, the Moments page): local/traces, or $SOCCER_TRACES."""
+    return os.environ.get("SOCCER_TRACES") or os.path.join(local_dir(root), "traces")
+
+
 def local_players_dir(root=None):
     return os.path.join(local_dir(root), "players", "nets")
 

@@ -251,7 +251,7 @@ function estChart(d, size, key) {
   if (me && me.placed) refs.push({ y: me.elo, label: `rated best checkpoint ${f(me.elo, 0)}` });
   return lineChart([{ name: "checkpoint Elo (estimate)", color: runColor(d.run), points: es.map((e) => ({ x: e.update, y: e.elo, err: 1.96 * e.se })), dots: true }],
     { size, refs, xMin: 0, key: "est-" + key, title: "estimated Elo", xTitle: "update", yTitle: "checkpoint Elo", fmt: (v) => f(v, 0), yTick: (v) => String(Math.round(v)),
-      emptyText: "No estimate yet: one comes with every check (every 50 updates)" });
+      emptyText: "No estimate yet: one comes with every check (every fast_every updates, 100 by default)" });
 }
 function estGoalsChart(d, size, key) {
   const es = d.estimates || [];

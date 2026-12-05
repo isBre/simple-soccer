@@ -29,8 +29,7 @@ from soccer.game import make_config, new_game
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-LOGS = os.path.join(ROOT, "logs")
-CKPT = os.path.join(ROOT, "out_5v5", "ckpt")
+from soccer.paths import CKPT, LOGS   # noqa: E402
 STREAM_PORT = 7310
 FPS = 30                       # frames streamed per second; the match runs 60 ticks/s (2 ticks per frame)
 OUR_TEAM = "rl_team_5"

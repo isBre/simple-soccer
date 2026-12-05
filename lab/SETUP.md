@@ -73,10 +73,14 @@ The training defaults (`workers_rule 2`, `envs_per_worker 16`, `learn_threads 2`
   it. Env workers and evaluations stay in background mode. `--trainer_fg 0` keeps the trainer there too (the coolest setting).
 - `est_fg 1` (default since 2026-12-04): the estimated Elo leaves background mode (`lab/ladder.py estimate --fg 1`) and plays on
   the performance cores with its 3 worker processes: one match runs about 5x faster there (8,800 vs 1,660 ticks/s measured,
-  2026-12-04), so an estimate takes about 2 minutes instead of 10, warmer for those minutes. Training stays paused meanwhile.
-  With `fast_every 100` (was 50) a run spends about 7 s per update instead of 18.5. `est_fg 0` keeps it in background mode.
+  2026-12-04), so an estimate takes about 2 minutes instead of 10, warmer for those minutes. Since 2026-12-05 training goes on
+  meanwhile (the estimate used to pause it: about 19% of a run's time); the trainer waits only for the last one, before it ends.
+  `est_fg 0` keeps it in background mode.
+- Engine 3 (2026-12-05): bots skip their decisions during the goal celebration, a net reads its outputs as Python floats and
+  multiplies by pre-transposed weights: rule matches, net matches and the training env about 14-18% faster (`tools/bench.py`).
 - `lab/thermal_guard.py` (started by `lab/run.sh`, `lab/run.sh MAX RESUME`, defaults 33 and 32 °C of battery temperature) pauses the
-  runner and its workers above MAX and resumes them at RESUME.
+  runner and its workers above MAX and resumes them at RESUME. It finds the runner by its PID file (`logs/runner.pid`,
+  `lab/procs.py`), never by its command line; every process group the runner starts is recorded in `logs/jobs/` and ended with it.
 
 16 updates of the rank_persist recipe, energy of the trainer and its workers (`proc_pid_rusage`; the whole machine draws about 15 W):
 

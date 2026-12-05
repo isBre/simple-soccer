@@ -103,9 +103,15 @@ def _signature():
         for f in sorted(glob.glob(os.path.join(ROOT, pat), recursive=True)):
             st = os.stat(f)
             sig.append((f, st.st_mtime_ns, st.st_size))
-    for f in sorted(glob.glob(os.path.join(sd.my_teams_dir(), "*.json"))):
-        st = os.stat(f)
-        sig.append((f, st.st_mtime_ns, st.st_size))
+    from soccer.paths import local_models_dir, local_players_dir
+    for pat in (os.path.join(sd.my_teams_dir(), "*.json"), os.path.join(local_players_dir(), "*.json"),   # the run players (lab/players.py)
+                os.path.join(local_models_dir(), "*.json")):                                              # and their nets
+        for f in sorted(glob.glob(pat)):
+            try:
+                st = os.stat(f)
+            except OSError:                 # removed between the glob and the stat
+                continue
+            sig.append((f, st.st_mtime_ns, st.st_size))
     return tuple(sig)
 
 

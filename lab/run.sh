@@ -7,7 +7,8 @@
 #
 #   lab/run.sh [MAX] [RESUME]               defaults 33 32 (battery temperature, °C; the battery idles at about 30.6 on AC)
 #
-# Stop: pkill -f lab/exp_runner.py   (the guard resumes any paused process and exits on its own)
+# Stop: pkill -f lab/exp_runner.py   (the runner ends its trainer and evaluations, the running run resumes at the next start;
+#   the guard resumes any paused process and exits on its own)
 set -e
 cd "$(dirname "$0")/.."
 if [ "${SOCCER_LAB_HERE:-}" != 1 ]; then              # started in a git worktree: the lab lives in the main checkout (lab/home.py)
@@ -22,7 +23,7 @@ RESUME=${2:-32}
 mkdir -p logs
 PY=python3
 [ -x .venv/bin/python ] && PY=.venv/bin/python            # the installed project (lab/SETUP.md)
-if pgrep -f lab/exp_runner.py >/dev/null; then echo "a runner is already running"; exit 1; fi
+if "$PY" lab/procs.py runner-alive; then echo "a runner is already running (logs/runner.pid)"; exit 1; fi
 pgrep -f lab/health_log.py >/dev/null || nohup nice -n 10 "$PY" lab/health_log.py >/dev/null 2>&1 &
 SOCCER_PROCS=3 nohup caffeinate -i taskpolicy -b nice -n 10 "$PY" lab/exp_runner.py --viewer >> logs/runner.out 2>&1 &
 sleep 3

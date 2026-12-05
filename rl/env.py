@@ -19,21 +19,24 @@ Config (configure()):
                deepest spot; the line-based terms (w_keeper, w_far, w_goalside, compactness) follow whoever is on the GK spot now"""
 import math
 
-from soccer.ai.nets.obs import features_many, features_slots
+from soccer.ai.nets.obs import LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, features_many, features_slots
 from soccer.core.act import Act
-from soccer.core.public import DIRS, ENDED, HIST, INTENTS, PLAYING
+from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
 from soccer.core.vec import normalized
 from soccer.core.view import View
 from soccer.game.data import database
 from soccer.game import MatchConfig, new_match
 
+TRUNC_NONE, TRUNC_WHISTLE, TRUNC_CAP = 0, 1, 2   # how an episode ended (RLEnv.truncated): a goal (or still running), the final whistle,
+                                                # the max_steps cap. The net sees no clock, so for it the last two are a cut-off,
+                                                # not an end (rl/selfplay.py --bootstrap_end)
 REPEAT = 2                 # sim ticks per decision (same as the match's AI_PERIOD)
 OUT_NONE, OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS = range(8)
-OBS_LEGACY = 54            # ego observation with the slot one-hot (the first RL teams)
-OBS_TEAM = 46              # role-free team observation (features_team)
-OBS_RANK = 56              # team observation + 10 role-free ranks (features_rank)
-OBS_SLOTS = 76             # every team size, with the teammates' calls (features_slots); its nets also call (3 numbers per action)
+OBS_LEGACY = LEGACY_OBS    # ego observation with the slot one-hot (the first RL teams)
+OBS_TEAM = TEAM_OBS        # role-free team observation (features_team)
+OBS_RANK = RANK_OBS        # team observation + 10 role-free ranks (features_rank)
+OBS_SLOTS = SLOTS_OBS      # every team size, with the teammates' calls (features_slots); its nets also call (3 numbers per action)
 
 DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none", own_team="owls", max_steps=750, spread=1.0,
                 ball_speed=0.0, match_mode=False, duration=90.0, selfplay=0.0, shaping=1.0, opp_external=False,
@@ -72,6 +75,7 @@ class RLEnv:
         self.agents = []
         self.opp_agents = []
         self.steps = 0
+        self.truncated = TRUNC_NONE
         self.ep_return = 0.0
         self.prev_pot = 0.0
         self.prev_scores = [0, 0]
@@ -244,6 +248,7 @@ class RLEnv:
             p.pos = pos
             p.vel = 0j
             placed.append(pos)
+        sim.reset_history()                            # the bots must not see the ball still at the centre (and a huge speed)
 
     def _random_start(self):
         sim, rng = self.sim, self.rng
@@ -281,8 +286,8 @@ class RLEnv:
         sim.last_touch = None
         sim.assist_cand = None
         sim.pending_shot_team = -1
-        sim.ball_hist = [sim.ball.pos] * HIST
-        sim.pos_hist = [{p.uid: p.pos for p in sim.players} for _ in range(HIST)]   # the public history starts here too
+        sim.pending_block = None
+        sim.reset_history()                            # the public history starts here too
 
     def _potential(self):
         """Shaping potential: ball close to the opponent goal, nearest agent close to the ball."""
@@ -536,6 +541,7 @@ class RLEnv:
         self.term_steps += 1
         self._acc("time", -0.0005)
         done = False
+        self.truncated = TRUNC_NONE
         outcome = OUT_NONE
         playing = sim.state == PLAYING
         pot = self._potential()
@@ -564,6 +570,7 @@ class RLEnv:
             self.prev_scores = [sim.scores[0], sim.scores[1]]
             if sim.state == ENDED or self.steps >= self.max_steps:
                 done = True
+                self.truncated = TRUNC_WHISTLE if sim.state == ENDED else TRUNC_CAP
                 outcome = OUT_WIN if sim.scores[0] > sim.scores[1] else (OUT_LOSS if sim.scores[0] < sim.scores[1] else OUT_DRAW)
                 bonus = self.w_win if outcome == OUT_WIN else (self.w_draw if outcome == OUT_DRAW else 0.0)
                 r += bonus
@@ -579,6 +586,7 @@ class RLEnv:
                 outcome = OUT_OWN if self.opp == "none" else OUT_CONCEDED
             elif self.steps >= self.max_steps:
                 done = True
+                self.truncated = TRUNC_CAP
                 outcome = OUT_TIMEOUT
         if self.match_mode and not self.pass_individual and (self.w_pass_prog != 0.0 or self.w_pass_ok != 0.0
                                                              or self.w_pass_fail != 0.0 or self.w_key_pass != 0.0 or self.w_xa != 0.0):

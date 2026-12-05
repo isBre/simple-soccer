@@ -258,8 +258,12 @@ def main():
             held = order[i::k]
             name = d["names"][held[0]] if len(held) == 1 else "%d matches (fold %d/%d)" % (len(held), i + 1, k)
             sel = np.isin(d["match"], held)
-            tr, va = dataset.subset(d, ~sel), dataset.subset(d, sel)
-            net, sizes = fit(tr, va, a, seed=i)
+            va = dataset.subset(d, sel)
+            rest = [m for m in order if m not in set(held)]
+            stop = rest[::k] if len(rest) >= 2 else []      # early stopping on other matches: the held-out ones only score
+            sel_stop = np.isin(d["match"], stop)
+            tr = dataset.subset(d, ~sel & ~sel_stop)
+            net, sizes = fit(tr, dataset.subset(d, sel_stop) if stop else None, a, seed=i)
             fold_nets.append(net)
             s = {"held_out": name, **score(net, va), **{"baseline_" + k: v for k, v in baselines(va).items()}, "epochs": net.epochs_run}
             folds.append(s)

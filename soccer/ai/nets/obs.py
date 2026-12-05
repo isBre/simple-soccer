@@ -10,6 +10,7 @@ Layouts (a net file says "obs": "slots76"; older files are recognised by their i
   ego       8n + 14 numbers (54 at 5v5): slot order, the ball and the goal relative to me, my slot (features_ego; the oldest nets)"""
 from ...core.public import INTENTS
 
+LEGACY_OBS = 54                   # the ego observation at 5v5 (8n + 14, features_ego): the first RL teams
 TEAM_OBS = 46                     # role-free team observation (features_team)
 RANK_OBS = 56                     # features_team + 10 rank numbers (features_rank)
 SLOTS_OBS = 76                    # every size, with the teammates' calls (features_slots); the net file says "obs": "slots76"

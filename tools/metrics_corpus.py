@@ -29,7 +29,11 @@ def lab_home():
 
 
 def traces_dir():
-    return os.environ.get("SOCCER_TRACES") or os.path.join(lab_home(), "local", "traces")
+    """The lab home's traces (soccer/paths.py traces_dir; $SOCCER_TRACES or $SOCCER_LOCAL move them), also from a worktree."""
+    if os.environ.get("SOCCER_TRACES") or os.environ.get("SOCCER_LOCAL"):
+        from soccer.paths import traces_dir as d
+        return d()
+    return os.path.join(lab_home(), "local", "traces")
 
 
 def game_data():

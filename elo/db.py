@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS pickups (
   a_sha TEXT NOT NULL, b_sha TEXT NOT NULL, a_side INTEGER NOT NULL, ga INTEGER NOT NULL, gb INTEGER NOT NULL,
   seed INTEGER NOT NULL, engine INTEGER NOT NULL, machine TEXT, stalled INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS pickups_size ON pickups(size, engine);
+CREATE INDEX IF NOT EXISTS results_size_id ON results(size, id);
+CREATE INDEX IF NOT EXISTS pickups_size_id ON pickups(size, id);
 CREATE TABLE IF NOT EXISTS history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, size INTEGER NOT NULL, matches INTEGER NOT NULL, elo TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS history_t ON history(size, t);
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS pmetrics (
   PRIMARY KEY (pickup, k, version));
 CREATE INDEX IF NOT EXISTS pmetrics_player ON pmetrics(size, version, player);
 """
+_ready = set()                    # databases this process has already brought up to date (reads then take no write lock)
 HISTORY_DENSE_H = 6               # hours of history kept after every round; older: the last snapshot of each hour
 HISTORY_MAX = 600                 # snapshots per size before thinning
 
@@ -58,18 +61,30 @@ def machine():
 def connect(path=None):
     path = path or default_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fresh = not os.path.exists(path) or os.path.getsize(path) == 0
     conn = sqlite3.connect(path, timeout=60)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=60000")
-    conn.executescript(SCHEMA)
-    have = {r[1] for r in conn.execute("PRAGMA table_info(pmetrics)")}
-    for c in metric_columns():                                       # a metric added to the analyzer: a new column
-        if c not in have:
-            conn.execute("ALTER TABLE pmetrics ADD COLUMN %s REAL NOT NULL DEFAULT 0" % c)
-    conn.execute("INSERT OR IGNORE INTO meta VALUES ('created', ?)", (now(),))
-    conn.execute("INSERT OR IGNORE INTO meta VALUES ('machine', ?)", (machine(),))
-    conn.commit()
+    key = os.path.abspath(path)
+    if key in _ready and not fresh:
+        return conn
+    conn.execute("BEGIN IMMEDIATE")                                  # one process at a time adds columns (no "duplicate column")
+    try:
+        for stmt in SCHEMA.split(";"):
+            if stmt.strip():
+                conn.execute(stmt)
+        have = {r[1] for r in conn.execute("PRAGMA table_info(pmetrics)")}
+        for c in metric_columns():                                   # a metric added to the analyzer: a new column
+            if c not in have:
+                conn.execute("ALTER TABLE pmetrics ADD COLUMN %s REAL NOT NULL DEFAULT 0" % c)
+        conn.execute("INSERT OR IGNORE INTO meta VALUES ('created', ?)", (now(),))
+        conn.execute("INSERT OR IGNORE INTO meta VALUES ('machine', ?)", (machine(),))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    _ready.add(key)
     return conn
 
 

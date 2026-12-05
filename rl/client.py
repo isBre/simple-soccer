@@ -1,5 +1,5 @@
 """A vector of RL environments (rl/env.py, on the Python match core) spread over several worker processes.
-Interface: configure / step / terms / set_opponent / close."""
+Interface: configure / step / terms / close."""
 import multiprocessing as mp
 import os
 import sys
@@ -17,7 +17,7 @@ def _worker(conn, log_path):
         os.environ.setdefault(v, "1")
     try:
         from rl.env import RLEnv
-        envs, opp_net = [], None
+        envs = []
         while True:
             cmd, payload = conn.recv()
             if cmd == "C":
@@ -26,23 +26,23 @@ def _worker(conn, log_path):
                 for i in range(n_envs):
                     e = RLEnv()
                     e.configure(dict(payload, seed=seed0 * 1000003 + i * 7919))
-                    e.opp_net = opp_net
                     e.reset()
                     envs.append(e)
                 conn.send({"envs": n_envs, "agents": envs[0].n_agents(), "obs_dim": envs[0].obs_dim(), "act_width": envs[0].act_width()})
             elif cmd == "S":
                 acts = payload
-                obs, rew = [], []
-                done, outc, epr, gf, ga = (np.zeros(len(envs), t) for t in (np.uint8, np.uint8, np.float32, np.uint8, np.uint8))
+                obs, rew, final = [], [], {}
+                done, outc, trunc = (np.zeros(len(envs), np.uint8) for _ in range(3))
                 for i, e in enumerate(envs):
                     r, d, o, indiv = e.step(acts[i])
                     rew.append(np.asarray([r + x for x in indiv], np.float32))
-                    done[i], outc[i], epr[i] = d, o, e.ep_return
-                    gf[i], ga[i] = min(e.sim.scores[0], 255), min(e.sim.scores[1], 255)
+                    done[i], outc[i], trunc[i] = d, o, e.truncated
                     if d:
+                        if e.truncated:                # the last state of a cut-off episode: the trainer values it (--bootstrap_end)
+                            final[i] = np.asarray(e.observe(), np.float32)
                         e.reset()                      # a finished env starts its next episode at once
                     obs.append(np.asarray(e.observe(), np.float32))
-                conn.send((np.stack(obs), np.stack(rew), done, outc, epr, gf, ga))
+                conn.send((np.stack(obs), np.stack(rew), done, outc, trunc, final))
             elif cmd == "T":
                 sums, steps = {}, 0
                 for e in envs:
@@ -51,11 +51,6 @@ def _worker(conn, log_path):
                     steps += e.term_steps
                     e.term_sums, e.term_steps = {}, 0
                 conn.send({"terms": sums, "steps": steps})
-            elif cmd == "W":
-                opp_net = {"dict": payload} if payload and "W" in payload else None
-                for e in envs:
-                    e.opp_net = opp_net                # takes effect from the next episode
-                conn.send({"ok": True})
             elif cmd == "Q":
                 return
     except (EOFError, KeyboardInterrupt):
@@ -94,7 +89,7 @@ class Worker:
 class VecEnv:
     """workers x envs_per_worker environments. Arrays are shaped [E_total, A, ...]."""
 
-    def __init__(self, workers=14, envs_per_worker=8, base_port=7100, log_path="logs/rl_workers.log"):
+    def __init__(self, workers=14, envs_per_worker=8, log_path="logs/rl_workers.log"):
         os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
         self.log_path = os.path.join(ROOT, log_path)
         self.workers = [Worker(self.log_path) for _ in range(workers)]
@@ -109,13 +104,6 @@ class VecEnv:
             info = w.recv()
         self.A, self.D, self.W = info["agents"], info["obs_dim"], info.get("act_width", 2)
         return info
-
-    def set_opponent(self, mlp_dict):
-        """The self-play opponent (a game-model dict, or None to clear): used from the next episode on."""
-        for w in self.workers:
-            w.send("W", mlp_dict or None)
-        for w in self.workers:
-            w.recv()
 
     def terms(self):
         """Reward terms accumulated since the last call (what the reward is made of): ({term: summed per-agent mean}, env steps)."""
@@ -137,15 +125,18 @@ class VecEnv:
             w.send("S", acts[i * self.epw:(i + 1) * self.epw])
 
     def step(self, actions):
-        """actions int8 [E, A, W] -> obs [E,A,D], reward [E,A], done [E], outcome [E], ep_return [E], gf [E], ga [E]"""
+        """actions int8 [E, A, W] -> step_wait()"""
         self.step_async(actions)
         return self.step_wait()
 
     def step_wait(self):
+        """-> obs [E,A,D], reward [E,A], done [E], outcome [E], truncated [E] (rl/env.py TRUNC_*), final {env index: obs [A,D]}
+        (the last observation of each episode that was cut off, before the reset)."""
         parts = [w.recv() for w in self.workers]
-        obs, rew, done, outc, epr, gf, ga = (np.concatenate([p[k] for p in parts]) for k in range(7))
+        obs, rew, done, outc, trunc = (np.concatenate([p[k] for p in parts]) for k in range(5))
         e, a, d = self.E, self.A, self.D
-        return obs.reshape(e, a, d), rew.reshape(e, a), done.astype(bool), outc, epr, gf, ga
+        final = {w * self.epw + i: o.reshape(a, d) for w, p in enumerate(parts) for i, o in p[5].items()}
+        return obs.reshape(e, a, d), rew.reshape(e, a), done.astype(bool), outc, trunc, final
 
     def close(self):
         for w in self.workers:
@@ -162,7 +153,7 @@ if __name__ == "__main__":
     n = 200
     for _ in range(n):
         act = np.stack([rng.integers(0, 9, (env.E, env.A)), rng.integers(0, 2, (env.E, env.A))], -1)
-        obs, rew, done, outc, epr, gf, ga = env.step(act)
+        obs, rew, done, outc, trunc, final = env.step(act)
     dt = time.time() - t0
     print("obs", obs.shape, "steps/s (decisions, all envs): %.0f" % (n * env.E / dt), "ticks/s: %.0f" % (n * env.E * 2 / dt))
     env.close()

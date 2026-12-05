@@ -131,6 +131,41 @@ def rounds_off():
     return False
 
 
+def _runner_alive():
+    """The experiment runner is up (logs/runner.pid, lab/procs.py): it trains, evaluates and plays its own rounds."""
+    import json
+    try:
+        with open(os.path.join(ROOT, "logs", "runner.pid")) as f:
+            pid = int(json.load(f)["pid"])
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _thermal_pause():
+    """lab/thermal_guard.py has paused the runner to cool the machine down (a fresh state file says so)."""
+    import json
+    try:
+        with open(os.path.join(ROOT, "logs", "thermal_guard.json")) as f:
+            g = json.load(f)
+        return bool(g.get("paused")) and time.time() - float(g.get("updated", 0)) < 120
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def busy():
+    """Why the background refining waits now (None: it may play): switched off, the runner is up (training, or playing its own
+    rounds), the thermal guard is cooling the machine, or the load is high."""
+    if rounds_off():
+        return "off"
+    if _runner_alive():
+        return "runner"
+    if _thermal_pause():
+        return "thermal pause"
+    return None
+
+
 # ---------------------------------------------------------------- playing
 
 
@@ -265,24 +300,30 @@ def place(pid, size, ci=PLAYER_CI, max_matches=800, pairs=12, workers=3, log=Non
     own = conn is None
     conn = conn or db.connect()
     try:
-        played = 0
-        while played < max_matches:
-            r = ratings(size, conn)
-            if pid not in r.rat:
-                return None
-            if 1.96 * r.rat[pid]["se"] <= ci:
-                break
-            out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn)
-            if not out["matches"]:
-                break
-            played += out["matches"]
-            if log:
-                v = ratings(size, conn).rat[pid]
-                log("placing %s at %dv%d: %d matches, %.0f ± %.0f" % (pid, size, size, played, v["elo"], 1.96 * v["se"]))
+        with play.shared_pool(workers):                     # one pool of workers for every round of the placement
+            _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn)
         return ratings(size, conn).rat.get(pid)
     finally:
         if own:
             conn.close()
+
+
+def _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn):
+    played = 0
+    while played < max_matches:
+        r = ratings(size, conn)
+        if pid not in r.rat:
+            return played
+        if 1.96 * r.rat[pid]["se"] <= ci:
+            break
+        out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn)
+        if not out["matches"]:
+            break
+        played += out["matches"]
+        if log:
+            v = ratings(size, conn).rat[pid]
+            log("placing %s at %dv%d: %d matches, %.0f ± %.0f" % (pid, size, size, played, v["elo"], 1.96 * v["se"]))
+    return played
 
 
 def refine(pairs=4, workers=2, max_load=None, log=None):
@@ -303,7 +344,7 @@ def refine(pairs=4, workers=2, max_load=None, log=None):
     conn = db.connect()
     while True:
         try:
-            if rounds_off() or os.getloadavg()[0] > max_load:
+            if busy() or os.getloadavg()[0] > max_load:
                 time.sleep(60)
                 continue
             r = play_round(pairs, workers, conn=conn)
@@ -317,7 +358,9 @@ def refine(pairs=4, workers=2, max_load=None, log=None):
 
 
 def archive(label="", dry_run=False):
-    """Starts the ratings over (only when the user decides): moves local/elo.db to local/elo_archive/<date>[_label].db."""
+    """Starts the ratings over (only when the user decides): moves local/elo.db to local/elo_archive/<date>[_label].db.
+    Refused while a refiner (the web app, python3 -m elo) or the experiment runner is up: they would keep writing into the old
+    file."""
     src = db.default_path()
     if not os.path.exists(src):
         return {"files": 0}
@@ -331,14 +374,24 @@ def archive(label="", dry_run=False):
         dest = os.path.join(LOCAL, "elo_archive", "%s_%d.db" % (name, k))
         k += 1
     info = {"files": 1, "from": src, "to": dest, "matches": sum(c[0] + c[1] for c in counts.values()), "label": label}
-    if not dry_run:
-        import shutil
+    if dry_run:
+        return info
+    import fcntl
+    import sqlite3
+    with open(os.path.join(LOCAL, "refine.lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)        # held while archiving: no refiner starts meanwhile
+        except OSError:
+            raise RuntimeError("the ratings are being refined (the web app or python3 -m elo): stop it before archiving")
+        if _runner_alive():
+            raise RuntimeError("the experiment runner is up (it plays and places ratings): stop it before archiving")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         c = db.connect(src)
-        c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        out = sqlite3.connect(dest)
+        c.backup(out)                                           # a consistent copy, the WAL included
+        out.close()
         c.close()
-        shutil.move(src, dest)
-        for ext in ("-wal", "-shm"):
+        for ext in ("", "-wal", "-shm"):
             if os.path.exists(src + ext):
                 os.remove(src + ext)
         with _lock:

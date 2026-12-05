@@ -106,10 +106,39 @@ def replay_pickup(row):
     return {"id": row["id"], "ok": list(m.scores) == want, "metrics": met}
 
 
+_shared = {}                     # workers -> Pool, while a shared_pool() block runs
+
+
+class shared_pool:
+    """`with shared_pool(workers):` every play() inside reuses one pool of worker processes instead of starting one per batch (an
+    estimate or a placement plays ~10-15 batches; each new pool pays the spawn, the imports and the game data again). Only for
+    one command: the workers keep the game data they loaded, so a long-lived process must not hold one across roster changes."""
+
+    def __init__(self, workers):
+        self.workers = workers
+
+    def __enter__(self):
+        if self.workers > 1 and self.workers not in _shared:
+            _shared[self.workers] = mp.get_context("spawn").Pool(self.workers, initializer=_nice)
+            self.own = True
+        else:
+            self.own = False
+        return self
+
+    def __exit__(self, *exc):
+        if self.own:
+            pool = _shared.pop(self.workers)
+            pool.close()
+            pool.join()
+        return False
+
+
 def play(jobs, workers=3):
-    """The results of all jobs (two per job). With workers > 1 on niced worker processes; else in this process, which is never
-    niced (it may be the web server or the training runner)."""
+    """The results of all jobs (two per job). With workers > 1 on niced worker processes (the shared_pool() if one is open);
+    else in this process, which is never niced (it may be the web server or the training runner)."""
     if workers > 1 and len(jobs) > 1:
+        if workers in _shared:
+            return [r for pair in _shared[workers].map(play_pair, jobs) for r in pair]
         with mp.get_context("spawn").Pool(min(workers, len(jobs)), initializer=_nice) as pool:
             return [r for pair in pool.map(play_pair, jobs) for r in pair]
     return [r for j in jobs for r in play_pair(j)]

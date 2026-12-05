@@ -6,7 +6,11 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ["SOCCER_LAB_HERE"] = "1"     # tests exercise this checkout's code, also in a git worktree (lab/home.py)
+REPO = os.path.dirname(HERE)
+os.environ["SOCCER_LAB_HERE"] = "1"     # tests exercise this checkout's code, also in a git worktree (lab/home.py) ...
+# ... and its packages: the editable install (.venv) maps soccer/, lab/, rl/ ... to the main checkout, so in a worktree they would
+# otherwise be imported from there
+os.environ["PYTHONPATH"] = REPO + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")
 TESTS = ["test_rng.py", "test_vec.py", "test_core.py", "test_data.py", "test_match.py", "test_view.py", "test_players.py", "test_env.py", "test_lab.py", "test_evaluate.py", "test_elo.py", "test_tournament.py", "test_career.py", "test_metrics.py", "test_local_store.py", "test_web.py"]
 
 

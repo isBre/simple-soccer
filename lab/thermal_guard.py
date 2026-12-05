@@ -26,12 +26,16 @@ STATE = os.path.join(ROOT, "logs", "thermal_guard.json")
 RUNNER_LOG = os.path.join(os.environ.get("SOCCER_LOCAL") or os.path.join(ROOT, "local"), "exp", "runner.log")   # = soccer.paths EXP
 
 
-MATCH = "lab/exp_runner.py"
+MATCH = ""                      # tests: the command line of a dummy root process; default: the runner's PID file (lab/procs.py)
 
 
 def runner_pids():
-    out = subprocess.run(["pgrep", "-f", MATCH], capture_output=True, text=True).stdout.split()
-    return [int(p) for p in out if int(p) != os.getpid()]
+    if MATCH:
+        out = subprocess.run(["pgrep", "-f", MATCH], capture_output=True, text=True).stdout.split()
+        return [int(p) for p in out if int(p) != os.getpid()]
+    import runpy
+    pid = runpy.run_path(os.path.join(ROOT, "lab", "procs.py"), run_name="procs")["read_pid"]("runner")
+    return [pid] if pid else []
 
 
 def tree(roots):
@@ -65,8 +69,8 @@ def reading():
     except (OSError, IndexError):
         return None, None
     m = re.search(r"temp=([\d.]+)", line)
-    t = time.mktime(time.strptime(line.split(" ", 1)[0], "%Y-%m-%dT%H:%M:%S"))
-    return (float(m.group(1)) if m else None), time.time() - t
+    age = time.time() - os.path.getmtime(HEALTH)       # the file's time, not the line's local clock time (a DST change shifted that by an hour)
+    return (float(m.group(1)) if m else None), age
 
 
 def log(msg):
@@ -81,7 +85,7 @@ def main():
     ap.add_argument("--max", type=float, default=33.0, help="pause above this temperature (°C)")
     ap.add_argument("--resume", type=float, default=32.0, help="resume at or below this temperature (°C)")
     ap.add_argument("--every", type=float, default=10.0, help="seconds between checks")
-    ap.add_argument("--match", default=MATCH, help="command line of the root process to guard (tests: a dummy)")
+    ap.add_argument("--match", default=MATCH, help="command line of the root process to guard (tests: a dummy); default: logs/runner.pid")
     ap.add_argument("--state", default=STATE, help="state file (tests: a scratch path)")
     ap.add_argument("--log", default=RUNNER_LOG, help="log file of pauses / resumes (tests: a scratch path)")
     a = ap.parse_args()

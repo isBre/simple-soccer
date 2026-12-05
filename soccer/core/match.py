@@ -51,6 +51,7 @@ class Player(Disc):
         self.input_dir = 0j          # length <= 1
         self.input_kick = False
         self.kick_used = False
+        self.kick_tick = -1          # the last tick this player kicked the ball (kick_used is also set by a switch, with no kick)
         self.kick_intent = ""        # set by the bots: pass / shoot / clear / long (used for the stats)
         self.intent = "none"         # what this player calls to its teammates (INTENTS), and since which tick
         self.intent_tick = 0
@@ -98,12 +99,16 @@ class Match:
         self.reset_count = 0
         self.bseg = []                      # walls for the ball: (a, b, bc)
         self.pseg = []                      # walls for the players
-        self._wall_cache = {}               # id(segs) -> (segs, physics.prepare_walls(segs))
+        self._wall_cache = {}               # id(segs) -> (segs, len(segs), physics.prepare_walls(segs))
         self.scores = [0, 0]
         self.tick = 0
+        self.clock_total = int(round(setup.duration * 60))   # the clock counts whole ticks (a float sum of TICK ran one tick long)
+        self.clock_ticks = 0
         self.time_left = setup.duration
         self.overtime = False               # golden goal: the first goal ends the match
+        self.ot_ticks = 0
         self.ot_time = 0.0                  # seconds of overtime played
+        self.by_lot = False                 # a match that may not end level was still level at the safety cap (run_to_end)
         self.state = PLAYING
         self.goal_timer = 0
         self.goal_scorer = None
@@ -130,6 +135,7 @@ class Match:
         self.pending_shot_tick = -999
         self.pending_shot_player = None
         self.pending_shot_xg = 0.0
+        self.pending_block = None           # who blocked the pending shot (a block undone if it still goes in)
         self.last_shot_xg = 0.0
         self.last_shot_player = None
         self.carry_p = None
@@ -154,6 +160,7 @@ class Match:
         self.spots_version = 0              # +1 whenever varied kickoffs move the spots (the views copy them again)
         self.keep_back = set()              # uids that varied kickoffs always put on their team's deepest spot (training's rule keepers)
         self._seated = False
+        self._brains = False
         self._build_stadium()
         self._build_players()
         self._reset_positions()
@@ -296,6 +303,7 @@ class Match:
         self.last_touch = None
         self.assist_cand = None
         self.pending_shot_team = -1
+        self.pending_block = None
         self.carry_p = None
         self.ball_hist = [0j] * HIST
         self.pos_hist = [{} for _ in range(HIST)]
@@ -343,6 +351,7 @@ class Match:
             del self._seat_of[id(prev)]
         p.brain = brain
         p.batch = getattr(brain, "batch", None)
+        self._brains = any(q.brain is not None for q in self.players)     # no brain at all (self-play training): no views to refresh
         p.is_human = bool(getattr(brain, "person", False))
         if p.is_human:
             if brain not in self.people:
@@ -408,8 +417,7 @@ class Match:
                     batches.setdefault(id(key), (key, []))[1].append(p)
                 else:
                     self._apply(p, b.decide(v, v.bodies[p.uid]))
-        for key, group in batches.values():
-            group.sort(key=lambda p: p.team)
+        for key, group in batches.values():                 # already in team order (team 0's seats first)
             acts = key.decide_batch(views, [(p.brain, views[p.team].bodies[p.uid]) for p in group])
             for p, a in zip(group, acts):
                 self._apply(p, a)
@@ -432,15 +440,10 @@ class Match:
         for p in self.players:
             if p.is_human:                          # a person every tick: the buttons held now and the call
                 v = self.views[p.team]
-                a = p.brain.decide(v, v.bodies[p.uid])
-                p.input_dir = a.dir
-                p.input_kick = a.kick
-                intent = a.intent if a.intent in INTENTS else "none"
-                if intent != p.intent:
-                    p.intent, p.intent_tick = intent, self.tick
+                self._apply(p, p.brain.decide(v, v.bodies[p.uid]))
             elif p.brain is not None and (self.tick + p.slot) % AI_PERIOD == 0:
                 due = True
-        if update or due:
+        if (update or due) and self._brains and self.state != GOAL:     # in the goal celebration _celebrate steers the bots
             self._decide()
 
         if self.state == GOAL:
@@ -497,11 +500,16 @@ class Match:
 
         self._update_rules()
 
-    def run_to_end(self, max_ticks=60 * 60 * 8):
+    def run_to_end(self, max_ticks=None):
+        """Plays to the end (no person seated). A safety cap ends a match that never finishes (a kickoff nobody takes, a golden
+        goal nobody scores): 8 minutes of ticks when a draw is allowed, else 30 minutes of overtime, after which a match still
+        level is decided by the match RNG (result "by_lot")."""
+        if max_ticks is None:
+            max_ticks = 60 * 60 * 8 if self.setup.allow_draw else self.clock_total + 60 * 60 * 30
         while self.state != ENDED and self.tick < max_ticks:
             self.step()
         if self.state != ENDED:
-            self._end_match()
+            self._end_match(by_lot=not self.setup.allow_draw)
 
     def _handle_kick(self, p):
         if not p.input_kick:
@@ -515,14 +523,15 @@ class Match:
             nrm = diff / max(dist, 0.0001)
             self.ball.vel += nrm * KICK_STRENGTH * self.ball.inv_mass
             p.kick_used = True
+            p.kick_tick = self.tick
             self._register_touch(p, True)
 
     def _walls(self, segs):
         """segs prepared for physics.collide_walls (prepare_walls), cached; rebuilt if the list grew."""
         got = self._wall_cache.get(id(segs))
-        if got is None or got[0] is not segs or len(got[1]) != len(segs):
-            got = self._wall_cache[id(segs)] = (segs, prepare_walls(segs))
-        return got[1]
+        if got is None or got[0] is not segs or got[1] != len(segs):
+            got = self._wall_cache[id(segs)] = (segs, len(segs), prepare_walls(segs))
+        return got[2]
 
     def _celebrate(self):
         """After a goal the scorer's bot teammates run to him and form a huddle around him; the other team stands still.
@@ -652,9 +661,9 @@ class Match:
                     self._log_ev("pass_fail", lt.team, lt.uid, self.kick_pos, self.ball.pos, float(p.uid))
                     lt.ps.pass_value += rating.pass_value(False, 0.0, self.kick_dir.real * ax_lt > 0.5, self.kick_pressed,
                                                           self.kick_pos.real * ax_lt / half_w, half_w * 0.2)
-                if self.pending_shot_team == lt.team and tick - self.pending_shot_tick < 150:
+                if self.pending_shot_team == lt.team and tick - self.pending_shot_tick < 150 and self.pending_block is None:
                     p.ps.blocks += 1                 # a shot on target stopped (by anyone: there is no keeper)
-                    self.pending_shot_team = -1
+                    self.pending_block = p           # taken back if the ball still goes in (_goal_scored)
                 elif was_dribbling:
                     p.ps.tackles += 1
                     p.rec_tick = tick
@@ -731,6 +740,7 @@ class Match:
                         self.pending_shot_tick = self.tick
                         self.pending_shot_player = p
                         self.pending_shot_xg = xg
+                        self.pending_block = None
         if kind == "pass" and p.kick_intent == "shoot":
             # the bot aimed at goal but the ball is not heading into the mouth (aim error): a wide shot, not a failed pass
             kind = "shot"
@@ -754,15 +764,17 @@ class Match:
                 self._goal_scored(0 if self.ball.pos.real > 0.0 else 1)
             elif not self.kickoff_active:
                 if not self.overtime:
-                    self.time_left -= TICK
-                    if self.time_left <= 0.0:
+                    self.clock_ticks += 1
+                    self.time_left = (self.clock_total - self.clock_ticks) * TICK
+                    if self.clock_ticks >= self.clock_total:
                         self.time_left = 0.0
                         if self.scores[0] != self.scores[1] or self.setup.allow_draw:
                             self._end_match()
                         else:
                             self.overtime = True          # golden goal: play on until someone scores
                 else:
-                    self.ot_time += TICK
+                    self.ot_ticks += 1
+                    self.ot_time = self.ot_ticks * TICK
         elif self.state == GOAL:
             self.goal_timer -= 1
             if self.goal_timer <= 0:
@@ -778,12 +790,13 @@ class Match:
         self.scores[team] += 1
         self.goal_team = team
         self.state = GOAL
-        self.goal_timer = GOAL_PAUSE
         scorer = self.last_touch
         tick = self.tick
         if scorer is not None and scorer.team != team:
             if self.pending_shot_player is not None and self.pending_shot_team == team and tick - self.pending_shot_tick < 200:
                 scorer = self.pending_shot_player      # deflected / saved-into-net shot belongs to the shooter
+                if self.pending_block is not None:
+                    self.pending_block.ps.blocks -= 1  # ... and was no block
             else:
                 cand = self.team_touch_player[team]
                 # a mere body-touch by the defender does not turn a dribbled-in ball into an own goal
@@ -830,13 +843,16 @@ class Match:
             p.ps.conceded += 1
         self.events.append(ev)
         self.pending_shot_team = -1
+        self.pending_block = None
 
-    def _end_match(self):
+    def _end_match(self, by_lot=False):
         if self.state == ENDED:
             return
         self.state = ENDED
         if self.scores[0] == self.scores[1]:
             self.winner = -1
+            if by_lot:
+                self.winner, self.by_lot = self.rng.randi() % 2, True
         else:
             self.winner = 0 if self.scores[0] > self.scores[1] else 1
 
@@ -859,7 +875,7 @@ class Match:
                 ts["shots_on_target"] += ps.shots_on_target
                 ts["passes"] += ps.passes()
                 ts["passes_ok"] += ps.passes_ok
-                ts["recoveries"] += ps.tackles + ps.interceptions
+                ts["recoveries"] += ps.defensive_actions()
                 ts["xg"] += ps.xg
                 ts["dribbles"] += ps.dribbles
                 ts["blocks"] += ps.blocks
@@ -867,10 +883,16 @@ class Match:
             ts["possession"] = 50.0 if total_poss == 0 else 100.0 * self.stats.possession_ticks[t] / total_poss
             tstats.append(ts)
         return {"teams": list(self.setup.team_ids), "scores": [self.scores[0], self.scores[1]],
-                "winner": self.winner, "overtime": self.overtime, "overtime_s": round(self.ot_time, 1), "events": self.events,
+                "winner": self.winner, "overtime": self.overtime, "overtime_s": round(self.ot_time, 1), "by_lot": self.by_lot, "events": self.events,
                 "players": plist, "team_stats": tstats, "duration": self.setup.duration,
                 "ticks": self.tick, "kickoff_waits": list(self.kickoff_waits), "zones": list(self.zone_ticks),
                 "idle": self.idle_ticks}
+
+    def reset_history(self):
+        """The public history (ball and player positions of the last HIST ticks) starts at the current layout: after placing
+        the ball and the players anywhere (a puzzle, a random training start), not a ball at the centre that seems to fly off."""
+        self.ball_hist = [self.ball.pos] * HIST
+        self.pos_hist = [{p.uid: p.pos for p in self.players} for _ in range(HIST)]
 
     def puzzle_layout(self, seed: int):
         """Puzzle (the Live page): every player and the ball at random places, play from the first tick.
@@ -893,3 +915,4 @@ class Match:
             p.pos = pos
             p.vel = 0j
             placed.append(pos)
+        self.reset_history()

@@ -5,6 +5,8 @@
   split      an estimate written by lab/ladder.py keeps its matches in estimate_matches.jsonl and estimates(matches=True) joins them
   retention  lab/retention.py: a done run keeps _best, its last and its best's u<N>.json and every pinned start; a regressed run
              keeps its weights and its newest .train_state; a running run is left alone
+  files      soccer/fileio.py: a line a crash left half-written costs only itself (the next append closes it off, readers skip
+             it); the ratings' roster (elo/roster.py) sees a new run player in local/players/nets and its net in local/models
   datadb     soccer/game/datadb.py: labels in and out in the page's shape, an old labels.jsonl imported once, a recording indexed,
              left out with use = 0 and dropped from the index when its file is gone
 
@@ -188,10 +190,32 @@ def test_datadb(root):
     return check("datadb", not bad, "; ".join(bad) or "labels, import once, a recording indexed, left out, removed")
 
 
+def test_files(root):
+    from soccer import fileio
+    bad = []
+    path = os.path.join(root, "local/exp/torn.jsonl")
+    put(root, "local/exp/torn.jsonl", '{"a": 1}\n{"b": ')            # the writer died in the middle of a line
+    fileio.append_jsonl(path, {"c": 3})
+    if fileio.read_jsonl(path) != [{"a": 1}, {"c": 3}]:
+        bad.append("torn line: %s" % fileio.read_jsonl(path))
+    os.environ["SOCCER_LOCAL"] = os.path.join(root, "local")
+    try:
+        from elo import roster
+        before = roster._signature()
+        put(root, "local/players/nets/zz_run.json", {"name": "Zz Run"})
+        put(root, "local/models/x_zz_best.json", {"sizes": []})
+        after = roster._signature()
+        if len(after) != len(before) + 2:
+            bad.append("roster signature: %d -> %d files" % (len(before), len(after)))
+    finally:
+        del os.environ["SOCCER_LOCAL"]
+    return check("files", not bad, "; ".join(bad) or "a torn line costs only itself; the roster sees new run players and nets")
+
+
 def main():
     root = make_root()
     try:
-        results = [test_labdb(root), test_split(root), test_retention(root), test_datadb(root)]
+        results = [test_labdb(root), test_split(root), test_retention(root), test_files(root), test_datadb(root)]
     finally:
         shutil.rmtree(root, ignore_errors=True)
     ok = all(results)

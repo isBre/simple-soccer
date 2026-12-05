@@ -3,9 +3,11 @@ be one of these)."""
 import argparse
 import os
 
+from soccer.ai.nets.obs import LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS
+
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out_5v5")   # = rl/agent.py OUT
 
-OBS_DIMS = {"legacy": 54, "team": 46, "rank": 56, "slots": 76}   # observation layouts (soccer/ai/nets/obs.py): ego with player slot / role-free team / every size with calls
+OBS_DIMS = {"legacy": LEGACY_OBS, "team": TEAM_OBS, "rank": RANK_OBS, "slots": SLOTS_OBS}   # observation layouts (soccer/ai/nets/obs.py): ego with player slot / role-free team / every size with calls
 OBS_DESC = {                       # what each layout holds (soccer/ai/nets/obs.py features_*); the Lab's Setup tab shows it
     "team": "Me (position, speed), my 4 teammates nearest first, the 5 opponents nearest first (position and speed each), the ball "
             "(position, speed), kickoff on, goal celebration on. No player ID: sorting by distance keeps a player from knowing a role. 5v5 only.",
@@ -63,6 +65,8 @@ def parser():
     ap.add_argument("--lr", type=float, default=1e-4, help="learning rate of Adam (after a short warm-up)")
     ap.add_argument("--gamma", type=float, default=0.997, help="discount per decision (0.997: a reward 10 s ahead still counts about 40%%)")
     ap.add_argument("--lam", type=float, default=0.95, help="GAE lambda: bias / variance trade-off of the advantages")
+    ap.add_argument("--bootstrap_end", type=int, default=1, help="1 (default since 2026-12-05): an episode cut off by the final whistle or the step cap is valued on (reward + gamma * V of its last state): the net sees no clock, so for it the match does not end there; 0: a terminal state (runs before 2026-12-05). Off for the final whistle when --w_win / --w_draw pay a result")
+    ap.add_argument("--clip_split", type=int, default=0, help="1: clip the actor's and the critic's gradients separately (each to 0.5), so large value errors do not shrink the policy step; 0: one clip over both (as before)")
     ap.add_argument("--ent", type=float, default=0.003, help="entropy bonus: keeps the moves random enough to explore")
     ap.add_argument("--ent_call", type=float, default=None, help="entropy bonus of the call head alone (default: --ent); 0 lets the calls settle on what helps instead of staying random")
     ap.add_argument("--seed", type=int, default=7, help="random seed of the training (matches, sampling, net init)")
@@ -117,7 +121,6 @@ def parser():
     ap.add_argument("--learn_threads", type=int, default=2, help="torch threads of the learning step (more would fight the env workers for the CPU)")
     ap.add_argument("--trainer_fg", type=int, default=1, help="macOS, runner in background mode (TrainerQos): 1 = the trainer process leaves it (about 1.5x faster, about 0.7 W more), 0 = it stays (coolest). Env workers and evaluations always keep it. Speed only")
     ap.add_argument("--est_fg", type=int, default=1, help="macOS, runner in background mode: 1 = the estimated Elo (lab/ladder.py estimate --fg 1) leaves it and plays on the performance cores (about 5x faster, warmer for a few minutes), 0 = it stays (coolest). Speed only")
-    ap.add_argument("--base_port", type=int, default=7100, help="first port of the rule-group workers (self-play group: +100)")
     ap.add_argument("--hidden", type=int, default=128, help="width of the two hidden layers (must match --start)")
     ap.add_argument("--teacher", default="", help="kickstarting: a checkpoint (.pt/.json, e.g. the 54-input jit8) whose moves the learner is pulled towards")
     ap.add_argument("--kl_coef", type=float, default=0.0, help="weight of KL(teacher || learner) in the loss at update 0, decaying linearly")

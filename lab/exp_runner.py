@@ -49,10 +49,11 @@ if __name__ == "__main__":      # started in a git worktree: the same command in
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "home.py"))["to_main_checkout"](__file__)
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
-from lab import tracker
+from lab import procs, tracker
 
 ROOT, EXP = tracker.ROOT, tracker.EXP
-CKPT = os.path.join(ROOT, "out_5v5", "ckpt")
+from soccer import fileio            # noqa: E402
+from soccer.paths import CKPT, LOGS   # noqa: E402
 MINIMAL, DEFAULTS = tracker.MINIMAL, tracker.DEFAULTS
 DIVERGE_FRACTION = 0.7          # training points vs the rule bots below this share of their starting value: stop
 DIVERGE_MIN = 1.0               # ... only for a run that starts at least this strong (points per match): near 0 the share is noise
@@ -67,23 +68,17 @@ def log(msg):
         f.write(line + "\n")
 
 
-def json_of(path):
-    """game-model JSON next to a checkpoint (.pt) or a model (.json), relative to the project"""
-    p = path[:-3] + ".json" if path.endswith(".pt") else path
-    return os.path.relpath(os.path.abspath(os.path.join(ROOT, p)), ROOT)
+json_of = tracker.json_of
+
+
+EVAL_TIMEOUT = 4 * 3600         # s: a full evaluation that takes longer is stuck (it takes ~10-20 min)
+ESTIMATE_TIMEOUT = 2 * 3600     # s: an estimated Elo (~2-10 min)
 
 
 def stop_stale_workers():
-    """Leftovers of a killed trainer or evaluation (they would hold the ports and the CPU). Training workers end on their own
-    when their trainer is gone (their pipe closes)."""
-    for pat in ("rl/eval_checkpoint.py", "rl/evaluate.py", "lab/live.py --tag"):
-        out = subprocess.run(["pgrep", "-f", pat], stdout=subprocess.PIPE, text=True).stdout.split()
-        for pid in out:
-            if int(pid) != os.getpid():
-                try:
-                    os.kill(int(pid), signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+    """Leftovers of a runner that was killed: the trainer (with its env workers and its estimate), evaluations, the live match.
+    Only the process groups this runner recorded (lab/procs.py), never a check someone runs by hand or another checkout's."""
+    procs.stop_recorded(log=log)
 
 
 def evaluate(model, out, mode, refs=None, extra=()):
@@ -93,7 +88,9 @@ def evaluate(model, out, mode, refs=None, extra=()):
     cmd = [sys.executable, os.path.join(ROOT, "rl", "eval_checkpoint.py"), "--model", os.path.join(ROOT, model), "--out", os.path.join(ROOT, out), "--mode", mode, "--paused"]
     for name, ref in refs or []:
         cmd += ["--ref", "%s=%s" % (name, ref)]
-    subprocess.run(cmd + list(extra), cwd=os.path.join(ROOT, "rl"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = procs.run(cmd + list(extra), timeout=EVAL_TIMEOUT, cwd=os.path.join(ROOT, "rl"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if p.returncode == -9:
+        log("evaluation of %s timed out after %.0f h" % (model, EVAL_TIMEOUT / 3600))
     return os.path.exists(os.path.join(ROOT, out))
 
 
@@ -140,40 +137,14 @@ def progress(tag):
     return int(r["upd"]), r.get("rules"), int(r.get("n_rules") or 0)
 
 
-def start_viewer(tag, model):
-    """--viewer: the live demo match (lab/live.py: the newest checkpoint on the match core, streamed to the dashboard's Live page)."""
-    return [viewer_window(tag, model)]
-
-
-def viewer_window(tag, model):
-    """The match shown live: lab/live.py (restarted by the runner if it stops)."""
-    return subprocess.Popen([sys.executable, os.path.join(ROOT, "lab", "live.py"), "--tag", tag, "--start", model],
-                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def viewer_target():
-    """(tag, start model) the live demo should show: the running experiment, else the most recently updated one.
-    (None, None) when there is none."""
-    best = None
-    for f in glob.glob(os.path.join(EXP, "runs", "*", "status.json")):
-        try:
-            st = json.load(open(f))
-            key = (st.get("state") == "running", os.path.getmtime(f))
-            if st.get("tag") and (best is None or key > best[0]):
-                best = (key, st["tag"], json_of(st["spec"]["start"]))
-        except (OSError, ValueError, KeyError):
-            continue
-    return (best[1], best[2]) if best else (None, None)
-
-
 def elo_estimate(model, tag, update, pairs, size=5, ci=200.0, fg=1):
     """lab/ladder.py estimate of one checkpoint at a team size (blocking): pickups until ±ci. The record, or None. pairs <= 0: off.
     fg 1: on the performance cores (option est_fg, lab/ladder.py --fg)."""
     if pairs <= 0:
         return None
-    p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", os.path.join(ROOT, model), "--tag", tag,
-                        "--update", str(update), "--ci", str(ci), "--workers", "3", "--size", str(size), "--fg", str(int(fg))], cwd=ROOT, stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, text=True)
+    p = procs.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", os.path.join(ROOT, model), "--tag", tag,
+                   "--update", str(update), "--ci", str(ci), "--workers", "3", "--size", str(size), "--fg", str(int(fg))],
+                  timeout=ESTIMATE_TIMEOUT, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         return json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
@@ -195,12 +166,11 @@ def keep_best(tag, update):
     src = os.path.join(CKPT, "%s_u%d" % (tag, update))
     if not os.path.exists(src + ".json"):
         return
-    shutil.copy(src + ".json", os.path.join(CKPT, tag + "_best.json"))
+    fileio.copy(src + ".json", os.path.join(CKPT, tag + "_best.json"))     # atomic: the web app may be loading it
     if os.path.exists(src + ".pt"):
-        shutil.copy(src + ".pt", os.path.join(CKPT, tag + "_best.pt"))
-    with open(os.path.join(ROOT, "logs", tag + "_best.json"), "w") as f:
-        json.dump({"checkpoint": "%s_u%d" % (tag, update), "update": update, "by": "estimated Elo",
-                   "model": os.path.relpath(os.path.join(CKPT, tag + "_best.json"), ROOT)}, f)   # the copy: u<N> files may be pruned
+        fileio.copy(src + ".pt", os.path.join(CKPT, tag + "_best.pt"))
+    fileio.write_json(os.path.join(LOGS, tag + "_best.json"), {"checkpoint": "%s_u%d" % (tag, update), "update": update, "by": "estimated Elo",
+                      "model": os.path.relpath(os.path.join(CKPT, tag + "_best.json"), ROOT)})   # the copy: u<N> files may be pruned
 
 
 def place_in_ladder(name, size=5):
@@ -208,14 +178,20 @@ def place_in_ladder(name, size=5):
     every match until its Elo is within ±200 (at most 800 matches; lab/ladder.py place): otherwise a busy queue would leave it
     unrated. Runs even while local/refine_off exists (a finished run is always placed)."""
     t0 = time.time()
-    try:
-        p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "place", "--run", name, "--size", str(size), "--workers", "3"],
-                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=3 * 3600)
-    except subprocess.TimeoutExpired:
+    p = procs.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "place", "--run", name, "--size", str(size), "--workers", "3"],
+                  timeout=3 * 3600, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if p.returncode == -9:
         log("%s: placing its player timed out" % name)
         return
     log("%s: %s (%.0f s)" % (name, (p.stdout.strip().splitlines() or ["placing failed"])[-1] if p.returncode == 0
                               else "placing failed: " + p.stdout.strip()[-300:], time.time() - t0))
+
+
+def _paused_for_check(flag):
+    """True while the trainer is paused for a check (logs/<tag>_eval_running.json without "parallel": an estimate played next to
+    the training does not pause it, rl/selfplay.py)."""
+    d = fileio.read_json(flag)
+    return d is not None and not d.get("parallel")
 
 
 def run_experiment(spec_path, viewer=False):
@@ -275,82 +251,94 @@ def run_experiment(spec_path, viewer=False):
     base_train = st.get("base_train")
     bad_checks = st.get("bad_checks", 0)
     train_s = st.get("train_s", 0.0)
-    stop_reason = "budget"
-    procs = []
+    stop_reason = st.get("stop_pending") or "budget"                # a stop decided before a runner restart still holds
+    viewers = []
     cancel_flag = os.path.join(EXP, "running", name + ".cancel")
     no_gain = st.get("no_gain", 0)
-    if start_update < upd_end:
+    eval_flag = os.path.join(LOGS, tag + "_eval_running.json")
+    if os.path.exists(eval_flag):                                   # left by a trainer that was killed during a check
+        os.remove(eval_flag)
+    if start_update < upd_end and stop_reason == "budget":
         if viewer and start_json:
-            procs += start_viewer(tag, start_json)
-        out = open(os.path.join(ROOT, "logs", tag + ".out"), "a")
-        proc = subprocess.Popen(selfplay_cmd(spec, tag, os.path.join(ROOT, start) if start else None, start_update, st.get("started")), cwd=ROOT,
-                                stdout=out, stderr=subprocess.STDOUT)
+            viewers.append(procs.start(tracker.viewer_cmd(tag, start_json), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        out = open(os.path.join(LOGS, tag + ".out"), "a")
+        proc = procs.start(selfplay_cmd(spec, tag, os.path.join(ROOT, start) if start else None, start_update, st.get("started")), cwd=ROOT,
+                           stdout=out, stderr=subprocess.STDOUT)
         log("started %s (pid %d)" % (name, proc.pid))
         last = time.time()
-        while proc.poll() is None:
-            time.sleep(30)
-            now = time.time()
-            if not os.path.exists(os.path.join(ROOT, "logs", tag + "_eval_running.json")):
-                train_s += now - last                                    # wall time spent training (fast checks excluded)
-            last = now
-            if viewer and procs and procs[-1].poll() is not None:
-                log("viewer closed (exit %s): starting it again" % procs[-1].returncode)
-                procs[-1] = viewer_window(tag, start_json)
-            upd, pts, n = progress(tag)
-            if pts is not None and n >= 96 and base_train is None:
-                base_train = pts
-            for path in sorted(glob.glob(os.path.join(ROOT, "logs", "sp_eval", tag + "_u*_fast.txt"))):
-                u = int(re.search(r"_u(\d+)_fast", path).group(1))
-                if u in done:
-                    continue
-                done.add(u)
-                rec = tracker.add_result(name, u, "fast", path)
-                c = tracker.compare(rec, base_fast)
-                if c.get("z") is not None:
-                    log("%s u%d fast: pts %.2f, vs start %+.2f ± %.2f (%s, z %.1f)" % (name, u, rec["league"]["all"]["pts"], c["pts"], c["pts_se"],
-                                                                                     "paired" if c["paired"] else "unpaired", c["z"]))
-            ests = ladder.estimates(run=name)
-            e0 = next((e for e in ests if e.get("update") == 0), None)
-            new_est = False
-            for e in ests:                                             # the regression check: estimated Elo against the start net's
-                if not e.get("update") or e["update"] in done_est:
-                    continue
-                done_est.add(e["update"])
-                new_est = True
-                best_before = max((x["elo"] for x in ests if x.get("update") and x["update"] < e["update"]), default=None)
-                no_gain = 0 if best_before is None or e["elo"] > best_before + PLATEAU_GAIN else no_gain + 1
-                if e0:
-                    z = (e["elo"] - e0["elo"]) / max(1e-9, (e["se"] ** 2 + e0["se"] ** 2) ** 0.5)
-                    bad_checks = bad_checks + 1 if z < -REGRESS_SE else 0
-                    log("%s u%d estimated Elo %.0f ± %.0f, vs start %+.0f (z %.1f), GF %.2f GA %.2f" % (name, e["update"], e["elo"], 1.96 * e["se"],
-                                                                                                    e["elo"] - e0["elo"], z, e["gf"], e["ga"]))
-            if new_est:
-                sync_tracking()                                        # a new estimate: the tracking database follows
-            tracker.set_status(name, update=upd, train_pts=pts, base_train=base_train, bad_checks=bad_checks, recorded=sorted(done),
-                               recorded_est=sorted(done_est), train_s=round(train_s), no_gain=no_gain)
-            if os.path.exists(cancel_flag):
-                stop_reason = "cancelled"
-            elif plateau and no_gain >= plateau and upd >= min_updates:
-                stop_reason = "plateau"
-            elif bad_checks >= 2:
-                stop_reason = "regressed"
-            elif spec.get("diverge", True) and pts is not None and base_train and base_train >= DIVERGE_MIN and upd >= start_update + 60 \
-                    and n >= 96 and pts < DIVERGE_FRACTION * base_train:
-                stop_reason = "diverged"
-            if stop_reason != "budget":
-                log("%s: %s at update %d (training points %.2f, start %.2f) - stopping" % (name, stop_reason, upd, pts or 0, base_train or 0))
-                proc.send_signal(signal.SIGINT)                        # lets selfplay close its env workers
+        try:
+            while proc.poll() is None:
+                time.sleep(30)
+                now = time.time()
+                if not _paused_for_check(eval_flag):
+                    train_s += now - last                                # wall time spent training (blocking checks excluded)
+                last = now
+                if viewer and viewers and viewers[-1].poll() is not None:
+                    log("viewer closed (exit %s): starting it again" % viewers[-1].returncode)
+                    procs.forget(viewers[-1].pid)
+                    viewers[-1] = procs.start(tracker.viewer_cmd(tag, start_json), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                upd, pts, n = progress(tag)
+                if pts is not None and n >= 96 and base_train is None:
+                    base_train = pts
+                for path in sorted(glob.glob(os.path.join(LOGS, "sp_eval", tag + "_u*_fast.txt"))):
+                    u = int(re.search(r"_u(\d+)_fast", path).group(1))
+                    if u in done:
+                        continue
+                    done.add(u)
+                    rec = tracker.add_result(name, u, "fast", path)
+                    c = tracker.compare(rec, base_fast)
+                    if c.get("z") is not None:
+                        log("%s u%d fast: pts %.2f, vs start %+.2f ± %.2f (%s, z %.1f)" % (name, u, rec["league"]["all"]["pts"], c["pts"], c["pts_se"],
+                                                                                         "paired" if c["paired"] else "unpaired", c["z"]))
+                ests = ladder.estimates(run=name)
+                e0 = next((e for e in ests if e.get("update") == 0), None)
+                new_est = False
+                for e in ests:                                         # the regression check: estimated Elo against the start net's
+                    if not e.get("update") or e["update"] in done_est:
+                        continue
+                    done_est.add(e["update"])
+                    new_est = True
+                    best_before = max((x["elo"] for x in ests if x.get("update") and x["update"] < e["update"]), default=None)
+                    no_gain = 0 if best_before is None or e["elo"] > best_before + PLATEAU_GAIN else no_gain + 1
+                    if e0:
+                        z = (e["elo"] - e0["elo"]) / max(1e-9, (e["se"] ** 2 + e0["se"] ** 2) ** 0.5)
+                        bad_checks = bad_checks + 1 if z < -REGRESS_SE else 0
+                        log("%s u%d estimated Elo %.0f ± %.0f, vs start %+.0f (z %.1f), GF %.2f GA %.2f" % (name, e["update"], e["elo"], 1.96 * e["se"],
+                                                                                                        e["elo"] - e0["elo"], z, e["gf"], e["ga"]))
+                if new_est:
+                    sync_tracking()                                    # a new estimate: the tracking database follows
+                tracker.set_status(name, update=upd, train_pts=pts, base_train=base_train, bad_checks=bad_checks, recorded=sorted(done),
+                                   recorded_est=sorted(done_est), train_s=round(train_s), no_gain=no_gain)
+                if os.path.exists(cancel_flag):
+                    stop_reason = "cancelled"
+                elif plateau and no_gain >= plateau and upd >= min_updates:
+                    stop_reason = "plateau"
+                elif bad_checks >= 2:
+                    stop_reason = "regressed"
+                elif spec.get("diverge", True) and pts is not None and base_train and base_train >= DIVERGE_MIN and upd >= start_update + 60 \
+                        and n >= 96 and pts < DIVERGE_FRACTION * base_train:
+                    stop_reason = "diverged"
+                if stop_reason != "budget":
+                    log("%s: %s at update %d (training points %.2f, start %.2f) - stopping" % (name, stop_reason, upd, pts or 0, base_train or 0))
+                    tracker.set_status(name, stop_pending=stop_reason)  # a runner restart from here on finishes the run, it does not train on
+                    break
+        finally:                                                       # also after an error in this loop: never leave a trainer behind
+            if proc.poll() is None:
                 try:
-                    proc.wait(60)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                break
-        out.close()
+                    os.killpg(proc.pid, signal.SIGINT)                 # lets selfplay close its env workers
+                    proc.wait(120)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    procs.kill_group(proc.pid)
+                    proc.wait()
+            procs.forget(proc.pid)
+            out.close()
+            for p in viewers:                                          # the live match
+                procs.kill_group(p.pid, grace=5)
+                p.wait()
+                procs.forget(p.pid)
         if proc.returncode not in (0, None) and stop_reason == "budget" and last_checkpoint(tag)[0] < upd_end:
             stop_reason = "error"
             log("%s: trainer exited with code %s before the end" % (name, proc.returncode))
-    for p in procs:                                                    # the live match
-        p.terminate()
     stop_stale_workers()
     final_update, final_ckpt = last_checkpoint(tag)
     full_evals = []
@@ -398,8 +386,13 @@ def run_experiment(spec_path, viewer=False):
             log("%s: best checkpoint u%d (estimated Elo %.0f)" % (name, best_u, ests[best_u]["elo"]))
     eval_s = sum(r.get("seconds") or 0 for r in tracker.load_results() if r["run"] == name)
     state = {"budget": "done", "plateau": "done", "error": "failed"}.get(stop_reason, stop_reason)
+    no_player = None
+    if state != "failed" and not os.path.exists(os.path.join(CKPT, tag + "_best.json")):
+        no_player = ("no estimated Elo (elo_pairs 0)" if not elo_pairs else "no full evaluation succeeded" if finished and size == 5 and opp == "rules"
+                     else "no best checkpoint")
+        log("%s: no player made from this run (%s)" % (name, no_player))
     tracker.set_status(name, state=state, stop_reason=stop_reason, finished=int(time.time()), final_update=final_update, verdict=None,
-                       cost_hours={"train": round(train_s / 3600, 2), "eval": round(eval_s / 3600, 2)})
+                       stop_pending=None, no_player=no_player, cost_hours={"train": round(train_s / 3600, 2), "eval": round(eval_s / 3600, 2)})
     shutil.move(spec_path, os.path.join(EXP, "failed" if state == "failed" else "done", os.path.basename(spec_path)))
     if os.path.exists(cancel_flag):
         os.remove(cancel_flag)
@@ -443,11 +436,9 @@ def ladder_round(size=None, force=False):
     if rounds_off() and not force:
         return False
     t0 = time.time()
-    try:
-        p = subprocess.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "round", "--pairs", str(LADDER_PAIRS), "--workers", "3"]
-                           + (["--size", str(size)] if size else []),
-                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=3600)
-    except subprocess.TimeoutExpired:
+    p = procs.run([sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "round", "--pairs", str(LADDER_PAIRS), "--workers", "3"]
+                  + (["--size", str(size)] if size else []), timeout=3600, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if p.returncode == -9:
         log("ladder round timed out")
         return False
     first = (p.stdout.strip().splitlines() or [""])[0]
@@ -463,31 +454,56 @@ def main():
     ap.add_argument("--loop", action="store_true", help="keep waiting for new specs (the service); default: run the queue once and exit")
     ap.add_argument("--viewer", action="store_true", help="play the live match (headless; the dashboard's Live page shows it)")
     a = ap.parse_args()
-    for d in ("queue", "running", "runs", "done", "failed", "parked"):
-        os.makedirs(os.path.join(EXP, d), exist_ok=True)
-    tracker.write_markdown()
-    stop_stale_workers()
-    while True:
-        spec = next_spec()
-        if spec is None:
-            if not a.loop:
-                return
-            if not ladder_round():
-                time.sleep(60)
-            continue
-        try:
-            run_experiment(spec, a.viewer)
-        except Exception as e:                                 # a broken spec must not stop the queue
-            log("ERROR in %s: %r" % (spec, e))
+    other = procs.read_pid(procs.RUNNER)
+    if other and other != os.getpid():
+        print("a runner is already running (pid %d, logs/runner.pid)" % other, file=sys.stderr)
+        sys.exit(1)
+    procs.write_pid(procs.RUNNER, "exp_runner.py")
+
+    def on_term(*_):                                          # pkill / kill: end the jobs too; the run resumes at the next start
+        log("runner stopped (signal): ending its jobs, the running experiment resumes at the next start")
+        stop_stale_workers()
+        procs.clear_pid(procs.RUNNER)
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGHUP, on_term)
+    try:
+        for d in ("queue", "running", "runs", "done", "failed", "parked"):
+            os.makedirs(os.path.join(EXP, d), exist_ok=True)
+        tracker.write_markdown()
+        stop_stale_workers()
+        while True:
             try:
-                name = json.load(open(spec)).get("name", os.path.basename(spec))
-            except (OSError, ValueError):
-                name = os.path.basename(spec)[:-5]
-            tracker.set_status(name, state="failed", stop_reason="error", error=repr(e))
-            if os.path.exists(spec):
-                shutil.move(spec, os.path.join(EXP, "failed", os.path.basename(spec)))
-            stop_stale_workers()
-            time.sleep(30)
+                with tracker.queue_lock():
+                    spec = next_spec()
+            except OSError as e:                                  # a spec moved by a queue edit meanwhile: look again
+                log("reading the queue failed: %r" % e)
+                time.sleep(5)
+                continue
+            if spec is None:
+                if not a.loop:
+                    return
+                if not ladder_round():
+                    time.sleep(60)
+                continue
+            try:
+                run_experiment(spec, a.viewer)
+            except Exception as e:                                 # a broken spec must not stop the queue
+                log("ERROR in %s: %r" % (spec, e))
+                name = None
+                try:
+                    name = json.load(open(spec)).get("name")
+                except (OSError, ValueError):
+                    pass
+                if name:                                           # a spec file that vanished (a queue edit) is no run of its own
+                    tracker.set_status(name, state="failed", stop_reason="error", error=repr(e), stop_pending=None)
+                if os.path.exists(spec):
+                    shutil.move(spec, os.path.join(EXP, "failed", os.path.basename(spec)))
+                stop_stale_workers()
+                time.sleep(30)
+    finally:
+        procs.clear_pid(procs.RUNNER)
 
 
 if __name__ == "__main__":

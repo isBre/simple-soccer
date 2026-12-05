@@ -94,6 +94,14 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   `defaults_for`). The plain controls `anchor_wall_repro` / `_s11` / `_s23` / `_s31` are rollout 128; the `anchor_bigbatch*` runs are
   the controls of the new default.
 - **Learning rate 5e-5** with a 30-update warm-up after every (re)start. 3e-4 and 1e-4 runs drifted away from the warm start.
+- **Code review of 2026-12-05** (user yes to each): (1) **engine 3**: one bump for every change of play (whole-tick clock, no bot
+  decisions in the goal celebration, history reset after random layouts and puzzles, a person's kick kind, deflected-shot stats,
+  team recoveries, knockouts decided by lot after 30 min of golden goal), goldens re-recorded once; results of engine 2 no longer
+  count, so the ratings are rebuilt (`python3 -m elo init`, the user runs it). (2) **The end of a match is a cut-off for the net**
+  (it sees no clock): `bootstrap_end 1` from 2026-12-05 (`lab/tracker.py` `BOOTSTRAP_ON`; earlier runs keep 0 on a resume);
+  `clip_split` (actor / critic clipped separately) is opt-in. (3) **The estimated Elo plays next to the training** instead of
+  pausing it (it was about 19% of a run's time); worker counts unchanged. Runs before and after the cutover differ in these
+  three ways: compare them only with that in mind.
 - **One machine** (user, 2026-11-28): the Raspberry Pi is retired (its services, watchdog and the sync are removed); one machine trains, evaluates, keeps the ratings and the results, serves the dashboard (`lab/SETUP.md`). The Pi's ratings database was not kept. Training stays on 3 workers (2 rule + 1 self-play), learning step on 2 threads, evaluation processes on 1 BLAS thread.
 
 ## History before the pipeline

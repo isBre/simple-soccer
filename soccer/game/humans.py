@@ -117,13 +117,17 @@ class People:
         if p is not None and p.is_human and p is not h.controlled:
             return
         m = self.m
-        if h.controlled is not None:
-            m.seat(h.controlled.uid, self.bots[h.controlled.uid])
+        if h.controlled is not None and p is not None:
+            if p is not h.controlled:                   # the held-kick guard and the kickoff handover of a switch (Match.switch)
+                m.switch(h.person, p.uid, self.bots[h.controlled.uid])
+        else:
+            if h.controlled is not None:
+                m.seat(h.controlled.uid, self.bots[h.controlled.uid])
+            if p is not None:
+                m.seat(p.uid, h.person)
         h.controlled = p
-        if p is not None:
-            m.seat(p.uid, h.person)
-            if p.uid not in h.played:
-                h.played.append(p.uid)
+        if p is not None and p.uid not in h.played:
+            h.played.append(p.uid)
 
     def switch_controlled(self, now=None, h=0):
         """TEAM control mode, the Q key of human `h`. The first press takes the teammate nearest to the ball; another press within
@@ -144,13 +148,7 @@ class People:
         p = order[idx] if order else None
         if p is None or p is h.controlled:
             return
-        if h.controlled is None:
-            self.set_controlled(p, h)
-            return
-        m.switch(h.person, p.uid, self.bots[h.controlled.uid])
-        h.controlled = p
-        if p.uid not in h.played:
-            h.played.append(p.uid)
+        self.set_controlled(p, h)
 
     def next_switch(self, now=None, h=0):
         """The player a Q of human `h` at `now` would hand control to (None outside TEAM control or when it would change nothing):

@@ -31,7 +31,7 @@ def new_env(args):
     cfg = {"pitch": "arena", "size": 5, "own_team": "owls", "n_active": 5, "with_keeper": True, "match_mode": True, "duration": 90.0,
            "max_steps": 3200, "opp": ",".join(P["weak"] + P["average"] + P["strong"] + P["elite"]), "random_start": 0.6,
            "obs": "both" if args.obs == "team" else "both_rank"}
-    env = VecEnv(workers=args.workers, envs_per_worker=args.envs_per_worker, base_port=7800, log_path="logs/rl_workers_distill.log")
+    env = VecEnv(workers=args.workers, envs_per_worker=args.envs_per_worker, log_path="logs/rl_workers_distill.log")
     env.configure(cfg, seed=args.seed)
     return env
 
@@ -74,9 +74,8 @@ def collect(env, teacher, student, student_share, steps, n_s=N_TEAM):
 
 def fit(student, opt, X, Z, V, epochs, label):
     n = X.shape[0]
-    perm = torch.randperm(n)
-    cut = int(n * 0.9)
-    tr, va = perm[:cut], perm[cut:]
+    cut = int(n * 0.9)                      # the rows are in collection order: the last 10% of the steps validate (a random split
+    tr, va = torch.randperm(cut), torch.arange(cut, n)   # put near-identical neighbouring states on both sides)
 
     def losses(idx):
         z = student.actor(X[idx])

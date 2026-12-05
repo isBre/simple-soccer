@@ -10,10 +10,11 @@ import torch
 import torch.nn as nn
 from torch.distributions import Bernoulli, Categorical
 
+from soccer.ai.nets.obs import LEGACY_OBS
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "out_5v5")
-OBS_DIM = 54
-OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS = 1, 2, 3, 4, 5, 6, 7   # episode outcomes (rl/env.py)
+OBS_DIM = LEGACY_OBS
 
 
 def team_pools():

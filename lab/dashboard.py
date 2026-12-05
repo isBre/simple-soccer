@@ -39,8 +39,7 @@ from lab import tracker
 from lab import ladder
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-from soccer.paths import EXP
-LOGS = os.path.join(ROOT, "logs")
+from soccer.paths import EXP, LOGS   # noqa: E402
 STATIC = os.path.join(ROOT, "web")                 # the page shell, styles and scripts (Lab and Game)
 
 def rj(path, default=None):
@@ -65,39 +64,22 @@ def heatmaps(path):
     return out
 
 
-_elo_cache = {}                                        # size -> (time, rows)
-
-
-def elo_table(size=5, ttl=60):
-    """The ratings of one team size on this machine by entry id (lab/ladder.py rows(): elo/), recomputed at most once a minute.
+def elo_table(size=5):
+    """The ratings of one team size on this machine by entry id (lab/ladder.py rows_cached: elo/, at most once a minute).
     A run is rated at the size it trains (a curriculum stage); a run's best net is rated where its weights are (each machine
     rates what it has: the ratings are local, docs/ratings.md)."""
-    t, rows = _elo_cache.get(size, (0, {}))
-    if time.time() - t > ttl:
-        try:
-            from lab import ladder
-            rows = ladder.rows(size)
-        except Exception:                              # no numpy, no database yet: the Runs page simply shows no Elo
-            rows = {}
-        _elo_cache[size] = (time.time(), rows)
-    return rows
+    try:
+        return ladder.rows_cached(size)
+    except Exception:                                  # no numpy, no database yet: the Runs page simply shows no Elo
+        return {}
 
 
 def elo_of(name, rows, st=None):
-    """The rating of a run: its player's Elo in random pickup sides (every finished run's best checkpoint is a net player,
-    lab/players.py; found by origin.run, else by its net: net:x_<run>_best, start:<stem>, old_<tag>), or its team's (team:<name>)."""
-    if name.startswith("team:"):
-        ids = [k for k, r in rows.items() if r["kind"] == "team" and r["name"] == name[5:]]
-    elif name.startswith("start:"):
-        ids = ["net:" + name[6:]]
-    else:
-        try:
-            from elo import roster
-            by_run = roster.get().by_run.get(name)
-        except Exception:
-            by_run = None
-        ids = [by_run, "net:" + lab.tag_of(name, st) + "_best", "net:" + name]
-    r = next((rows[i] for i in ids if i and i in rows), None)
+    """The rating of a run (lab/ladder.py run_entry: its player's Elo in random pickup sides, or its team's)."""
+    try:
+        r = ladder.run_entry(name, rows, st)
+    except Exception:
+        r = None
     if not r:
         return None
     out = {k: r.get(k) for k in ("id", "elo", "se", "lo", "hi", "rank", "games", "placed", "w", "d", "l", "gf", "ga", "agf", "aga", "agf_se", "aga_se", "stored")}
@@ -476,12 +458,12 @@ def doc_list():
     """The Markdown files the Docs page shows (a fixed list: nothing else is ever served): [{id, path, title, group, size, updated}]."""
     out = []
     for group, rel in DOC_FILES:
-        full = os.path.join(ROOT, rel)
+        full = os.path.join(EXP, rel[4:]) if rel.startswith("exp/") else os.path.join(ROOT, rel)   # exp/ lives in local/exp now
         if not os.path.isfile(full):
             continue
         text = open(full, encoding="utf-8", errors="replace").read(4000)
         m = re.search(r"^#\s+(.+)$", text, re.M)
-        out.append({"id": rel.replace("/", "__"), "path": rel, "title": m.group(1).strip() if m else rel, "group": group,
+        out.append({"id": rel.replace("/", "__"), "path": rel, "file": full, "title": m.group(1).strip() if m else rel, "group": group,
                     "size": os.path.getsize(full), "updated": os.path.getmtime(full)})
     return out
 
