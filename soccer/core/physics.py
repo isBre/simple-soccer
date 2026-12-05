@@ -52,6 +52,8 @@ def prepare_walls(segs):
     prep = []
     for a, b, c in segs:
         ab = b - a
+        if ab == 0j:                                    # a zero-length wall (a pitch drawn with a repeated point) is no wall
+            continue
         prep.append((a, b, c, ab, ab.real * ab.real + ab.imag * ab.imag, min(a.real, b.real) - 1.0, max(a.real, b.real) + 1.0,
                      min(a.imag, b.imag) - 1.0, max(a.imag, b.imag) + 1.0))
     return prep

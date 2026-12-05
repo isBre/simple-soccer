@@ -27,6 +27,7 @@ class Net:
     def __init__(self, d):
         s = d["sizes"]
         self.W = [np.asarray(w, np.float32).reshape(s[i + 1], s[i]) for i, w in enumerate(d["W"])]
+        self.WT = [np.ascontiguousarray(w.T) for w in self.W]      # (n_in, n_out) per layer: forward multiplies by these
         self.B = [np.asarray(b, np.float32) for b in d["B"]]
         self.kick_bias = float(d.get("kick_bias", 0.0))
         self.n_in = int(s[0])
@@ -39,8 +40,8 @@ class Net:
         """x: (n, n_in) -> (n, n_out)."""
         h = np.asarray(x, np.float32)
         last = len(self.W) - 1
-        for i, (w, b) in enumerate(zip(self.W, self.B)):
-            h = h @ w.T + b
+        for i, (w, b) in enumerate(zip(self.WT, self.B)):
+            h = h @ w + b
             if i < last:
                 np.maximum(h, 0.0, out=h)
         return h
@@ -53,7 +54,7 @@ class Net:
             mine = [me for _, me in seats if me.team == t]
             if mine:
                 feats += features_group(views[t], mine, self.n_in)
-        out = self.forward(feats)
+        out = self.forward(feats).tolist()                       # Python floats: act() reads them one by one
         return [bot.act(views[me.team], me, o) for (bot, me), o in zip(seats, out)]
 
 
@@ -97,21 +98,21 @@ class NetBot:
         return self.net.decide_batch([view, view], [(self, me)])[0]
 
     def act(self, m, p, out):
-        """out: this player's net outputs -> its Act (a net with 10 outputs calls nothing)."""
+        """out: this player's net outputs (a list of floats) -> its Act (a net with 10 outputs calls nothing)."""
         best = 0
         for k in range(1, 9):
             if out[k] > out[best]:
                 best = k
         t = self.temperature
         if t > 0.0:
-            w = [math.exp((float(out[k]) - float(out[best])) / t) for k in range(9)]
+            w = [math.exp((out[k] - out[best]) / t) for k in range(9)]
             r = self.rng.random() * sum(w)
             for k in range(9):
                 r -= w[k]
                 if r <= 0.0:
                     best = k
                     break
-        zk = min(max(float(out[9]) + self.net.kick_bias, -60.0), 60.0)
+        zk = min(max(out[9] + self.net.kick_bias, -60.0), 60.0)
         kick = self.rng.random() < 1.0 / (1.0 + math.exp(-zk)) if t > 0.0 else zk > 0.0
         d = DIRS[best]
         d = complex(d.real * m.attack_dir(p.team), d.imag)
@@ -120,7 +121,7 @@ class NetBot:
         if len(out) >= CALL_OUT:
             c = max(range(5), key=lambda k: out[10 + k])
             if t > 0.0:
-                w = [math.exp((float(out[10 + k]) - float(out[10 + c])) / t) for k in range(5)]
+                w = [math.exp((out[10 + k] - out[10 + c]) / t) for k in range(5)]
                 r = self.rng.random() * sum(w)
                 for k in range(5):
                     r -= w[k]

@@ -7,6 +7,8 @@
   varied    varied kickoffs: every kickoff takes one of the spot sets in a new order (the same for the same seed), a person
             moves too and does not always take the kickoff, the views follow, and a match without variants keeps the line-up's
             spots
+  engine    a person's kick has no bot kick kind left over; a random layout restarts the history there; the clock counts whole
+            ticks; a match that may not end level is never level (decided by lot at the safety cap)
   alone     the core imports no brain and no game module
   layers    soccer.game imports only the core, the brains and itself: no web back end, training, Lab or ratings
 
@@ -181,6 +183,47 @@ def varied():
                  "no variants: line-up spots %s" % (len(a), distinct, a == b, person_ok, plain_ok))
 
 
+class Shooter:
+    """Stands still and calls every kick a shot (what the statistics read as the kick's kind)."""
+
+    def decide(self, view, me):
+        return Act(0j, False, "none", "shoot")
+
+
+class Idle:
+    def decide(self, view, me):
+        return Act()
+
+
+def engine():
+    bad = []
+    m = Match(setup(), lambda m: {p.uid: Shooter() for p in m.players})
+    me = m.team_lists[0][0]
+    for _ in range(4):
+        m.step()
+    m.seat(me.uid, Person())
+    m.step()
+    if me.kick_intent != "":
+        bad.append("a person's kick is still a %r" % me.kick_intent)
+    m.puzzle_layout(7)
+    v = m.views[0].refresh(m)
+    if v.ball_at(10) != m.ball.pos or any(v.pos_at(p.uid, 10) != p.pos for p in m.players):
+        bad.append("the history after a random layout is not the layout")
+    m = Match(setup(duration=2.0), lambda m: {p.uid: Chaser() for p in m.players})
+    m.run_to_end()
+    if m.clock_ticks != 120 or m.time_left != 0.0:
+        bad.append("a 2 s match ran %d clock ticks" % m.clock_ticks)
+    su = setup(duration=0.5)
+    su.allow_draw = False
+    m = Match(su, lambda m: {p.uid: Idle() for p in m.players})
+    m.kickoff_active = False                   # nobody kicks off and nobody scores: the cap ends it
+    m.run_to_end(max_ticks=300)
+    r = m.make_result()
+    if r["winner"] not in (0, 1) or not r["by_lot"] or not r["overtime"]:
+        bad.append("a knockout ended %s, winner %s" % (r["scores"], r["winner"]))
+    return check("engine", not bad, "; ".join(bad) or "person kick kind, history reset, 120 clock ticks in 2 s, knockout decided by lot")
+
+
 def alone():
     bad = []
     folder = os.path.join(ROOT, "soccer", "core")
@@ -210,7 +253,7 @@ def layers():
 
 
 def main():
-    ok = plays() & cadence() & batch() & seats() & varied() & alone() & layers()
+    ok = plays() & cadence() & batch() & seats() & varied() & engine() & alone() & layers()
     print("TOTAL ->", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

@@ -24,6 +24,7 @@ Server -> page:
 
 Kickoff intro: at every kickoff the match is held for INTRO_TICKS while the page zooms in.
 The Lab's live demo match (lab/live.py) streams the same meta / frames with the same intro, drawn by the same renderer."""
+import math
 import random
 import time
 
@@ -81,6 +82,15 @@ class KickoffIntro:
 
 
 _CALL = {c: i for i, c in enumerate(INTENTS)}     # a call as its index in INTENTS (the frame's "c")
+
+
+def _finite(v):
+    """A key axis from the page as a finite float (anything else, NaN and infinities included, is 0: it would poison the physics)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return f if math.isfinite(f) else 0.0
 
 
 def _uid(p):
@@ -156,9 +166,9 @@ def _run(ws, rec):
                 continue
             who = x.get("h", 0)
             who = who if isinstance(who, int) and 0 <= who < len(keys) else None
-            if "in" in x and who is not None:
-                dx, dy, k = (list(x["in"]) + [0, 0, 0])[:3]
-                d = complex(float(dx), float(dy))
+            if isinstance(x.get("in"), list) and who is not None:
+                dx, dy, k = (x["in"] + [0, 0, 0])[:3]
+                d = complex(_finite(dx), _finite(dy))
                 keys[who] = (d / abs(d) if abs(d) > 1e-9 else 0j, bool(k))
             if isinstance(x.get("call"), str) and who is not None:
                 ppl.call(x["call"], who)
@@ -166,7 +176,7 @@ def _run(ws, rec):
                 switch.add(who)
             if "pause" in x:
                 paused = bool(x["pause"])
-            if "speed" in x and int(x["speed"]) in (1, 2, 4, 8):
+            if x.get("speed") in (1, 2, 4, 8):
                 speed = int(x["speed"])
             if x.get("quit"):
                 ws.close()

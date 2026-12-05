@@ -21,7 +21,7 @@ import math
 
 from soccer.ai.nets.obs import features_many, features_slots
 from soccer.core.act import Act
-from soccer.core.public import DIRS, ENDED, HIST, INTENTS, PLAYING
+from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
 from soccer.core.vec import normalized
 from soccer.core.view import View
@@ -286,6 +286,7 @@ class RLEnv:
         sim.last_touch = None
         sim.assist_cand = None
         sim.pending_shot_team = -1
+        sim.pending_block = None
         sim.reset_history()                            # the public history starts here too
 
     def _potential(self):

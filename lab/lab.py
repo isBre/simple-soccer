@@ -221,11 +221,13 @@ def cmd_status(_a):
             tr = training(tag)
             spu = speed(tr) if tr else None
             age = time.time() - os.path.getmtime(log_path) if os.path.exists(log_path) else None
-            ev = os.path.exists(os.path.join(LOGS, tag + "_eval_running.json"))
+            flag = fileio.read_json(os.path.join(LOGS, tag + "_eval_running.json"))
+            ev = flag is not None
+            blocking = ev and not (isinstance(flag, dict) and flag.get("parallel"))   # an estimate next to training keeps the log going
             running = {"run": st["name"], "update": st.get("update"), "target": st.get("target_updates"), "sec_per_update": round(spu, 1) if spu else None,
                        "eta_hours": round(spu * max(st.get("target_updates", 0) - (st.get("update") or 0), 0) / 3600, 2) if spu else None,
                        "train_pts_vs_rules": st.get("train_pts"), "train_pts_at_start": st.get("base_train"), "evaluating": ev,
-                       "log_age_s": round(age) if age is not None else None, "stalled": bool(age is not None and age > 900 and not ev and not guard.get("paused")),
+                       "log_age_s": round(age) if age is not None else None, "stalled": bool(age is not None and age > 900 and not blocking and not guard.get("paused")),
                        "thermal_pause": guard if guard.get("paused") else None,
                        "bad_checks": st.get("bad_checks", 0), "restarts": st.get("restarts", []), "started": iso(st.get("started"))}
     queue = sorted(os.path.basename(p) for p in glob.glob(os.path.join(EXP, "queue", "*.json")))

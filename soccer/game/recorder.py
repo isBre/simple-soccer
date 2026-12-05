@@ -69,7 +69,6 @@ class Recorder:
         self.saved = None
         self.touches = []                   # (tick, player index, kicked) of every tick (after_step)
         self._contact = [q.in_contact for q in self.players]
-        self._kicked = [q.kick_used for q in self.players]
 
     def __len__(self):
         return len(self.rows["tick"])
@@ -84,12 +83,11 @@ class Recorder:
         m = self.m
         for k, q in enumerate(self.players):
             if state_before == PLAYING:          # the engine ignores touches during the goal pause
-                if q.kick_used and not self._kicked[k]:
+                if q.kick_tick == m.tick:           # a real kick (a switch with the button held sets kick_used too)
                     self.touches.append((m.tick, k, 1))
                 if q.in_contact and not self._contact[k]:
                     self.touches.append((m.tick, k, 0))
             self._contact[k] = q.in_contact
-            self._kicked[k] = q.kick_used
 
     def sample(self, d: complex, kick: bool, speed: int):
         """One row: the state now and the input the human holds for the coming step."""

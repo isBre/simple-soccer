@@ -63,6 +63,30 @@ def run(sc_def):
     return out
 
 
+def gae_and_truncation():
+    """rl/selfplay.py compute_gae stops at an episode end and bootstraps the last step; a match that reaches its final whistle
+    says so (RLEnv.truncated, the trainer then values its last state: --bootstrap_end)."""
+    import torch
+    from rl.env import TRUNC_WHISTLE, RLEnv
+    from rl.selfplay import compute_gae
+    rew, val = torch.ones(3, 1, 1), torch.zeros(3, 1, 1)
+    adv = compute_gae(rew, val, torch.tensor([[0.0], [1.0], [0.0]]), torch.full((1, 1), 2.0), 0.5, 1.0)
+    gae_ok = torch.allclose(adv.flatten(), torch.tensor([1.5, 1.0, 2.0]))
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 5, "n_active": 5, "with_keeper": True, "opp": "aurora", "match_mode": True,
+                 "duration": 2.0, "obs": "team", "seed": 5})
+    e.reset()
+    flags = []
+    for _ in range(400):
+        _, done, _, _ = e.step([0, 0] * e.n_agents())
+        if done:
+            flags.append(e.truncated)
+            break
+    ok = gae_ok and flags == [TRUNC_WHISTLE]
+    print("%-24s %s  GAE %s, a 2 s match ends with %s" % ("gae_truncation", "OK  " if ok else "FAIL", gae_ok, flags))
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     update = "--update" in sys.argv
@@ -84,6 +108,8 @@ def main():
             print("%-24s %s  %d kickoffs, %d line-ups, rule keeper at the back %s" % (
                 s["name"], "OK  " if good else "FAIL", sp["kickoffs"], sp["layouts"], sp["keeper_back"]))
             ok_all &= good
+    if not args:
+        ok_all &= gae_and_truncation()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))
     return 0 if ok_all else 1
 
