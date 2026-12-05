@@ -110,7 +110,7 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
    all-rule team, of a size is 1500) and the intervals are relative to it. Two ratings differ when their 95% intervals do not
    overlap. Raw goals per match are not comparable between entries: strong entries meet strong opponents.
 3. Ratings are **per machine**: the database is local (`local/elo.db`, never pushed; a fresh clone starts empty). Compare runs
-   rated in this database; a number from another database is close but not the same. Results stop counting when a file they depend on changes or `elo.ENGINE`
+   rated in this database; a number from another database is close but not the same. Results stop counting when a player's brain they depend on changes (`elo/roster.py brain_sha`: kind, algorithm, settings with skill, a net's model; not its name or description) or `elo.ENGINE`
    moves on (bumped with every intended behaviour change, together with the golden tests).
 4. The estimated Elo during training (`estimates`: pickups with placed players until ±200, `est_ci`; ~360 matches at 5v5) shows
    the trend of one run (is it improving, did it break?), not a ranking. Estimates before 2026-11-29 were five copies against the

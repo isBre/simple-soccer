@@ -2,7 +2,7 @@
 
 Every pickup the ratings play is traced while it is played (elo/play.py) and what each player did is stored next to the result
 (table pmetrics, elo/db.py). `backfill` replays older pickups from their seed to fill players that have few rows. A row counts
-while it was computed with the current METRICS_VERSION and the player's file is unchanged (its sha), like a result counts for
+while it was computed with the current METRICS_VERSION and the player's brain is unchanged (its sha, elo/roster.py brain_sha), like a result counts for
 the ratings; the sides are random, so a profile averages over many teammates and opponents.
 
   profiles(size)        {player entry id: profile} of every player of a size with traced matches, and the size's reference

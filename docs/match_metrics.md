@@ -107,7 +107,7 @@ result: table `pmetrics` of `local/elo.db` (one row per player and pickup row: t
 seed by `python3 -m elo metrics [--size N] [--per-player 150]`, newest first, until every player has that many traced matches;
 a replay that does not give the stored score is not kept.
 
-A row counts while **three things still hold**: the player's file is unchanged (its sha, as for the ratings), the
+A row counts while **three things still hold**: the player's brain is unchanged (its sha, as for the ratings: `elo/roster.py brain_sha`), the
 `METRICS_VERSION` is the current one, and it is a match of the current `elo.ENGINE` (old engines are never replayed). After a
 version bump the backfill refills the profiles.
 

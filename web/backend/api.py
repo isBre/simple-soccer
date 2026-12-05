@@ -22,7 +22,7 @@ from soccer.game import data as sd
 from soccer import game as sg
 from soccer.game import humans as sc
 from soccer.game.data import database, resolve_kits, team_colors   # resolve_kits: also api.resolve_kits for session.py
-from elo.roster import file_sha
+from elo.roster import brain_sha, file_sha
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository
 
@@ -64,15 +64,11 @@ def players():
 
 
 def team_sha(t):
-    """The files a team's play depends on, as a short hash: its line-up (the team file) and every player in it (the player file
-    and, for a net player, its model). A team has no brain of its own: editing one of its players changes how it plays."""
+    """What a team's play depends on, as a short hash: its line-up (the team file) and the brain of every player in it
+    (elo/roster.py brain_sha). A team has no brain of its own: changing one of its players' brains changes how it plays."""
     import hashlib
-    files = [os.path.join(sd.my_teams_dir() if t.custom else os.path.join(ROOT, "data", "teams"), t.id + ".json")]
-    for p in {p.id: p for p in t.players}.values():
-        files.append(p.path)
-        if p.kind == "net":
-            files.append(p.model_path)
-    parts = [file_sha(f) for f in files if os.path.exists(f)]
+    f = os.path.join(sd.my_teams_dir() if t.custom else os.path.join(ROOT, "data", "teams"), t.id + ".json")
+    parts = ([file_sha(f)] if os.path.exists(f) else []) + [brain_sha(p) for p in {p.id: p for p in t.players}.values()]
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10] if parts else ""
 
 
