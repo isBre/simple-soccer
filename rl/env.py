@@ -19,7 +19,9 @@ Config (configure()):
                deepest spot; the line-based terms (w_keeper, w_far, w_goalside, compactness) follow whoever is on the GK spot now"""
 import math
 
-from soccer.ai.nets.obs import LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, features_many, features_slots
+from soccer.ai.nets.heads import parse_act, to_disk
+from soccer.ai.nets.obs import (LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, _Frame, features_blocks, features_many, features_slots,
+                                layout_dim, parse_blocks)
 from soccer.core.act import Act
 from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
@@ -45,7 +47,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
-                varied_kickoffs=False)
+                varied_kickoffs=False, act="")
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -102,19 +104,27 @@ class RLEnv:
         if "seed" in c:
             self.rng.seed = int(c["seed"])
 
+    def layouts(self):
+        """The layouts of config "obs", in order ("both" = team then legacy, "both_rank" = rank then legacy)."""
+        return {"both": ["team", "legacy"], "both_rank": ["rank", "legacy"]}.get(self.obs) or self.obs.split("|")
+
     def obs_dim(self):
-        """Observation layout (config "obs"): "legacy" = 54 numbers with slot, "team" = the 46-number role-free one,
-        "rank" = team + 10 ranks (56), "both" = team then legacy (100 numbers; distillation, a 54-input teacher / opponent),
-        "both_rank" = rank then legacy (110), "slots" = every size with the teammates' calls (76; empty slots flagged off)."""
-        d = {"legacy": OBS_LEGACY, "team": OBS_TEAM, "rank": OBS_RANK, "both": OBS_TEAM + OBS_LEGACY,
-             "both_rank": OBS_RANK + OBS_LEGACY, "slots": OBS_SLOTS}[self.obs]
-        if self.teacher_calls and self.obs == "slots":
+        """Numbers per agent: the layouts' ("legacy" 54 with the slot, "team" 46 role-free, "rank" 56 = team + 10 ranks,
+        "slots" 76 every size with the teammates' calls, a block name its blocks' width), then the extra columns."""
+        d = sum(layout_dim(x) for x in self.layouts())
+        if self.teacher_calls:
             d += 1                                      # + the teacher's call (not an input of the net)
         return d + 1 if self.learner_col else d         # + 1 / 0: is this slot driven by the net (mixed seats)
 
+    def act_spec(self):
+        """The learner's heads: config "act", else 9 directions and the kick (and the call with the slots observation)."""
+        if self.act:
+            return parse_act(self.act)
+        return parse_act("dirs9+kick+call" if self.layouts()[0] == "slots" else "dirs9+kick")
+
     def act_width(self):
-        """Numbers per agent in an action: move, kick (and the call, with the slots observation)."""
-        return 3 if self.obs == "slots" else 2
+        """Numbers per agent in an action: the move (an index, or x and y for a stick), kick (and the call)."""
+        return self.act_spec().wire
 
     def n_agents(self):
         """Learner agents first, then (self-play) the opponent team's players."""
@@ -500,36 +510,53 @@ class RLEnv:
         sim = self.sim
         groups = [(v.refresh(sim), ps) for v, ps in zip(self.views, (self.agents, self.opp_agents)) if ps]
         out = []
-        if o == "slots":                                   # players removed from the physics ("ghosts") are empty slots
-            on = {p.uid for p in sim.players}
-            for v, ps in groups:
-                for a in ps:
-                    out += features_slots(v, v.bodies[a.uid], on)
-                    if self.teacher_calls:                 # the call the seat's rule player would make now (-1: none)
-                        t = self.teachers.get(a.uid) if ps is self.agents else None
-                        out.append(float(INTENTS.index(t.decide(v, v.bodies[a.uid]).intent)) if t is not None else -1.0)
-                    if self.learner_col:
-                        out.append(1.0 if ps is self.agents and a.uid in self.net_uids else 0.0)
+        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.learner_col:
+            for v, ps in groups:                           # the fast path (one frame per tick, the numbers of features_team...)
+                out += features_many(v, [v.bodies[a.uid] for a in ps], team=o != "legacy", rank=o in ("rank", "both_rank"),
+                                     legacy=o not in ("team", "rank"))
             return out
+        lays = [(x, parse_blocks(x)) for x in self.layouts()]
+        on = {p.uid for p in sim.players}                  # players removed from the physics ("ghosts") are empty slots
         for v, ps in groups:
-            out += features_many(v, [v.bodies[a.uid] for a in ps], team=o != "legacy", rank=o in ("rank", "both_rank"),
-                                 legacy=o not in ("team", "rank"))
+            frame = _Frame(v) if any(x in ("legacy", "team", "rank") for x, _ in lays) else None
+            for a in ps:
+                b = v.bodies[a.uid]
+                for x, blocks in lays:
+                    if blocks:
+                        out += features_blocks(v, b, blocks, on)
+                    elif x == "slots":
+                        out += features_slots(v, b, on)
+                    else:
+                        out += features_many(v, [b], team=x != "legacy", rank=x == "rank", legacy=x == "legacy", frame=frame)
+                if self.teacher_calls:                     # the call the seat's rule player would make now (-1: none)
+                    t = self.teachers.get(a.uid) if ps is self.agents else None
+                    out.append(float(INTENTS.index(t.decide(v, b).intent)) if t is not None else -1.0)
+                if self.learner_col:
+                    out.append(1.0 if ps is self.agents and a.uid in self.net_uids else 0.0)
         return out
 
     def step(self, actions):
-        """actions: move idx (0..8) and kick (0/1) per agent, and with the slots observation the call (index of INTENTS), flat
-        [m0, k0, (c0,) m1, k1, ...]. Returns (reward, done, outcome, individual rewards). Does NOT auto-reset."""
+        """actions per agent (act_spec): the move (index 0..8 of DIRS, or a stick's x and y in the agent's own frame, projected
+        onto the unit disk), kick (0/1) and, with the call head, the call (index of INTENTS), flat [m0, k0, (c0,) m1, ...].
+        Returns (reward, done, outcome, individual rewards). Does NOT auto-reset."""
         sim = self.sim
         all_agents = self.agents + self.opp_agents
         if not self.external_actions:
-            w = self.act_width()
+            spec = self.act_spec()
+            w = spec.wire
             for i, a in enumerate(all_agents):
                 if i < len(self.agents) and a.uid not in self.net_uids:
                     continue                                            # a mixed seat: its own brain plays it
-                d = DIRS[min(max(int(actions[i * w]), 0), 8)]           # a move in the agent's own frame (+x: towards the goal)
-                intent = INTENTS[min(max(int(actions[i * w + 2]), 0), len(INTENTS) - 1)] if w == 3 else a.intent
-                sim.act(a.uid, Act(normalized(complex(d.real * sim.attack_dir(a.team), d.imag)), int(actions[i * w + 1]) != 0,
-                                   intent, ""))
+                j = i * w
+                s_ = sim.attack_dir(a.team)
+                if spec.stick:                                          # a stick: any direction, any speed up to full
+                    x, y = to_disk(float(actions[j]), float(actions[j + 1]))
+                    d, j = complex(x * s_, y), j + 2
+                else:
+                    d = DIRS[min(max(int(actions[j]), 0), 8)]           # a move in the agent's own frame (+x: towards the goal)
+                    d, j = normalized(complex(d.real * s_, d.imag)), j + 1
+                intent = INTENTS[min(max(int(actions[j + 1]), 0), len(INTENTS) - 1)] if spec.call else a.intent
+                sim.act(a.uid, Act(d, int(actions[j]) != 0, intent, ""))
         for _ in range(REPEAT):
             sim.step()
             if not self.match_mode and sim.state != PLAYING:

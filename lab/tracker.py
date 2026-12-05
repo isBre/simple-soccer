@@ -149,7 +149,8 @@ def start_model(spec):
 def expand(spec):
     """A curriculum spec ({"name", "stages": [{"size", "opp", "updates", ...}, ...], everything else shared}) as one spec per
     stage, in order: <name>_<N>v<M>, the first from scratch (unless the spec gives a start), each next one from the previous
-    stage's best checkpoint; every stage uses the slots observation (one net for every size). A plain spec: [spec]."""
+    stage's best checkpoint; every stage uses the slots observation (one net for every size) unless the spec names a block
+    layout ("obs": "me+ball+mates+opps+flags", every block layout plays every size too). A plain spec: [spec]."""
     if "stages" not in spec:
         return [spec]
     base = {k: v for k, v in spec.items() if k != "stages"}
@@ -158,7 +159,7 @@ def expand(spec):
         size, opp = int(st.get("size", 5)), st.get("opp", "rules")
         label = "%dv%d" % (size, 0 if opp == "none" else size)
         s = {**base, **{k: v for k, v in st.items() if k not in ("args", "rewards")}, "name": "%s_%s" % (spec["name"], label),
-             "obs": "slots", "size": size, "opp": opp, "curriculum": spec["name"], "stage": label,
+             "obs": base.get("obs", "slots"), "size": size, "opp": opp, "curriculum": spec["name"], "stage": label,
              "args": {**base.get("args", {}), **st.get("args", {})}, "rewards": {**base.get("rewards", {}), **st.get("rewards", {})}}
         s["start"] = "best:" + prev if prev else base.get("start", "scratch")
         out.append(s)
@@ -179,8 +180,18 @@ def validate_spec(spec, earlier=()):
     size = int(spec.get("size", 5))
     if not 1 <= size <= 5:
         errs.append("size must be 1..5")
-    if size != 5 and spec.get("obs") != "slots":
-        errs.append("sizes below 5 need \"obs\": \"slots\"")
+    sa = selfplay_args()
+    obs, act = spec.get("obs", "team"), spec.get("act", "")
+    try:
+        obs = sa.obs_name(obs)
+    except Exception as e:                                          # argparse.ArgumentTypeError
+        errs.append(str(e))
+    try:
+        act = sa.act_name(act)
+    except Exception as e:
+        errs.append(str(e))
+    if size != 5 and obs in ("team", "rank", "legacy"):
+        errs.append("sizes below 5 need \"obs\": \"slots\" or a block layout (e.g. \"me+ball+mates+opps+flags\")")
     if spec.get("opp", "rules") not in ("rules", "none"):
         errs.append("opp must be \"rules\" or \"none\"")
     if start == "scratch":
@@ -193,6 +204,18 @@ def validate_spec(spec, earlier=()):
         errs.append("start checkpoint %r not found" % start)
     elif not os.path.isfile(os.path.join(ROOT, start[:-3] + ".json" if start.endswith(".pt") else start)):
         errs.append("start needs its game-model JSON next to it")
+    else:                                                           # the start net must have the run's heads (else: rl/distill.py)
+        try:
+            from soccer.ai.nets.heads import ActSpec, act_of, parse_act
+            with open(os.path.join(ROOT, start[:-3] + ".json" if start.endswith(".pt") else start)) as f:
+                d = json.load(f)
+            have = act_of(d["sizes"][-1], d.get("act", ""))
+            want = parse_act(act) if act else ActSpec("dirs9", obs == "slots")
+            if have != want:
+                errs.append("start %r has the heads %s, the run %s (copy it first: rl/distill.py --act %s)" % (
+                    start, have.name, want.name, want.name))
+        except (OSError, ValueError, KeyError):
+            pass
     opts = selfplay_options()
     for k in list(spec.get("rewards", {})) + list(spec.get("args", {})):
         if k not in opts:

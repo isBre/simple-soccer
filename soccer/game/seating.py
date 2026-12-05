@@ -16,7 +16,7 @@ def _load(spec, size, warnings, t):
     except (OSError, ValueError, KeyError, ConnectionError) as e:
         warnings.append("team %d: cannot load net %s (%s); its own players instead" % (t, spec, e))
         return None
-    if not obs.fits(net.n_in, size):
+    if not obs.fits(net.n_in, size, net.obs):
         warnings.append("team %d: a net with %d inputs does not fit %d players; its own players instead" % (t, net.n_in, size))
         return None
     return net

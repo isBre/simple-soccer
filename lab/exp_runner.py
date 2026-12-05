@@ -18,7 +18,7 @@ in "args" (e.g. {"workers_rule": 2}). Per experiment the runner:
      (lab/players.py: a net player with a name of its own) and places it: pickups with it in every match until its Elo is within
      ±200. There is no better / worse verdict: a run is judged by its player's Elo in random pickup sides, which keeps settling
      as more matches are played.
-Curricula (phase D): a spec may train another team size ("size" 1..5, "obs": "slots"), on an empty pitch ("opp": "none", the 1v0
+Curricula (phase D): a spec may train another team size ("size" 1..5, "obs": "slots" or a block layout), on an empty pitch ("opp": "none", the 1v0
 stage), from a fresh net ("start": "scratch") or from an earlier run's best checkpoint ("start": "best:<run>"), and stop on a
 plateau ("plateau": K = stop once K estimated Elos in a row have not beaten the best one by PLATEAU_GAIN, after "min_updates").
 `lab.py queue add` turns a curriculum spec ({"name", "stages": [...]}) into one such spec per stage (tracker.expand). Below 5v5
@@ -116,6 +116,8 @@ def selfplay_cmd(spec, tag, start, start_update, started=None):
            "--size", str(spec.get("size", 5)), "--opp_mode", spec.get("opp", "rules")]
     if first:                                                        # the frozen benchmark is always the net the experiment started from
         cmd += ["--fast_ref", json_of(first), "--baseline", os.path.join(ROOT, first)]
+    if spec.get("act"):                                              # the net's action heads (soccer/ai/nets/heads.py)
+        cmd += ["--act", spec["act"]]
     if spec.get("opp") == "none" and "workers_self" not in args:
         cmd += ["--workers_self", "0"]
     for k, v in {**args, **rewards}.items():

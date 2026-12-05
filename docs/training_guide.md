@@ -61,6 +61,33 @@ Nets come in a few families (observation layouts). A spec's `obs` has to match t
 
 (`legacy`, 54 inputs, is the first RL teams' layout; nothing new starts from it.)
 
+**Build your own (user, 2026-12-05).** `obs` can also be any combination of observation blocks joined by `+`, and `act` any
+combination of action heads (`soccer/ai/nets/obs.py` BLOCKS, `soccer/ai/nets/heads.py`). A block layout plays every team size.
+
+| Block | Numbers | What it is |
+|---|---|---|
+| `me` | 4 | my position and speed |
+| `ball` | 4 | the ball's position and speed |
+| `ball_rel` | 3 | the ball relative to me (x, y, distance; fine scale, so the kick range is learnable) |
+| `goals` | 6 | both goals relative to me. Absolute goal positions would be constants (the observation is mirrored so the team always attacks to the right): only "where is the goal from me" says something |
+| `mates` | 20 | 4 teammate slots, nearest first: position, speed, on the pitch |
+| `calls` | 20 | each teammate slot's call (5 one-hot) |
+| `opps` | 25 | 5 opponent slots, nearest first: position, speed, on the pitch |
+| `flags` | 3 | kickoff on, our kickoff, goal celebration |
+| `clock` | 2 | share of the match left, golden-goal overtime |
+| `score` | 1 | goal difference (clipped to ±3) |
+
+| Heads (`act`) | Outputs | Moves |
+|---|---|---|
+| `dirs9+kick` (default) | 10 | stand still or one of 8 directions, always full speed (the keyboard) |
+| `dirs9+kick+call` (default for `slots`) | 15 | the same, and a call to the teammates |
+| `stick+kick` | 3 | any direction at any speed up to full (a controller's stick): a 2-D Normal, learned spread |
+| `stick+kick+call` | 8 | the same, and a call |
+
+The smallest net: `"obs": "me+ball", "act": "stick+kick"` (8 inputs, it sees nobody else). A start net must have the run's heads
+(the validator checks it): a new kind of net starts from `scratch` or from a copy of a strong net made with `rl/distill.py`
+(template E).
+
 To find a start net, look at the ranking. On the dashboard that's the **Ranking** page with the 5v5 pill, or:
 
 ```bash
@@ -95,8 +122,9 @@ A spec is one JSON file. Keep your drafts anywhere (for example `~/specs/`). `qu
 |---|---|---|
 | `name` | required | 2-41 characters of `a-z 0-9 _`. **Unique forever**: a name that was used once is refused. |
 | `start` | required | `best:<run>`, a `.pt` path with its `.json` next to it, or `scratch` |
-| `obs` | `team` | `team` (46 inputs), `rank` (56) or `slots` (76). **Must match the start net** (section 2); the validator doesn't check it |
-| `size` | 5 | players per side, 1-5; below 5 needs `"obs": "slots"` |
+| `obs` | `team` | `team` (46 inputs), `rank` (56), `slots` (76) or blocks joined by `+` (section 2). **Must match the start net**; the validator doesn't check it |
+| `act` | `dirs9+kick` | the action heads (section 2): `dirs9+kick`, `stick+kick`, either with `+call`. `slots` runs call by default. The validator checks the start net has them |
+| `size` | 5 | players per side, 1-5; below 5 needs `"obs": "slots"` or a block layout |
 | `opp` | `rules` | `rules` (rule teams + self-play) or `none` (empty pitch, the 1v0 stage) |
 | `updates` | 300 | training length in PPO updates (1-20000) |
 | `lr` | 5e-5 | learning rate |
@@ -204,6 +232,27 @@ Two teachers at once: `teacher2` with its own `kl2_coef` / `kl2_decay`, e.g. jit
  "args": {"teacher": "out_5v5/ckpt/jit8_best.pt", "kl_coef": 0.15, "kl_decay": 1000000000,
           "teacher2": "out_5v5/ckpt/human_bc_t05.json", "kl2_coef": 0.05, "kl2_decay": 1000000000, "seed": 31}}
 ```
+
+**E. A new kind of net from a strong one** (a stick net with goals, clock and score). First copy the teacher into the new layout
+and heads (DAgger: about 20 minutes with the defaults; the student's move is pulled towards the teacher's expected direction):
+
+```bash
+python3 rl/distill.py --teacher out_5v5/ckpt/x_e3_anchor_best.pt --obs me+ball+ball_rel+goals+mates+opps+flags+clock+score \
+  --act stick+kick --out stick_start --rounds 3
+```
+
+then train it with a constant pull towards the teacher (a 9-direction teacher of a stick student: the loss is the
+cross-entropy of the teacher's 9 directions under the student's Normal, `rl/agent.py` `teacher_loss`):
+
+```json
+{"name": "my_stick", "start": "out_5v5/stick_start.pt", "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score",
+ "act": "stick+kick", "updates": 600, "lr": 5e-5,
+ "args": {"teacher": "out_5v5/ckpt/x_e3_anchor_best.pt", "kl_coef": 0.15, "kl_decay": 1000000000, "seed": 7}}
+```
+
+Teachers and opponents (`opp_models`) may read any layout: the environment then gives every agent each layout one after the other
+(the learner's first). A stick run may meet 9-direction opponents (their moves become unit vectors); a 9-direction run cannot
+meet a stick net.
 
 `vf_warmup`: up to that update only the critic learns and the policy stays as it is. An imitation start comes with a fresh
 critic, whose first advantages are noise (plain PPO from `human_bc` lost about 400 Elo in 100 updates).

@@ -149,7 +149,8 @@ def main():
                "team46": lambda m, ps: [x for p in ps for x in obs.features_team(m, p)],
                "rank56": lambda m, ps: [x for p in ps for x in obs.features_rank(m, p)],
                "ego": lambda m, ps: [x for p in ps for x in obs.features_ego(m, p)],
-               "many": lambda m, ps: obs.features_many(m, ps, team=True, rank=True, legacy=True)}
+               "many": lambda m, ps: obs.features_many(m, ps, team=True, rank=True, legacy=True),
+               "blocks": lambda m, ps: [x for p in ps for x in obs.features_blocks(m, p, tuple(obs.BLOCKS))]}
     diff, n = {k: 0 for k in layouts}, {k: 0 for k in layouts}
     for size in (1, 3, 5):
         m4 = new_match(make_config("arrows", "aurora", "arena", size, 30.0, 8))
@@ -161,7 +162,7 @@ def main():
                 v = m4.views[t].refresh(m4)
                 mine = m4.team_lists[t]
                 for name, f in layouts.items():
-                    if size < 5 and name not in ("slots76", "ego"):
+                    if size < 5 and name not in ("slots76", "ego", "blocks"):
                         continue                       # team46 / rank56 (and features_many with them) are 5v5 layouts
                     n[name] += len(mine)
                     diff[name] += f(v, [v.bodies[p.uid] for p in mine]) != f(m4, mine)
@@ -245,6 +246,10 @@ def ghosts_ok(layouts):
                     if name == "slots76":
                         got, want = [x for b in bodies for x in obs.features_slots(v, b, on)], \
                             [x for p in mine for x in obs.features_slots(m, p, on)]
+                    elif name == "blocks":                     # every block (user, 2026-12-05), the ghosts as empty slots
+                        every = tuple(obs.BLOCKS)
+                        got, want = [x for b in bodies for x in obs.features_blocks(v, b, every, on)], \
+                            [x for p in mine for x in obs.features_blocks(m, p, every, on)]
                     else:
                         got, want = f(v, bodies), f(m, mine)
                     n += 1

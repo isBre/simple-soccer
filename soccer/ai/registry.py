@@ -13,9 +13,20 @@ def _net_brain(pdef, seed, net, temperature):
     return nets.NetBot(net, temperature, seed)
 
 
+def _net_sizes(pdef):
+    """The sizes a net player's observation fits (a block layout plays every size: its name is in the model file)."""
+    if pdef.n_in is None:
+        return []
+    try:
+        name = nets.load({"model": pdef.model_path}).obs
+    except (OSError, ValueError, KeyError):
+        name = ""
+    return [n for n in SIZES if obs.fits(pdef.n_in, n, name)]
+
+
 KINDS = {
     "rules": (_rules_brain, lambda pdef: list(SIZES)),
-    "net": (_net_brain, lambda pdef: [] if pdef.n_in is None else [n for n in SIZES if obs.fits(pdef.n_in, n)]),   # needs the loaded net: make(..., net=)
+    "net": (_net_brain, _net_sizes),   # needs the loaded net: make(..., net=)
 }
 
 

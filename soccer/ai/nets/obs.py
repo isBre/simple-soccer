@@ -7,7 +7,9 @@ Layouts (a net file says "obs": "slots76"; older files are recognised by their i
   slots76   every team size, with the teammates' calls (features_slots)
   team46    5v5, role-free: teammates and opponents nearest first (features_team)
   rank56    team46 + each player's rank by distance to the ball and by depth (features_rank)
-  ego       8n + 14 numbers (54 at 5v5): slot order, the ball and the goal relative to me, my slot (features_ego; the oldest nets)"""
+  ego       8n + 14 numbers (54 at 5v5): slot order, the ball and the goal relative to me, my slot (features_ego; the oldest nets)
+  blocks    any combination of BLOCKS, named by its blocks: "me+ball+goals" (features_blocks; user, 2026-12-05). The file says
+            the name; a layout without `mates` / `opps` ignores everybody else, and every block layout plays every size."""
 from ...core.public import INTENTS
 
 LEGACY_OBS = 54                   # the ego observation at 5v5 (8n + 14, features_ego): the first RL teams
@@ -123,8 +125,155 @@ def features_ego(m, p):
     return out
 
 
-def features_for(m, p, n_in):
-    """The observation a net of this input size expects (LAYOUTS; any other size: the ego layout of its team size)."""
+# ---------------------------------------------------------------- blocks: observations made of parts (user, 2026-12-05)
+
+def _b_me(m, p, c):
+    out = []
+    _push(out, p.pos, p.vel, c["s"], m.pitch)
+    return out
+
+
+def _b_ball(m, p, c):
+    out = []
+    _push(out, m.ball_pos, m.ball_vel, c["s"], m.pitch)
+    return out
+
+
+def _b_ball_rel(m, p, c):
+    rel = m.ball_pos - p.pos                                    # fine scale (40 px), so the kick range is learnable; as the ego layout
+    return [min(max(rel.real * c["s"] / 40.0, -6.0), 6.0), min(max(rel.imag / 40.0, -6.0), 6.0), min(abs(rel) / 40.0, 6.0)]
+
+
+def _b_goals(m, p, c):
+    """Both goal mouths relative to me (x, y, distance; / 400 px). The absolute goal positions would be constants (the
+    observation is mirrored so the team always attacks +x): only where they are FROM ME says something."""
+    s, hw = c["s"], m.pitch.half_w
+    out = []
+    for gx in (s * hw, -s * hw):                                # the goal we attack, then ours
+        rel = complex(gx, 0.0) - p.pos
+        out += (rel.real * s / 400.0, rel.imag / 400.0, abs(rel) / 400.0)
+    return out
+
+
+def _sorted(m, p, c, key):
+    got = c.get(key)
+    if got is None:
+        on = c["on"]
+        near = lambda o: (abs(o.pos - p.pos) ** 2, o.uid)
+        if key == "mates":
+            got = sorted((o for o in m.team_lists[p.team] if o is not p and o.uid in on), key=near)[:4]
+        else:
+            got = sorted((o for o in m.team_lists[1 - p.team] if o.uid in on), key=near)[:5]
+        c[key] = got
+    return got
+
+
+def _b_mates(m, p, c):
+    out = []
+    mates = _sorted(m, p, c, "mates")
+    for o in mates:
+        _push(out, o.pos, o.vel, c["s"], m.pitch)
+        out.append(1.0)
+    return out + [0.0] * (5 * (4 - len(mates)))
+
+
+def _b_calls(m, p, c):
+    out = []
+    mates = _sorted(m, p, c, "mates")                           # the same teammates, in the same order, as `mates`
+    for o in mates:
+        out += [1.0 if o.intent == k else 0.0 for k in INTENTS]
+    return out + [0.0] * (5 * (4 - len(mates)))
+
+
+def _b_opps(m, p, c):
+    out = []
+    opps = _sorted(m, p, c, "opps")
+    for o in opps:
+        _push(out, o.pos, o.vel, c["s"], m.pitch)
+        out.append(1.0)
+    return out + [0.0] * (5 * (5 - len(opps)))
+
+
+def _b_flags(m, p, c):
+    return [1.0 if m.kickoff_active else 0.0, 1.0 if m.kickoff_active and m.kickoff_team == p.team else 0.0,
+            1.0 if m.state == 1 else 0.0]
+
+
+def _b_clock(m, p, c):
+    return [min(max(m.time_left / max(m.duration, 1.0), 0.0), 1.0), 1.0 if m.overtime else 0.0]
+
+
+def _b_score(m, p, c):
+    d = m.scores[p.team] - m.scores[1 - p.team]
+    return [min(max(d, -3), 3) / 3.0]
+
+
+# name -> (width, function, what it is). The order here is the order in the observation, whatever the order in the name.
+BLOCKS = {
+    "me":       (4, _b_me, "my position and speed"),
+    "ball":     (4, _b_ball, "the ball's position and speed"),
+    "ball_rel": (3, _b_ball_rel, "the ball relative to me (x, y, distance; fine scale)"),
+    "goals":    (6, _b_goals, "both goals relative to me (x, y, distance each)"),
+    "mates":    (20, _b_mates, "4 teammate slots, nearest first: position and speed, on the pitch"),
+    "calls":    (20, _b_calls, "the call of each teammate slot (5 each, INTENTS order)"),
+    "opps":     (25, _b_opps, "5 opponent slots, nearest first: position and speed, on the pitch"),
+    "flags":    (3, _b_flags, "kickoff on, our kickoff, goal celebration"),
+    "clock":    (2, _b_clock, "share of the match left, golden-goal overtime"),
+    "score":    (1, _b_score, "goal difference (ours - theirs, clipped to 3, / 3)"),
+}
+
+
+def parse_blocks(name):
+    """'ball+me+goals' -> ('me', 'ball', 'goals') (BLOCKS order, no repeats); None when the name is not a block layout."""
+    parts = [x.strip() for x in str(name or "").split("+") if x.strip()]
+    if not parts or any(x not in BLOCKS for x in parts):
+        return None
+    return tuple(b for b in BLOCKS if b in parts)
+
+
+def blocks_name(blocks):
+    return "+".join(blocks)
+
+
+def blocks_width(blocks):
+    return sum(BLOCKS[b][0] for b in blocks)
+
+
+def features_blocks(m, p, blocks, present=None):
+    """The observation made of these blocks (parse_blocks), from the public view: mirrored so the team attacks +x, positions /
+    the pitch, speeds / 5 (as every layout). `present`: the uids on the pitch (training removes some); default all players."""
+    c = {"s": m.attack_dir(p.team), "on": present if present is not None else {o.uid for o in m.players}}
+    out = []
+    for b in blocks:
+        out += BLOCKS[b][1](m, p, c)
+    return out
+
+
+def layout_of(n_in, name=""):
+    """The layout a net reads: its file's name when it has one ('slots76', a block name), else its input size
+    (46 team, 56 rank, 76 slots, anything else the ego layout of some size). Returns a key of LAYOUT_DIMS or a block name."""
+    if name and parse_blocks(name):
+        return blocks_name(parse_blocks(name))
+    if name == SLOTS_NAME or n_in == SLOTS_OBS:
+        return "slots"
+    return {TEAM_OBS: "team", RANK_OBS: "rank"}.get(n_in, "legacy")
+
+
+LAYOUT_DIMS = {"legacy": LEGACY_OBS, "team": TEAM_OBS, "rank": RANK_OBS, "slots": SLOTS_OBS}
+
+
+def layout_dim(layout):
+    """Numbers of a layout (rl/env.py's names or a block name)."""
+    b = parse_blocks(layout)
+    return blocks_width(b) if b else LAYOUT_DIMS[layout]
+
+
+def features_for(m, p, n_in, name=""):
+    """The observation a net of this input size (and file layout name) expects (LAYOUTS; a block name: features_blocks; any
+    other size: the ego layout of its team size)."""
+    b = parse_blocks(name) if name else None
+    if b:
+        return features_blocks(m, p, b)
     return LAYOUTS.get(n_in, features_ego)(m, p)
 
 
@@ -212,8 +361,12 @@ def features_many(m, players, team=True, rank=False, legacy=False, frame=None):
     return out
 
 
-def features_group(m, players, n_in):
+def features_group(m, players, n_in, name=""):
     """features_for for several players of the same tick: one list per player."""
+    b = parse_blocks(name) if name else None
+    if b:
+        on = {o.uid for o in m.players}
+        return [features_blocks(m, p, b, on) for p in players]
     if n_in == SLOTS_OBS:
         on = {o.uid for o in m.players}
         return [features_slots(m, p, on) for p in players]
@@ -223,10 +376,13 @@ def features_group(m, players, n_in):
     return [features_ego(m, p) for p in players]
 
 
-def fits(n_in, team_size):
-    """A net can play this team size: the slots observation (76) and the ego layout (8n+14) at any size; the team (46) and
-    rank (56) observations exist only for 5v5 (features_for picks them by input size, so a 46-input net is never read as the
-    ego layout of 4v4)."""
+def fits(n_in, team_size, name=""):
+    """A net can play this team size: a block layout, the slots observation (76) and the ego layout (8n+14) at any size; the
+    team (46) and rank (56) observations exist only for 5v5 (features_for picks them by input size, so a 46-input net is never
+    read as the ego layout of 4v4)."""
+    b = parse_blocks(name) if name else None
+    if b:
+        return blocks_width(b) == n_in and 1 <= team_size <= 5
     if n_in == SLOTS_OBS:
         return 1 <= team_size <= 5
     if n_in in (TEAM_OBS, RANK_OBS):

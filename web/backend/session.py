@@ -169,7 +169,8 @@ def _run(ws, rec):
             if isinstance(x.get("in"), list) and who is not None:
                 dx, dy, k = (x["in"] + [0, 0, 0])[:3]
                 d = complex(_finite(dx), _finite(dy))
-                keys[who] = (d / abs(d) if abs(d) > 1e-9 else 0j, bool(k))
+                ln = abs(d)                                 # a stick pushed half way walks at half speed (user, 2026-12-05):
+                keys[who] = (d / ln if ln > 1.0 else (d if ln > 1e-9 else 0j), bool(k))   # only longer than 1 is scaled down
             if isinstance(x.get("call"), str) and who is not None:
                 ppl.call(x["call"], who)
             if x.get("switch") and who is not None:

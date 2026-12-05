@@ -28,7 +28,8 @@ def _worker(conn, log_path):
                     e.configure(dict(payload, seed=seed0 * 1000003 + i * 7919))
                     e.reset()
                     envs.append(e)
-                conn.send({"envs": n_envs, "agents": envs[0].n_agents(), "obs_dim": envs[0].obs_dim(), "act_width": envs[0].act_width()})
+                conn.send({"envs": n_envs, "agents": envs[0].n_agents(), "obs_dim": envs[0].obs_dim(), "act_width": envs[0].act_width(),
+                           "act_float": envs[0].act_spec().stick})
             elif cmd == "S":
                 acts = payload
                 obs, rew, final = [], [], {}
@@ -96,6 +97,7 @@ class VecEnv:
         self.epw = envs_per_worker
         self.E = workers * envs_per_worker
         self.A = self.D = None
+        self.dtype = np.int8
 
     def configure(self, cfg, seed=1):
         for i, w in enumerate(self.workers):
@@ -103,6 +105,7 @@ class VecEnv:
         for w in self.workers:
             info = w.recv()
         self.A, self.D, self.W = info["agents"], info["obs_dim"], info.get("act_width", 2)
+        self.dtype = np.float32 if info.get("act_float") else np.int8      # a stick's x and y are floats
         return info
 
     def terms(self):
@@ -118,14 +121,14 @@ class VecEnv:
         return sums, steps
 
     def step_async(self, actions):
-        """Send the actions (int8 [E, A, W]: move, kick and, with the slots observation, the call) to all workers; collect with
-        step_wait()."""
-        acts = np.ascontiguousarray(actions, dtype=np.int8).reshape(self.E, self.A * self.W)
+        """Send the actions ([E, A, W]: move (an index, or a stick's x and y), kick and, with the call head, the call; int8, or
+        float32 for a stick) to all workers; collect with step_wait()."""
+        acts = np.ascontiguousarray(actions, dtype=self.dtype).reshape(self.E, self.A * self.W)
         for i, w in enumerate(self.workers):
             w.send("S", acts[i * self.epw:(i + 1) * self.epw])
 
     def step(self, actions):
-        """actions int8 [E, A, W] -> step_wait()"""
+        """actions [E, A, W] -> step_wait()"""
         self.step_async(actions)
         return self.step_wait()
 

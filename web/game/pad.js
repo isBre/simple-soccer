@@ -17,7 +17,7 @@ import { G } from "./core.js";
 import { act, devName, humanOf, overlayKind, sendAll, sendCall, sendInput } from "./match.js";
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
-const DEAD = 0.3, MENU_DEAD = 0.5, REPEAT_FIRST = 380, REPEAT_EVERY = 110, STEPS = 32;
+const DEAD = 0.3, MENU_DEAD = 0.5, REPEAT_FIRST = 380, REPEAT_EVERY = 110, STEPS = 32, SPEEDS = 8, FULL = 0.9;   // FULL: the stick counts as fully pushed from here
 const FLICK = 0.7, FLICK_BACK = 0.35;     // the right stick makes a call past FLICK, and the next one after coming back under FLICK_BACK
 const P = { raf: 0, prev: {}, dir: {}, dirNext: {}, kickLock: {}, flick: {}, cur: null };   // per controller index; cur: the one being read
 export const padConnected = () => [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
@@ -115,13 +115,15 @@ function menus(g, now, edge) {
 }
 function inMatch(M, g, edge) {
   const f = M.frames[M.frames.length - 1], card = overlayKind(M, f);
-  // movement: D-pad (8 ways) or the left stick (analog, in STEPS directions so the page sends only real changes)
+  // movement: D-pad (8 ways, full speed) or the left stick (analog: STEPS directions and SPEEDS speeds, so the page sends only
+  // real changes; pushed half way past the dead zone = half speed, as a net with a stick can, soccer/ai/nets/heads.py)
   let x = (pressed(g, B.RIGHT) ? 1 : 0) - (pressed(g, B.LEFT) ? 1 : 0), y = (pressed(g, B.DOWN) ? 1 : 0) - (pressed(g, B.UP) ? 1 : 0);
   if (!x && !y) {
-    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
-    if (Math.hypot(ax, ay) >= DEAD) {
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0, r = Math.hypot(ax, ay);
+    if (r >= DEAD) {
       const a = Math.round(Math.atan2(ay, ax) / (2 * Math.PI / STEPS)) * (2 * Math.PI / STEPS);
-      x = Math.round(Math.cos(a) * 1000) / 1000; y = Math.round(Math.sin(a) * 1000) / 1000;
+      const sp = Math.max(1, Math.round(Math.min(1, (r - DEAD) / (FULL - DEAD)) * SPEEDS)) / SPEEDS;
+      x = Math.round(Math.cos(a) * sp * 1000) / 1000; y = Math.round(Math.sin(a) * sp * 1000) / 1000;
     }
   }
   const kickHeld = pressed(g, B.A) || pressed(g, B.X) || pressed(g, B.RT), i = g.index;

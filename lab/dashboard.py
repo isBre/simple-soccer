@@ -183,7 +183,7 @@ TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
 def obs_blocks(mod, obs, size, opp_mode):
     """The observation as a table: [{block, count, each, from, to, what, filled}] (filled: slots in use at this size, slots only)."""
     out, i = [], 0
-    for block, count, each, what in mod.OBS_LAYOUT.get(obs, []):
+    for block, count, each, what in (mod.obs_layout(obs) if hasattr(mod, "obs_layout") else mod.OBS_LAYOUT.get(obs, [])):
         row = {"block": block, "count": count, "each": each, "from": i, "to": i + count * each - 1, "what": what}
         if obs == "slots" and block in ("teammates", "opponents"):
             row["filled"] = min(size - 1, 4) if block == "teammates" else (0 if opp_mode == "none" else min(size, 5))
@@ -192,15 +192,31 @@ def obs_blocks(mod, obs, size, opp_mode):
     return out
 
 
-def action_heads(outputs):
-    """The net's outputs as a table: [{outputs, head, choices, pick, off}]."""
+def action_heads(outputs, act=""):
+    """The net's outputs as a table: [{outputs, head, choices, pick, off}]. act: its heads' name (soccer/ai/nets/heads.py)."""
     from soccer.ai.nets import CALL_OUT
+    from soccer.ai.nets.heads import act_of
     from soccer.core.public import DIRS, INTENTS
+    try:
+        spec = act_of(outputs, act)
+    except ValueError:
+        spec = None
+    if spec is not None and spec.stick:
+        heads = [{"outputs": "0–1", "head": "Move (stick)", "choices": "any direction, any speed up to full (x forward, towards the opponent goal; y across)",
+                  "pick": "the mean of a 2-D Normal (learned spread), sampled and kept inside the unit circle"},
+                 {"outputs": "2", "head": "Kick", "choices": "on / off", "pick": "sigmoid of the logit, sampled"}]
+        if spec.call:
+            heads.append({"outputs": "3–%d" % (2 + len(INTENTS)), "head": "Call", "choices": " / ".join(INTENTS),
+                          "pick": "softmax over the %d logits, sampled; the teammates see it" % len(INTENTS)})
+        else:
+            heads.append({"outputs": "–", "head": "Call", "choices": "none", "pick": "this net has no call head", "off": True})
+        return heads
     n = len(DIRS)
     heads = [{"outputs": "0–%d" % (n - 1), "head": "Move", "choices": "stand still or one of %d directions (forward = towards the opponent goal)" % (n - 1),
               "pick": "softmax over the %d logits, sampled" % n},
              {"outputs": str(n), "head": "Kick", "choices": "on / off", "pick": "sigmoid of the logit, sampled"}]
-    if outputs >= CALL_OUT:
+    calls = spec.call if spec is not None else outputs >= CALL_OUT
+    if calls:
         heads.append({"outputs": "%d–%d" % (n + 1, n + len(INTENTS)), "head": "Call", "choices": " / ".join(INTENTS),
                       "pick": "softmax over the %d logits, sampled; the teammates see it, no reward of its own: its meaning is learned" % len(INTENTS)})
     else:
@@ -243,15 +259,20 @@ def training_setup(cfg, st, row):
     net = [int(x) for x in str(row.get("net") or "").split("-") if x.isdigit()]
     by_inputs = {n: name for name, n in mod.OBS_DIMS.items()}
     obs = cfg.get("obs") or top.get("obs") or (by_inputs.get(net[0]) if net else None) or "team"
-    if not net and obs in mod.OBS_DIMS:                # from scratch, or the start file is gone: the net rl/selfplay.py builds
+    act = cfg.get("act") or spec.get("act") or ""
+    dim_of = getattr(mod, "obs_dim_of", lambda o: mod.OBS_DIMS.get(o))
+    if not net and dim_of(obs):                        # from scratch, or the start file is gone: the net rl/selfplay.py builds
+        from soccer.ai.nets.heads import ActSpec, parse_act
         hid = int(v.get("hidden") or 128)
-        net = [mod.OBS_DIMS[obs], hid, hid, 15 if obs == "slots" else 10]          # two hidden layers; the slots net calls
+        net = [dim_of(obs), hid, hid, (parse_act(act) if act else ActSpec("dirs9", obs == "slots")).n_out]   # the slots net calls
     outputs = net[-1] if net else 10
     size, opp_mode = int(v.get("size") or 5), v.get("opp_mode", "rules")
     from soccer.core.public import AI_PERIOD, INTENTS, TICK
-    return {"obs": {"name": obs, "inputs": net[0] if net else mod.OBS_DIMS.get(obs), "about": mod.OBS_DESC.get(obs, ""), "size": size,
+    about = mod.obs_desc(obs) if hasattr(mod, "obs_desc") else mod.OBS_DESC.get(obs, "")
+    return {"obs": {"name": obs, "inputs": net[0] if net else dim_of(obs), "about": about, "size": size,
                     "opp_mode": opp_mode, "hidden": net[1:-1], "blocks": obs_blocks(mod, obs, size, opp_mode), "scale": mod.OBS_SCALE},
-            "actions": {"outputs": outputs, "moves": 9, "kick": True, "calls": list(INTENTS) if outputs >= 15 else [], "heads": action_heads(outputs),
+            "actions": {"outputs": outputs, "moves": 2 if "stick" in act else 9, "kick": True,
+                        "calls": list(INTENTS) if (outputs >= 15 or "call" in act) else [], "heads": action_heads(outputs, act),
                         "per_second": round(1.0 / (TICK * AI_PERIOD))},
             "rewards": rewards,
             "reward_groups": [{"name": g, "params": [param(p, lb) for p, lb in GROUP_PARAMS.get(g, {}).items() if p in helps]}

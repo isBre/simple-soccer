@@ -3,7 +3,8 @@ be one of these)."""
 import argparse
 import os
 
-from soccer.ai.nets.obs import LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS
+from soccer.ai.nets.heads import parse_act
+from soccer.ai.nets.obs import BLOCKS, LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, blocks_name, blocks_width, parse_blocks
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out_5v5")   # = rl/agent.py OUT
 
@@ -49,10 +50,53 @@ OBS_LAYOUT = {
 OBS_SCALE = "Mirrored so the team always attacks to the right (+x); positions ÷ the pitch half-size, speeds ÷ 5."
 
 
+def obs_name(name):
+    """A valid --obs: a named layout (OBS_DIMS) or a block layout ("me+ball+goals", soccer/ai/nets/obs.py BLOCKS) in its
+    canonical order. Raises argparse.ArgumentTypeError otherwise."""
+    if name in OBS_DIMS:
+        return name
+    b = parse_blocks(name)
+    if not b:
+        raise argparse.ArgumentTypeError("observation %r: one of %s, or blocks joined by + (%s)" % (
+            name, ", ".join(OBS_DIMS), ", ".join(BLOCKS)))
+    return blocks_name(b)
+
+
+def obs_dim_of(name):
+    return OBS_DIMS[name] if name in OBS_DIMS else blocks_width(parse_blocks(name))
+
+
+def obs_desc(name):
+    """What a layout holds (OBS_DESC; a block layout: its blocks)."""
+    if name in OBS_DESC:
+        return OBS_DESC[name]
+    b = parse_blocks(name)
+    return "Blocks: " + "; ".join("%s (%d): %s" % (x, BLOCKS[x][0], BLOCKS[x][2]) for x in b) + \
+        (". Plays every team size." if b else "") if b else ""
+
+
+def obs_layout(name):
+    """The blocks of a layout for the Lab's Setup tab (OBS_LAYOUT; a block layout: one row per block)."""
+    if name in OBS_LAYOUT:
+        return OBS_LAYOUT[name]
+    b = parse_blocks(name) or ()
+    return [(x, 1, BLOCKS[x][0], BLOCKS[x][2]) for x in b]
+
+
+def act_name(name):
+    if not name:
+        return ""
+    try:
+        return parse_act(name).name
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e))
+
+
 def parser():
     ap = argparse.ArgumentParser(description="Self-play PPO training of the net teams (rl/selfplay.py), at any team size.")
     ap.add_argument("--updates", type=int, default=1500, help="final update number (absolute: with --start_update 200 and --updates 3000 it trains updates 201..3000)")
-    ap.add_argument("--obs", choices=list(OBS_DIMS), default="team", help="observation layout: team = 46 numbers, no player ID (default, 5v5); slots = 76 numbers, every size, with the teammates' calls (the net calls too); legacy = 54 numbers with the slot (the first RL teams)")
+    ap.add_argument("--obs", type=obs_name, default="team", help="observation layout: team = 46 numbers, no player ID (default, 5v5); slots = 76 numbers, every size, with the teammates' calls; legacy = 54 numbers with the slot (the first RL teams); or blocks joined by + (%s: soccer/ai/nets/obs.py BLOCKS), every size" % ", ".join(BLOCKS))
+    ap.add_argument("--act", type=act_name, default="", help="action heads (soccer/ai/nets/heads.py): dirs9+kick, dirs9+kick+call, stick+kick, stick+kick+call (default: dirs9+kick, with +call for --obs slots)")
     ap.add_argument("--size", type=int, default=5, help="players per side (1..5; below 5 needs --obs slots)")
     ap.add_argument("--opp_mode", choices=["rules", "none"], default="rules", help="rules: matches against the rule teams + self-play; none: an empty pitch (first-goal episodes from random starts: the 1v0 stage)")
     ap.add_argument("--start_update", type=int, default=0, help="continue numbering from a restart: the checkpoint --start was saved at this update")

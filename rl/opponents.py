@@ -79,3 +79,27 @@ def elo_pool(size, level, sigma):
     near = sorted(rat, key=lambda t: abs(rat[t] - level))[:5]
     return pool, {"teams": len(rat), "level": round(level), "sigma": sigma, "entries": len(pool),
                   "nearest": [(t, round(rat[t])) for t in near]}
+
+
+def league_models(size, n, exclude=()):
+    """The models of this machine's n strongest placed net players of `size` (player Elo, docs/ratings.md), strongest first, as
+    [(player id, Elo, model path)] (rl/selfplay.py --league: they fill --opp_models). Players whose model is not on this machine
+    or is in `exclude` (paths) are skipped."""
+    from elo import api
+    from soccer.game.data import database
+    players = database().players
+    ex = {os.path.abspath(p) for p in exclude}
+    out = []
+    for r in api.table(size):
+        if r.get("entry") != "player" or not r.get("placed") or not r["id"].startswith("player:"):
+            continue
+        pd = players.get(r["id"][7:])
+        if pd is None or pd.kind != "net" or not pd.available:
+            continue
+        path = pd.model_path
+        if os.path.abspath(path) in ex or any(os.path.abspath(path) == os.path.abspath(o) for _, _, o in out):
+            continue
+        out.append((pd.id, float(r["elo"]), path))
+        if len(out) >= n:
+            break
+    return out
