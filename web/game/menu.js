@@ -20,6 +20,7 @@ export const ICON = {
   coach: '<rect x="5" y="3.5" width="14" height="18" rx="2"/><path d="M9 3.5V2.5h6v1M8.5 9h7M8.5 13h7M8.5 17h4"/>',
   legend: '<path d="M12 2.5l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 16.9 6.3 20l1.2-6.4-4.7-4.4 6.4-.8z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
 };
 export const icon = (k, px = 22) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 export function menu() {
@@ -38,7 +39,8 @@ export function menu() {
       ["people", "Players", "#/game/players", `${C.players.length} players · ranking`],
       ["build", "Build a team", "#/game/build", "Your own line-up"],
       career && !career.retired ? ["legend", "Become a Legend", "#/game/legend", `${career.you.name} · season ${career.season}`] : ["legend", "Become a Legend", "#/game/legend/new", "One player, a whole career"],
-      bench && !bench.retired ? ["coach", "Become a Coach", "#/game/coach", `${bench.coach.name} · ${bench.teams?.[bench.club]?.name || "no club"} · season ${bench.season}`] : ["coach", "Become a Coach", "#/game/coach/new", "Run a club, buy and sell"]];
+      bench && !bench.retired ? ["coach", "Become a Coach", "#/game/coach", `${bench.coach.name} · ${bench.teams?.[bench.club]?.name || "no club"} · season ${bench.season}`] : ["coach", "Become a Coach", "#/game/coach/new", "Run a club, buy and sell"],
+      ["gear", "Options", "#/game/options", "Graphics, calls, names, controls"]];
   const ranked = C.teams.slice().sort((a, b) => (b.elo || 0) - (a.elo || 0));
   const crests = ranked.map((t) => `<a href="#/game/teams/${encodeURIComponent(t.id)}" title="${esc(t.name)}${t.elo ? " · Elo " + t.elo : ""}" tabindex="-1">${Draw.logoTag(t.id, 34)}</a>`).join("");
   const bug = (t) => `${Draw.logoTag(t.id, 20)}<b>${esc(t.short || t.name.slice(0, 3).toUpperCase())}</b>`;

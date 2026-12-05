@@ -5,19 +5,21 @@
 // Routes: #/game · #/game/quick · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /size/<size>]
 //         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
 //         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
-//         · #/game/coach[/new] (Become a Coach) · #/game/match · #/game/report
+//         · #/game/coach[/new] (Become a Coach) · #/game/options[/graphics | /match | /controls] · #/game/match · #/game/report
 //         · #/game/sounds (every sound and song on its own button; not linked)
 // Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab; menu clicks, the two sound
 // buttons in the top bar and the M (music) / N (all sound) keys are set up at the bottom of this file. In a match, C shows / hides
 // the players' calls drawn on the pitch (web/game/render.js drawCalls); 1-4 (pad: the right stick flicked) pick your own call.
 // The Lab's router (web/lab/app.js) calls Game.show(parts) for #/game/... ; the tournament is kept in this browser (localStorage).
-// The screens are ES modules in web/game/ (core.js: state and helpers; one module per screen; render.js: the canvas).
+// The screens are ES modules in web/game/ (core.js: state and helpers; one module per screen; render.js: the canvas; looks.js: each
+// match's field and ball; options.js: the Options page, whose option rows and controls table the pause card reuses).
 // This entry module routes #/game/... to them and exposes window.Game for the Lab's router (web/lab/app.js waits for "game-ready").
 import { $, G, catalog, esc, header, mount, overlay } from "./game/core.js";
 import { match, prepareMeta, stopMatch } from "./game/match.js";
 import { coachHub, coachNew } from "./game/coach.js";
 import { legendHub, legendNew } from "./game/legend.js";
 import { menu } from "./game/menu.js";
+import { optionsPage } from "./game/options.js";
 import { padStep } from "./game/pad.js";   // Xbox / standard controller: polled and turned into the same keys
 import { puzzlePage } from "./game/puzzle.js";
 import { builder } from "./game/builder.js";
@@ -43,6 +45,7 @@ async function show(parts) {
   catch (e) { mount(`<div class="g-page">${header("Simple Soccer")}<p class="g-error">The game server is not available: ${esc(e.message)}</p></div>`); return; }
   if (a === "sounds") return soundsPage();
   if (a === "quick") return teamSelect();
+  if (a === "options") return optionsPage(b);
   if (a === "puzzle") return puzzlePage();
   if (a === "teams" && b === "ranking") return teamRanking(Number(parts[2]));
   if (a === "teams") return teams(b ? decodeURIComponent(b) : "");

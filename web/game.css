@@ -747,3 +747,39 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
   .co-sq { flex-direction: column; align-items: center; }
   .co-sq-info { width: 100%; }
 }
+
+/* Options (web/game/options.js): the page's rows and preview, the controls table; the pause card reuses the rows and the table */
+.op-head { padding: 22px 28px; }
+.op-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.op-rows { display: flex; flex-direction: column; }
+.op-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 0; border-top: 1px solid var(--g-line); text-align: left; }
+.op-row:first-child { border-top: 0; }
+.op-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.op-t b { font-size: 15px; font-weight: 600; }
+.op-t b kbd { margin-left: 6px; }
+.op-t small { font-size: 13px; color: var(--g-muted); line-height: 1.4; }
+.op-c { flex: none; display: flex; justify-content: flex-end; }
+.op-c .ks-seg-l:empty { display: none; }
+.op-c .ks-rec { min-width: 64px; justify-content: center; }
+.op-c .ks-rec.on i { background: var(--g-good); }                 /* an option on: green (the red dot is Record's) */
+.op-prev { position: sticky; top: 76px; }
+.op-cv { display: block; width: 100%; aspect-ratio: 326 / 184; border-radius: 10px; background: #0b0e13; }
+.op-cap { font-size: 13px; color: var(--g-muted); }
+.op-keys { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.op-keys th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--g-muted); padding: 6px 10px; border-bottom: 1px solid var(--g-line); }
+.op-keys td { padding: 8px 10px; border-bottom: 1px solid var(--g-line); vertical-align: middle; }
+.op-keys td:not(:first-child) { white-space: nowrap; color: var(--g-muted); }
+.op-keys tr:last-child td { border-bottom: 0; }
+.mo-tabs { display: flex; gap: 10px; justify-content: center; width: 100%; border-top: 1px solid var(--g-line); padding-top: 14px; }
+.mo-tabs .ks-btn2 { height: 34px; font-size: 14px; padding: 0 16px; }
+.mo-tabs kbd, .mo-panel kbd { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; margin-left: 6px; background: var(--g-bg); border: 1px solid var(--g-line); color: var(--g-text); }
+.mo-panel { width: min(720px, 100%); max-width: 720px; max-height: calc(100vh - 32px); }
+.mo-pbody { width: 100%; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.mo-panel .op-keys td:not(:first-child) { white-space: normal; }               /* the keys wrap inside the card, never a sideways scroll */
+.op-keys kbd { white-space: nowrap; }
+.mo-panel .op-keys kbd { margin: 0 2px 0 0; }
+@media (max-width: 860px) {
+  .op-grid { grid-template-columns: 1fr; }
+  .op-prev { position: static; order: -1; }
+  .op-row { flex-direction: column; align-items: flex-start; }
+}

@@ -77,16 +77,19 @@ export function playControls(onSync = () => {}) {
   function sync() { rec.hidden = control() === "none"; onSync(control()); }
   return { els: [ctl.el, rec], control, sync, human: () => ({ control: control(), record: control() !== "none" && !!prefs.record }) };
 }
-// an on / off toggle remembered in prefs[key] (`dflt` while unset)
-function prefToggle(key, label, title, dflt) {
+// an on / off toggle: get() says whether it is on, set(v) stores it (web/game/options.js uses it for every switch)
+export function toggleBtn(label, title, get, set) {
   const b = document.createElement("button");
-  const on = () => (prefs[key] === undefined ? dflt : !!prefs[key]);
   b.type = "button"; b.className = "ks-rec"; b.title = title;
-  const paint = () => { b.classList.toggle("on", on()); b.setAttribute("aria-pressed", String(on())); b.innerHTML = `<i></i>${label} ${on() ? "on" : "off"}`; };
+  const paint = () => { b.classList.toggle("on", get()); b.setAttribute("aria-pressed", String(get())); b.innerHTML = `<i></i>${label} ${get() ? "on" : "off"}`; };
   b.addEventListener("mousedown", (e) => e.preventDefault());
-  b.onclick = () => { prefs[key] = !on(); savePrefs(); paint(); };
+  b.onclick = () => { set(!get()); paint(); };
   paint();
   return b;
+}
+// an on / off toggle remembered in prefs[key] (`dflt` while unset)
+function prefToggle(key, label, title, dflt) {
+  return toggleBtn(label, title, () => (prefs[key] === undefined ? dflt : !!prefs[key]), (v) => { prefs[key] = v; savePrefs(); });
 }
 // record my play for the dataset (imitation learning)
 export const recToggle = () => prefToggle("record", "Record", "Save my play to the dataset (imitation learning)", true);

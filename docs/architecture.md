@@ -44,7 +44,8 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   `MatchConfig`, whole matches simulated on all cores; `session.py` a live match over a WebSocket; `routes.py` the HTTP API),
   `ws.py` (a minimal WebSocket), `index.html` (the shell with the Game / Lab switch), `game.js` + `game/*.js` + `game.css` +
   `draw.js` (the Game, ES modules: `game/core.js` state and helpers, one module per screen, `game/render.js` the match on the
-  canvas; logos and kits in `draw.js`), `lab/*.js` + `style.css` (the Lab: plain scripts loaded in order, one per page,
+  canvas, `game/looks.js` each match's field tone, mowing and ball, `game/options.js` the Options page and the pause card's
+  options and controls, kept in `prefs.gfx`; logos and kits in `draw.js`), `lab/*.js` + `style.css` (the Lab: plain scripts loaded in order, one per page,
   `lab/core.js` helpers and charts, `lab/app.js` routing and start-up), `sound.js` / `music.js` (synthesised, no audio files).
 - `lab/` ([lab/README.md](../lab/README.md)): `exp_runner.py`, `tracker.py`, `lab.py`, `dashboard.py` (the data of the Lab's
   API), `ladder.py` (the Lab's view of the ratings), `live.py`, `run.sh`, `health_log.py`, `thermal_guard.py`. Results and specs

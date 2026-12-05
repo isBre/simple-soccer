@@ -1,5 +1,7 @@
 // The Game (web/game.js has the overview): the live match over the WebSocket and the cards over it.
-import { $, G, card, esc, go, mount, prefs, savePrefs } from "./core.js";
+import { $, G, card, esc, go, gfx, mount, prefs, savePrefs } from "./core.js";
+import { dressPitch, pickLook } from "./looks.js";
+import { IN_MATCH, controlsHtml, optionRows } from "./options.js";
 import { clockText, drawMatch, onGoal, sfx, text } from "./render.js";
 import { report } from "./report.js";
 import { padConnected } from "./pad.js";
@@ -91,6 +93,7 @@ export function onKey(M, e, down) {
   else if (c === "Escape" || c === "KeyP") act(M, "pause");
   else if (M.paused && c === "KeyM") act(M, "quit");
   else if (M.paused && c === "KeyR" && !M.p.session) act(M, "restart");
+  else if (M.paused && (c === "KeyO" || c === "KeyK")) act(M, c === "KeyO" ? "options" : "controls");
   else if (c === "KeyT") { M.speed = M.speed === 1 ? 2 : M.speed === 2 ? 4 : M.speed === 4 ? 8 : 1; wsSend(M, { speed: M.speed }); }
   else if (CALL_KEYS[c] && !M.paused) sendCall(M, humanOf(M, devOfEvent(e)), CALL_KEYS[c]);
   else if (c === "KeyQ") { const h = humanOf(M, devOfEvent(e)); if (h >= 0) wsSend(M, M.p.devices ? { switch: 1, h } : { switch: 1 }); }
@@ -100,7 +103,9 @@ export function onKey(M, e, down) {
 }
 // what a key or a card button does: pause / resume, restart (same teams, new seed), quit, the report after the final whistle
 export function act(M, a) {
-  if (a === "pause") { M.paused = !M.paused; wsSend(M, { pause: M.paused }); Sound.pause(M.paused); }
+  if (a === "pause") { M.paused = !M.paused; M.panel = ""; wsSend(M, { pause: M.paused }); Sound.pause(M.paused); }
+  else if (a === "options" || a === "controls") M.panel = M.panel === a ? "" : a;     // the pause card's two views (again: back)
+  else if (a === "back") M.panel = "";
   else if (a === "calls") { M.hideCalls = !M.hideCalls; prefs.calls = !M.hideCalls; savePrefs(); M.ovKind = null; M.toast = { text: M.hideCalls ? "Calls hidden" : "Calls shown", at: performance.now() }; }
   else if (a === "names") { M.hideNames = !M.hideNames; prefs.names = !M.hideNames; savePrefs(); M.ovKind = null; M.toast = { text: M.hideNames ? "Names hidden" : "Names shown", at: performance.now() }; }
   else if (a === "restart") { const p = { ...M.p, setup: { ...M.p.setup, seed: Math.floor(Math.random() * 2147483647) } }; G.pending = null; stopMatch(); G.pending = p; match(p); }
@@ -111,7 +116,7 @@ export function act(M, a) {
 export function overlayKind(M, f) {
   if (M.error) return "error";
   if (f && f.st === 2 && !M.p.session) return M.result ? "end" : "wait";
-  return M.paused ? "pause" : "";
+  return M.paused ? (M.panel ? "pause:" + M.panel : "pause") : "";
 }
 export function syncOverlay(M, f) {
   const kind = overlayKind(M, f);
@@ -126,17 +131,21 @@ export function syncOverlay(M, f) {
   const who = M.p.devices ? `<div class="mo-keys mo-who">${M.p.devices.map((d, i) => `<span><b style="color:${HUMAN_COLORS[i % 4]}">P${i + 1}</b> ${devName(d)} · ${esc(m.teams[m.humans[i].team].name)} · ${m.humans[i].mode === 2 ? "whole team" : "one player"}</span>`).join("")}</div>` : "";
   if (kind === "error") ov.innerHTML = `<div class="mo-card"><div class="mo-k">The match stopped</div><p class="mo-msg">${esc(M.error)}</p>
     <div class="mo-btns"><button type="button" class="ks-go" data-act="quit">Back ${k("Enter")}</button></div></div>`;
+  else if (kind === "pause:options" || kind === "pause:controls") {
+    const opts = kind === "pause:options";
+    ov.innerHTML = `<div class="mo-card mo-panel"><div class="mo-k">Paused · ${opts ? "Options" : "Controls"}</div><div class="mo-pbody"></div>
+      <div class="mo-btns"><button type="button" class="ks-btn2" data-act="back">Back ${k(opts ? "O" : "K")}</button><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button></div></div>`;
+    const pb = $(".mo-pbody", ov);
+    if (opts) pb.append(optionRows(IN_MATCH));
+    else pb.innerHTML = controlsHtml({ pad: padConnected(), sw, session: !!M.p.session });
+  }
   else if (kind === "pause") ov.innerHTML = `<div class="mo-card"><div class="mo-k">Paused · ${f.ot ? "overtime " + clockText(f.ots) : clockText(f.tl) + " left"}</div>
     <div class="mo-sc small">${esc(m.teams[0].name)} <b>${f.sc[0]} – ${f.sc[1]}</b> ${esc(m.teams[1].name)}</div>
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
-      ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button>
-      <button type="button" class="ks-btn2" data-act="calls">${M.hideCalls ? "Show" : "Hide"} the calls ${k("C")}</button>
-      <button type="button" class="ks-btn2" data-act="names">${M.hideNames ? "Show" : "Hide"} the names ${k("L")}</button></div>
+      ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button></div>
     <div class="mo-roster">${[0, 1].map((t) => `<div><b><em style="background:#${m.teams[t].kit[0]}"></em>${esc(m.teams[t].name)}</b>${m.players.filter((p) => p.team === t).sort((x, y) => x.number - y.number)
       .map((p) => `<span><i>${p.number}</i>${esc(p.name)}</span>`).join("")}</div>`).join("")}</div>
-    <div class="mo-keys"><span>${k("WASD")} ${k("↑↓←→")} move</span><span>${k("Space")} ${k("X")} kick</span><span>${k("1")} ${k("2")} ${k("3")} ${k("4")} call: on ball / free / running / cover (again: drop it)</span>${sw ? `<span>${k("Q")} switch player (tap again: next)</span>` : ""}<span>${k("T")} speed</span><span>${k("L")} names</span><span>${k("N")} sound ${Sound.on ? "on" : "off"}</span></div>
-    ${padConnected() ? `<div class="mo-keys"><span>Controller:</span><span>${k("L")} move</span><span>${k("A")} ${k("X")} ${k("RT")} kick</span><span>${k("Right stick")} call: ↓ on ball, ↑ free, → running, ← cover</span>${sw ? `<span>${k("LB")} ${k("RB")} switch</span>` : ""}<span>${k("☰")} pause</span><span>${k("⧉")} speed</span></div>
-    <div class="mo-keys"><span>Paused:</span><span>${k("A")} resume</span>${M.p.session ? "" : `<span>${k("Y")} restart</span>`}<span>${k("⧉")} quit</span></div>` : ""}${who}</div>`;
+    <div class="mo-tabs"><button type="button" class="ks-btn2" data-act="options">Options ${k("O")}</button><button type="button" class="ks-btn2" data-act="controls">Controls ${k("K")}</button></div>${who}</div>`;
   else {
     const res = M.result, w = f.w, ev = res ? res.events : [];
     const verdict = w === -1 ? "Draw" : `${esc(m.teams[w].name)} win${res?.overtime ? " with a golden goal" : ""}`;
@@ -154,7 +163,7 @@ export function prepareMeta(M, m, sound = true) {
   M.meta = m;
   m.kits = m.teams.map((t) => [Draw.rgb(t.kit[0]), Draw.rgb(t.kit[1])]);
   const P = m.pitch;
-  P.cPitch = Draw.rgb(P.pitch); P.cOuter = Draw.rgb(P.outer); P.cLine = Draw.rgb(P.line);
+  m.look = pickLook(gfx()); dressPitch(m);                 // this match's field tone, mowing and ball (web/game/looks.js)
   m.goalCols = m.kits.map((k) => Draw.goalColour(k, P.cPitch));
   m.byUid = {}; m.players.forEach((pl, i) => { pl.i = i; pl.last = pl.name.split(" ")[1] || ""; m.byUid[pl.uid] = pl; });
   if (sound) Sound.crowdOn();

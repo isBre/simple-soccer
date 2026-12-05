@@ -1,10 +1,12 @@
 // The Game (web/game.js has the overview): drawing the match on the canvas (camera, pitch, players, scorebug, goal banner, sounds).
-import { $, G } from "./core.js";
+import { $, G, gfx } from "./core.js";
+import { BALLS, TONES } from "./looks.js";
 import { HUMAN_COLORS, match, play, syncOverlay } from "./match.js";
 import { drawPuzzleHud } from "./puzzle.js";
 
 // the camera uses the whole window (no HUD strip); TOP = just below the scorebug (the off-screen marker stays under it)
 export const BASE_W = 1280, BASE_H = 720, TOP = 64, CAM_ZOOM = 1.15, CAM_SMOOTH = 0.08, INTRO = 130, INTRO_FROM = 0.86;
+export const CAMERAS = { close: 1.4, normal: CAM_ZOOM, far: "fit" };       // the Camera option (gfx().camera)
 export let FAMILY = "";
 export const FONT = (px, wt = 400) => { if (!FAMILY) FAMILY = getComputedStyle(document.documentElement).getPropertyValue("--g-font").trim() || "sans-serif"; return `${wt} ${px}px ${FAMILY}`; };
 export const ACC = [1, 213 / 255, 74 / 255];
@@ -23,6 +25,7 @@ export function onGoal(M, ev) {
   const team = ev.team, col = Draw.lightened(m.kits[team][0], 0.15);
   M.goal = { name: m.teams[team].name.toUpperCase(), scorer: ev.scorer_name, own: ev.own, col };
   M.parts = [];
+  if (!gfx().effects) return;                                // Goal effects off: the GOAL banner without confetti
   const W = M.size ? M.size[0] : BASE_W, H = M.size ? M.size[1] : BASE_H, cx = W / 2, cy = H / 2 + 5;
   const pal = [ACC, [1, 1, 1], col, Draw.lightened(col, 0.4)];
   const R = (a, b) => a + Math.random() * (b - a);
@@ -103,7 +106,7 @@ export function stepParticles(M, f) {
     if (q.age >= q.life) { P.splice(i, 1); continue; }
     q.x += q.vx; q.y += q.vy; q.vx *= 0.975; q.vy = q.vy * 0.985 + q.grav; q.rot += q.spin;
   }
-  if (f && f.st === 1) {                                     // sparks out of the banner edges while the word is on screen
+  if (f && f.st === 1 && gfx().effects) {                   // sparks out of the banner edges while the word is on screen
     const age = f.gp - f.gtm;
     if (age > 8 && age < 70 && age % 2 === 0)
       for (const sgn of [-1, 1]) P.push({ x: M.size[0] / 2 + sgn * (60 + Math.random() * 200), y: M.size[1] / 2 + 5, vx: sgn * (1 + Math.random() * 4), vy: -7 + Math.random() * 5,
@@ -149,7 +152,8 @@ export function drawMatch(M, ts) {
   const intro = f.in || 0;
   const zoomMul = intro > 0 ? (() => { const q = 1 - intro / INTRO; return INTRO_FROM + (1 - INTRO_FROM) * (1 - Math.pow(1 - q, 3)); })() : 1;
   const P = m.pitch, fit = Math.min(W / (2 * P.out_x + 16), H / (2 * P.out_y + 8));
-  const zoom = (M.zoom === "fit" ? fit : M.zoom > 0 ? M.zoom : CAM_ZOOM) * zoomMul;
+  const zs = M.viewer ? M.zoom : CAMERAS[gfx().camera] ?? CAM_ZOOM;      // the Lab sets its own; a match follows the Camera option
+  const zoom = (zs === "fit" ? fit : zs > 0 ? zs : CAM_ZOOM) * zoomMul;
   const ball = [L(a.b[0], b.b[0]), L(a.b[1], b.b[1])];
   if (!M.cam || intro > 0) M.cam = ball.slice();
   else if (!M.paused) { const s = 1 - Math.pow(1 - CAM_SMOOTH, dt * 60); M.cam[0] += (ball[0] - M.cam[0]) * s; M.cam[1] += (ball[1] - M.cam[1]) * s; }
@@ -172,8 +176,23 @@ export function drawPitch(ctx, m) {
   const P = m.pitch, hw = P.half_w, hh = P.half_h, C = Draw.css;
   ctx.fillStyle = C(Draw.darkened(P.cOuter, 0.25)); ctx.fillRect(-2000, -1200, 4000, 2400);
   ctx.fillStyle = C(P.cOuter); ctx.fillRect(-P.out_x, -P.out_y, 2 * P.out_x, 2 * P.out_y);
-  const n = Math.max(P.stripes, 1), sw = (2 * hw) / n;
-  for (let i = 0; i < n; i++) { ctx.fillStyle = C(P.stripes > 0 && i % 2 === 0 ? Draw.darkened(P.cPitch, 0.07) : P.cPitch); ctx.fillRect(-hw + i * sw, -hh, sw + 0.4, 2 * hh); }
+  ctx.fillStyle = C(P.cPitch); ctx.fillRect(-hw, -hh, 2 * hw, 2 * hh);
+  const look = m.look || { tone: "standard", mow: "vertical" }, tone = TONES[look.tone] || TONES.standard;
+  if (P.stripes > 0) {                                        // the mowing pattern (web/game/looks.js MOWS)
+    ctx.fillStyle = C(Draw.darkened(P.cPitch, 0.07));
+    const cols = look.mow === "wide" ? Math.max(2, Math.round(P.stripes / 2)) : P.stripes, cw = (2 * hw) / cols;
+    const rows = Math.max(4, Math.round((P.stripes * hh) / hw)), rh = (2 * hh) / rows;
+    if (look.mow === "horizontal") { for (let j = 0; j < rows; j += 2) ctx.fillRect(-hw, -hh + j * rh, 2 * hw, rh + 0.4); }
+    else if (look.mow === "checker") { for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if ((i + j) % 2 === 0) ctx.fillRect(-hw + i * cw, -hh + j * rh, cw + 0.4, rh + 0.4); }
+    else for (let i = 0; i < cols; i += 2) ctx.fillRect(-hw + i * cw, -hh, cw + 0.4, 2 * hh);
+  }
+  if (tone.patches) {                                         // worn grass: lighter, greyer patches in both goalmouths and the middle
+    const worn = Draw.lightened(sat0(P.cPitch), 0.18);
+    for (const [x, rad] of [[-hw + P.goal_half * 0.6, P.goal_half * 1.3], [hw - P.goal_half * 0.6, P.goal_half * 1.3], [0, P.center_r * 0.75]]) {
+      const g = ctx.createRadialGradient(x, 0, 0, x, 0, rad); g.addColorStop(0, C(worn, 0.55)); g.addColorStop(1, C(worn, 0));
+      ctx.fillStyle = g; ctx.fillRect(x - rad, -rad, 2 * rad, 2 * rad);
+    }
+  }
   for (let t = 0; t < 2; t++) {                              // goal floor and goal line; the net goes on top later (drawNets)
     const sx = t === 0 ? -1 : 1, col = m.goalCols[t], x0 = sx * hw, x1 = sx * (hw + P.net_depth), gh = P.goal_half;
     ctx.fillStyle = C(Draw.darkened(P.cPitch, 0.2)); ctx.fillRect(Math.min(x0, x1), -gh, P.net_depth, 2 * gh);
@@ -194,7 +213,15 @@ export function drawPitch(ctx, m) {
     ctx.strokeRect(-hw, -P.box_half, P.box_depth, 2 * P.box_half); ctx.strokeRect(hw - P.box_depth, -P.box_half, P.box_depth, 2 * P.box_half);
     for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * (hw - P.box_depth * 0.7), 0, 3.5, 0, 2 * Math.PI); ctx.fill(); }   // penalty spots
   }
+  if (tone.vignette) {                                        // evening: the edges of the ground a little darker
+    const R = Math.hypot(P.out_x, P.out_y), g = ctx.createRadialGradient(0, 0, hh * 0.55, 0, 0, R);
+    g.addColorStop(0, "rgba(8,12,30,0)"); g.addColorStop(1, "rgba(8,12,30,0.32)");
+    ctx.fillStyle = g; ctx.fillRect(-P.out_x, -P.out_y, 2 * P.out_x, 2 * P.out_y);
+  }
 }
+const sat0 = (c) => { const l = Draw.luminance(c); return c.map((x) => l + (x - l) * 0.6); };
+// a soft ground shadow under a disc (the ball, players, posts: the Shadows option)
+export function shadow(ctx, x, y, r, dx = 3, dy = 4, a = 0.22) { ctx.beginPath(); ctx.ellipse(x + dx, y + dy, r, r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fill(); }
 export function drawNets(ctx, m) {                                   // nets in the colour of the team defending them, over the ball and players
   const P = m.pitch, hw = P.half_w, C = Draw.css;
   for (let t = 0; t < 2; t++) {
@@ -210,7 +237,7 @@ export function drawNets(ctx, m) {                                   // nets in 
   }
   for (const [x, y, r] of P.statics) {                        // posts (a dark tube ringed in the goal's colour) and obstacles (grey)
     const post = Math.abs(Math.abs(x) - hw) < 1 && Math.abs(Math.abs(y) - P.goal_half) < 1;
-    ctx.beginPath(); ctx.ellipse(x + 2, y + 3, r, r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fill();
+    if (gfx().shadows) shadow(ctx, x, y, r, 2, 3, 0.3);
     ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = post ? "#1b1f26" : "#8b939e"; ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = "#000"; ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y, r - 3, 0, 2 * Math.PI); ctx.lineWidth = 3;
@@ -231,18 +258,16 @@ function pointer(ctx, x, y, r, col) {
   Draw.path(ctx, [[x - 7, t - 9 + bob], [x + 7, t - 9 + bob], [x, t + bob]]);
   ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
 }
-// the ball: white with dark patches that turn with the distance it rolls (M.roll), so it spins while it moves and rests when it stops
-const PATCH = [0, 1, 2, 3, 4].map((k) => -Math.PI / 2 + (k * 2 * Math.PI) / 5);
-function drawBall(ctx, M, x, y, r) {
-  const prev = M.ballAt;
+// the ball in this match's design (web/game/looks.js BALLS); with "Ball rotation" on, its marks turn with the distance it rolls
+// (M.roll), so it spins while it moves and rests when it stops; with "Shadows" on, it casts one
+export function drawBall(ctx, M, x, y, r, design) {
+  const g = gfx(), prev = M.ballAt, B = BALLS[design] || BALLS.classic;
   if (prev) { const d = Math.hypot(x - prev[0], y - prev[1]); if (d < 4 * r) M.roll = (M.roll || 0) + d; }
   M.ballAt = [x, y];
-  const ang = (M.roll || 0) / r;
-  ctx.beginPath(); ctx.ellipse(x + 2.5, y + 3.5, r, r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
-  ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = "#23272e";
-  Draw.path(ctx, PATCH.map((a) => [Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36])); ctx.fill();
-  for (const a of PATCH) { ctx.beginPath(); ctx.arc(Math.cos(a + Math.PI / 5) * r * 1.02, Math.sin(a + Math.PI / 5) * r * 1.02, r * 0.3, 0, 2 * Math.PI); ctx.fill(); }
+  if (g.shadows) shadow(ctx, x, y, r, 2.5, 3.5, 0.3);
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = B.base; ctx.fill(); ctx.clip();
+  ctx.translate(x, y); if (g.ballSpin) ctx.rotate((M.roll || 0) / r);
+  B.draw(ctx, r);
   ctx.restore();
   ctx.beginPath(); ctx.arc(x, y, r - 0.75, 0, 2 * Math.PI); ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke();
 }
@@ -250,11 +275,9 @@ function drawBall(ctx, M, x, y, r) {
 const multi = (m) => (m.humans || []).length > 1;
 export function drawPlayers(ctx, M, m, a, b, L, f) {
   M.mes = [];
-  const many = multi(m), hu = f.hu || [], ptr = [];
-  m.players.forEach((pl, i) => {                              // ground shadows first, so none falls on a neighbour's disc
-    if (2 * i + 1 >= b.p.length) return;
-    const x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]);
-    ctx.beginPath(); ctx.ellipse(x + 3, y + 4, pl.r, pl.r * 0.85, 0, 0, 2 * Math.PI); ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.fill();
+  const many = multi(m), hu = f.hu || [], ptr = [], g = gfx();
+  if (g.shadows) m.players.forEach((pl, i) => {               // ground shadows first, so none falls on a neighbour's disc
+    if (2 * i + 1 < b.p.length) shadow(ctx, L(a.p[2 * i], b.p[2 * i]), L(a.p[2 * i + 1], b.p[2 * i + 1]), pl.r);
   });
   m.players.forEach((pl, i) => {
     if (2 * i + 1 >= b.p.length) return;
@@ -278,7 +301,7 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
     text(ctx, String(pl.number), x - r, y + 5.5, "c", 2 * r, 14, "#fff", 5);
     if (!M.hideNames && pl.name) text(ctx, surname(pl.name), x - 45, y + r + 11, "c", 90, 9.5, "rgba(255,255,255,0.92)", 3);   // who wears the number (L)
   });
-  if (f.st === 1 && f.gs >= 0 && m.byUid[f.gs]) {             // celebration: pulsing rings and confetti around the scorer
+  if (f.st === 1 && f.gs >= 0 && m.byUid[f.gs] && g.effects) {   // celebration: pulsing rings and confetti around the scorer
     const sc = m.byUid[f.gs], i = sc.i, x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]);
     const age = f.gp - f.gtm, col = Draw.lightened(m.kits[sc.team][0], 0.35);
     for (let k = 0; k < 2; k++) {
@@ -292,7 +315,7 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
       ctx.fillStyle = Draw.css(pal[j % 3], Math.max(0, Math.min(1, 1 - age / 110))); ctx.fill();
     }
   }
-  drawBall(ctx, M, L(a.b[0], b.b[0]), L(a.b[1], b.b[1]), m.ball_r);
+  drawBall(ctx, M, L(a.b[0], b.b[0]), L(a.b[1], b.b[1]), m.ball_r, m.look?.ball);
   if (f.st !== 2) for (const [x, y, r, col] of ptr) pointer(ctx, x, y, r, col);
 }
 // you cannot be seen (off screen, on its very edge, or under the scorebug): an arrow on the window edge pointing at you, with your number
