@@ -417,8 +417,7 @@ class Match:
                     batches.setdefault(id(key), (key, []))[1].append(p)
                 else:
                     self._apply(p, b.decide(v, v.bodies[p.uid]))
-        for key, group in batches.values():
-            group.sort(key=lambda p: p.team)
+        for key, group in batches.values():                 # already in team order (team 0's seats first)
             acts = key.decide_batch(views, [(p.brain, views[p.team].bodies[p.uid]) for p in group])
             for p, a in zip(group, acts):
                 self._apply(p, a)
@@ -791,7 +790,6 @@ class Match:
         self.scores[team] += 1
         self.goal_team = team
         self.state = GOAL
-        self.goal_timer = GOAL_PAUSE
         scorer = self.last_touch
         tick = self.tick
         if scorer is not None and scorer.team != team:

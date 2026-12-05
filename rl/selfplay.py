@@ -30,8 +30,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from rl.client import VecEnv
-from rl.env import TRUNC_CAP, TRUNC_WHISTLE
-from rl.agent import Agent, OUT, OUT_DRAW, OUT_GOAL, OUT_WIN, dists, load_padded, team_pools
+from rl.env import OBS_LEGACY, OBS_TEAM, OUT_DRAW, OUT_GOAL, OUT_WIN, TRUNC_CAP, TRUNC_WHISTLE
+from rl.agent import Agent, OUT, dists, load_padded, team_pools
 from soccer.ai.nets.obs import SLOTS_NAME
 from rl.selfplay_args import OBS_DIMS, parser
 
@@ -69,7 +69,7 @@ class TrainerQos:
 CKPT = os.path.join(OUT, "ckpt")
 
 
-N_TEAM, N_LEGACY = 46, 54                       # env obs "both" = the team observation followed by the legacy one
+N_TEAM, N_LEGACY = OBS_TEAM, OBS_LEGACY             # env obs "both" = the team observation followed by the legacy one
 
 
 def load_net(path):
@@ -375,8 +375,8 @@ def main():
     cfg_rule["obs"] = env_obs
     if cfg_self is not None:
         cfg_self["obs"] = env_obs
-    er = VecEnv(workers=args.workers_rule, envs_per_worker=args.envs_per_worker, base_port=args.base_port, log_path="logs/rl_workers_rule.log")
-    es = VecEnv(workers=args.workers_self, envs_per_worker=args.envs_per_worker, base_port=args.base_port + 100,
+    er = VecEnv(workers=args.workers_rule, envs_per_worker=args.envs_per_worker, log_path="logs/rl_workers_rule.log")
+    es = VecEnv(workers=args.workers_self, envs_per_worker=args.envs_per_worker,
                 log_path="logs/rl_workers_self.log") if cfg_self is not None and args.workers_self > 0 else None
     try:
         seed0 = args.seed + 7919 * args.start_update                # a resume plays new matches, not the first ones again

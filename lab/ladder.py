@@ -279,7 +279,6 @@ def main():
     p.add_argument("--update", type=int, required=True)
     p.add_argument("--ci", type=float, default=EST_CI, help="stop once the 95%% interval is within ± this (Elo)")
     p.add_argument("--max-matches", type=int, default=EST_MAX)
-    p.add_argument("--pairs", type=int, default=0, help="ignored (callers from before the pickup estimate)")
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--out", default=ESTIMATES)

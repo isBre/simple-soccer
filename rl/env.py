@@ -19,7 +19,7 @@ Config (configure()):
                deepest spot; the line-based terms (w_keeper, w_far, w_goalside, compactness) follow whoever is on the GK spot now"""
 import math
 
-from soccer.ai.nets.obs import features_many, features_slots
+from soccer.ai.nets.obs import LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, features_many, features_slots
 from soccer.core.act import Act
 from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
@@ -33,10 +33,10 @@ TRUNC_NONE, TRUNC_WHISTLE, TRUNC_CAP = 0, 1, 2   # how an episode ended (RLEnv.t
                                                 # not an end (rl/selfplay.py --bootstrap_end)
 REPEAT = 2                 # sim ticks per decision (same as the match's AI_PERIOD)
 OUT_NONE, OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS = range(8)
-OBS_LEGACY = 54            # ego observation with the slot one-hot (the first RL teams)
-OBS_TEAM = 46              # role-free team observation (features_team)
-OBS_RANK = 56              # team observation + 10 role-free ranks (features_rank)
-OBS_SLOTS = 76             # every team size, with the teammates' calls (features_slots); its nets also call (3 numbers per action)
+OBS_LEGACY = LEGACY_OBS    # ego observation with the slot one-hot (the first RL teams)
+OBS_TEAM = TEAM_OBS        # role-free team observation (features_team)
+OBS_RANK = RANK_OBS        # team observation + 10 role-free ranks (features_rank)
+OBS_SLOTS = SLOTS_OBS      # every team size, with the teammates' calls (features_slots); its nets also call (3 numbers per action)
 
 DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none", own_team="owls", max_steps=750, spread=1.0,
                 ball_speed=0.0, match_mode=False, duration=90.0, selfplay=0.0, shaping=1.0, opp_external=False,

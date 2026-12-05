@@ -581,7 +581,7 @@ def behaviour_report(results, summary=None):
         a = agg[t]
         n_dec = a["n"] / 5.0               # team-decisions
         out.append("%s: players within 250px of ball %.2f | nearest-teammate dist %.0f px | pairs closer than 110px %.2f | passes/match %.1f (%.0f%% ok) | shots/match %.1f | key passes/match %.2f | xA/match %.2f" % (
-            ["RL Team", "rule-based"][t], a["near250"] / (a["n"] / 5.0) * 5.0 / 5.0 * 5.0 / 5.0, a["nn_dist"] / n_dec, a["close_pairs"] / n_dec,
+            ["RL Team", "rule-based"][t], a["near250"] / n_dec, a["nn_dist"] / n_dec, a["close_pairs"] / n_dec,
             a["passes"] / len(results), 100.0 * a["passes_ok"] / max(1.0, a["passes"]), a["shots"] / len(results), a["key_passes"] / len(results),
             a["xa"] / len(results)))
         if summary is not None:

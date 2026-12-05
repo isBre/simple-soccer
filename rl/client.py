@@ -1,5 +1,5 @@
 """A vector of RL environments (rl/env.py, on the Python match core) spread over several worker processes.
-Interface: configure / step / terms / set_opponent / close."""
+Interface: configure / step / terms / close."""
 import multiprocessing as mp
 import os
 import sys
@@ -17,7 +17,7 @@ def _worker(conn, log_path):
         os.environ.setdefault(v, "1")
     try:
         from rl.env import RLEnv
-        envs, opp_net = [], None
+        envs = []
         while True:
             cmd, payload = conn.recv()
             if cmd == "C":
@@ -26,7 +26,6 @@ def _worker(conn, log_path):
                 for i in range(n_envs):
                     e = RLEnv()
                     e.configure(dict(payload, seed=seed0 * 1000003 + i * 7919))
-                    e.opp_net = opp_net
                     e.reset()
                     envs.append(e)
                 conn.send({"envs": n_envs, "agents": envs[0].n_agents(), "obs_dim": envs[0].obs_dim(), "act_width": envs[0].act_width()})
@@ -52,11 +51,6 @@ def _worker(conn, log_path):
                     steps += e.term_steps
                     e.term_sums, e.term_steps = {}, 0
                 conn.send({"terms": sums, "steps": steps})
-            elif cmd == "W":
-                opp_net = {"dict": payload} if payload and "W" in payload else None
-                for e in envs:
-                    e.opp_net = opp_net                # takes effect from the next episode
-                conn.send({"ok": True})
             elif cmd == "Q":
                 return
     except (EOFError, KeyboardInterrupt):
@@ -95,7 +89,7 @@ class Worker:
 class VecEnv:
     """workers x envs_per_worker environments. Arrays are shaped [E_total, A, ...]."""
 
-    def __init__(self, workers=14, envs_per_worker=8, base_port=7100, log_path="logs/rl_workers.log"):
+    def __init__(self, workers=14, envs_per_worker=8, log_path="logs/rl_workers.log"):
         os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
         self.log_path = os.path.join(ROOT, log_path)
         self.workers = [Worker(self.log_path) for _ in range(workers)]
@@ -110,13 +104,6 @@ class VecEnv:
             info = w.recv()
         self.A, self.D, self.W = info["agents"], info["obs_dim"], info.get("act_width", 2)
         return info
-
-    def set_opponent(self, mlp_dict):
-        """The self-play opponent (a game-model dict, or None to clear): used from the next episode on."""
-        for w in self.workers:
-            w.send("W", mlp_dict or None)
-        for w in self.workers:
-            w.recv()
 
     def terms(self):
         """Reward terms accumulated since the last call (what the reward is made of): ({term: summed per-agent mean}, env steps)."""

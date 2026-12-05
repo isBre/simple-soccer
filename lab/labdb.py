@@ -295,15 +295,14 @@ def _sync_checkpoints(conn, w):
             if run is None:
                 continue
             f = os.path.join(w["ckpt"], b)
-            if True:
-                try:
-                    st = os.stat(f)
-                except OSError:
-                    continue
-                present.add(f)
-                conn.execute('INSERT INTO checkpoints (path, run, tag, "update", ext, bytes, mtime, kept) VALUES (?, ?, ?, ?, ?, ?, ?, 1) '
-                             'ON CONFLICT(path) DO UPDATE SET bytes = excluded.bytes, mtime = excluded.mtime, kept = 1, pruned_at = NULL',
-                             (f, run, tag, upd, ext, st.st_size, st.st_mtime))
+            try:
+                st = os.stat(f)
+            except OSError:
+                continue
+            present.add(f)
+            conn.execute('INSERT INTO checkpoints (path, run, tag, "update", ext, bytes, mtime, kept) VALUES (?, ?, ?, ?, ?, ?, ?, 1) '
+                         'ON CONFLICT(path) DO UPDATE SET bytes = excluded.bytes, mtime = excluded.mtime, kept = 1, pruned_at = NULL',
+                         (f, run, tag, upd, ext, st.st_size, st.st_mtime))
         gone = [r["path"] for r in conn.execute("SELECT path FROM checkpoints WHERE kept = 1") if r["path"] not in present]
         conn.executemany("UPDATE checkpoints SET kept = 0 WHERE path = ?", [(p,) for p in gone])
         conn.execute("COMMIT")

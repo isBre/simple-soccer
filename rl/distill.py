@@ -31,7 +31,7 @@ def new_env(args):
     cfg = {"pitch": "arena", "size": 5, "own_team": "owls", "n_active": 5, "with_keeper": True, "match_mode": True, "duration": 90.0,
            "max_steps": 3200, "opp": ",".join(P["weak"] + P["average"] + P["strong"] + P["elite"]), "random_start": 0.6,
            "obs": "both" if args.obs == "team" else "both_rank"}
-    env = VecEnv(workers=args.workers, envs_per_worker=args.envs_per_worker, base_port=7800, log_path="logs/rl_workers_distill.log")
+    env = VecEnv(workers=args.workers, envs_per_worker=args.envs_per_worker, log_path="logs/rl_workers_distill.log")
     env.configure(cfg, seed=args.seed)
     return env
 
