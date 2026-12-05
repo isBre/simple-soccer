@@ -100,7 +100,8 @@ It is on the scale of player Elo: the run's final number is its player's Elo aft
   and its players). A changed file makes the old results it took part in stop counting: that player's pickups (every side it was
   in) and the matches of every team it plays in. They stay in the database, marked stale on the Ranking page.
 - **The game changes:** `elo.ENGINE` is bumped together with a re-recording of the golden tests (`tests/golden/`) for an
-  intended change of behaviour; results of another engine stop counting.
+  intended change of behaviour; results of another engine stop counting. Engine 3 (2026-12-05, docs/experiment_log.md): after
+  the bump every rating starts again from the matches of the new engine, so `python3 -m elo init` (a few hours) refills them.
 - **The rating model changed on 2026-11-29** (`elo.RATING` 2): matches of a player as five copies of itself no longer count (they
   stay in the database); the older team-vs-team matches still count for the teams.
 - **Starting over** is a decision of the user: `python3 -m elo archive --yes` (or `python3 lab/lab.py ladder archive --yes`)

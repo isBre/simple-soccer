@@ -121,7 +121,9 @@ nice -n 15 python3 rl/selfplay.py --start out_5v5/ckpt/jit3_u50.pt --baseline ou
 
 `selfplay.py --eval_every 100` (default; a multiple of `--ckpt_every`, 0 = never) runs a **complete evaluation of every Nth checkpoint** and **pauses training meanwhile**
 (the env workers just wait), so the evaluation gets the whole CPU; the dashboard shows that an evaluation is running. Run in the background at the lowest priority
-next to training it was starved: the same evaluation took hours instead of about half an hour. It writes `logs/sp_eval/<tag>_u<N>.txt` (only once it is complete; last line `DONE <seconds>`):
+next to training it was starved: the same evaluation took hours instead of about half an hour. (The shorter **estimated Elo** every
+`--fast_every` updates is different: since 2026-12-05 it plays next to the training, one at a time, and the trainer waits for the
+last one before it ends; `logs/<tag>_eval_running.json` then says `"parallel": true`.) It writes `logs/sp_eval/<tag>_u<N>.txt` (only once it is complete; last line `DONE <seconds>`):
 1. **League**: all 16 rule-based teams, both sides (`evaluate.py league_eval`): pts/match and goals per team, per tier, trained-against vs held-out teams. `--eval_games` (default 1 = 32 matches), `--eval_duration` (default 90 s per match; the shipped league numbers used 180 s).
 2. **Behaviour** (`evaluate.py behaviour_stats`): direction changes/s (the anti-twitch metric), kick presses, spacing, keeper distance, passes and pass accuracy, key passes, shots, next to the same numbers for the rule bots.
 3. **Head to head** (`evaluate.py h2h_eval`) against RL Team 4 and RL Team 5 (the previous shipped nets), both sides, `--eval_h2h_games` games per side (default 8: the rule-bot league saturates at about 3.0 points, so these two are what tells checkpoints apart; 6 matches gave a standard error of about 0.5).

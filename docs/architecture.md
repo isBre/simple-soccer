@@ -61,12 +61,13 @@ the page (positions, score, clock, goal and kickoff state, goal events, the call
 At every kickoff the match is held for 130 ticks while the camera zooms in. After the final whistle the server sends the result,
 which the report shows. Tournament rounds are simulated in one request (`/api/game/tournament`, all cores).
 
-- **Local multiplayer**: `soccer/core/match.py` `Human` (one per person: side, mode, slot, controlled player, keys) and
+- **Local multiplayer**: `soccer/game/humans.py` `Human` (one per person: side, mode, slot, controlled player, keys) and
   `check_humans` (the rules: two or more people on a side play one player each, never the same one); the setup's `"humans"` list
   (`web/backend/api.py`), `"h"` on the inputs (`web/backend/session.py`), `web/game/seats.js` (the device chips on the quick match), `web/game/pad.js` /
   `match.js` (one input per device). Tournaments, Become a Legend and the Puzzle are one person.
-- **Team control** (`MatchConfig.ControlMode.TEAM`): Q switches to the teammate nearest the ball, again within 1 s to the next
-  nearest; `auto_switch` does it automatically (`soccer/game/humans.py` `People.set_controlled` / `switch_controlled`).
+- **Team control** (`MatchConfig.control` = `soccer/game/humans.py` `TEAM`): Q switches to the teammate nearest the ball, again within 1 s to the next
+  nearest; `auto_switch` does it automatically (`soccer/game/humans.py` `People.set_controlled` / `switch_controlled`; every change
+  of player goes through `Match.switch`: a kick held through it needs a fresh press, the kickoff taker is handed over).
 - **Recording your play** (`soccer/game/recorder.py`): with `"record": true` in the setup, every 2 ticks while you control a player
   in play, one row: the 46-number observation of your player (the nets' input), the raw positions and speeds of everyone and the
   ball, your direction as one of the nets' 9 moves (in your player's own frame) and your kick; from version 3 also every touch of
@@ -85,7 +86,8 @@ which the report shows. Tournament rounds are simulated in one request (`/api/ga
 - At kickoff the kicking team may use the whole centre circle, including the part in the opponents' half, so the ball can be
   played backwards. The other team stays out of the circle and in its own half. The taker, direction and short delay are random
   (seeded by the match seed).
-- A knockout draw goes to golden-goal overtime (no time limit, no penalties).
+- A knockout draw goes to golden-goal overtime (no penalties). A simulated match (`Match.run_to_end`, tournament rounds) still
+  level after 30 minutes of overtime is decided by lot (result `"by_lot": true`), never left a draw.
 - Goal frames are drawn in the kit colour that contrasts most with the pitch (brightened if still too close, with a dark
   outline), so a green team on a green pitch stays readable.
 - Not modelled, by design: fatigue, fouls, offside, substitutions.
@@ -128,7 +130,7 @@ through every team size with calls ([rl/README.md](../rl/README.md), "Every team
 ## Tests
 
 ```bash
-python3 tests/run_all.py            # everything, about 40 s, with the venv active
+python3 tests/run_all.py            # everything, a few minutes, with the venv active; it tests this checkout's code (also in a worktree)
 sh .githooks/install.sh             # once per computer: runs the tests before every push that changes code
 ```
 
