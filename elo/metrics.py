@@ -9,14 +9,17 @@ the ratings; the sides are random, so a profile averages over many teammates and
   profile(size, eid)    one player's profile with its percentile among the size's players
   backfill(size, per_player)   python3 -m elo metrics: replays until every player has per_player traced matches
 
-A profile: {"id", "name", "matches", "minutes", "m": {key: {"v": per 90 s, "ci": 95% half-width}}, "pct": {key: 0..100}}.
-Rates are sums over the matches divided by the play time (ratio estimator, interval over matches); ratios (pass completion ...)
-are the sums' ratio."""
+A profile: {"id", "name", "matches", "minutes", "m": {key: {"v": per 90 s, "ci": 95% half-width}}, "pct": {key: 0..100},
+"style": {"tags", "like", "text", "enough"}}. Rates are sums over the matches divided by the play time (ratio estimator, interval
+over matches); ratios (pass completion, where it stands, what it calls ...) are the sums' ratio. The style (soccer/metrics/style.py:
+tags with their evidence, the players it plays like, a generated sentence) comes from the same profiles, for every kind of player
+alike."""
 import math
 import os
 import threading
 import time
 
+from soccer.metrics.style import RATIOS          # derived: key -> (numerator, denominator parts, scale): one source with style.py
 from . import ENGINE, SIZES, db, roster
 
 PER90 = 90.0 * 60.0               # ticks in 90 s
@@ -41,10 +44,13 @@ METRICS = [
     ("saves", "Saves", "Keeping", "higher", 2), ("goals_prevented", "Goals prevented", "Keeping", "higher", 2),
     ("touches", "Touches", "Work", "", 0), ("distance", "Distance (px)", "Work", "", 0), ("loose_kicks", "Loose kicks", "Work", "lower", 1),
     ("own_goals", "Own goals", "Work", "lower", 2),
+    ("depth", "Depth (−1 own goal … +1 theirs)", "Position", "", 2), ("width", "Width (0 middle … 1 touchline)", "Position", "", 2),
+    ("ball_dist_in", "To the ball, our ball (px)", "Position", "", 0), ("ball_dist_out", "To the ball, their ball (px)", "Position", "", 0),
+    ("deepest_pct", "Deepest of its side %", "Position", "", 0), ("highest_pct", "Most advanced of its side %", "Position", "", 0),
+    ("mate_dist", "To the nearest teammate (px)", "Position", "", 0),
+    ("calls", "Calls", "Talk", "", 1), ("call_ball_pct", "Calling ball %", "Talk", "", 0), ("call_open_pct", "Calling open %", "Talk", "", 0),
+    ("call_run_pct", "Calling run %", "Talk", "", 0), ("call_cover_pct", "Calling cover %", "Talk", "", 0),
 ]
-# derived: key -> (numerator, denominator parts, scale): numerator / sum(denominator) * scale
-RATIOS = {"on_target_pct": ("shots_on_target", ("shots",), 100.0), "pass_pct": ("passes_ok", ("passes_ok", "passes_failed"), 100.0),
-          "take_on_pct": ("take_ons_won", ("take_ons_won", "take_ons_failed"), 100.0), "pass_len": ("pass_px", ("passes_ok",), 1.0)}
 DIFFS = {"goals_minus_xg": ("goals", "xg")}
 
 _lock = threading.Lock()
@@ -81,8 +87,9 @@ def _rate(d, c):
 
 
 def _profile(e, d):
+    from soccer.metrics.analyze import COUNTS, SUMS
     m = {}
-    for c in db.metric_columns():
+    for c in COUNTS + SUMS:                                   # rates per 90 s (the POS sums only enter as RATIOS)
         v, ci = _rate(d, c)
         m[c] = {"v": round(v, 4), "ci": round(ci, 4)}
     for k, (num, den, scale) in RATIOS.items():
@@ -133,6 +140,9 @@ def profiles(size, conn=None, ros=None):
                     vals = ref[k]["values"]
                     below = sum(1 for x in vals if x < v) + 0.5 * sum(1 for x in vals if x == v)
                     p["pct"][k] = round(100.0 * below / len(vals))
+        from soccer.metrics import style
+        for eid, st in style.annotate(players, MIN_MATCHES).items():
+            players[eid]["style"] = st
         out = {"size": size, "version": version, "min_matches": MIN_MATCHES, "players": players, "ref": ref,
                "metrics": [{"key": k, "label": lb, "group": g, "better": b, "dec": dec} for k, lb, g, b, dec in METRICS]}
         with _lock:
@@ -169,7 +179,13 @@ def card(size, eid, conn=None, ros=None, values=False):
             row["values"] = ref.get("values", [])
         rows.append(row)
     return {"id": p["id"], "name": p["name"], "kind": p["kind"], "size": size, "version": p["version"], "matches": p["matches"],
-            "minutes": p["minutes"], "shown": p["matches"] >= p["min_matches"], "min_matches": p["min_matches"], "metrics": rows}
+            "minutes": p["minutes"], "shown": p["matches"] >= p["min_matches"], "min_matches": p["min_matches"], "metrics": rows,
+            "style": p.get("style")}
+
+
+def styles(size, conn=None, ros=None):
+    """{player entry id: style} of every profiled player of a size (soccer/metrics/style.py; "enough" False below MIN_MATCHES)."""
+    return {eid: p.get("style") for eid, p in profiles(size, conn, ros)["players"].items()}
 
 
 def main_size(ros, eid):

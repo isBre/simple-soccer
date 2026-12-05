@@ -3,9 +3,11 @@ Godot scenes rl/league_eval.gd, rl/h2h_eval.gd and rl/behaviour_stats.gd, with t
 and the dashboard parse them); checked against them by tests/test_evaluate.py.
 
   python3 rl/evaluate.py league_eval --model res://out_5v5/x.json --games 4 [--duration 180] [--stride 2] [--greedy]
-      The net drives ALL 5 players (keeper included) against each of the 16 rule-based teams, on both sides. Also writes
-      rl/teams_info.json (id, strength, plays: the archetypes of its line-up, tier, held_out) for the trainer. Held-out teams (never trained against): sorted
-      by strength, indices 1, 5, 9, 13 (one per tier).
+      The net drives ALL 5 players (keeper included) against each of the 16 rule-based teams, on both sides. The league is a
+      fixed protocol, rl/teams_info.json (id, tier, held_out; the trainer's tier pools read it too): its order, its tiers and its 4
+      held-out teams (never trained against, one per tier) were set once, from the players' skill of that time, and are kept as
+      they are so every evaluation stays comparable. They are group labels of the protocol, not strengths: a team's strength
+      is its Elo (elo/, docs/ratings.md).
   python3 rl/evaluate.py h2h_eval --a MODEL --b MODEL --name "RL Team 4" [--games 2] [--duration 90]
       Head to head of two nets (game-model JSON files), both sides. Prints
       H2H <name>: W x D y L z | pts/m | GF/GA | N matches   (a = the net being evaluated, results from its side)
@@ -81,17 +83,20 @@ def _cfg(teams, side_nets, seed, duration, temperature=1.0):
 
 # ------------------------------------------------------------------ league
 
+TIERS = ("weak", "average", "strong", "elite")
+
+
 def league_teams():
-    """The rule-based teams sorted by strength, with tier and held-out flag (rl/teams_info.json)."""
-    db = database()
-    teams = [t for t in db.teams.values() if t.rl_eval]
-    teams.sort(key=lambda t: t.strength())
-    tiers = ["weak", "average", "strong", "elite"]
-    ids, info = [], {}
-    for i, t in enumerate(teams):
-        ids.append(t.id)
-        info[t.id] = {"id": t.id, "strength": snapped(t.strength(), 0.1), "plays": [p.algorithm for p in t.players if p.kind == "rules"], "tier": tiers[min(i // 4, 3)],
-                      "held_out": i % 4 == 1}
+    """The evaluation league (rl/teams_info.json, a fixed protocol): the team ids in its order and {id: {id, tier, held_out}}.
+    ValueError when it does not list exactly the teams of data/teams marked rl_eval."""
+    with open(os.path.join(ROOT, "rl", "teams_info.json")) as f:
+        rows = json.load(f)
+    ids = [str(r["id"]) for r in rows]
+    info = {str(r["id"]): {"id": str(r["id"]), "tier": str(r["tier"]), "held_out": bool(r["held_out"])} for r in rows}
+    want = {t.id for t in database().teams.values() if t.rl_eval}
+    if set(ids) != want or len(ids) != len(want) or any(i["tier"] not in TIERS for i in info.values()):
+        raise ValueError("rl/teams_info.json does not list the rl_eval teams of data/teams (missing %s, extra %s)"
+                         % (sorted(want - set(ids)), sorted(set(ids) - want)))
     return ids, info
 
 
@@ -113,12 +118,12 @@ def league_report(model_label, ids, info, matches, seconds, summary=None):
         else:
             t["l"] += 1
     out = ["LEAGUE model=%s  (%.0fs)" % (model_label, seconds),
-           "team".ljust(11) + "tier".ljust(9) + "str".ljust(6) + "held".ljust(5) + "W  D  L   pts/m   GF/GA"]
+           "team".ljust(11) + "tier".ljust(9) + "held".ljust(5) + "W  D  L   pts/m   GF/GA"]
     agg = {}
     for tid in ids:
         t, inf = tab[tid], info[tid]
         pts = 3.0 * t["w"] + t["d"]
-        out.append("%s%s%s%s%d  %d  %d   %.2f    %.2f/%.2f" % (tid.ljust(11), str(inf["tier"]).ljust(9), _gd_str(inf["strength"]).ljust(6),
+        out.append("%s%s%s%d  %d  %d   %.2f    %.2f/%.2f" % (tid.ljust(11), str(inf["tier"]).ljust(9),
                    ("yes" if inf["held_out"] else "").ljust(5), t["w"], t["d"], t["l"], pts / t["p"], t["gf"] / t["p"], t["ga"] / t["p"]))
         for key in ("all", inf["tier"], "held" if inf["held_out"] else "train"):
             g = agg.setdefault(key, [0.0, 0, 0.0, 0.0, 0.0, 0.0])
@@ -144,15 +149,8 @@ def league_report(model_label, ids, info, matches, seconds, summary=None):
     return lines, out
 
 
-def _gd_str(x):
-    """str() of a Godot float: 61.8 -> "61.8", 84.0 -> "84.0"."""
-    return gd_float(float(x))
-
-
 def league_eval(a):
     ids, info = league_teams()
-    with open(os.path.join(ROOT, "rl", "teams_info.json"), "w") as f:
-        f.write(_godot_json([info[i] for i in ids]))
     if a.stride > 1:
         ids = [i for k, i in enumerate(ids) if k % a.stride == 0]
     if not a.model:
@@ -222,11 +220,6 @@ def gd_json(v, indent=None, level=0):
         pad, pad1 = indent * level, indent * (level + 1)
         return "[\n" + ",\n".join(pad1 + x for x in items) + "\n" + pad + "]"
     raise TypeError(type(v))
-
-
-def _godot_json(v):
-    """Database.write_json's format (JSON.stringify with a two-space indent and sorted keys), so the file stays identical."""
-    return gd_json(v, "  ")
 
 
 # ------------------------------------------------------------------ head to head

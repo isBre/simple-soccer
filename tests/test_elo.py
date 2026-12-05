@@ -307,7 +307,8 @@ def test_play_metrics():
     ids = db.add_results(conn, [row, dict(row, ga=1), dict(row, ga=0), dict(row, ga=0)], table="pickups")
 
     def store(pid, r, goals, ticks, version=V):
-        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800}, {"id": "p2", "k": 1, "team": 1, "goals": 0, "saves": 1}]
+        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800, "pos_t": ticks, "depth_s": 0.5 * ticks},
+              {"id": "p2", "k": 1, "team": 1, "goals": 0, "saves": 1, "pos_t": ticks, "depth_s": -0.25 * ticks}]
         db.add_metrics(conn, pid, r, {"version": version, "play_ticks": ticks, "players": pl})
     store(ids[0], row, 1, 5400)
     store(ids[1], dict(row, ga=1), 1, 2700)
@@ -325,6 +326,10 @@ def test_play_metrics():
           "passes ± %.4f, goals ± %.4f" % (p1["m"]["passes_ok"]["ci"], ci))
     gf = conn.execute("SELECT SUM(gf), SUM(ga) FROM pmetrics WHERE player = 'p2' AND version = ?", (V,)).fetchone()
     check("metrics: a player's side's goals stored with it", tuple(gf) == (0, 2), str(tuple(gf)))
+    check("metrics: positions average over the play ticks (depth), not per 90 s", abs(p1["m"]["depth"]["v"] - 0.5) < 1e-6
+          and abs(p["players"]["player:p2"]["m"]["depth"]["v"] + 0.25) < 1e-6, "depth %.3f" % p1["m"]["depth"]["v"])
+    st = p["players"]["player:p1"].get("style") or {}
+    check("metrics: every profile has a style, none below the minimum of matches", not st.get("enough") and st.get("tags") == [], str(st))
     c = metrics.card(1, "player:p2", conn, FakeRoster(ents))
     check("metrics: a card lists every metric, unshown below the minimum of matches",
           c and not c["shown"] and len(c["metrics"]) == len(metrics.METRICS) and metrics.card(1, "player:nobody", conn, FakeRoster(ents)) is None, "")

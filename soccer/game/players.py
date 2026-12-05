@@ -1,13 +1,17 @@
 """Players (data/players): a player is a brain with a name. Every player on the pitch has the same body (speed, kick,
 size); what differs is how it decides. Two kinds:
 
-  rules   a rule-based player: an archetype with its own algorithm (`algorithm`, soccer/ai/rules: poacher, playmaker,
-          sweeper, ...), its own `settings` for that archetype and a `skill` 0-100
+  rules   a rule-based player: the recipe of its brain, an algorithm (`algorithm`, soccer/ai/rules: poacher, playmaker,
+          sweeper, ...) and its `settings` for that algorithm, among them `skill` (0-100)
   net     a trained neural net (`model`, a game-model JSON); it can only play the team sizes its observation fits
 
-`skill` only changes the AI's precision and reaction (soccer/ai/rules/skill.py: aim errors, positioning noise, perception delay,
-thinking time), never the physics. A net ignores it. Every player decides alone, in any team (soccer/game/teams.py): there are no
-positions, no keeper role and no tactics, and players talk only through their calls (docs/public_view.md).
+Every player is the same kind of agent to everything outside its brain: its strength is its Elo (elo/, docs/ratings.md) and its
+style is what its match statistics say (soccer/metrics/style.py), never a hand-written label. `settings.skill` is a hidden setting
+of a rule-based brain: its precision and reaction (soccer/ai/rules/skill.py: aim errors, positioning noise, perception delay,
+thinking time), never the physics, never shown and never used as strength. Files of the older form (a top-level `skill` and a
+hand-written `description`, before 2026-12-05: tools/migrate_players.py) are still read. Every player decides alone, in any team
+(soccer/game/teams.py): there are no positions, no keeper role and no tactics, and players talk only through their calls
+(docs/public_view.md).
 
 Where a player's file lives says what it is (the loader, soccer/game/data.py, refuses a file in the wrong folder):
 
@@ -23,7 +27,7 @@ import sys
 
 KINDS = ("rules", "net")
 LEAGUES = ("rules", "rl", "il")   # how a player was made: handmade rules, reinforcement learning, imitation learning (the user's play)
-DEFAULT_SKILL = 70
+DEFAULT_SKILL = 70             # a rule-based brain's precision when its settings do not say (the generic player, soccer/core/view.py)
 
 
 def player_dir(root, kind, algorithm=""):
@@ -47,10 +51,12 @@ class PlayerDef:
         if self.kind not in KINDS:
             raise ValueError("player %s: unknown kind %r (one of %s)" % (self.id, self.kind, ", ".join(KINDS)))
         self.algorithm = str(d.get("algorithm", "box_to_box"))  # rules: the archetype (soccer/ai/rules)
-        self.settings = dict(d.get("settings", {}))            # rules: the archetype's own numbers (its SETTINGS)
-        self.skill = int(d.get("skill", DEFAULT_SKILL))
+        settings = dict(d.get("settings", {}))
+        # rules: the brain's precision and reaction (hidden; the older files had it at the top level)
+        self.skill = int(settings.pop("skill", d.get("skill", DEFAULT_SKILL)))
+        self.settings = settings                        # rules: the algorithm's own numbers (its SETTINGS)
         self.model = str(d.get("model", ""))            # net: path from the project root
-        self.description = str(d.get("description", ""))
+        self.description = str(d.get("description", ""))   # nets: how it was made (a rule-based player has none: style.py says how it plays)
         self.origin = d.get("origin", {})                # how it was made (nets: run, recipe, start net, date, rating)
         self.hidden = bool(d.get("hidden", False))       # kept for old matches, not offered in the game
         self.league = str(d.get("league") or ("rl" if self.kind == "net" else "rules"))   # nets: "rl" unless set ("il": imitation)
@@ -98,6 +104,6 @@ class PlayerDef:
         return size in self.sizes()
 
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "kind": self.kind, "algorithm": self.algorithm, "settings": self.settings, "skill": self.skill,
+        return {"id": self.id, "name": self.name, "kind": self.kind, "algorithm": self.algorithm, "settings": {**self.settings, "skill": self.skill} if self.kind == "rules" else self.settings,
                 "model": self.model, "description": self.description, "origin": self.origin, "sizes": self.sizes(),
                 "hidden": self.hidden, "league": self.league}

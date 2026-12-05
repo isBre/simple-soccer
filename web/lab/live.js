@@ -121,7 +121,7 @@ async function loadOpponents() {
     const d = await getJSON("/api/live/opponents"), groups = {};
     if (d.mode && d.mode !== live.mode) { live.mode = d.mode; rerender(); return; }
     for (const o of d.opponents) (groups[o.group] = groups[o.group] || []).push(o);
-    sel.innerHTML = Object.entries(groups).map(([g, os]) => `<optgroup label="${esc(g)}">${os.map((o) => `<option value="${esc(o.id)}"${o.id === d.selected ? " selected" : ""}>${esc(o.label)}${o.tier ? " · " + esc(o.tier) : ""}</option>`).join("")}</optgroup>`).join("");
+    sel.innerHTML = Object.entries(groups).map(([g, os]) => `<optgroup label="${esc(g)}">${os.map((o) => `<option value="${esc(o.id)}"${o.id === d.selected ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</optgroup>`).join("");
   } catch (e) { sel.innerHTML = "<option>unavailable</option>"; }
 }
 document.addEventListener("change", (e) => {

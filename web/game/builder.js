@@ -2,7 +2,7 @@
 // colours, kit and crest. There is no tactic: every player plays its own style in any team. Saved on this machine only
 // (POST /api/game/team -> local/my_teams/, web/backend/api.py save_team); the teams of data/teams can be copied, never edited.
 import { $, G, KIND_SHORT, fillArt, api, catalog, esc, go, mount, prefs, savePrefs, shell, sizesText } from "./core.js";
-import { badge } from "./players.js";
+import { badge, tagText } from "./players.js";
 
 const SIZES = [1, 2, 3, 4, 5];
 const PALETTE = ["e74c3c", "e67e22", "f1c40f", "2ecc71", "1abc9c", "3498db", "9b59b6", "e84393", "00cec9", "d35400", "16a085", "2c3e50", "f5f0e8", "1d1d1f"];
@@ -74,7 +74,7 @@ export async function builder(teamId, copy) {
     $("#bd-slots", v).innerHTML = d.lineup.map((id, i) => {
       const p = G.playerById[id];
       return `<div class="bd-slot${i === slot ? " on" : ""}" data-i="${i}"><span class="k">${i + 1}</span>${p ? badge(p, 30) : '<span class="pl-badge empty" style="width:30px;height:30px"></span>'}
-        <span class="n">${p ? esc(p.name) + `<small>${esc(KIND_SHORT[p.kind])}${p.plays ? " · " + esc(p.plays) : ""} · ${esc(sizesText(p.sizes))}</small>` : '<em>empty: pick a player</em>'}</span>
+        <span class="n">${p ? esc(p.name) + `<small>${esc(KIND_SHORT[p.kind])}${p.tags?.length ? " · " + esc(tagText(p)) : ""} · ${esc(sizesText(p.sizes))}</small>` : '<em>empty: pick a player</em>'}</span>
         <button type="button" class="bd-mini" data-up="${i}" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" class="bd-mini" data-down="${i}" title="Move down" ${i === 4 ? "disabled" : ""}>↓</button>
         <button type="button" class="bd-mini" data-clear="${i}" title="Empty the slot" ${p ? "" : "disabled"}>×</button></div>`;
     }).join("");
@@ -91,9 +91,9 @@ export async function builder(teamId, copy) {
   function paintPool() {
     for (const b of v.querySelectorAll("#bd-kind button")) b.classList.toggle("on", b.dataset.k === filt.kind);
     const q = filt.q.trim().toLowerCase();
-    const list = G.cat.players.filter((p) => (!filt.kind || p.kind === filt.kind) && (!q || (p.name + " " + p.plays).toLowerCase().includes(q)));
-    $("#bd-pool", v).innerHTML = list.map((p) => `<button type="button" class="bd-pick${d.lineup[slot] === p.id ? " on" : ""}" data-p="${esc(p.id)}" title="${esc(p.description)}">${badge(p, 28)}
-      <span class="n">${esc(p.name)}<small>${esc(KIND_SHORT[p.kind])}${p.skill != null ? " " + p.skill : ""}${p.plays ? " · " + esc(p.plays) : ""}${p.sizes.length < 5 ? " · 5v5 only" : ""}</small></span>
+    const list = G.cat.players.filter((p) => (!filt.kind || p.kind === filt.kind) && (!q || (p.name + " " + tagText(p)).toLowerCase().includes(q)));
+    $("#bd-pool", v).innerHTML = list.map((p) => `<button type="button" class="bd-pick${d.lineup[slot] === p.id ? " on" : ""}" data-p="${esc(p.id)}" title="${esc(p.style || p.brain)}">${badge(p, 28)}
+      <span class="n">${esc(p.name)}<small>${esc(KIND_SHORT[p.kind])} · ${p.elo != null ? "Elo " + p.elo : "unrated"}${p.tags?.length ? " · " + esc(tagText(p)) : ""}${p.sizes.length < 5 ? " · 5v5 only" : ""}</small></span>
       <a class="bd-info" href="#/game/players/${encodeURIComponent(p.id)}" title="About ${esc(p.name)}" tabindex="-1">i</a></button>`).join("") || '<p class="gh-empty">No player matches.</p>';
     fillArt($("#bd-pool", v));
   }

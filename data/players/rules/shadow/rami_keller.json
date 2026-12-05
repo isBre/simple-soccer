@@ -5,10 +5,9 @@
  "algorithm": "shadow",
  "settings": {
   "tight": 0.85,
-  "read": 0.63
+  "read": 0.63,
+  "skill": 59
  },
- "skill": 59,
- "description": "Shadow: Sticks to the best attacker like a shadow.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype shadow"

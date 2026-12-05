@@ -13,6 +13,11 @@
   presser      near the ball more often than the box-to-box players
   box-to-box   calls both "open" and "run"
 
+and the style tags (soccer/metrics/style.py) on the real metrics of the same matches (each player's match a profile, traced and
+analyzed like a rated pickup; the tags never read the algorithm): poachers are Finishers more often than sweepers, sweepers Deep
+more often than poachers, wingers Wide more often than anyone, pressers Pressers more often than shadows and sweepers, dribblers
+Dribblers more often than sweepers and shadows; a sentence and three look-alikes for everyone.
+
   python3 tests/test_players.py"""
 import collections
 import random
@@ -21,6 +26,9 @@ import sys
 from soccer.game.data import database
 from soccer.core.public import ENDED, PLAYING
 from soccer.game import make_config, new_match
+from soccer.metrics import style
+from soccer.metrics.analyze import analyze
+from soccer.metrics.trace import Tracer
 
 N, SECONDS = 10, 60.0
 
@@ -31,12 +39,14 @@ def measure():
     rng = random.Random(12)
     acc = collections.defaultdict(collections.Counter)
     goals, ended = [], 0
-    for _ in range(N):
+    profiles = {}
+    for i in range(N):
         a, b = rng.sample(teams, 2)
         m = new_match(make_config(a, b, "arena", 5, SECONDS, rng.randrange(1, 1 << 30)))
+        tr = Tracer(m)                                          # only reads the match: the same play with or without it
         hw, hh = m.pitch.half_w, m.pitch.half_h
         while m.state != ENDED and m.tick < SECONDS * 60 * 4:
-            m.step()
+            tr.step()
             if m.tick % 10 or m.state != PLAYING or m.kickoff_active:
                 continue
             for t in (0, 1):
@@ -51,6 +61,10 @@ def measure():
                     c["near"] += abs(p.pos - m.ball.pos) < 60.0
                     c["i_" + p.intent] += 1
         ended += m.state == ENDED
+        met = analyze(tr.finish())
+        for row in met["players"]:
+            profiles["%s#%d" % (row["id"], i)] = {"name": row["name"], "matches": 1,
+                                                 "m": style.profile([{**row, "play_ticks": met["play_ticks"]}])}
         r = m.make_result()
         goals.append(sum(r["scores"]))
         for pl in r["players"]:
@@ -64,11 +78,21 @@ def measure():
         out[k] = {"x": c["x"] / n, "y": c["y"] / n, "deep": c["deep"] / n, "near": c["near"] / n,
                   **{i: c["i_" + i] / n for i in ("ball", "open", "run", "cover", "none")},
                   "shots": c["shots"] / g, "passes": c["passes_ok"] / g, "wins": (c["tackles"] + c["interceptions"]) / g}
-    return out, goals, ended
+    tags = collections.defaultdict(collections.Counter)
+    styles = style.annotate(profiles, 1)
+    for key, st in styles.items():
+        alg = db.players[key.split("#")[0]].algorithm
+        tags[alg]["n"] += 1
+        for t in st["tags"]:
+            tags[alg][t["id"]] += 1
+    share = {alg: {t[0]: c[t[0]] / c["n"] for t in style.TAGS} for alg, c in tags.items()}
+    told = all(st["text"] and len(st["like"]) == style.LIKE for st in styles.values())
+    return out, goals, ended, share, told
 
 
 def main():
-    a, goals, ended = measure()
+    a, goals, ended, tg, told = measure()
+    tag = lambda alg, t: tg[alg][t]                                           # noqa: E731
     others = lambda key, me: [v[key] for k, v in a.items() if k != me]      # noqa: E731
     checks = [
         ("matches", ended == N and 0.4 <= sum(goals) / N * 90.0 / SECONDS <= 6.0 and len(a) == 10,
@@ -84,6 +108,17 @@ def main():
          "%.1f balls won vs shadow %.1f, calls ball %.0f%%" % (a["ball_winner"]["wins"], a["shadow"]["wins"], 100 * a["ball_winner"]["ball"])),
         ("presser", a["presser"]["near"] > a["box_to_box"]["near"], "near the ball %.0f%% vs box-to-box %.0f%%" % (100 * a["presser"]["near"], 100 * a["box_to_box"]["near"])),
         ("box-to-box", a["box_to_box"]["open"] > 0.05 and a["box_to_box"]["run"] > 0.03, "calls open %.0f%%, run %.0f%%" % (100 * a["box_to_box"]["open"], 100 * a["box_to_box"]["run"])),
+        ("tag finisher", tag("poacher", "finisher") > tag("sweeper", "finisher"),
+         "poachers %.0f%%, sweepers %.0f%%" % (100 * tag("poacher", "finisher"), 100 * tag("sweeper", "finisher"))),
+        ("tag deep", tag("sweeper", "deep") > 0.6 and tag("sweeper", "deep") > tag("poacher", "deep"),
+         "sweepers %.0f%%, poachers %.0f%%" % (100 * tag("sweeper", "deep"), 100 * tag("poacher", "deep"))),
+        ("tag wide", tag("winger", "wide") > max(tg[k]["wide"] for k in tg if k != "winger"),
+         "wingers %.0f%% (next %.0f%%)" % (100 * tag("winger", "wide"), 100 * max(tg[k]["wide"] for k in tg if k != "winger"))),
+        ("tag presser", tag("presser", "presser") > max(tag("shadow", "presser"), tag("sweeper", "presser")),
+         "pressers %.0f%%, shadows %.0f%%, sweepers %.0f%%" % (100 * tag("presser", "presser"), 100 * tag("shadow", "presser"), 100 * tag("sweeper", "presser"))),
+        ("tag dribbler", tag("dribbler", "dribbler") > max(tag("sweeper", "dribbler"), tag("shadow", "dribbler")),
+         "dribblers %.0f%%, sweepers %.0f%%, shadows %.0f%%" % (100 * tag("dribbler", "dribbler"), 100 * tag("sweeper", "dribbler"), 100 * tag("shadow", "dribbler"))),
+        ("style text", told, "every player has a sentence and %d look-alikes" % style.LIKE),
     ]
     ok = True
     for name, good, detail in checks:

@@ -2,209 +2,81 @@
   {
     "held_out": false,
     "id": "scorpions",
-    "plays": [
-      "sweeper",
-      "shadow",
-      "playmaker",
-      "poacher",
-      "target_man"
-    ],
-    "strength": 55.0,
     "tier": "weak"
   },
   {
     "held_out": true,
     "id": "ember",
-    "plays": [
-      "target_man",
-      "sweeper",
-      "presser",
-      "winger",
-      "playmaker"
-    ],
-    "strength": 56.0,
     "tier": "weak"
   },
   {
     "held_out": false,
     "id": "cobalt",
-    "plays": [
-      "box_to_box",
-      "ball_winner",
-      "presser",
-      "target_man",
-      "playmaker"
-    ],
-    "strength": 57.6,
     "tier": "weak"
   },
   {
     "held_out": false,
     "id": "bulls",
-    "plays": [
-      "dribbler",
-      "sweeper",
-      "playmaker",
-      "poacher",
-      "ball_winner"
-    ],
-    "strength": 58.4,
     "tier": "weak"
   },
   {
     "held_out": false,
     "id": "rose",
-    "plays": [
-      "poacher",
-      "shadow",
-      "presser",
-      "winger",
-      "dribbler"
-    ],
-    "strength": 59.8,
     "tier": "average"
   },
   {
     "held_out": true,
     "id": "fern",
-    "plays": [
-      "winger",
-      "shadow",
-      "box_to_box",
-      "poacher",
-      "ball_winner"
-    ],
-    "strength": 66.0,
     "tier": "average"
   },
   {
     "held_out": false,
     "id": "lime",
-    "plays": [
-      "playmaker",
-      "ball_winner",
-      "box_to_box",
-      "poacher",
-      "dribbler"
-    ],
-    "strength": 70.2,
     "tier": "average"
   },
   {
     "held_out": false,
     "id": "harbor",
-    "plays": [
-      "poacher",
-      "sweeper",
-      "presser",
-      "dribbler",
-      "winger"
-    ],
-    "strength": 70.4,
     "tier": "average"
   },
   {
     "held_out": false,
     "id": "owls",
-    "plays": [
-      "box_to_box",
-      "sweeper",
-      "presser",
-      "target_man",
-      "playmaker"
-    ],
-    "strength": 70.6,
     "tier": "strong"
   },
   {
     "held_out": true,
     "id": "granite",
-    "plays": [
-      "sweeper",
-      "shadow",
-      "box_to_box",
-      "target_man",
-      "winger"
-    ],
-    "strength": 71.0,
     "tier": "strong"
   },
   {
     "held_out": false,
     "id": "dune",
-    "plays": [
-      "winger",
-      "shadow",
-      "box_to_box",
-      "poacher",
-      "dribbler"
-    ],
-    "strength": 71.4,
     "tier": "strong"
   },
   {
     "held_out": false,
     "id": "onyx",
-    "plays": [
-      "shadow",
-      "sweeper",
-      "playmaker",
-      "target_man",
-      "ball_winner"
-    ],
-    "strength": 75.8,
     "tier": "strong"
   },
   {
     "held_out": false,
     "id": "tide",
-    "plays": [
-      "presser",
-      "sweeper",
-      "box_to_box",
-      "winger",
-      "poacher"
-    ],
-    "strength": 76.2,
     "tier": "elite"
   },
   {
     "held_out": true,
     "id": "borealis",
-    "plays": [
-      "ball_winner",
-      "shadow",
-      "playmaker",
-      "target_man",
-      "dribbler"
-    ],
-    "strength": 78.2,
     "tier": "elite"
   },
   {
     "held_out": false,
     "id": "aurora",
-    "plays": [
-      "playmaker",
-      "shadow",
-      "presser",
-      "winger",
-      "ball_winner"
-    ],
-    "strength": 82.6,
     "tier": "elite"
   },
   {
     "held_out": false,
     "id": "arrows",
-    "plays": [
-      "shadow",
-      "ball_winner",
-      "presser",
-      "target_man",
-      "dribbler"
-    ],
-    "strength": 85.8,
     "tier": "elite"
   }
 ]

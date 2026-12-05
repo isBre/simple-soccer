@@ -94,9 +94,11 @@ which the report shows. Tournament rounds are simulated in one request (`/api/ga
 
 ## Rule-based players: what they share
 
-- **Skill** (`soccer/ai/rules/skill.py`, 0-100): perception delay, aim errors for shots and passes, positioning noise, decision
-  speed, how clean a pass lane must look and how well it picks a shot. The archetype's settings (`data/players`, its `SETTINGS`)
-  tune its own algorithm (a poacher's greed, a winger's width, a presser's intensity, ...).
+- **Skill** (`soccer/ai/rules/skill.py`, 0-100, the player file's `settings.skill`): perception delay, aim errors for shots and
+  passes, positioning noise, decision speed, how clean a pass lane must look and how well it picks a shot. A hidden setting of the
+  brain: never shown, never used as strength (a player's strength is its Elo, its style what its statistics say,
+  `soccer/metrics/style.py`). The algorithm's other settings (`data/players`, its `SETTINGS`) tune its own algorithm (a poacher's
+  greed, a winger's width, a presser's intensity, ...).
 - **The base** (`soccer/ai/rules/base.py`): reads the situation from the view (`Sit`: possession, its own time to the ball and its
   teammates' estimated times, their calls), takes the kickoff, decides whose ball it is (the quickest plays it, unless a teammate
   about as quick already calls `ball`; a person's player is left alone and given room, `kit.avoid`), steps in to guard the goal

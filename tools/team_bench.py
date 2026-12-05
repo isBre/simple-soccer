@@ -87,7 +87,13 @@ def main():
     if a.vs:
         opps = a.vs.split(",")
     else:
-        opps = sorted((t for t in db.teams.values() if t.league == "rules" and t.id != a.team), key=lambda t: -t.strength())
+        try:                                                   # strongest first by team Elo (unrated last, by id)
+            from rl.opponents import team_ratings
+            elo = team_ratings(a.size)
+        except Exception:
+            elo = {}
+        opps = sorted((t for t in db.teams.values() if t.league == "rules" and t.id != a.team),
+                      key=lambda t: (t.id not in elo, -elo.get(t.id, 0.0), t.id))
         opps = [t.id for t in opps]
         if a.rl:
             opps += [t.id for t in db.teams.values() if t.league == "rl" and t.id in ("rl_team_4", "rl_team_5")]

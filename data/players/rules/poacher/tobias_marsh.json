@@ -6,10 +6,9 @@
  "settings": {
   "greed": 0.93,
   "depth": 0.88,
-  "drop": 0.08
+  "drop": 0.08,
+  "skill": 88
  },
- "skill": 88,
- "description": "Poacher: Never comes short: one touch, one goal.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype poacher"

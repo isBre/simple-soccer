@@ -5,10 +5,9 @@
  "algorithm": "sweeper",
  "settings": {
   "sweep": 0.7,
-  "step_up": 0.05
+  "step_up": 0.05,
+  "skill": 91
  },
- "skill": 91,
- "description": "Sweeper: Rushes out to snuff out every through ball.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype sweeper"

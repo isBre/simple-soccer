@@ -5,10 +5,9 @@
  "algorithm": "target_man",
  "settings": {
   "height": 0.45,
-  "turn": 0.72
+  "turn": 0.72,
+  "skill": 64
  },
- "skill": 64,
- "description": "Target man: Drops in, spins and shoots.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype target_man"

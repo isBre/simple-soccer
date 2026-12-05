@@ -5,10 +5,9 @@
  "algorithm": "target_man",
  "settings": {
   "height": 0.38,
-  "turn": 0.33
+  "turn": 0.33,
+  "skill": 76
  },
- "skill": 76,
- "description": "Target man: The reference point up front.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype target_man"

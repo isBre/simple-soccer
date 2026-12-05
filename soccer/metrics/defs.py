@@ -5,8 +5,10 @@ Change a value only with evidence (tools/metrics_explore.py, the labels of the L
 METRICS_VERSION: every stored result names the version it was computed with."""
 from dataclasses import asdict, dataclass, replace
 
-METRICS_VERSION = 2               # 2 (2026-12-03): tackles folded into interceptions, which must keep the ball;
+METRICS_VERSION = 3               # 2 (2026-12-03): tackles folded into interceptions, which must keep the ball;
                                   # own goals by where the ball was going before the defender's touch
+                                  # 3 (2026-12-05): positions (depth, width, distance to the ball and to the nearest
+                                  # teammate, deepest / most advanced) and calls, the inputs of the style tags (style.py)
 
 
 @dataclass(frozen=True)

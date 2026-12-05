@@ -5,10 +5,9 @@
  "algorithm": "sweeper",
  "settings": {
   "sweep": 0.1,
-  "step_up": 0.6
+  "step_up": 0.6,
+  "skill": 60
  },
- "skill": 60,
- "description": "Sweeper: Stays on the line, then steps up with the team.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype sweeper"

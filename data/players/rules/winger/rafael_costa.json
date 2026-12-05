@@ -6,10 +6,9 @@
  "settings": {
   "width": 0.95,
   "cut_in": 0.08,
-  "track": 0.62
+  "track": 0.62,
+  "skill": 73
  },
- "skill": 73,
- "description": "Winger: Hugs the touchline and crosses low.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype winger"

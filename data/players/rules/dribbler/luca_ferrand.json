@@ -5,10 +5,9 @@
  "algorithm": "dribbler",
  "settings": {
   "daring": 0.4,
-  "shoot": 0.85
+  "shoot": 0.85,
+  "skill": 61
  },
- "skill": 61,
- "description": "Dribbler: One step past a man, then shoots.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype dribbler"

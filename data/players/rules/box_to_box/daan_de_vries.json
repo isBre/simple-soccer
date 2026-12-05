@@ -5,10 +5,9 @@
  "algorithm": "box_to_box",
  "settings": {
   "engine": 0.5,
-  "shoot": 0.41
+  "shoot": 0.41,
+  "skill": 56
  },
- "skill": 56,
- "description": "Box-to-box: Arrives late in the box.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype box_to_box"

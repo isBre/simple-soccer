@@ -5,10 +5,9 @@
  "algorithm": "ball_winner",
  "settings": {
   "range": 0.92,
-  "bite": 0.95
+  "bite": 0.95,
+  "skill": 74
  },
- "skill": 74,
- "description": "Ball winner: Chases every ball, everywhere, all match.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype ball_winner"

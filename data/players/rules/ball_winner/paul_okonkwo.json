@@ -5,10 +5,9 @@
  "algorithm": "ball_winner",
  "settings": {
   "range": 0.3,
-  "bite": 0.4
+  "bite": 0.4,
+  "skill": 55
  },
- "skill": 55,
- "description": "Ball winner: Waits in front of the defence and picks its moment.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype ball_winner"

@@ -6,10 +6,9 @@
  "settings": {
   "vision_bias": 0.35,
   "patience": 0.85,
-  "shoot": 0.6
+  "shoot": 0.6,
+  "skill": 57
  },
- "skill": 57,
- "description": "Playmaker: Keeps it simple and has a go from range.",
  "origin": {
   "made": "2026-11-28",
   "from": "rule-based archetype playmaker"

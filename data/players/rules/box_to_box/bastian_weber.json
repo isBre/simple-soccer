@@ -5,10 +5,9 @@
  "algorithm": "box_to_box",
  "settings": {
   "engine": 0.48,
-  "shoot": 0.73
+  "shoot": 0.73,
+  "skill": 79
  },
- "skill": 79,
- "description": "Box-to-box: Covers every blade of grass.",
  "origin": {
   "made": "2026-11-27",
   "from": "rule-based archetype box_to_box"

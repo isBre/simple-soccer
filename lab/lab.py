@@ -658,14 +658,28 @@ def cmd_players(a):
         table = ladder.rows_cached(5)                  # once, not once per player
     except Exception:
         table = {}
+    try:
+        from elo import metrics
+        styles = metrics.styles(5)                     # how each plays (soccer/metrics/style.py), from its traced 5v5 pickups
+    except Exception:
+        styles = {}
     for x in rows:
         p = table.get("player:" + x["player"])
         x["elo_5v5"] = None if not p else {k: p.get(k) for k in ("elo", "lo", "hi", "games", "placed")}
+        x["style"] = _style_row(styles.get("player:" + x["player"]))
     return rows
 
 
+def _style_row(st):
+    """A player's style for the CLI: tags with their evidence, the sentence, who it plays like (None before enough matches)."""
+    if not st or not st.get("enough"):
+        return None
+    return {"tags": [{"tag": t["label"], "evidence": {e["key"]: {"v": e["v"], "pct": e["pct"]} for e in t["evidence"]}} for t in st["tags"]],
+            "text": st["text"], "like": [x["id"] for x in st["like"]]}
+
+
 METRIC_KEYS = ("goals", "xg", "shots", "assists", "xa", "passes_ok", "pass_pct", "take_ons_won", "interceptions", "recoveries",
-               "saves", "distance")
+               "saves", "distance", "depth", "width", "calls")
 
 
 def cmd_metrics(a):
@@ -689,10 +703,12 @@ def cmd_metrics(a):
         if c is None:
             raise LabError("no traced matches of %s at %dv%d yet" % (eid, size, size),
                            "new pickups are traced as they are played; python3 -m elo metrics --size %d fills older ones" % size)
+        c["style"] = _style_row(c.get("style"))
         return c
     p = metrics.profiles(size, ros=ros)
     keys = [k for k in (a.keys.split(",") if a.keys else METRIC_KEYS) if k]
     rows = [{"id": x["id"], "name": x["name"], "kind": x["kind"], "matches": x["matches"],
+             "tags": [t["label"] for t in (x.get("style") or {}).get("tags", [])],
              **{k: (x["m"].get(k) or {}).get("v") for k in keys}} for x in p["players"].values()]
     rows.sort(key=lambda r: -r["matches"])
     return {"size": size, "version": p["version"], "unit": "per 90 s of play (ratios in %)", "min_matches": p["min_matches"],
