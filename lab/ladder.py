@@ -52,6 +52,31 @@ def rows(size=SIZE):
     return out
 
 
+_rows_cache = {}                 # size -> (time, rows)
+
+
+def rows_cached(size=SIZE, ttl=60.0):
+    """rows(size), computed again at most every `ttl` seconds (the dashboard and the /api/v1 endpoints ask on every request)."""
+    t, r = _rows_cache.get(size, (0.0, None))
+    if r is None or time.time() - t > ttl:
+        r = rows(size)
+        _rows_cache[size] = (time.time(), r)
+    return r
+
+
+def run_entry(name, rows_, st=None):
+    """The rating row of a run (the one rule for "the Elo of a run"): its player (found by origin.run, else by its net
+    net:<tag>_best), a start:<stem> net, or a team:<name> reference; None when it is not rated here."""
+    if name.startswith("team:"):
+        ids = [k for k, r in rows_.items() if r.get("kind") == "team" and r.get("name") == name[5:]]
+    elif name.startswith("start:"):
+        ids = ["net:" + name[6:]]
+    else:
+        from lab import tracker
+        ids = [elo_roster.get().by_run.get(name), "net:" + tracker.tag_of(name, st) + "_best", "net:" + name]
+    return next((rows_[i] for i in ids if i and i in rows_), None)
+
+
 def ranking(size=SIZE):
     """The Ranking page's table: elo.api.ranking with the Lab's protocol name ("off": local/refine_off, elo.api.rounds_off)."""
     r = elo_api.ranking(size)

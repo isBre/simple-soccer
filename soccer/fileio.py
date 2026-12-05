@@ -49,6 +49,24 @@ def copy(src, dst):
         raise
 
 
+class locked:
+    """`with locked(path):` an exclusive lock on the file `path` (created if missing), held until the block ends."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        self.f = open(self.path, "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+        self.f.close()
+        return False
+
+
 def read_json(path, default=None):
     """The JSON in `path`, or `default` when it is missing or unreadable."""
     try:

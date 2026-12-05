@@ -22,6 +22,7 @@ import random
 import re
 import shutil
 
+from soccer import fileio
 from soccer.paths import LOCAL_PREFIX, exp_dir, local_dir, local_players_dir, model_file
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -171,7 +172,7 @@ def promote(run=None, source=None, target=None, checkpoint=None, root=ROOT, dry_
         if _same_path(source, model, root) or _same(_model(source, root), _model(model, root)):
             return {"action": "same", "id": mine["id"], "name": mine["name"], "run": run, "model": model}
         if not dry_run:
-            shutil.copy2(_model(source, root), _model(model, root))
+            fileio.copy(_model(source, root), _model(model, root))   # atomic: a web app may be loading it
             mine.setdefault("origin", {})["updated"] = today
             _write(mine)
         return {"action": "updated", "id": mine["id"], "name": mine["name"], "run": run, "model": model}
@@ -191,19 +192,14 @@ def promote(run=None, source=None, target=None, checkpoint=None, root=ROOT, dry_
     if not dry_run:
         if not _same_path(source, target, root):
             os.makedirs(os.path.dirname(_model(target, root)), exist_ok=True)
-            shutil.copy2(_model(source, root), _model(target, root))
+            fileio.copy(_model(source, root), _model(target, root))
         _write(d)
     return {"action": "created", "id": pid, "name": name, "run": run, "model": target}
 
 
 def _write(d):
     path = d.pop("file")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(d, f, indent=1, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, path)
+    fileio.write_text(path, json.dumps(d, indent=1, ensure_ascii=False) + "\n")
     d["file"] = path
 
 

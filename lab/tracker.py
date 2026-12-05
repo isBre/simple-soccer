@@ -443,17 +443,38 @@ def set_status(name, **kw):
         write_markdown()
 
 
+def tag_of(run, st=None):
+    """The checkpoint / log prefix of a run: its status's tag (x_<name> for runs of the runner), old_<tag> and start:<stem> entries."""
+    st = st if st is not None else run_status(run)
+    if st.get("tag"):
+        return st["tag"]
+    if run.startswith("old_"):
+        return run[4:]
+    if run.startswith("start:"):
+        return re.sub(r"_u\d+$", "", run[6:])
+    return "x_" + run
+
+
+def queue_lock():
+    """The queue folder's lock, shared by the runner (picking the next spec) and lab/lab.py queue (add, move, cancel): the runner
+    never reads the queue half-renumbered."""
+    return fileio.locked(os.path.join(EXP, "queue.lock"))
+
+
 def json_of(path):
     """game-model JSON next to a checkpoint (.pt) or a model (.json), relative to the project"""
     p = path[:-3] + ".json" if path.endswith(".pt") else path
     return os.path.relpath(os.path.abspath(os.path.join(ROOT, p)), ROOT)
 
 
-def viewer_window(tag, model):
+def viewer_cmd(tag, model):
     """The live demo match of a run: lab/live.py (the runner's --viewer and the web app's follow_live start it)."""
     import sys
-    return subprocess.Popen([sys.executable, os.path.join(ROOT, "lab", "live.py"), "--tag", tag, "--start", model],
-                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [sys.executable, os.path.join(ROOT, "lab", "live.py"), "--tag", tag, "--start", model]
+
+
+def viewer_window(tag, model):
+    return subprocess.Popen(viewer_cmd(tag, model), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def viewer_target():

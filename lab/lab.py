@@ -45,6 +45,7 @@ if __name__ == "__main__":      # started in a git worktree: the same command in
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
 from lab import tracker
+from soccer import fileio   # noqa: E402
 
 ROOT, EXP = tracker.ROOT, tracker.EXP
 from soccer.paths import LOGS   # noqa: E402
@@ -101,15 +102,7 @@ def thin(rows, n):
     return out
 
 
-def tag_of(run, st=None):
-    st = st if st is not None else tracker.run_status(run)
-    if st.get("tag"):
-        return st["tag"]
-    if run.startswith("old_"):
-        return run[4:]
-    if run.startswith("start:"):
-        return re.sub(r"_u\d+$", "", run[6:])
-    return "x_" + run
+tag_of = tracker.tag_of
 
 
 def training(tag):
@@ -132,13 +125,31 @@ def speed(tr):
 
 
 # ---------------------------------------------------------------- machine health
+_health_cache = {}                # (path, mtime_ns, size, lines) -> rows: the dashboard asks several times per 10 s poll
+
+
 def health(hours=12.0):
-    """Health samples (every 10 s) of the last hours (lab/health_log.py): time (ISO), boot id, temperature, load, free memory, thermal pressure."""
+    """Health samples (every 10 s) of the last hours (lab/health_log.py): time (ISO), boot id, temperature, load, free memory, thermal pressure.
+    Reads only the end of the log (it grows by ~2 MB a day)."""
     path = os.path.join(LOGS, "health.log")
-    if not os.path.exists(path):
+    try:
+        st = os.stat(path)
+    except OSError:
         return []
+    n = int(hours * 360)
+    key = (path, st.st_mtime_ns, st.st_size, n)
+    if key in _health_cache:
+        return list(_health_cache[key])
+    rows = _parse_health(fileio.tail_lines(path, n))
+    if len(_health_cache) > 8:
+        _health_cache.clear()
+    _health_cache[key] = rows
+    return list(rows)
+
+
+def _parse_health(lines):
     rows = []
-    for l in open(path, errors="replace").read().splitlines()[-int(hours * 360):]:
+    for l in lines:
         parts = l.split(" ", 1)
         if len(parts) < 2:
             continue
@@ -193,7 +204,8 @@ def cmd_status(_a):
         pass
     up = time.time() - mc["boot_time"] if mc["boot_time"] else None
     try:                                               # the runner is a process (lab/run.sh), not a service
-        active = subprocess.run(["pgrep", "-f", "lab/exp_runner.py"], capture_output=True).returncode == 0
+        from lab import procs
+        active = procs.read_pid(procs.RUNNER) is not None
     except OSError:
         active = None
     running, fresh = None, None
@@ -269,22 +281,12 @@ def run_row(name, rows):
             "player": player_info(name, st, spec.get("size", 5))}
 
 
-_player_rows = {}
-
-
 def player_info(name, st, size=5):
     """The run's player (every finished run's best checkpoint is a net player, lab/players.py) and its Elo in random pickup sides
     at the run's size: {id, name, elo, se, lo, hi, games, placed, agf, aga}, or None (no player yet, or no ratings here)."""
     try:
-        from elo import roster
         from lab import ladder
-        if size not in _player_rows:
-            _player_rows[size] = ladder.rows(size)
-        rows = _player_rows[size]
-        ids = [roster.get().by_run.get(name), "net:" + tag_of(name, st) + "_best"]
-        if name.startswith("start:"):
-            ids.append("net:" + name[6:])
-        r = next((rows[i] for i in ids if i and i in rows), None)
+        r = ladder.run_entry(name, ladder.rows_cached(size), st)
     except Exception:                                  # no numpy, no database yet
         return None
     if r is None:
@@ -512,17 +514,21 @@ def cmd_events(a):
 
 # ---------------------------------------------------------------- queue (writes: local files only, audited)
 def audit(action, **kw):
-    os.makedirs(EXP, exist_ok=True)
-    with open(os.path.join(EXP, "audit.jsonl"), "a") as f:
-        f.write(json.dumps({"t": iso(time.time()), "action": action, **kw}) + "\n")
+    fileio.append_jsonl(os.path.join(EXP, "audit.jsonl"), {"t": iso(time.time()), "action": action, **kw})
 
 
 def queue_files():
+    """The queued specs in order. A renumbering that a crash interrupted left .tmp_NN files: they go back into the queue."""
+    for t in sorted(glob.glob(os.path.join(EXP, "queue", ".tmp_*"))):
+        try:
+            os.replace(t, os.path.join(EXP, "queue", "99_%s.json" % json.load(open(t))["name"]))
+        except (OSError, ValueError, KeyError):
+            pass
     return sorted(glob.glob(os.path.join(EXP, "queue", "*.json")))
 
 
 def renumber(files):
-    """Rewrites the queue order as NN_name.json (two-step rename, so names never collide)."""
+    """Rewrites the queue order as NN_name.json (two-step rename, so names never collide). Called under the queue lock."""
     tmp = []
     for i, f in enumerate(files):
         t = os.path.join(EXP, "queue", ".tmp_%02d" % i)
@@ -533,6 +539,15 @@ def renumber(files):
 
 
 def cmd_queue(a):
+    """The queue (exp/queue): read and changed under the lock the runner takes to pick the next spec (lab/exp_runner.py queue_lock)."""
+    queue_lock = tracker.queue_lock
+    if a.action == "list":
+        return _queue(a)
+    with queue_lock():
+        return _queue(a)
+
+
+def _queue(a):
     if a.action == "list":
         out = []
         for f in queue_files():
@@ -563,11 +578,11 @@ def cmd_queue(a):
         pos = min(max((a.position or len(files) + 1) - 1, 0), len(files))
         for k, spec in enumerate(specs):
             dest = os.path.join(EXP, "queue", "99_%s.json" % spec["name"])
-            json.dump(spec, open(dest, "w"), indent=1)
+            fileio.write_json(dest, spec, indent=1)
             files.insert(pos + k, dest)
         renumber(files)
         audit("queue_add", name=specs[0].get("curriculum") or specs[0]["name"], stages=[s["name"] for s in specs] if len(specs) > 1 else None, position=a.position)
-        return cmd_queue(argparse.Namespace(action="list"))
+        return _queue(argparse.Namespace(action="list"))
     if a.action == "cancel":
         running = {json.load(open(f))["name"]: f for f in glob.glob(os.path.join(EXP, "running", "*.json"))}
         if a.arg in running:
@@ -590,7 +605,7 @@ def cmd_queue(a):
         files.insert(min(max(a.position - 1, 0), len(files)), f)
         renumber(files)
         audit("queue_move", name=a.arg, position=a.position)
-        return cmd_queue(argparse.Namespace(action="list"))
+        return _queue(argparse.Namespace(action="list"))
     raise LabError("unknown queue action %r" % a.action, "list | validate | add | cancel | move")
 
 
