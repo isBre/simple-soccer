@@ -140,7 +140,7 @@ export function syncOverlay(M, f) {
     else pb.innerHTML = controlsHtml({ pad: padConnected(), sw, session: !!M.p.session });
   }
   else if (kind === "pause") ov.innerHTML = `<div class="mo-card"><div class="mo-k">Paused · ${f.ot ? "overtime " + clockText(f.ots) : clockText(f.tl) + " left"}</div>
-    <div class="mo-sc small">${esc(m.teams[0].name)} <b>${f.sc[0]} – ${f.sc[1]}</b> ${esc(m.teams[1].name)}</div>
+    <div class="mo-sc small"><span class="r">${esc(m.teams[0].name)}</span><b>${f.sc[0]} – ${f.sc[1]}</b><span>${esc(m.teams[1].name)}</span></div>
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
       ${M.p.session ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">Quit the match ${k("M")}</button></div>
     <div class="mo-roster">${[0, 1].map((t) => `<div><b><em style="background:#${m.teams[t].kit[0]}"></em>${esc(m.teams[t].name)}</b>${m.players.filter((p) => p.team === t).sort((x, y) => x.number - y.number)

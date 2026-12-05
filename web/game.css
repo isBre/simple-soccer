@@ -392,8 +392,11 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .mo-card.end { position: relative; overflow: hidden; padding-top: 26px; }
 .mo-card.end::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: linear-gradient(90deg, var(--c0) 50%, var(--c1) 50%); }
 .mo-k { font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--g-muted); font-weight: 600; }
-.mo-sc.small { font-size: 15px; color: color-mix(in srgb, var(--g-text) 80%, transparent); }
-.mo-sc b { font-size: 20px; color: var(--g-text); margin: 0 8px; }
+.mo-sc.small { font-size: 15px; color: color-mix(in srgb, var(--g-text) 80%, transparent); width: 100%;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }   /* the score in the middle, home to its left, away to its right */
+.mo-sc.small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.mo-sc.small span.r { text-align: right; }
+.mo-sc b { font-size: 20px; color: var(--g-text); margin: 0 14px; }
 .mo-final { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto minmax(0, 1fr) 56px; align-items: center; gap: 14px; width: 100%; }
 .mo-name { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .mo-name.r { text-align: right; }
@@ -411,6 +414,10 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .mo-roster em { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .5); flex: none; }
 .mo-roster span { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mo-roster i { font-style: normal; font-weight: 800; min-width: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+/* home on the left, away mirrored on the right: names toward the middle, numbers on the outer edges */
+.mo-roster > div + div { text-align: right; }
+.mo-roster > div + div b, .mo-roster > div + div span { flex-direction: row-reverse; }
+.mo-roster > div + div i { text-align: left; }
 .mo-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; font-size: 12.5px; color: var(--g-muted); border-top: 1px solid var(--g-line); padding-top: 12px; width: 100%; }
 .mo-keys kbd { margin: 0 2px 0 0; }
 .mo-msg { margin: 0; color: var(--g-muted); font-size: 14px; }
@@ -700,6 +707,8 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .co-five i { font-style: normal; font-weight: 800; min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
 .co-five b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-five canvas { border-radius: 50%; flex: none; }
+.co-five + .co-five h3, .co-five + .co-five span { flex-direction: row-reverse; }   /* away mirrored on the right, under its crest */
+.co-five + .co-five i { text-align: left; }
 .co-lu-name, .co-who > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .co-lu-name b, .co-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-lu-name small, .co-who small, .co-div { font-size: 12px; color: var(--g-muted); }
@@ -742,6 +751,8 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
   .gp-tabs button { flex: none; white-space: nowrap; }
   .co-lu-row { grid-template-columns: auto 20px auto minmax(0, 1fr) auto; }
   .co-fives { grid-template-columns: 1fr; }
+  .co-five + .co-five h3, .co-five + .co-five span { flex-direction: row; }   /* one column: both read left to right again */
+  .co-five + .co-five i { text-align: right; }
   .co-lu-row .co-lu-n { display: none; }
   .co-squad { grid-template-columns: 1fr; }
   .co-sq { flex-direction: column; align-items: center; }
