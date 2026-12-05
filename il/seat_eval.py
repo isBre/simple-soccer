@@ -41,7 +41,8 @@ def play(job):
 
 def run(team, model, temp, role, seeds, workers):
     jobs = [(team, o, 5000 + 31 * s + i, side, model, temp, role) for i, o in enumerate(OPPONENTS) for s in range(seeds) for side in (0, 1)]
-    with mp.get_context("spawn").Pool(workers) as pool:
+    from soccer.workers import watch_parent
+    with mp.get_context("spawn").Pool(workers, initializer=watch_parent) as pool:
         return pool.map(play, jobs)
 
 

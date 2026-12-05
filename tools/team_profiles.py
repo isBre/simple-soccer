@@ -85,7 +85,8 @@ def main():
             sys.exit("unknown team: " + i)
     jobs = [j for i in ids for j in jobs_for(i, a.matches)]
     t0 = time.time()
-    with mp.get_context("spawn").Pool(max(1, a.workers)) as pool:
+    from soccer.workers import watch_parent
+    with mp.get_context("spawn").Pool(max(1, a.workers), initializer=watch_parent) as pool:
         recs = pool.map(_play, jobs, chunksize=1)
     prof = load()
     for k, i in enumerate(ids):

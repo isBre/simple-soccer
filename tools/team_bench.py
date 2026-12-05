@@ -13,6 +13,7 @@ import time
 from soccer.game.data import database
 from soccer.core.public import ENDED, PLAYING
 from soccer.game import make_config, new_match
+from soccer.workers import watch_parent
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -100,7 +101,7 @@ def main():
     jobs = [(a.team, o, side, a.seed0 + s * 7 + i * 101, a.duration, a.pitch, a.size)
             for i, o in enumerate(opps) for side in (0, 1) for s in range(a.seeds)]
     t0 = time.time()
-    with mp.get_context("fork").Pool(a.workers) as pool:
+    with mp.get_context("fork").Pool(a.workers, initializer=watch_parent) as pool:
         res = pool.map(play, jobs, chunksize=1)
     by = {}
     for r in res:

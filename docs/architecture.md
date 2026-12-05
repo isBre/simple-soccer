@@ -190,6 +190,13 @@ decisions never do: the player cannot reach the ball), and "does a teammate get 
 limit (`kit.reaches`, `Sit.mate_first` / `mates_within`; tests/test_vec.py checks them against the original loop): rule matches
 about 22% faster, the training environment about 12%, play identical.
 
+## Worker processes
+
+Every pool of worker processes (ratings rounds `elo/play.py`, tournament rounds `web/backend/api.py`, evaluations
+`rl/evaluate.py`, the tools) starts its workers with `soccer/workers.py` (`nice_worker` / `watch_parent`): a worker ends within
+2 s of its parent. Before 2026-12-05 a killed parent (the web app stopped by `kill`, or by `tests/test_web.py`) left its idle
+workers behind for good; they ignore SIGTERM (`kill -9` them).
+
 ## History
 
 - The game was first written in Godot. The Python core started as an exact port (the last commit with

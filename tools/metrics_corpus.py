@@ -43,10 +43,8 @@ def game_data():
 
 
 def _nice():
-    try:
-        os.nice(10)
-    except OSError:
-        pass
+    from soccer.workers import nice_worker
+    nice_worker()
 
 
 def _shas(db):

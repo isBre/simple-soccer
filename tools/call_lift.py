@@ -8,6 +8,7 @@ from multiprocessing import Pool
 from rl import evaluate as ev
 from soccer.core.public import ENDED, INTENTS
 from soccer.game import new_match
+from soccer.workers import watch_parent
 
 def run(args):
     i, model = args
@@ -36,7 +37,7 @@ def run(args):
 
 if __name__ == "__main__":
     model, n = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 12
-    with Pool(2) as pool:
+    with Pool(2, initializer=watch_parent) as pool:
         res = pool.map(run, [(i, model) for i in range(n)])
     out = {}
     for t, name in ((0, "net"), (1, "rules")):

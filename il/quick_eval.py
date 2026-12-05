@@ -76,7 +76,8 @@ def main():
         me = {**elo_roster.side_spec("try:" + stem, [ladder.checkpoint_desc(os.path.abspath(path))] * 5), "name": stem, "temperature": temp}
         jobs = [(me, by[o], 1000 + 7919 * s + i, side) for i, o in enumerate(OPPONENTS) if o in by for s in range(a.seeds) for side in (0, 1)]
         t0 = time.time()
-        with mp.get_context("spawn").Pool(a.workers) as pool:
+        from soccer.workers import watch_parent
+        with mp.get_context("spawn").Pool(a.workers, initializer=watch_parent) as pool:
             out = pool.map(play, jobs)
         elo, se = model.rating_vs_fixed([r5.rat[r["opp"]]["elo"] for r in out],
                                         [1.0 if r["gf"] > r["ga"] else 0.5 if r["gf"] == r["ga"] else 0.0 for r in out])

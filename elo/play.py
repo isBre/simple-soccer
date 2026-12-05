@@ -10,10 +10,9 @@ from . import DURATION, MAX_TICKS, PITCH, ROOT
 
 
 def _nice():
-    try:
-        os.nice(10)
-    except OSError:
-        pass
+    """The workers' initializer: niced, and gone with their parent (soccer/workers.py)."""
+    from soccer.workers import nice_worker
+    nice_worker()
 
 
 def _team(spec, db, PlayerDef, Team):

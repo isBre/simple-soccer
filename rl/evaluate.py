@@ -53,7 +53,8 @@ def result_line(d):
 
 def _pool():
     n = int(os.environ.get("SOCCER_PROCS", "0")) or os.cpu_count() or 2      # SOCCER_PROCS caps it (e.g. on a fanless laptop)
-    return mp.get_context("fork" if hasattr(os, "fork") else "spawn").Pool(n)
+    from soccer.workers import watch_parent
+    return mp.get_context("fork" if hasattr(os, "fork") else "spawn").Pool(n, initializer=watch_parent)
 
 
 def _play(cfg):

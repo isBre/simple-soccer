@@ -549,10 +549,8 @@ _pool = None
 
 
 def _worker_init():
-    try:
-        os.nice(10)                     # tournament rounds must not starve a training run
-    except OSError:
-        pass
+    from soccer.workers import nice_worker
+    nice_worker()                       # tournament rounds must not starve a training run; gone with the web app
 
 
 def simulate(setups):
