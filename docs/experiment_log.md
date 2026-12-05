@@ -10,7 +10,10 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   (`local/players`, `local/models`), the recorded play and the Moments labels (`local/recordings`, `local/data.db`), checkpoints and
   logs are never pushed; git holds code, docs (this notebook, `rewards.md`, `lab/schema.json`) and the starter nets the committed teams
   field. Runs are found and compared with the tracking database (`local/lab.db`, `lab.py runs --where ... --group seed`, `lab.py query`);
-  `lab.py backup` copies the local data to a folder. History before 2026-12-05 keeps the old files in git.
+  `lab.py backup` copies the local data to a folder. History before 2026-12-05 keeps the old files in git. Checkpoints of a
+  finished run: only `_best` (`.json` + `.pt`) and the `.json` of the last checkpoint and of the best's are kept; every other
+  checkpoint and every `.train_state` is removed when the run is done (`lab/retention.py`, `lab/SETUP.md` "Checkpoints"; the older
+  runs pruned the same day, 5.07 GB). Intermediate checkpoints of a finished run cannot be started from or evaluated again.
 - **Every run is a player; a run is judged by its player's Elo in random teams** (user, 2026-11-29; replaces the five-copies rating of
   2026-11-27 below): the best checkpoint of every finished run becomes a net player with a name of its own (`lab/players.py`,
   `origin.run`; `lab.py players sync` did the backfill), so the Runs page and the Players list are one thing. **Player Elo and team

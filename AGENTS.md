@@ -92,7 +92,8 @@ The runner (`lab/exp_runner.py`, started by `lab/run.sh`) trains the queue one s
 divergence / regression (two estimates in a row clearly below the start net's) / cancel, then
 runs full evaluations (last checkpoint and the one with the highest estimated Elo: behaviour, scouting), keeps the better of the two by
 estimated Elo as `x_<run>_best`, makes it the run's player (`lab/players.py`: a net player with a name in `local/players/nets`, model copied to `local/models/`), prunes the checkpoints
-it no longer needs (`lab/retention.py`: keeps `_best`, the last and the best's `u<N>.json`, every pinned start / teacher) and
+it no longer needs (`lab/retention.py`: keeps `_best`, the last and the best's `u<N>.json`, every pinned start / teacher; every
+other checkpoint and every `.train_state` goes, so an intermediate checkpoint of a finished run cannot be started from) and
 places it at the run's size (`elo/`). There is no better / worse verdict.
 
 ## Judge correctly

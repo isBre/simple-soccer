@@ -25,7 +25,18 @@ records stays here, never pushed (`soccer/paths.py`; decided 2026-12-05):
 | `local/players/nets/`, `local/models/` | the players made from runs and their nets (`lab/players.py`; a model path `local:models/...`) |
 | `local/recordings/`, `local/data.db` | the recorded play (`.npz`) with its index, and the Moments labels (`soccer/game/datadb.py`) |
 | `local/my_teams/`, `local/traces/` | the teams built in the game, match traces |
-| `logs/`, `out_5v5/` | training logs and checkpoints (`lab/retention.py` prunes what finished runs no longer need) |
+| `logs/`, `out_5v5/` | training logs and checkpoints (pruned when a run is done, see below) |
+
+**Checkpoints** (`out_5v5/ckpt`, `lab/retention.py`; decided 2026-12-05). While a run trains it writes, every 25 updates,
+`<tag>_u<N>.json` (the weights the game plays, 0.6 MB), `.pt` (the weights with the critic, to train from, 0.2 MB) and
+`.train_state` (the optimizer, 1.5 MB, only to resume), and keeps all of them. When the run is `done` the runner keeps only
+`<tag>_best.json` / `_best.pt` (its player, and what `"start": "best:<run>"` trains from), the `u<N>.json` of its last
+checkpoint and the `u<N>.json` of the one `_best` was copied from; every other `u<N>` file goes, so an intermediate checkpoint
+of a finished run can no longer be played, evaluated or started from (its estimated Elo stays in `lab.py estimates`). A
+checkpoint you want to keep: name it in a queued spec before the run ends (every `start`, `teacher`, `opp_models`, ... a spec
+under `local/exp` names is never removed), or copy it under another name. A run that diverged, regressed or was cancelled keeps
+every checkpoint and only loses its older `.train_state` files. `python3 lab/lab.py ckpt prune` lists what the rule would remove
+from the older runs, `--yes` removes it (done once on 2026-12-05: 5.07 GB).
 
 A net player whose model is not here plays no size (listed, never fielded): nothing crashes on a clone without `local/`.
 **Back it up**, this machine holds the only copy: `python3 lab/lab.py backup --to "/Volumes/Disk/soccer-backup" --yes` once (the

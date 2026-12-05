@@ -9,7 +9,8 @@ so it works even when the dashboard is down. Every command prints one JSON objec
                                                      --group seed: one row per recipe (the spec without its seed): mean ± sd over seeds
   python3 lab/lab.py query "SELECT ..."              read-only SQL on the tracking database (local/lab.db, lab/labdb.py)
   python3 lab/lab.py db status | sync | rebuild      the tracking database: what is in it, read what changed, start it over
-  python3 lab/lab.py ckpt prune [--run NAME] [--yes] checkpoints a finished run no longer needs (lab/retention.py; without --yes: the list)
+  python3 lab/lab.py ckpt prune [--run NAME] [--yes] checkpoints done runs no longer need: all but _best and the last / best's
+                                                    u<N>.json (lab/retention.py; without --yes: the list)
   python3 lab/lab.py backup [--to DIR] [--yes]       copies this machine's data (local/, logs/, kept checkpoints) to DIR (lab/backup.py)
   python3 lab/lab.py run NAME [--tail 20]            one run: status, evaluations (summaries), training / PPO tail
   python3 lab/lab.py evals [--run R] [--kind full] [--protocol full/g1/d90]

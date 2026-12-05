@@ -76,7 +76,8 @@ next to it), and a spec can start from it with `"start": "best:<run>"`. Good sta
 - `best:cur2_3v3b` (slots, 3v3: the start of the spacing curricula)
 
 `"start"` can also be a checkpoint path (`out_5v5/ckpt/<tag>_u<N>.pt`, with its `.json` next to it) or `"scratch"` (a
-fresh net, with `"obs": "slots"`).
+fresh net, with `"obs": "slots"`). A path into a run that is still training works; once a run is done only its `_best` is left to
+train from (`best:<run>`): its other checkpoints are removed (`lab/SETUP.md` "Checkpoints").
 
 To check a net's family, look at the first number of its sizes (46 = team, 56 = rank, 76 = slots):
 
@@ -243,7 +244,9 @@ What happens to a run:
    - `plateau`: only when the spec sets `plateau`;
    - `cancelled`: you cancelled it.
 4. At the end: a full evaluation (behaviour, scouting; about 30 min), the best checkpoint is saved as `x_<run>_best`, becomes
-   a **player** with a name, and is placed in the 5v5 ratings (pickups until its Elo is within ±200).
+   a **player** with a name, and is placed in the 5v5 ratings (pickups until its Elo is within ±200). Then its checkpoints are
+   pruned: `_best` stays, plus the `.json` of the last checkpoint and of the one `_best` came from; every other checkpoint and
+   every optimizer state (`.train_state`) goes (`lab/SETUP.md` "Checkpoints").
 
 Cost today (MacBook Air M4): about 6 s per update at 5v5 while training, about 12 s per update counting the Elo checks. A 600-update
 5v5 run takes about 2 hours, plus about an hour for the evaluation and placing.
