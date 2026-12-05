@@ -1,7 +1,0 @@
-{
- "state": "failed",
- "stop_reason": "invalid spec",
- "error": "start 'best:spc_s11_4v4': no such run before it, nor its best checkpoint",
- "name": "spc_s11_5v5",
- "updated": 1795945465
-}
