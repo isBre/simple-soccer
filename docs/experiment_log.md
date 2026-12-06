@@ -967,3 +967,36 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   player). Next: seed 11 of every change that beats `e3_anchor`, then the winners combined. Judge by player Elo and agf / aga at
   5v5 (read again once the ratings settle), and direction changes/s.
 
+### Note 2026-12-06 09:40: batch 1-2 flat, pickup training built and queued first, the metrics as a support for the Elo (user: "he learns also ALONE"; "random players not random teams"; "not that far in terms of elo from the current agent")
+- **Overnight** (all 600 updates, stopped at budget; 5v5 player Elo ±~170 after 380-530 games, read again once settled):
+
+  | run | the one change | player Elo | agf / aga |
+  |---|---|---|---|
+  | `e3_anchor_s11` | seed 11 | 2162 | 0.86 / 0.59 |
+  | `e3_critic` | centralised critic + `vf_warmup` 30 | 2158 | 0.87 / **0.50** |
+  | `e3_klconst` | `klconst_jit` continued | 2140 | 0.84 / 0.51 |
+  | `io_goalsclock` | + ball / goals relative, clock, score (distilled, 93% agreement) | 2108 | 0.85 / 0.54 |
+  | `e3_selfanchor` | pull to the start net instead of jit8 | 2090 | 0.86 / 0.56 |
+  | `e3_anchor` | control | 2078 | 0.84 / 0.54 |
+  | `e3_league` | the 6 strongest engine-2 nets as opponents | 2072 | 0.88 / 0.56 |
+  | `io_base` | block layout, distilled (93%) | 1899 | 0.74 / 0.60 |
+
+  Every estimate curve flat (start 2025-2274, ends 2076-2216). Nothing beyond the seed spread of the control itself (2078 / 2162).
+  `io_stick`'s start: 83% agreement (a stick of a 9-direction teacher).
+- **Why it may be flat**: a run is judged in pickups (one net among random players, 156 of the 264 placed 5v5 players are nets),
+  but every training match had the net on all 5 seats (5 copies learning together) against a rule team or frozen nets. The
+  existing `mix_seats` puts it in a rule **team**; the user wants random **players** near its level.
+- **New: `--pickup P`** (`2a15c6c`): that share of the rule-group matches is a pickup, both sides drawn player by player from the
+  placed players of the size, weighted exp(-((elo - level)/`pickup_sigma`)^2/2) (150; none beyond 2.5 sigma, at least the 24
+  nearest), the net on `pickup_seats` (1) random seats, the others with their own brains and dropped from the update. Level =
+  the start net's player Elo, then the mean of the run's last two estimates. Measured: at 2061 the pool is 115 of 264 players
+  (1690-2251), **99% nets by weight** (the best rule player is about 1790); a pickup match is about 3x slower (nine nets think
+  one by one; a shared per-tick frame halved the observation work).
+- **Batch 3, first in the queue** (e3_anchor recipe): `e3_pickup` (0.5), `e3_pickup_s11`, `e3_pickup_all` (1.0); then the
+  queued `e3_replay`, `io_stick`, `e3_critic_s11` (`e3_puzzle` running).
+- **The match metrics predict the Elo** (read-only pilot on `local/elo.db` `pmetrics`, 264 placed 5v5 players, ~1M traced
+  player-matches): ridge on the per-90 profile, leave-one-out R² 0.95 (rmse 71 Elo; nets only corr 0.98). Among the 88 players
+  above 1950 the Elo spread (sd 72) is smaller than its own noise (half-interval 139): the ratings cannot rank the plateau; the
+  metrics still correlate about 0.5 there (knock-ons, combos, completed passes, recoveries, take-ons, assists). Proposed: a
+  **metric Elo ± interval** next to the Elo (a separate task); the Elo still judges.
+
