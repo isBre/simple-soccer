@@ -38,6 +38,7 @@ function runSummary(d) {
   const goalSub = (v) => `per match vs the average rated team${v != null ? " · ±" + f(1.96 * v) : ""}${g?.est ? " · estimate" : ""}`;
   const kp = `<div class="kpis">
     ${kpi(e && e.player_name ? `Player Elo <span class="muted">${esc(e.player_name)}</span>` : "Player Elo", e ? eloText(e.elo, (e.hi - e.lo) / 2) : "–", e ? (e.placed ? `#${e.rank} of the players · ${e.games} pickups · ${e.w}–${e.d}–${e.l}` : `placing: ${e.games} pickups`) : "no player yet (its best checkpoint becomes one when it finishes)")}
+    ${kpi(`Metric Elo <span class="muted" title="its Elo predicted from how it plays (elo/metrics.py): supports reading the Elo, never replaces it">from its play</span>`, e && e.elo_m != null ? eloText(e.elo_m, (e.elo_m_hi - e.elo_m_lo) / 2) : "–", e && e.elo_m != null ? `<a href="#/run/${encodeURIComponent(d.run)}/play">why →</a> · ± its own traced matches` : "comes with 30 traced pickups")}
     ${kpi(`Estimated Elo <span class="muted">${est ? "u" + est.update : ""}</span>`, est ? eloText(est.elo, 1.96 * est.se, true) : "–", est ? `${est.games} games · ${est.w}–${est.d}–${est.l}` : "comes with every check")}
     ${kpi("vs start net", dStart != null ? sgn(dStart, 0) : "–", se ? `${esc(se.name)} ${se.estimate ? "~" : ""}${f(se.elo, 0)}${se.estimate ? " (estimate u0)" : ""}` : "start net not rated", tone(dStart))}
     ${kpi("Goals scored", g ? f(g.gf) : "–", g ? goalSub(g.gf_se) : "")}
@@ -195,8 +196,25 @@ function runPlay(d) {
     + `<span class="bh-k"><i class="area"></i>curve: the ${n} players with at least ${c.min_matches} traced matches</span>`;
   return `<section class="card"><div class="card-h"><h2>How ${esc(c.name)} plays · ${c.size}v${c.size}</h2><span class="muted small">${c.matches} traced pickups (${f(c.minutes, 0)} min) · per 90 s of play · ± 95% · metrics v${c.version}</span></div>
     ${c.shown ? "" : `<p class="neg small">Fewer than ${c.min_matches} traced matches: the numbers are still rough.</p>`}
-    <div class="bh-legend">${legend}</div>${groups}
+    ${metricCard(p, c)}<div class="bh-legend">${legend}</div>${groups}
     <p class="muted small">Pickup sides are random, so a profile averages over many teammates and opponents. Marks: the five highest-rated players. Definitions: <a href="#/docs/docs__match_metrics.md">match metrics</a>. Green / red: outside the middle half of the players, on the better / worse side; metrics without a direction (style) stay grey.</p></section>`;
+}
+// the metric Elo (elo/metrics.py predicted): its Elo predicted from how it plays, next to its Elo, the three metrics that move it
+// most from the size's median player, and how well the fit predicts (leave-one-out over the players with enough traced matches)
+function metricCard(p, c) {
+  const m = p.metric;
+  if (!m || m.error) return m?.error ? `<p class="muted small">Metric Elo: ${esc(m.error)}</p>` : "";
+  const fit = m.fit;
+  if (!fit) return `<p class="muted small">No metric Elo at ${c.size}v${c.size}: ${esc(m.reason || "no fit yet")}.</p>`;
+  if (m.elo_m == null) return `<p class="muted small">Metric Elo: from 30 traced pickups.</p>`;
+  const push = (m.push || []).map((x) => `<span class="chip" title="${esc(x.label)}: ${f(x.v, 2)} per 90 s (or average) against the median player's ${f(x.med, 2)}"><b class="${tone(x.elo)}">${sgn(x.elo, 0)}</b> ${esc(x.label)}</span>`).join(" ");
+  return `<div class="kpis">
+    ${kpi("Player Elo", m.elo != null ? eloText(m.elo, (m.hi - m.lo) / 2) : "–", m.placed ? "pickups · it judges the run" : "placing")}
+    ${kpi("Metric Elo", eloText(m.elo_m, (m.elo_m_hi - m.elo_m_lo) / 2), `from its play · ± its ${m.matches} pickups`)}
+    ${kpi("Difference", m.elo != null ? sgn(m.elo - m.elo_m, 0) : "–", "Elo − metric Elo: + wins more than its play says")}
+    ${kpi("Fit", `<span title="leave-one-out over ${fit.players} players; split-half reliability ${f(fit.split_half, 2)}">R² ${f(fit.r2_loo, 2)}</span>`, `${fit.players} players · ±${f(fit.rmse_loo, 0)} Elo rmse`)}</div>
+    <p class="small">Moves it most from the median player: ${push}</p>
+    <p class="muted small">A ridge fit of the Elo of every player with ${fit.min_matches}+ traced pickups at ${c.size}v${c.size} on its metrics per 90 s (<a href="#/docs/docs__match_metrics.md">Metric Elo</a>). Its interval is how precisely the play is measured; the fit's error (rmse) comes on top. The Elo judges the run.</p>`;
 }
 // ---------- SETUP ----------
 // how the run was trained (dashboard.training_setup), as four tables: what the net sees, what it can do, what it is rewarded for,

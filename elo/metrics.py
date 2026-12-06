@@ -8,6 +8,9 @@ the ratings; the sides are random, so a profile averages over many teammates and
   profiles(size)        {player entry id: profile} of every player of a size with traced matches, and the size's reference
   profile(size, eid)    one player's profile with its percentile among the size's players
   backfill(size, per_player)   python3 -m elo metrics: replays until every player has per_player traced matches
+  predicted(size)       the metric Elo: every player's Elo predicted from its profile (ridge fit per size, ± a bootstrap over its
+                        own matches, the 3 metrics that push it most), with the fit's leave-one-out check; shown next to the Elo,
+                        never instead of it (docs/match_metrics.md "Metric Elo")
 
 A profile: {"id", "name", "matches", "minutes", "m": {key: {"v": per 90 s, "ci": 95% half-width}}, "pct": {key: 0..100},
 "style": {"tags", "like", "text", "enough"}}. Rates are sums over the matches divided by the play time (ratio estimator, interval
@@ -288,3 +291,218 @@ def status(conn=None):
         if own:
             conn.close()
 
+
+
+# ---------------------------------------------------------------- metric Elo
+# A player's Elo predicted from how it plays: a ridge regression of the placed players' Elo (pickups, elo/model.py) on their
+# per-90 profile, fitted per size on the players with FIT_MATCHES traced matches or more. It supports reading the Elo (inside
+# the plateau of strong nets the Elo's own interval is wider than the spread of the players: docs/match_metrics.md "Metric Elo");
+# it never replaces it.
+
+FIT_MATCHES = 100                 # a player is in the fit of its size from this many traced matches
+FIT_MIN_PLAYERS = 30              # a size gets a fit from this many such players
+BOOT = 200                        # bootstrap resamples of a player's own matches (its metric Elo's interval)
+LAMBDAS = tuple(10.0 ** (k / 4.0) for k in range(-8, 17))      # ridge penalties tried (standardised features), picked by leave-one-out
+REFIT_S = 600.0                   # a cached fit is reused this long while new results arrive (the fit moves slowly)
+# the features: every count and sum per 90 s, plus three averages (where it stands, how close it presses, how close to a mate)
+PRED_RATIOS = ("depth", "ball_dist_out", "mate_dist")
+_pred_cache = {}                  # (db path, size) -> (time, versions, roster, result)
+
+
+def _feature_names():
+    from soccer.metrics.analyze import COUNTS, SUMS
+    return list(COUNTS) + list(SUMS) + list(PRED_RATIOS)
+
+
+def _features(S, ticks):
+    """Feature rows from match sums. S: (..., len(metric_columns())) sums over matches, ticks: (...) their play ticks.
+    Rates per 90 s; a ratio without a denominator is nan (filled with the fit's mean: no push)."""
+    import numpy as np
+    from soccer.metrics.analyze import COUNTS, SUMS
+    cols = db.metric_columns()
+    ix = {c: i for i, c in enumerate(cols)}
+    t = np.maximum(ticks, 1.0)[..., None]
+    out = [S[..., [ix[c] for c in COUNTS + SUMS]] / t * PER90]
+    for k in PRED_RATIOS:
+        num, den, scale = RATIOS[k]
+        bottom = sum(S[..., ix[x]] for x in den)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out.append(np.where(bottom > 0, S[..., ix[num]] / np.where(bottom > 0, bottom, 1.0) * scale, np.nan)[..., None])
+    return np.concatenate(out, axis=-1)
+
+
+def _ridge_loo(Z, y, lams=LAMBDAS):
+    """Ridge on standardised Z with an unpenalised intercept: the penalty with the smallest leave-one-out error, its
+    coefficients and the leave-one-out predictions (exact, from the hat matrix)."""
+    import numpy as np
+    n = len(y)
+    ym = y.mean()
+    U, s, Vt = np.linalg.svd(Z, full_matrices=False)
+    uy = U.T @ (y - ym)
+    best = None
+    for lam in lams:
+        f = s * s / (s * s + lam)
+        fit = ym + U @ (f * uy)
+        h = (U * U) @ f + 1.0 / n
+        loo = y - (y - fit) / (1.0 - h)
+        mse = float(np.mean((y - loo) ** 2))
+        if best is None or mse < best[0]:
+            best = (mse, lam, Vt.T @ (s / (s * s + lam) * uy), loo, fit)
+    return {"lam": best[1], "beta": best[2], "intercept": ym, "loo": best[3], "fit": best[4]}
+
+
+def _r2(y, p):
+    import numpy as np
+    return float(1.0 - np.sum((y - p) ** 2) / np.sum((y - y.mean()) ** 2))
+
+
+def _corr(a, b):
+    import numpy as np
+    return float(np.corrcoef(a, b)[0, 1]) if len(a) > 2 and np.std(a) > 0 and np.std(b) > 0 else None
+
+
+def _match_rows(conn, size, version, cur):
+    """{entry id: (sums of every match (n, cols) in pickup order, ticks (n,))} of the players of `cur` {pid: (entry id, sha)}."""
+    import numpy as np
+    cols = db.metric_columns()
+    rows = conn.execute("SELECT player, sha, play_ticks, %s FROM pmetrics WHERE size = ? AND version = ? ORDER BY player, pickup"
+                        % ", ".join(cols), (size, version)).fetchall()
+    out, start = {}, 0
+    for i in range(1, len(rows) + 1):
+        if i == len(rows) or rows[i][0] != rows[start][0]:
+            pid = rows[start][0]
+            if pid in cur:
+                eid, sha = cur[pid]
+                part = [r for r in rows[start:i] if r[1] == sha]
+                if part:
+                    a = np.array([tuple(r)[2:] for r in part], dtype=float)
+                    out[eid] = (a[:, 1:], a[:, 0])
+            start = i
+    return out
+
+
+def fit_metric_elo(elo, mats, size, rng=None):
+    """The fit and every player's metric Elo. elo: {entry id: Elo} of the placed players; mats: {entry id: (match sums, ticks)}
+    (_match_rows). Returns the result `predicted` gives (without the cache bookkeeping)."""
+    import numpy as np
+    rng = rng or np.random.default_rng(0)
+    names = _feature_names()
+    prof = {e: _features(S.sum(0), t.sum()) for e, (S, t) in mats.items()}
+    ids = sorted(e for e in mats if e in elo and len(mats[e][1]) >= FIT_MATCHES)
+    out = {"size": size, "features": names, "min_matches": FIT_MATCHES, "players": {}, "fit": None}
+    if len(ids) < FIT_MIN_PLAYERS:
+        out["reason"] = "%d players with %d traced matches or more (a fit needs %d)" % (len(ids), FIT_MATCHES, FIT_MIN_PLAYERS)
+        return out
+    X = np.array([prof[e] for e in ids])
+    y = np.array([elo[e] for e in ids], dtype=float)
+    mu = np.nanmean(X, 0)
+    X = np.where(np.isnan(X), mu, X)
+    sd = X.std(0)
+    keep = sd > 1e-9                                         # a feature nobody varies in (no teammates at 1v1) is left out
+    feats = [k for k, ok in zip(names, keep) if ok]
+    mu, sd = mu[keep], sd[keep]
+    Z = (X[:, keep] - mu) / sd
+    r = _ridge_loo(Z, y)
+    beta = r["beta"]                                         # Elo per standard deviation of each feature
+    med = np.median(X[:, keep], 0)
+    w = beta / sd                                            # Elo per unit of each feature
+
+    def predict(F):
+        F = F[..., keep]
+        F = np.where(np.isnan(F), mu, F)
+        return r["intercept"] + ((F - mu) / sd) @ beta
+
+    labels = {k: lb for k, lb, *_ in METRICS}
+    q = np.quantile(y, 0.75)
+    top = y >= q
+    split = ([], [])
+    for e, (S, t) in mats.items():
+        n = len(t)
+        if n < MIN_MATCHES:
+            continue
+        x = prof[e]
+        m = float(predict(x))
+        W = rng.multinomial(n, np.full(n, 1.0 / n), size=BOOT).astype(float)   # resampled matches, BOOT at once
+        bs = predict(_features(W @ S, W @ t))
+        lo, hi = np.quantile(bs, [0.025, 0.975])
+        xk = np.where(np.isnan(x[keep]), mu, x[keep])
+        push = w * (xk - med)                                # Elo it gets from each metric against the size's median player
+        top3 = [{"key": feats[j], "label": labels.get(feats[j], feats[j]), "v": round(float(xk[j]), 3), "med": round(float(med[j]), 3),
+                 "elo": round(float(push[j]), 1)} for j in np.argsort(-np.abs(push))[:3]]
+        out["players"][e] = {"elo_m": round(m, 1), "elo_m_lo": round(float(lo), 1), "elo_m_hi": round(float(hi), 1),
+                             "matches": n, "in_fit": e in ids, "push": top3}
+        if e in elo and n >= 2 * MIN_MATCHES:                # split-half: odd vs even matches (pickup order)
+            a = predict(_features(S[0::2].sum(0), t[0::2].sum()))
+            b = predict(_features(S[1::2].sum(0), t[1::2].sum()))
+            split[0].append(float(a))
+            split[1].append(float(b))
+    rh = _corr(np.array(split[0]), np.array(split[1])) if split[0] else None
+    loo = r["loo"]
+    half_m = [(p["elo_m_hi"] - p["elo_m_lo"]) / 2 for e, p in out["players"].items() if p["in_fit"]]
+    out["fit"] = {
+        "players": len(ids), "features": feats, "lambda": round(r["lam"], 3), "intercept": round(float(r["intercept"]), 1),
+        "coef": {k: round(float(b), 2) for k, b in zip(feats, beta)},           # Elo per standard deviation of the feature
+        "mean": {k: round(float(v), 4) for k, v in zip(feats, mu)}, "sd": {k: round(float(v), 4) for k, v in zip(feats, sd)},
+        "median": {k: round(float(v), 4) for k, v in zip(feats, med)},
+        "r2_loo": round(_r2(y, loo), 3), "rmse_loo": round(float(np.sqrt(np.mean((y - loo) ** 2))), 1),
+        "corr_loo": round(_corr(y, loo), 3), "r2_in": round(_r2(y, r["fit"]), 3),
+        "top_quarter": {"elo_from": round(float(q), 0), "players": int(top.sum()), "corr_loo": _round(_corr(y[top], loo[top]), 3),
+                        "elo_sd": round(float(y[top].std()), 1)},
+        "split_half": {"players": len(split[0]), "r": _round(rh, 3), "r_full": _round(2 * rh / (1 + rh) if rh is not None and rh > -1 else None, 3)},
+        "half_width": {"metric_elo": _round(float(np.median(half_m)) if half_m else None, 1)},
+    }
+    return out
+
+
+def _round(v, d):
+    return None if v is None else round(v, d)
+
+
+def predicted(size, conn=None, ros=None, force=False):
+    """The metric Elo of a size: {"size", "version", "fit": {players, features, lambda, coef (Elo per sd), r2_loo, rmse_loo,
+    corr_loo, top_quarter, split_half, half_width} | None, "reason" (no fit), "players": {entry id: {"elo_m", "elo_m_lo",
+    "elo_m_hi" (95%, bootstrap over its own traced matches), "matches", "in_fit", "push": the 3 metrics that move it most from
+    the size's median player [{key, label, v, med, elo}]}}} for every player with MIN_MATCHES traced matches. Refitted when the
+    ratings or the traced matches change, at most every REFIT_S seconds (a fit takes a few seconds)."""
+    from . import api
+    own = conn is None
+    conn = conn or db.connect()
+    try:
+        ros = ros or roster.get()
+        version = _version()
+        key = (conn.execute("PRAGMA database_list").fetchone()[2], size)
+        ver = (tuple(conn.execute("SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM pmetrics WHERE size = ?", (size,)).fetchone()),
+               db.version(conn, size), version)
+        with _lock:
+            hit = _pred_cache.get(key)
+            if hit and hit[2] is ros and not force and (hit[1] == ver or time.time() - hit[0] < REFIT_S):
+                return hit[3]
+        rat = api.ratings(size, conn, ros).rat
+        cur = {e.pid: (eid, e.sha) for eid, e in ros.players_at(size).items()}
+        elo = {eid: r["elo"] for eid, r in rat.items() if eid in ros.players_at(size) and r.get("placed")}
+        out = fit_metric_elo(elo, _match_rows(conn, size, version, cur), size)
+        out["version"] = version
+        if out["fit"]:
+            hw = sorted((rat[e]["hi"] - rat[e]["lo"]) / 2 for e, p in out["players"].items() if p["in_fit"] and e in rat)
+            out["fit"]["half_width"]["elo"] = round(hw[len(hw) // 2], 1) if hw else None
+        with _lock:
+            _pred_cache[key] = (time.time(), ver, ros, out)
+        return out
+    finally:
+        if own:
+            conn.close()
+
+
+def predicted_row(pred, eid):
+    """The three numbers a table shows next to the Elo: {"elo_m", "elo_m_lo", "elo_m_hi"} (None values without a metric Elo)."""
+    p = (pred or {}).get("players", {}).get(eid) or {}
+    return {k: p.get(k) for k in ("elo_m", "elo_m_lo", "elo_m_hi")}
+
+
+def fit_header(pred):
+    """The fit in one line for a table header: {"size", "players", "r2_loo", "rmse_loo", "split_half"} or None."""
+    f = (pred or {}).get("fit")
+    if not f:
+        return None
+    return {"size": pred["size"], "players": f["players"], "r2_loo": f["r2_loo"], "rmse_loo": f["rmse_loo"], "corr_loo": f["corr_loo"],
+            "split_half": f["split_half"]["r_full"], "min_matches": FIT_MATCHES}

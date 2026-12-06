@@ -57,7 +57,7 @@ python3 lab/lab.py ranking [--size 5]      # this machine's ratings of one size 
 python3 lab/lab.py players                 # every run is a player: who is whose, with its 5v5 Elo (players sync [--yes]: the backfill)
 python3 -m elo status                      # matches and entries per size, what is still unplaced (python3 -m elo init after cloning)
 python3 lab/lab.py estimates --run NAME    # estimated Elo, GF, GA of a run's checkpoints during training (u0 = the start net)
-python3 lab/lab.py metrics --run NAME      # how its player plays: goals, xG, passes, take-ons, saves ... per 90 s, percentiles (--size 5: every player)
+python3 lab/lab.py metrics --run NAME      # how its player plays: goals, xG, passes, take-ons, saves ... per 90 s, percentiles, metric Elo (--size 5: every player)
 ```
 Style / tactics: every full evaluation (and `python3 rl/eval_checkpoint.py --model M --out F --mode scout`, ~2 min) stores a `scout`
 summary: possession, field tilt, PPDA, pressing distances, how often the goal is guarded or empty, shape by depth rank in and out of
@@ -124,7 +124,11 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
    the older `fast/g2/d60` checks) are not used to judge runs; if you compare them, only within one protocol and paired (`compare`, `ablation`).
 6. The **play profile** (`lab.py metrics`, the run page's Play tab: match metrics per 90 s of the player's traced pickups,
    `docs/match_metrics.md` "Per player") describes how a player plays; it does not rank runs. Read it to explain an Elo change
-   ("it stopped shooting", "it passes twice as often"), not instead of it.
+   ("it stopped shooting", "it passes twice as often"), not instead of it. The **metric Elo** (`elo_m`, `elo_m_lo`, `elo_m_hi` in
+   `runs` / `players` / `ranking` / `metrics`, a column on the Ranking page, a KPI on the run page; `docs/match_metrics.md` "Metric
+   Elo") is the player's Elo predicted from that profile (ridge fit per size, leave-one-out R² ~0.96 at 5v5, ±~50 from its own
+   matches against the Elo's ±~135). It supports reading runs inside the plateau, where the Elo intervals overlap; **the Elo still
+   judges** (a standing decision): never rank or stop a run on the metric Elo alone.
 7. Training points (`train_pts_vs_rules`) are a trend signal from sampled play with random starts, not an evaluation.
 
 ## Health

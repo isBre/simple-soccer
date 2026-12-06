@@ -9,6 +9,8 @@
   estimate    rating_with_offsets / strength_vs_fixed (the estimated Elo during training: one player in pickups) recover it
   database    two processes writing at once lose nothing; the rating history is thinned as it ages
   metrics     pmetrics rows give per-90 rates and intervals over the current file and metrics version only (elo/metrics.py)
+  metric elo  the ridge fit of Elo on the per-90 profile recovers a made-up linear rule (leave-one-out R², the push, a
+              bootstrap interval around the truth, split-half agreement); a size with too few players gets no fit
   schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
               without games is paired first
 
@@ -370,6 +372,66 @@ def test_play_metrics():
           c and not c["shown"] and len(c["metrics"]) == len(metrics.METRICS) and metrics.card(1, "player:nobody", conn, FakeRoster(ents)) is None, "")
 
 
+def test_metric_elo():
+    """elo/metrics.py fit_metric_elo on made-up players whose Elo is a known linear rule of two metrics (recoveries up, depth
+    down) plus noise; every other column is noise. The matches are drawn per match, so the bootstrap and split-half see real
+    match-to-match spread."""
+    import numpy as np
+    from elo import metrics
+    rng = np.random.default_rng(7)
+    cols = db.metric_columns()
+    ix = {c: i for i, c in enumerate(cols)}
+    T = 5400.0                                                   # 90 s matches
+    elo, mats, truth = {}, {}, {}
+    for k in range(60):
+        rec = rng.uniform(1.0, 4.0)                              # recoveries per 90 s
+        dep = rng.uniform(-0.5, 0.3)                             # depth
+        n = 120 if k < 50 else 40                                # the last 10: profiled, not in the fit
+        S = rng.poisson(rng.uniform(0.5, 3.0), size=(n, len(cols))).astype(float)       # noise columns
+        S[:, ix["recoveries"]] = rng.poisson(rec, size=n)
+        S[:, ix["pos_t"]] = T
+        S[:, ix["depth_s"]] = (dep + rng.normal(0, 0.15, size=n)) * T
+        for a, b in (("ball_out_s", "ball_out_t"), ("mate_s", "mate_t")):
+            S[:, ix[b]] = T / 2
+            S[:, ix[a]] = rng.uniform(80, 120, size=n) * T / 2
+        eid = "player:p%d" % k
+        truth[eid] = 1500 + 100 * (rec - 2.5) - 300 * (dep + 0.1)
+        elo[eid] = truth[eid] + rng.normal(0, 15)
+        mats[eid] = (S, np.full(n, T))
+    out = metrics.fit_metric_elo(elo, mats, 3, rng=np.random.default_rng(1))
+    f = out["fit"] or {}
+    check("metric elo: a fit on the players with enough traced matches", f.get("players") == 50 and len(out["players"]) == 60,
+          "%s fitted, %d predicted" % (f.get("players"), len(out["players"])))
+    check("metric elo: it recovers a linear rule (leave-one-out R² > 0.8)", (f.get("r2_loo") or 0) > 0.8, "R² %s, rmse %s" % (f.get("r2_loo"), f.get("rmse_loo")))
+    c = f.get("coef", {})
+    check("metric elo: the signs of the rule (recoveries up, depth down) and the noise smaller",
+          c.get("recoveries", 0) > 30 and c.get("depth", 0) < -30 and max(abs(v) for k, v in c.items() if k not in ("recoveries", "depth")) < min(c["recoveries"], -c["depth"]),
+          "recoveries %+.0f, depth %+.0f per sd" % (c.get("recoveries", 0), c.get("depth", 0)))
+    inside = sum(1 for e, p in out["players"].items() if p["elo_m_lo"] - 40 <= truth[e] <= p["elo_m_hi"] + 40)
+    check("metric elo: the bootstrap interval (plus the fit's error) holds the truth", inside >= 54, "%d of 60" % inside)
+    hw = [(p["elo_m_hi"] - p["elo_m_lo"]) / 2 for p in out["players"].values()]
+    few = [(p["elo_m_hi"] - p["elo_m_lo"]) / 2 for p in out["players"].values() if not p["in_fit"]]
+    check("metric elo: fewer traced matches, a wider interval", np.median(few) > np.median(hw), "%.0f vs %.0f" % (np.median(few), np.median(hw)))
+    tops = [p["push"][0]["key"] for p in out["players"].values()]
+    check("metric elo: the push names the rule's metrics", sum(1 for k in tops if k in ("recoveries", "depth")) >= 50,
+          "%d of 60" % sum(1 for k in tops if k in ("recoveries", "depth")))
+    check("metric elo: split-half (odd vs even matches) agrees", (f.get("split_half", {}).get("r_full") or 0) > 0.8, str(f.get("split_half")))
+    few_out = metrics.fit_metric_elo({e: elo[e] for e in list(elo)[:10]}, {e: mats[e] for e in list(elo)[:10]}, 3)
+    check("metric elo: too few players, no fit and a reason", few_out["fit"] is None and few_out.get("reason") and not few_out["players"], few_out.get("reason", ""))
+    row = metrics.predicted_row(out, "player:p0")
+    check("metric elo: a table row's three numbers", set(row) == {"elo_m", "elo_m_lo", "elo_m_hi"} and row["elo_m_lo"] <= row["elo_m"] <= row["elo_m_hi"]
+          and metrics.predicted_row(None, "x") == {"elo_m": None, "elo_m_lo": None, "elo_m_hi": None} and metrics.fit_header(few_out) is None, str(row))
+    conn = db.connect(os.path.join(tempfile.mkdtemp(prefix="elo_test_"), "elo.db"))
+    r0 = {"size": 1, "a": "p1", "b": "p2", "a_sha": "s1", "b_sha": "s2", "a_side": 0, "ga": 1, "gb": 0, "seed": 1}
+    ids = db.add_results(conn, [r0, r0, dict(r0, a_sha="old")], table="pickups")
+    for pid, r, rec in ((ids[0], r0, 2), (ids[1], r0, 4), (ids[2], dict(r0, a_sha="old"), 9)):
+        db.add_metrics(conn, pid, r, {"version": metrics._version(), "play_ticks": 5400,
+                                      "players": [{"id": "p1", "k": 0, "team": 0, "recoveries": rec}, {"id": "p2", "k": 1, "team": 1}]})
+    m = metrics._match_rows(conn, 1, metrics._version(), {"p1": ("player:p1", "s1"), "p2": ("player:p2", "s2")})
+    check("metric elo: per-match rows of the current file only", m["player:p1"][0].shape[0] == 2 and m["player:p1"][0][:, ix["recoveries"]].tolist() == [2.0, 4.0]
+          and m["player:p1"][1].tolist() == [5400.0, 5400.0], str(m["player:p1"][0][:, ix["recoveries"]].tolist()))
+
+
 def test_schedule():
     strength, ents = players_world()
     rat = {e.id: {"se": 60.0} for e in ents}
@@ -403,6 +465,7 @@ if __name__ == "__main__":
     test_estimate()
     test_database()
     test_play_metrics()
+    test_metric_elo()
     test_schedule()
     print("ALL PASS" if not FAILS else "FAILED: " + ", ".join(FAILS))
     sys.exit(1 if FAILS else 0)
