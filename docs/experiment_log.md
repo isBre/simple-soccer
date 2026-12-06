@@ -23,6 +23,10 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   just a team). A player is a fifth of a 5v5 side, so ratings need far more matches (docs/ratings.md "How many games"). The
   estimate during training plays pickups too, until ±200 (`est_ci`, about 360 matches at 5v5 instead of 24); estimates before
   2026-11-29 are on another scale.
+- **The metric Elo supports the Elo, it never judges** (user, 2026-12-06): a player's Elo predicted from its traced match metrics
+  (`elo/metrics.py predicted`, docs/match_metrics.md "Metric Elo") is shown next to the Elo (CLI, /api/v1, Ranking page, run page) to
+  read runs inside the plateau of strong nets, where the Elo's interval is wider than the players' spread. Runs are still judged by
+  their player's Elo, goals scored and conceded; no run is ranked, stopped or promoted on the metric Elo alone.
 - **Runs are judged by Elo, goals scored and goals conceded** (user, 2026-11-21): the Elo rating of the run's player (since
   2026-11-29: in random pickup sides, above) and its opponent-adjusted goals per match. No better / worse verdict: a finished run is
   placed and its rating settles as more matches are played. Points against the rule bots saturate near 3 and are kept only as a

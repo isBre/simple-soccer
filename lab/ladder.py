@@ -43,9 +43,28 @@ PLACE_MAX = 800                   # ... or this many matches
 __all__ = ["DURATION", "MAX_TICKS", "PLACEMENT", "rows", "ranking", "estimate", "estimates"]
 
 
+def with_metric_elo(rows_, size):
+    """Adds each player's metric Elo (elo/metrics.py predicted: its Elo predicted from how it plays, ± the 95% interval of
+    its own traced matches) to table rows: elo_m, elo_m_lo, elo_m_hi (None without one). Returns the fit's header (R², rmse,
+    split-half) or None. It is shown next to the Elo, never instead of it."""
+    from elo import metrics
+    try:
+        pred = metrics.predicted(size)
+    except Exception as e:                              # no numpy, no traced matches, an older database
+        print("metric Elo: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+        pred = None
+    for x in rows_:
+        if x.get("entry", "player") == "player":
+            x.update(metrics.predicted_row(pred, x["id"]))
+    return metrics.fit_header(pred)
+
+
 def rows(size=SIZE):
-    """{entry id: table row} of the ratings (elo.api.table), with "net:<stem>" aliases for the players' nets (x_<run>_best: the run's player)."""
-    out = {x["id"]: x for x in elo_api.table(size)}
+    """{entry id: table row} of the ratings (elo.api.table, with the players' metric Elo), with "net:<stem>" aliases for the
+    players' nets (x_<run>_best: the run's player)."""
+    t = elo_api.table(size)
+    with_metric_elo(t, size)
+    out = {x["id"]: x for x in t}
     ros = elo_roster.get()
     for stem, eid in ros.by_model.items():
         if eid in out and "net:" + stem not in out:
@@ -82,6 +101,7 @@ def ranking(size=SIZE):
     """The Ranking page's table: elo.api.ranking with the Lab's protocol name ("off": local/refine_off, elo.api.rounds_off)."""
     r = elo_api.ranking(size)
     r["protocol"] = "ladder/%dv%d/%s" % (size, size, ELO_PROTOCOL)
+    r["metric_fit"] = with_metric_elo(r["rows"], size)
     return r
 
 
