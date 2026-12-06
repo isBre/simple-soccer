@@ -26,7 +26,7 @@ there is no full evaluation: the best checkpoint is the one with the highest est
 an empty pitch, or with "keep": "last"); it becomes the stage's player and is placed in that size's ratings.
 Everything is written to exp/ (see lab/tracker.py). After a reboot the runner resumes the running experiment from its last checkpoint.
 
-  lab/run.sh                                         (the usual way: background QoS, health sampler, thermal guard; lab/SETUP.md)
+  lab/run.sh                                         (the usual way: all cores, health sampler, thermal guard; lab/SETUP.md)
   python3 lab/exp_runner.py --loop [--viewer]          (with the venv active, lab/SETUP.md)
 
 While the queue is empty (--loop) it plays rounds of the Elo ranking (lab/ladder.py round: 6 pairs, 2 matches each, 3 niced

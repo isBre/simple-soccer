@@ -7,8 +7,8 @@ How to use it: [training_guide.md](training_guide.md) (people), [AGENTS.md](../A
 
 ## Constraints that shape the design
 - One machine (a fanless MacBook Air M4) trains, evaluates, keeps the ratings and serves the dashboard. One experiment at a time.
-- Heat is the limit, not cores: the long simulation runs on the efficiency cores (`lab/run.sh`, background QoS), a thermal guard
-  pauses the run while the machine is too warm, few competing threads, and a runner that picks up after a restart (`lab/SETUP.md`).
+- Heat is the limit, not cores: the run uses all cores (`lab/run.sh`; efficiency cores only before 2026-12-06), a thermal guard
+  moves it to the efficiency cores under heavy thermal pressure and pauses it while the battery is too warm, few competing threads, and a runner that picks up after a restart (`lab/SETUP.md`).
 - Points against the rule bots saturate near 3 and cannot rank good nets, so strength is measured as an Elo rating
   (`elo/`, [ratings.md](ratings.md)).
 

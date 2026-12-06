@@ -137,7 +137,7 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
 - `lab.py status` shows `stalled` (no training output for 15 min outside an evaluation) and `last_reboot` (last health sample before it).
 - `logs/health.log`: one line every 10 s (ISO time, boot id, battery temperature, thermal pressure, load, memory; `lab/health_log.py`).
 - Processes, not services: `lab/run.sh` starts the runner (`logs/runner.out`), the health sampler and the thermal guard
-  (`lab/thermal_guard.py`: pauses the run while the machine is too warm); `python3 web/app.py` serves the dashboard on port 8080.
+  (`lab/thermal_guard.py`: moves the run to the efficiency cores under heavy thermal pressure, pauses it while the battery is above 35 °C); `python3 web/app.py` serves the dashboard on port 8080.
   After a reboot or sleep nothing restarts by itself: run `lab/run.sh` again and the runner resumes the running experiment.
 - **The lab lives in the main checkout** (lab/SETUP.md "One home"): its runs, checkpoints, logs and ratings are files there (`local/`, `logs/`, `out_5v5/`). Started in a
   git worktree, every lab command above runs in the main checkout instead (`lab/home.py`, a note on stderr), so the commands here give

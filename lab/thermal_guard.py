@@ -1,13 +1,22 @@
-"""Thermal guard for a fanless laptop: pauses the experiment runner and everything it started (training, env workers, evaluations,
-live match) with SIGSTOP when the temperature passes --max, and resumes them with SIGCONT once it is back under --resume.
+"""Thermal guard for a fanless laptop, two steps:
 
-The recipe does not change (same workers, same batches): a hot room only makes the run slower. Reads the newest line of
-logs/health.log (lab/health_log.py: on macOS the battery temperature, the only sensor readable without admin rights).
-Writes logs/thermal_guard.json ({"paused", "since", "temp", "max", "resume", "paused_s"}) for lab.py status / the dashboard,
-and appends every pause / resume to exp/runner.log. Without a fresh health sample (older than 60 s) it pauses too: no reading, no heat.
-Stops on its own when the runner is gone (and always leaves the processes running).
+- **ease off**: when macOS reports heavy thermal pressure (level --heavy, default 2: the CPU is being slowed hard) for --heavy_s
+  seconds, it moves the experiment runner and everything it started (training, env workers, evaluations, estimates, live match)
+  to the efficiency cores (background mode, as `taskpolicy -b -p PID`) and keeps them there until the pressure has been nominal
+  (0) for --calm_s seconds; then they go back to the performance cores. Only with --qos fg (lab/run.sh's default): a runner
+  started in background mode is already on the efficiency cores.
+- **pause**: SIGSTOP when the battery temperature passes --max (battery wear) or the pressure reaches --stop_level (3, trapping),
+  and SIGCONT once the battery is back at --resume and the pressure below --stop_level. Without a fresh health sample (older than
+  60 s) it pauses too: no reading, no heat.
 
-  python3 lab/thermal_guard.py --max 33 --resume 32
+Why both signals: the battery is the only temperature sensor readable without admin rights, and it hardly moves while the chip heats
+(2026-12-05: hours of heavy thermal pressure at 30.7 °C of battery). Thermal pressure is macOS's own judgement of the chip's heat.
+The recipe does not change (same workers, same batches): heat only makes the run slower. Reads the newest line of logs/health.log
+(lab/health_log.py). Writes logs/thermal_guard.json ({"paused", "since", "temp", "thermal", "cool", "cool_since", "max", "resume",
+"paused_s", "cool_s"}) for lab.py status / the dashboard, and appends every step to exp/runner.log. Stops on its own when the
+runner is gone (and always leaves the processes running, on the cores they started on).
+
+  python3 lab/thermal_guard.py --max 35 --resume 34 --qos fg
 """
 import argparse
 import json
@@ -15,6 +24,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import time
 
 if __name__ == "__main__":      # started in a git worktree: the same command in the main checkout (lab/home.py)
@@ -61,16 +71,28 @@ def signal_all(pids, sig):
 
 
 def reading():
-    """(temperature °C, age of the sample in s) of the newest health line, or (None, None)."""
+    """(battery temperature °C, thermal pressure level, age of the sample in s) of the newest health line; None where unknown."""
     try:
         with open(HEALTH, "rb") as f:
             f.seek(max(0, os.path.getsize(HEALTH) - 4096))
             line = f.read().decode(errors="replace").strip().splitlines()[-1]
     except (OSError, IndexError):
-        return None, None
+        return None, None, None
     m = re.search(r"temp=([\d.]+)", line)
+    t = re.search(r"thermal=(\d+)", line)
     age = time.time() - os.path.getmtime(HEALTH)       # the file's time, not the line's local clock time (a DST change shifted that by an hour)
-    return (float(m.group(1)) if m else None), age
+    return (float(m.group(1)) if m else None), (int(t.group(1)) if t else None), age
+
+
+PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG = 4, 0x1000
+
+
+def set_background(pids, on):
+    """macOS: moves the processes to the efficiency cores (background mode) or back. Same effect as taskpolicy -b / -B -p PID."""
+    import ctypes
+    libc = ctypes.CDLL(None)
+    for p in pids:
+        libc.setpriority(PRIO_DARWIN_PROCESS, p, PRIO_DARWIN_BG if on else 0)
 
 
 def log(msg):
@@ -80,22 +102,32 @@ def log(msg):
 
 
 def main():
-    global MATCH, STATE, RUNNER_LOG
+    global MATCH, STATE, RUNNER_LOG, HEALTH
     ap = argparse.ArgumentParser()
-    ap.add_argument("--max", type=float, default=33.0, help="pause above this temperature (°C)")
-    ap.add_argument("--resume", type=float, default=32.0, help="resume at or below this temperature (°C)")
+    ap.add_argument("--max", type=float, default=35.0, help="pause above this battery temperature (°C)")
+    ap.add_argument("--resume", type=float, default=34.0, help="resume at or below this battery temperature (°C)")
+    ap.add_argument("--qos", choices=["fg", "bg"], default="fg", help="how lab/run.sh started the runner: fg (all cores; the guard eases "
+                    "off to the efficiency cores under heavy thermal pressure) or bg (efficiency cores already)")
+    ap.add_argument("--heavy", type=int, default=2, help="thermal pressure level that makes it ease off (1 moderate, 2 heavy)")
+    ap.add_argument("--heavy_s", type=float, default=120.0, help="seconds at --heavy or above before it eases off")
+    ap.add_argument("--calm_s", type=float, default=300.0, help="seconds of nominal pressure before the run goes back to all cores")
+    ap.add_argument("--stop_level", type=int, default=3, help="thermal pressure level that pauses the run (3 trapping)")
     ap.add_argument("--every", type=float, default=10.0, help="seconds between checks")
     ap.add_argument("--match", default=MATCH, help="command line of the root process to guard (tests: a dummy); default: logs/runner.pid")
     ap.add_argument("--state", default=STATE, help="state file (tests: a scratch path)")
     ap.add_argument("--log", default=RUNNER_LOG, help="log file of pauses / resumes (tests: a scratch path)")
+    ap.add_argument("--health", default=HEALTH, help="health log to read (tests: a scratch path)")
     a = ap.parse_args()
-    MATCH, STATE, RUNNER_LOG = a.match, a.state, a.log
+    MATCH, STATE, RUNNER_LOG, HEALTH = a.match, a.state, a.log, a.health
     paused, since, paused_s = False, None, 0.0
+    cool, cool_since, cool_s = False, None, 0.0        # eased off to the efficiency cores (--qos fg only)
+    heavy_from, calm_from = None, None                 # since when the pressure has been at --heavy or above / nominal
 
-    def write(temp):
+    def write(temp, thermal):
         tmp = STATE + ".tmp"
         with open(tmp, "w") as f:
-            json.dump({"paused": paused, "since": since, "temp": temp, "max": a.max, "resume": a.resume, "paused_s": round(paused_s),
+            json.dump({"paused": paused, "since": since, "temp": temp, "thermal": thermal, "cool": cool, "cool_since": cool_since,
+                       "max": a.max, "resume": a.resume, "paused_s": round(paused_s), "cool_s": round(cool_s), "qos": a.qos,
                        "updated": time.time()}, f)
         os.replace(tmp, STATE)
 
@@ -107,24 +139,48 @@ def main():
             log("thermal guard: resumed (%s, paused %.0f min)" % (why, (time.time() - since) / 60))
         paused, since = False, None
 
-    signal.signal(signal.SIGTERM, lambda *_: (resume("guard stopped"), write(None), os._exit(0)))
+    def warm_up(why):
+        nonlocal cool, cool_since, cool_s
+        if cool:
+            set_background(tree(runner_pids()), False)
+            cool_s += time.time() - cool_since
+            log("thermal guard: back on all cores (%s, %.0f min on the efficiency cores)" % (why, (time.time() - cool_since) / 60))
+        cool, cool_since = False, None
+
+    signal.signal(signal.SIGTERM, lambda *_: (warm_up("guard stopped"), resume("guard stopped"), write(None, None), os._exit(0)))
     while True:
         roots = runner_pids()
         if not roots:
+            warm_up("runner gone")
             resume("runner gone")
-            write(None)
+            write(None, None)
             return
-        temp, age = reading()
-        hot = temp is None or age is None or age > 60 or temp > a.max
+        temp, thermal, age = reading()
+        fresh = age is not None and age <= 60
+        now = time.time()
+        if fresh and thermal is not None:
+            heavy_from = (heavy_from or now) if thermal >= a.heavy else None
+            calm_from = (calm_from or now) if thermal == 0 else None
+        if a.qos == "fg" and sys.platform == "darwin":
+            if not cool and heavy_from is not None and now - heavy_from >= a.heavy_s:
+                cool, cool_since = True, now
+                log("thermal guard: thermal pressure %d for %.0f s, the run moves to the efficiency cores (back after %.0f s of nominal)"
+                    % (thermal, now - heavy_from, a.calm_s))
+            elif cool and calm_from is not None and now - calm_from >= a.calm_s:
+                warm_up("nominal for %.0f s" % (now - calm_from))
+            if cool:
+                set_background(tree(roots), True)          # every check: processes started meanwhile, and any that left background mode
+        hot = not fresh or temp is None or temp > a.max or (thermal is not None and thermal >= a.stop_level)
         if not paused and hot:
             signal_all(tree(roots), signal.SIGSTOP)
-            paused, since = True, time.time()
-            log("thermal guard: paused at %s (max %.1f °C, resumes at %.1f)" % ("%.1f °C" % temp if temp is not None and age is not None and age <= 60 else "no fresh reading", a.max, a.resume))
-        elif paused and temp is not None and age is not None and age <= 60 and temp <= a.resume:
+            paused, since = True, now
+            what = ("%.1f °C" % temp if temp is not None else "no temperature") + (", thermal pressure %d" % thermal if thermal is not None else "")
+            log("thermal guard: paused at %s (max %.1f °C, resumes at %.1f)" % (what if fresh else "no fresh reading", a.max, a.resume))
+        elif paused and fresh and temp is not None and temp <= a.resume and (thermal is None or thermal < a.stop_level):
             resume("%.1f °C" % temp)
         elif paused:
             signal_all(tree(roots), signal.SIGSTOP)              # processes started meanwhile (none should be, but be safe)
-        write(temp)
+        write(temp, thermal)
         time.sleep(a.every)
 
 

@@ -1062,3 +1062,12 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
 - To read: player Elo / metric Elo against `e3_anchor` (2083 / 2114) and `_s11` (2162 / 2131); `bc_acc_val` over the run (how far
   towards the user); the play profile: goals, goals − xG, take-on %, knock-ons. If the profile moves towards the user's and the
   Elo does not drop, the dataset adds something PPO did not find; if the Elo drops, the jit8 pull and the user's ball play fight.
+
+### Note 2026-12-06 19:00: training on all cores, the thermal guard watches thermal pressure (user: "the mac is not going over 30 degree while training i believe we can stress it a bit more")
+- Why: the guard watched only the battery temperature (max 31.2 °C in two weeks), which barely follows the chip: on 2026-12-05
+  15:00-22:00 macOS reported moderate / heavy thermal pressure for hours (load 7-8, not the runner) at 30.7 °C of battery. The
+  runner's env workers sat in background mode on the efficiency cores (about 40% CPU each), the 4 performance cores mostly idle.
+- Change (speed only, nothing learned changes): `lab/run.sh` starts the runner on all cores (`LAB_QOS=bg` for the old setting).
+  `lab/thermal_guard.py` moves the run to the efficiency cores after 2 min of heavy pressure (2), back after 5 min of nominal (0);
+  pauses at trapping (3) or above 35 °C of battery (was 33), resumes at 34 °C. `lab.py status` shows `thermal_cool`.
+- Baseline (`e3_hbc`, u50-u94, efficiency cores): about 3,740 decisions/s. `e3_hbc` changes speed in the middle of its run.

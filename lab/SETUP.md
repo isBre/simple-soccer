@@ -45,7 +45,7 @@ over a fresh clone.
 
 ## Every time
 ```
-lab/run.sh                     # the runner (background QoS, no idle sleep), the health sampler and the thermal guard (.venv/bin/python)
+lab/run.sh                     # the runner (all cores, no idle sleep), the health sampler and the thermal guard (.venv/bin/python)
 python3 web/app.py             # the dashboard and the game: http://localhost:8080 (#/ = Lab, #/game = Game)
 ```
 **One home: the main checkout.** The lab's state is plain files next to the code (`local/`, `logs/`, `out_5v5/`), so
@@ -72,8 +72,11 @@ Set up once per machine: send `/newbot` to @BotFather in Telegram (it gives the 
 sent. `python3 lab/notify.py --test` sends a test message; the runner picks the change up at the next run end (no restart).
 
 ## Speed and heat (fanless MacBook Air M4, measured 2026-11-21)
-`lab/run.sh` runs everything in macOS background mode (`taskpolicy -b`): efficiency cores only. The same Python work costs about
-3.6 times less energy there than on a performance core (1.0 J vs 3.6 J for one test loop), so the long simulation stays there.
+Since 2026-12-06 `lab/run.sh` runs everything on all cores: the battery never went above 31 °C in two weeks of runs on the
+efficiency cores, and the thermal guard now watches macOS's thermal pressure as well (below). `LAB_QOS=bg lab/run.sh` is the
+earlier setting, everything in macOS background mode (`taskpolicy -b`): efficiency cores only, where the same Python work costs
+about 3.6 times less energy than on a performance core (1.0 J vs 3.6 J for one test loop), and the options below lift only the
+trainer and the estimates out of it.
 - The match core, the rule AI and the observations do less work per step (same numbers bit for bit: a fingerprint of every
   observation, reward and position over 28,000 env steps and 24 full matches is unchanged): env workers about 25% faster, evaluations
   and ladder matches about 15%.
@@ -87,8 +90,12 @@ sent. `python3 lab/notify.py --test` sends a test message; the runner picks the 
   `est_fg 0` keeps it in background mode.
 - Engine 3 (2026-12-05): bots skip their decisions during the goal celebration, a net reads its outputs as Python floats and
   multiplies by pre-transposed weights: rule matches, net matches and the training env about 14-18% faster (`tools/bench.py`).
-- `lab/thermal_guard.py` (started by `lab/run.sh`, `lab/run.sh MAX RESUME`, defaults 33 and 32 °C of battery temperature) pauses the
-  runner and its workers above MAX and resumes them at RESUME. It finds the runner by its PID file (`logs/runner.pid`,
+- `lab/thermal_guard.py` (started by `lab/run.sh`, `lab/run.sh MAX RESUME`, defaults 35 and 34 °C of battery temperature) watches
+  two signals of the health log. Thermal pressure (macOS's own judgement of the chip's heat): at heavy (2) for 2 minutes it moves
+  the runner and every process it started to the efficiency cores (background mode, like `taskpolicy -b -p`), back to all cores
+  after 5 minutes of nominal (0); at trapping (3) it pauses. The battery temperature (the only sensor readable without admin
+  rights; it hardly follows the chip: 2026-12-05 had hours of heavy pressure at 30.7 °C): above MAX it pauses the runner and its
+  workers (SIGSTOP), resumes them at RESUME (battery wear). It finds the runner by its PID file (`logs/runner.pid`,
   `lab/procs.py`), never by its command line; every process group the runner starts is recorded in `logs/jobs/` and ended with it.
 
 16 updates of the rank_persist recipe, energy of the trainer and its workers (`proc_pid_rusage`; the whole machine draws about 15 W):

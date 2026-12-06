@@ -10,7 +10,7 @@ Runs the training experiments unattended and shows them on a web page, all on on
 | `lab.py` | the agent CLI (read-only views, queue edits); `/api/v1` of the dashboard serves the same |
 | `dashboard.py` | the Lab's JSON API (the data; `web/lab_routes.py` serves it in the web app, `web/app.py`, port 8080); the pages are `web/lab/*.js` |
 | `live.py` | the dashboard's live demo match (newest checkpoint vs a random or picked opponent, real time) |
-| `run.sh`, [`SETUP.md`](SETUP.md) | starts the runner (background QoS, no idle sleep), the health sampler and the thermal guard; the setup |
+| `run.sh`, [`SETUP.md`](SETUP.md) | starts the runner (all cores, no idle sleep), the health sampler and the thermal guard; the setup |
 | `health_log.py` | one health line every 10 s (`logs/health.log`: battery temperature, thermal pressure, load, memory) |
 | `thermal_guard.py` | pauses the run while the machine is too warm, resumes it when it has cooled down |
 

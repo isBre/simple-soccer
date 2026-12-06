@@ -231,6 +231,7 @@ def cmd_status(_a):
                        "estimating": ev and not blocking,
                        "log_age_s": round(age) if age is not None else None, "stalled": bool(age is not None and age > 900 and not blocking and not guard.get("paused")),
                        "thermal_pause": guard if guard.get("paused") else None,
+                       "thermal_cool": guard if guard.get("cool") and not guard.get("paused") else None,   # eased off to the efficiency cores
                        "bad_checks": st.get("bad_checks", 0), "restarts": st.get("restarts", []), "started": iso(st.get("started"))}
     queue = sorted(os.path.basename(p) for p in glob.glob(os.path.join(EXP, "queue", "*.json")))
     rb = reboots(hl)

@@ -24,14 +24,15 @@ python3 lab/lab.py status
 ```
 
 - `runner.active: true`: a runner is working. `running` shows the run, its update / target, `eta_hours`, `stalled` and
-  `thermal_pause`. `queue` lists what comes next.
+  `thermal_pause` / `thermal_cool`. `queue` lists what comes next.
 - `runner.active: false`: nothing is training. Start it:
 
 ```bash
 lab/run.sh
 ```
 
-`lab/run.sh` starts the runner (cool settings: efficiency cores, nice), the health sampler and the thermal guard. It
+`lab/run.sh` starts the runner (all cores, nice 10; `LAB_QOS=bg lab/run.sh` for the efficiency cores only), the health sampler
+and the thermal guard. It
 **works through the queue once and then exits**. If you add a spec after the queue has run dry, run `lab/run.sh` again. (`lab/run.sh`
 refuses to start a second runner, so running it again is always safe.)
 
@@ -370,11 +371,12 @@ Pushes of notes only don't run the tests. To find runs again later: `python3 lab
 |---|---|
 | `runner.active: false` with specs in the queue | the runner exited (queue done, reboot, crash): `lab/run.sh` |
 | `stalled: true` | no training output for 15 min outside an evaluation: `tail -50 logs/runner.out` and `tail local/exp/runner.log`; stop and restart (`pkill -f lab/exp_runner.py`, then `lab/run.sh`), the run resumes |
-| `thermal_pause` set | the machine is warm (battery above 33 °C); it resumes on its own at 32 °C. Not an error |
+| `thermal_cool` set | macOS reported heavy thermal pressure for 2 min: the run is on the efficiency cores (slower) until the pressure is nominal for 5 min. Not an error |
+| `thermal_pause` set | the battery is above 35 °C (or the pressure reached trapping); it resumes on its own at 34 °C. Not an error |
 | a spec landed in `local/exp/failed/` | `python3 lab/lab.py run NAME` shows `status.error` (and `local/exp/runner.log` the details); fix the spec, **give it a new name**, queue it again |
 | `queue validate`: "unknown selfplay option" | a typo in `rewards` / `args`: check `python3 rl/selfplay.py --help` |
 | `queue validate`: "name ... is already used" | names are unique forever: pick another |
-| the run is slow | other work on the efficiency cores slows it the most: `ps -Ao pcpu,nice,command -r \| head` |
+| the run is slow | other work on the machine slows it (`ps -Ao pcpu,nice,command -r \| head`), and so does heat: `thermal` in `lab.py status` (from 1 macOS slows the CPU, at 2 the guard moves the run to the efficiency cores) |
 | you want the machine quiet when idle | `touch local/refine_off` stops the background rating rounds (remove the file to resume) |
 
 Never run `lab.py ladder archive` or `python3 -m elo archive` unless you really want to start every rating over.
