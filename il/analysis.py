@@ -192,7 +192,7 @@ def summary(folder=None):
 
 
 def match_frames(match_id, folder=None):
-    """One recorded match for the replay: players, pitch, team colours, and every row (positions rounded to 0.1 px)."""
+    """One recorded match for the replay: the Game's match description (game_meta) and every row (positions rounded to 0.1 px)."""
     path = next((f for f in human_data.files(folder) if os.path.basename(f)[:-4] == match_id), None)
     if path is None:
         raise KeyError(match_id)
@@ -200,20 +200,38 @@ def match_frames(match_id, folder=None):
     m = d["meta"]
     n = len(m["players"])
     st = d["state"]
-    colors = []
-    try:
-        from soccer.game.data import database, resolve_kits
-        db = database()
-        teams = [db.teams[t["id"]] for t in m["teams"]]
-        colors = ["#" + k[0] for k in resolve_kits(*teams)]
-    except (KeyError, ImportError):
-        colors = ["#4a9eff", "#ff6b6b"]
     pos = np.round(st[:, [4 * i + j for i in range(n) for j in (0, 1)]], 1)
+    rows = len(d["tick"])
+    zeros = np.zeros(rows, np.int8)
     return {"id": match_id, "meta": {k: m[k] for k in ("players", "pitch", "teams", "human_team", "control", "started", "result", "complete")},
-            "colors": colors, "attack": 1.0 if m["human_team"] == 0 else -1.0,
+            "attack": 1.0 if m["human_team"] == 0 else -1.0, "game": game_meta(m),
             "p": pos.tolist(), "b": np.round(st[:, 4 * n:4 * n + 2], 1).tolist(), "ctrl": d["ctrl"].tolist(), "move": d["move"].tolist(),
             "kick": d["kick"].tolist(), "score": d["score"].tolist(), "time_left": np.round(d["time_left"], 1).tolist(),
-            "tick": d["tick"].tolist()}
+            "tick": d["tick"].tolist(), "kickoff": d.get("kickoff", zeros).tolist(), "kickoff_team": d.get("kickoff_team", zeros).tolist(),
+            "calls": d["calls"].tolist() if "calls" in d else [[0] * n] * rows}
+
+
+def game_meta(m):
+    """The recorded match's description as the Game streams it (web/backend/session.py meta): the teams' own names, kits and logos
+    and the pitch's colours, so the replay is drawn by the Game's renderer (web/game/render.js) like Live and Moments."""
+    from lab.moments import PLAYER_R, _pitch
+    from soccer.core.public import INTENTS
+    from soccer.game.data import database, resolve_kits
+    db = database()
+    defs = [db.teams.get(t["id"]) for t in m["teams"]]
+    kits = resolve_kits(*defs) if all(defs) else [["2f80ed", "0d2c5a"], ["eb5757", "5a1010"]]
+    teams = []
+    for t, (tm, td) in enumerate(zip(m["teams"], defs)):
+        raw = td.raw if td else {}
+        teams.append({"id": tm["id"], "name": tm["name"], "short": str(raw.get("short", tm["name"][:3].upper())), "kit": list(kits[t]),
+                      "pattern": str(raw.get("kit", "solid")), "logo": raw.get("logo", {}), "kinds": td.kinds() if td else []})
+    setup = m.get("setup", {})
+    return {"k": "m", "teams": teams, "control": m.get("control", "single"), "human_team": m["human_team"],
+            "duration": setup.get("duration"), "humans": [{"team": m["human_team"], "mode": m.get("control", "single")}],
+            "ball_r": 10.0, "intents": list(INTENTS), "warnings": [],
+            "players": [{"uid": pl["uid"], "team": pl["team"], "slot": pl["slot"], "number": pl["slot"] + 1, "name": pl.get("name", ""),
+                         "player": pl.get("player", ""), "kind": "", "r": PLAYER_R} for pl in m["players"]],
+            "pitch": _pitch(m["pitch"])}
 
 
 if __name__ == "__main__":

@@ -37,7 +37,6 @@ const parseT = (iso) => (iso && iso.includes("T") ? new Date(iso).getTime() / 10
 const ago = (iso) => { const t = typeof iso === "number" ? iso : parseT(iso); return t ? dur(Date.now() / 1000 - t) + " ago" : "–"; };
 const hhmm = (t) => { const d = new Date(t * 1000); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const clockText = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-function disc(ctx, x, y, r, fill, stroke, lw) { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.lineWidth = lw || 2; ctx.strokeStyle = stroke; ctx.stroke(); } }
 function badge(s) { const k = String(s || "unknown").replace(/\s+/g, ""); return `<span class="badge ${esc(k)}">${esc(s || "unknown")}</span>`; }
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(url + " " + r.status); return r.json(); }
 const runLink = (n) => `<a class="rl" href="#/run/${encodeURIComponent(n)}"><i class="dot" style="background:${runColor(n)}"></i>${esc(n)}</a>`;

@@ -4,7 +4,7 @@
 // ---------- DATASET: the user's recorded play (local/recordings/, soccer/game/recorder.py; indexed in local/data.db), analysed by il/analysis.py ----------
 const MOVE_NAMES = ["stand", "up", "up + forward", "forward", "down + forward", "down", "down + back", "back", "up + back"];
 const MOVE_VEC = [[0, 0], [0, -1], [0.707, -0.707], [1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707]];
-const ds = { data: null, t: 0, replay: null };
+const ds = { data: null, t: 0, replay: null, follow: false };
 function loadDataset(force) {
   if (pending._ds || (!force && ds.data && Date.now() - ds.t < POLL_MS)) return;
   pending._ds = true;
@@ -85,64 +85,91 @@ function viewDataset(id) {
   return head + kpis + `<div class="grid g2">${behaviour}${where}</div>` + `<div class="grid g2">${coverage}${situations}</div>` + table;
 }
 
-// ---------- replay of one recorded match (drawn from the stored states; the arrow is your key direction) ----------
+// ---------- replay of one recorded match: the Game's own renderer (web/game/render.js, as on Live and Moments) plays the stored
+// rows; this page only adds the arrow of the direction you held (M.overlay) and the controls ----------
 function viewReplay(id) {
+  const follow = ds.follow ? "follow" : "fit";
   return `<div class="head"><div><h1><a class="rl" href="#/dataset">Dataset</a> · replay</h1><p class="mono small">${esc(id)}</p></div></div>
-    <section class="card"><canvas id="rp-cv" style="width:100%;display:block;border-radius:8px;background:var(--panel-2)"></canvas>
+    <section class="card"><canvas id="rp-cv" style="width:100%;aspect-ratio:16/9;display:block;border-radius:8px;background:#0b0e13"></canvas>
     <div class="rp-ctl" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
-      <button class="pill" id="rp-play">⏸ pause</button><span class="pills" style="margin:0">${[0.5, 1, 2, 4].map((s) => `<button class="pill${s === 1 ? " on" : ""}" data-rpspeed="${s}">${s}×</button>`).join("")}</span>
+      <button class="pill" id="rp-play">⏸ pause</button><span class="pills" style="margin:0">${[0.5, 1, 2, 4].map((s) => `<button class="pill${s === (ds.replay ? ds.replay.speed : 1) ? " on" : ""}" data-rpspeed="${s}">${s}×</button>`).join("")}</span>
+      ${seg("rpcam", [["fit", "Whole pitch"], ["follow", "Follow the ball"]], follow)}
       <input type="range" id="rp-seek" min="0" max="0" value="0" style="flex:1;min-width:200px"><span id="rp-info" class="mono small"></span></div>
-    <p class="muted small" style="margin-top:6px">Ringed: the player you controlled. Arrow: the direction you held at that decision (none = standing); the ring turns red while you hold kick. Space = play / pause, ← → = 1 s.</p></section>`;
+    <p class="muted small" style="margin-top:6px">The match as the Game draws it. P1: the player you controlled; its ring turns white while you hold kick. Arrow: the direction you held at that decision (none = standing). Space = play / pause, ← → = 1 s.</p></section>`;
 }
+onSeg.rpcam = (v) => { ds.follow = v === "follow"; if (ds.replay && ds.replay.M) ds.replay.M.zoom = ds.follow ? "" : "fit"; rerender(); };
 function startReplay(id) {
+  if (ds.replay && ds.replay.id === id) {                      // a re-render of the same page: keep playing on the new canvas
+    const seek = $("#rp-seek"); if (seek && ds.replay.d) seek.max = ds.replay.d.tick.length - 1;
+    return;
+  }
   stopReplay();
-  const R = ds.replay = { id, d: null, i: 0, playing: true, speed: 1, last: 0, raf: 0 };
+  const R = ds.replay = { id, d: null, M: null, fr: null, i: 0, playing: true, speed: 1, last: 0, raf: 0 };
   getJSON("/api/dataset/match/" + encodeURIComponent(id)).then((d) => {
     if (ds.replay !== R) return;
-    R.d = d; const seek = $("#rp-seek"); if (seek) seek.max = d.tick.length - 1;
+    const cv = $("#rp-cv");
+    if (!cv || typeof Game === "undefined") return;
+    R.d = d; R.fr = replayFrames(d);
+    const seek = $("#rp-seek"); if (seek) seek.max = d.tick.length - 1;
+    R.M = { cv, viewer: true, p: {}, meta: null, frames: [], cam: null, parts: [], mes: [], goal: null, lastStep: 0, partAcc: 0,
+      paused: false, delay: 20, zoom: ds.follow ? "" : "fit", noHud: false, waitText: "", overlay: (ctx, m, a, b, L) => heldArrow(R, ctx, m, a, b, L) };
+    Game.viewer.prepareMeta(R.M, d.game);
     R.raf = requestAnimationFrame((t) => replayFrame(R, t));
   }).catch(() => { const i = $("#rp-info"); if (i) i.textContent = "this match could not be loaded"; });
 }
 function stopReplay() { if (ds.replay) cancelAnimationFrame(ds.replay.raf); ds.replay = null; }
+// the stored rows as the Game's frames (web/backend/session.py frame): only rows in play are stored, so no goal pauses
+function replayFrames(d) {
+  const n = d.tick.length, ctrlOf = d.game.players.map((pl) => pl.uid);
+  let ot0 = -1;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const tl = d.time_left[i], ot = tl <= 0;
+    if (ot && ot0 < 0) ot0 = d.tick[i];
+    const h = ctrlOf.map((uid) => (uid === d.ctrl[i] ? 1 | (d.kick[i] ? 2 : 0) : 0));
+    out[i] = { k: "f", t: d.tick[i], st: 0, sc: d.score[i], tl, ot, ots: ot ? (d.tick[i] - ot0) / 60 : 0, ko: !!d.kickoff[i], kt: d.kickoff_team[i],
+      gt: -1, gs: -1, gp: 0, gtm: 0, w: -1, cu: d.ctrl[i], nx: -1, nw: false, hu: [[d.ctrl[i], -1, false]], in: 0, ev: [],
+      b: d.b[i], p: d.p[i], h, c: d.calls[i] };
+  }
+  return out;
+}
 function replayFrame(R, ts) {
   if (ds.replay !== R) return;
   R.raf = requestAnimationFrame((t) => replayFrame(R, t));
   const d = R.d, n = d.tick.length, dt = R.last ? Math.min(0.1, (ts - R.last) / 1000) : 0;
   R.last = ts;
   if (R.playing) { R.i += dt * 30 * R.speed; if (R.i >= n - 1) { R.i = n - 1; R.playing = false; } }
-  const i = Math.max(0, Math.min(n - 1, Math.floor(R.i)));
-  const cv = $("#rp-cv"); if (!cv) return;
-  const pd = d.meta.pitch, W = cv.clientWidth, H = Math.round(W * (pd.out_y / pd.out_x));
-  const dpr = window.devicePixelRatio || 1;
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; }
-  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const s = W / (2 * pd.out_x), X = (x) => W / 2 + x * s, Y = (y) => H / 2 + y * s;
-  ctx.fillStyle = "#5f7d4c"; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#6f8f5a"; ctx.fillRect(X(-pd.half_w), Y(-pd.half_h), 2 * pd.half_w * s, 2 * pd.half_h * s);
-  ctx.strokeStyle = "rgba(230,245,225,.8)"; ctx.lineWidth = 2;
-  ctx.strokeRect(X(-pd.half_w), Y(-pd.half_h), 2 * pd.half_w * s, 2 * pd.half_h * s);
-  ctx.beginPath(); ctx.moveTo(X(0), Y(-pd.half_h)); ctx.lineTo(X(0), Y(pd.half_h)); ctx.stroke();
-  ctx.beginPath(); ctx.arc(X(0), Y(0), 80 * s, 0, 2 * Math.PI); ctx.stroke();
-  ctx.lineWidth = 4; ctx.strokeStyle = "#fff";
-  for (const gx of [-pd.half_w, pd.half_w]) { ctx.beginPath(); ctx.moveTo(X(gx), Y(-pd.goal_half)); ctx.lineTo(X(gx), Y(pd.goal_half)); ctx.stroke(); }
-  const P = d.p[i], ctrl = d.ctrl[i];
-  d.meta.players.forEach((pl, k) => {
-    const x = X(P[2 * k]), y = Y(P[2 * k + 1]), me = pl.uid === ctrl;
-    disc(ctx, x, y, 15 * s, d.colors[pl.team], "rgba(0,0,0,.6)", 1.5);
-    if (me) { ctx.beginPath(); ctx.arc(x, y, 15 * s + 5, 0, 2 * Math.PI); ctx.lineWidth = 3; ctx.strokeStyle = d.kick[i] ? "#ef6a5b" : "#fff"; ctx.stroke(); }
-    if (me && d.move[i] > 0) {
-      const [vx, vy] = MOVE_VEC[d.move[i]], ax = vx * d.attack, L = 34 + 15 * s;
-      const ex = x + ax * L, ey = y + vy * L, a = Math.atan2(vy, ax);
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + ax * (15 * s + 6), y + vy * (15 * s + 6)); ctx.lineTo(ex, ey); ctx.stroke();
-      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * 8, ey + Math.sin(a) * 8); ctx.lineTo(ex + Math.cos(a + 2.5) * 9, ey + Math.sin(a + 2.5) * 9); ctx.lineTo(ex + Math.cos(a - 2.5) * 9, ey + Math.sin(a - 2.5) * 9); ctx.fill();
-    }
-  });
-  disc(ctx, X(d.b[i][0]), Y(d.b[i][1]), 10 * s, "#fff", "#000", 1.5);
-  const sc = d.score[i], tl = d.time_left[i], tm = d.meta.teams;
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, 28);
-  ctx.fillStyle = "#fff"; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center";
-  ctx.fillText(`${tm[0].name}  ${sc[0]} – ${sc[1]}  ${tm[1].name}     ${clockText(tl)}`, W / 2, 19);
-  const seek = $("#rp-seek"); if (seek && document.activeElement !== seek) seek.value = i;
-  const info = $("#rp-info"); if (info) info.textContent = `${i + 1} / ${n} · ${MOVE_NAMES[d.move[i]]}${d.kick[i] ? " + kick" : ""}`;
+  R.i = Math.max(0, Math.min(n - 1, R.i));
+  if (!R.M.cv.isConnected) { const cv = $("#rp-cv"); if (!cv) return; R.M.cv = cv; }
+  // drawMatch interpolates between the two frames around (now - delay): give it this row and the next, placed so it lands between them
+  const j = Math.floor(R.i), k = R.i - j, now = performance.now(), D = 1000 / 30;
+  const a = R.fr[j], b = R.fr[Math.min(n - 1, j + 1)];
+  if (Math.abs(j - (R.drawn ?? j)) > 20) R.M.cam = null;          // a jump (seek, ← →): the camera starts on the ball
+  R.drawn = j;
+  a.at = now - R.M.delay - k * D; b.at = a.at + D;
+  R.M.frames = a === b ? [a] : [a, b];
+  R.M.paused = !R.playing;
+  Game.viewer.drawMatch(R.M, ts);
+  const seek = $("#rp-seek"); if (seek && document.activeElement !== seek) seek.value = j;
+  const info = $("#rp-info"); if (info) info.textContent = `${j + 1} / ${n} · ${MOVE_NAMES[d.move[j]]}${d.kick[j] ? " + kick" : ""}`;
   const pb = $("#rp-play"); if (pb) pb.textContent = R.playing ? "⏸ pause" : "▶ play";
+}
+// the direction you held at this decision (world coordinates, under the Game's camera): an arrow from your player
+function heldArrow(R, ctx, m, a, b, L) {
+  const d = R.d, j = R.drawn ?? 0, mv = d.move[j];
+  if (!(mv > 0)) return;
+  const pl = m.byUid[d.ctrl[j]]; if (!pl) return;
+  const i = pl.i, x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]);
+  const [vx, vy] = MOVE_VEC[mv], ax = vx * d.attack, r0 = pl.r + 7, len = pl.r + 40, ang = Math.atan2(vy, ax);
+  const ex = x + ax * len, ey = y + vy * len;
+  ctx.save(); ctx.lineCap = "round";
+  for (const [col, w] of [["rgba(0,0,0,.55)", 7], ["#fff", 3.5]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x + ax * r0, y + vy * r0); ctx.lineTo(ex, ey); ctx.stroke();
+  }
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ex + Math.cos(ang) * 9, ey + Math.sin(ang) * 9);
+  ctx.lineTo(ex + Math.cos(ang + 2.5) * 10, ey + Math.sin(ang + 2.5) * 10); ctx.lineTo(ex + Math.cos(ang - 2.5) * 10, ey + Math.sin(ang - 2.5) * 10);
+  ctx.closePath(); ctx.stroke(); ctx.fill();
+  ctx.restore();
 }

@@ -59,7 +59,9 @@ New route `#/dataset` in `web/lab/dataset.js`, API `/api/dataset` in `lab/dashbo
   direction changes and standing still against the newest full evaluation's net and rule bots (same definitions as
   `rl/evaluate.py`), heatmaps (player, ball, kicks), coverage by distance to the ball and by depth rank among the user's 5 (keeper
   included) with "thin" marks under a minute of examples, moves by situation, the match table and a replay (play / pause, speed,
-  seek, the held direction as an arrow, red ring while kicking). Checked by `tests/test_web.py` ("dataset").
+  seek, the held direction as an arrow; since 2026-12-06 drawn by the Game's renderer, `web/game/render.js`, like Live and Moments:
+  the teams' kits, the pitch's look, P1 on your player, its ring white while you hold kick, the calls, whole pitch or following the
+  ball). Checked by `tests/test_web.py` ("dataset").
 
 ## Phase 3: the shared training base
 
