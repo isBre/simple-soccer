@@ -50,7 +50,7 @@ python3 web/app.py             # the dashboard and the game: http://localhost:80
 ```
 **One home: the main checkout.** The lab's state is plain files next to the code (`local/`, `logs/`, `out_5v5/`), so
 a git worktree has copies of its own. Every lab entry point (`lab/run.sh`, `lab/exp_runner.py`, `lab/lab.py`, `lab/health_log.py`,
-`lab/thermal_guard.py`, `web/app.py`, `python3 -m elo`) started in a worktree runs the same command in the main checkout instead, with
+`lab/thermal_guard.py`, `lab/notify.py`, `web/app.py`, `python3 -m elo`) started in a worktree runs the same command in the main checkout instead, with
 its `.venv` (`lab/home.py`; it says so on stderr): whatever folder, session or port, one runner, one ratings database, and every
 dashboard shows the latest training. `SOCCER_LAB_HERE=1` runs in the worktree after all (a preview of changed code, on that worktree's
 own data). Code changes still go through a worktree branch; the lab runs them once they are merged and the main checkout is pulled.
@@ -61,6 +61,15 @@ resumes the running experiment from its last checkpoint. `lab/run.sh` runs the q
 waiting for specs and plays Elo ladder rounds while the queue is empty (`touch local/refine_off` stops them and the web app's refining).
 The training defaults (`workers_rule 2`, `envs_per_worker 16`, `learn_threads 2`) are small; a spec may set larger values in `args`
 (they change speed, not what is learned).
+
+## Telegram
+At the end of every run the runner sends a short summary to a Telegram chat (`lab/notify.py`, its own process, never holding up
+the runner; a line `Telegram summary sent` / `failed: ...` in `local/exp/runner.log`), and a message when it hits an error on a spec.
+Set up once per machine: send `/newbot` to @BotFather in Telegram (it gives the token), send any message to the new bot, open
+`https://api.telegram.org/bot<token>/getUpdates` and copy `"chat": {"id": ...}`; then write both into `local/telegram.json`
+(git-ignored, keep it `chmod 600`):
+`{"token": "123:ABC...", "chat_id": "123456789", "enabled": true}`. Without the file, or with `"enabled": false`, nothing is
+sent. `python3 lab/notify.py --test` sends a test message; the runner picks the change up at the next run end (no restart).
 
 ## Speed and heat (fanless MacBook Air M4, measured 2026-11-21)
 `lab/run.sh` runs everything in macOS background mode (`taskpolicy -b`): efficiency cores only. The same Python work costs about

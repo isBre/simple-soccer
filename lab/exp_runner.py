@@ -32,6 +32,7 @@ Everything is written to exp/ (see lab/tracker.py). After a reboot the runner re
 While the queue is empty (--loop) it plays rounds of the Elo ranking (lab/ladder.py round: 6 pairs, 2 matches each, 3 niced
 workers, a few minutes) and looks at the queue again after each round. `touch local/refine_off` stops that (and the web
 app's refining); a finished run is still placed.
+At the end of every run (and on an error in a spec) a short summary goes to Telegram when local/telegram.json is set (lab/notify.py).
 """
 import argparse
 import glob
@@ -409,6 +410,11 @@ def run_experiment(spec_path, viewer=False):
         except Exception as e:
             log("%s: pruning checkpoints failed: %r" % (name, e))
     sync_tracking()
+    try:                                           # a short summary on Telegram (lab/notify.py; local/telegram.json, off without it)
+        from lab import notify
+        notify.notify_run_end(name, log)
+    except Exception as e:
+        log("%s: Telegram summary failed: %r" % (name, e))
 
 
 def next_spec():
@@ -503,6 +509,12 @@ def main():
                 if os.path.exists(spec):
                     shutil.move(spec, os.path.join(EXP, "failed", os.path.basename(spec)))
                 stop_stale_workers()
+                try:
+                    from lab import notify
+                    notify.notify_text("❌ runner error in <b>%s</b>: <code>%s</code>" % (notify._e(name or os.path.basename(spec)),
+                                                                                    notify._e(repr(e))[:300]), log)
+                except Exception:
+                    pass
                 time.sleep(30)
     finally:
         procs.clear_pid(procs.RUNNER)

@@ -325,6 +325,9 @@ What happens to a run:
    a **player** with a name, and is placed in the 5v5 ratings (pickups until its Elo is within ±200). Then its checkpoints are
    pruned: `_best` stays, plus the `.json` of the last checkpoint and of the one `_best` came from; every other checkpoint and
    every optimizer state (`.train_state`) goes (`lab/SETUP.md` "Checkpoints").
+5. A short summary goes to **Telegram** (state, updates and hours, the player's Elo ± and agf / aga, the estimates from start to
+   best to last, what runs next), and a message when the runner hits an error on a spec. Off until `local/telegram.json` holds a
+   bot token and a chat id (`lab/SETUP.md` "Telegram"); `python3 lab/notify.py --test` checks it, `--run NAME --dry` prints a summary.
 
 Cost today (MacBook Air M4): about 6 s per update at 5v5 while training, about 12 s per update counting the Elo checks. A 600-update
 5v5 run takes about 2 hours, plus about an hour for the evaluation and placing.
