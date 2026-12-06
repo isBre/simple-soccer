@@ -17,6 +17,7 @@ import glob
 import html
 import json
 import os
+import ssl
 import subprocess
 import sys
 import time
@@ -32,6 +33,7 @@ if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
 from soccer.paths import ROOT, local_dir   # noqa: E402
 
 TIMEOUT = 15                    # s per request
+SYSTEM_CA = "/etc/ssl/cert.pem"   # macOS's CA bundle: the python.org Python has none until "Install Certificates.command" is run
 ICON = {"done": "✅", "failed": "❌", "cancelled": "⏹", "regressed": "📉", "diverged": "📉"}
 
 
@@ -48,6 +50,13 @@ def config():
     return {"token": tok, "chat_id": chat}
 
 
+def _tls():
+    """Python's own CA bundle, or the system's when this Python has none (else every HTTPS request fails verification)."""
+    if ssl.get_default_verify_paths().cafile is None and os.path.exists(SYSTEM_CA):
+        return ssl.create_default_context(cafile=SYSTEM_CA)
+    return ssl.create_default_context()
+
+
 def send(text, cfg=None):
     """Sends one HTML message; returns None on success, else the reason (never raises)."""
     cfg = cfg or config()
@@ -57,7 +66,7 @@ def send(text, cfg=None):
                                    "disable_web_page_preview": "true"}).encode()
     try:
         req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % cfg["token"], data=data)
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_tls()) as r:
             ok = json.load(r).get("ok")
         return None if ok else "Telegram answered not ok"
     except urllib.error.HTTPError as e:
