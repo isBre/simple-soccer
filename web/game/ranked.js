@@ -1,6 +1,6 @@
 // The Game (web/game.js has the overview): Ranked, your own Elo per size (web/backend/ranked.py, elo/ranked.py).
 // Every match is a rated pickup: you on one spot of a random side, the others drawn near your Elo from every player of that size
-// (a net made by a run takes part as soon as it is promoted), 90 s in the arena. Your Elo is fitted against everyone's current
+// (a net made by a run takes part as soon as it is promoted), 3 minutes in the arena. Your Elo is fitted against everyone's current
 // ratings held fixed; it never moves theirs. A drawn match waits until it is played (no reroll); leaving it after the kickoff is a loss.
 import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell } from "./core.js";
 import { play } from "./match.js";
@@ -56,7 +56,7 @@ export async function rankedPage() {
   function paint() {
     const r = st.sizes[String(size)];
     box.innerHTML = `<section class="gp-card rnk-intro"><h2>Ranked</h2>
-        <p>Find out your Elo. Every match puts you on one spot of a random side; your teammates and opponents are players near your level, rule-based players and the nets the Lab has made (a new one joins as soon as its run ends). ${st.rules.seconds} s in the arena, one Elo per size, on the same scale as the players' ratings, which your matches never change.</p>
+        <p>Find out your Elo. Every match puts you on one spot of a random side; your teammates and opponents are players near your level, rule-based players and the nets the Lab has made (a new one joins as soon as its run ends). ${st.rules.seconds % 60 ? st.rules.seconds + " s" : st.rules.seconds / 60 + " minutes"} in the arena, one Elo per size, on the same scale as the players' ratings, which your matches never change.</p>
         <div class="rnk-sizes" role="radiogroup" aria-label="Size">${SIZES.map((n) => {
           const x = st.sizes[String(n)];
           return `<button type="button" role="radio" aria-checked="${n === size}" class="rnk-size${n === size ? " on" : ""}" data-n="${n}">

@@ -103,8 +103,10 @@ It is on the scale of player Elo: the run's final number is its player's Elo aft
 
 ## Your Elo (Ranked, `elo/ranked.py`)
 
-The Game's **Ranked** page measures *you* on the scale of player Elo, one rating per size. A ranked match is a rated pickup (the
-arena, 90 s, draws allowed, no varied kickoffs) with you on one spot of a random side. The other 2N−1 players are drawn near your
+The Game's **Ranked** page measures *you* on the scale of player Elo, one rating per size. A ranked match is a pickup like the
+rated ones (the arena, draws allowed, no varied kickoffs) but 3 minutes long instead of 90 s (`SECONDS`), with you on one spot
+of a random side. A longer match is a little more decisive than a rated one, so read your number as close to the scale, not
+exactly on it. The other 2N−1 players are drawn near your
 current Elo (weights exp(−½((elo − yours)/150)²), nobody beyond 2.5σ unless fewer than 24 are left: the same draw as RL pickup
 training). Every available player of the size can be drawn, rule-based or a net. A run's new player joins as soon as it is promoted
 (the roster follows `local/players/nets`); until it is placed it is matched by its run's latest estimated Elo.

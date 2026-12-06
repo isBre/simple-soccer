@@ -6,7 +6,8 @@
   setup_of(rid)     the stored setup of a pending match (web/backend/session.py plays that one, never the page's copy)
   finish(rid, ...)  the match is over (played, or quit after the kickoff = a loss): stores it, returns your Elo before / after
 
-A ranked match is a rated pickup (elo.PITCH, elo.DURATION, draws allowed, no varied kickoffs) with you on one seat of a random side.
+A ranked match is a pickup like the rated ones (elo.PITCH, draws allowed, no varied kickoffs), rk.SECONDS long, with you on one seat
+of a random side.
 Nothing here writes local/elo.db: the bots' ratings never see your matches."""
 import json
 import random
@@ -46,7 +47,7 @@ def status():
         out[str(n)] = r
         if done and (last is None or (done[-1]["played_at"] or "") > (last[1] or "")):
             last = (n, done[-1]["played_at"])
-    return {"sizes": out, "last_size": last[0] if last else None, "rules": {"pitch": elo.PITCH, "seconds": int(elo.DURATION)}}
+    return {"sizes": out, "last_size": last[0] if last else None, "rules": {"pitch": elo.PITCH, "seconds": int(rk.SECONDS)}}
 
 
 def _players_of(row):
@@ -106,7 +107,7 @@ def draw(size, rng=None):
                  {"id": "ranked_%d" % (1 - side), **b, "lineup": opps, "league": api.RANDOM_LEAGUE}]
         if side == 1:
             teams.reverse()
-        setup = {"home": teams[0], "away": teams[1], "pitch": elo.PITCH, "size": size, "duration": elo.DURATION,
+        setup = {"home": teams[0], "away": teams[1], "pitch": elo.PITCH, "size": size, "duration": rk.SECONDS,
                  "seed": rng.randrange(2 ** 31 - 1), "allow_draw": True, "varied_kickoffs": False,
                  "control": "single", "human_team": side, "player": str(slot),
                  "humans": [{"team": side, "control": "single", "player": str(slot)}],
@@ -117,9 +118,9 @@ def draw(size, rng=None):
                                  "seed": setup["seed"], "engine": elo.ENGINE, "elo_before": me["elo"] if me and me["games"] else None,
                                  "setup": json.dumps(setup)})
         row = datadb.ranked_get(rid)
-    setup = {**json.loads(row["setup"]), "ranked": row["id"]}
+    setup = {**json.loads(row["setup"]), "duration": rk.SECONDS, "ranked": row["id"]}
     return {"id": row["id"], "size": size, "side": row["side"], "setup": setup, "preview": _preview(setup, by, row["side"]),
-            "rules": {"pitch": elo.PITCH, "seconds": int(elo.DURATION)}}
+            "rules": {"pitch": elo.PITCH, "seconds": int(rk.SECONDS)}}
 
 
 def setup_of(rid):
@@ -130,7 +131,7 @@ def setup_of(rid):
         return None
     if not row or row["status"] != "pending":
         return None
-    return {**json.loads(row["setup"]), "ranked": row["id"]}
+    return {**json.loads(row["setup"]), "duration": rk.SECONDS, "ranked": row["id"]}
 
 
 def finish(rid, scores, quit=False):

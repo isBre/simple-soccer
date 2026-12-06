@@ -1,6 +1,7 @@
 """Ranked: a person's own Elo, per size, on the scale of player Elo (docs/ratings.md "Your Elo (Ranked)").
 
-A ranked match is a rated pickup (the arena, DURATION seconds, draws allowed, no varied kickoffs) with the person on one seat:
+A ranked match is a pickup like the rated ones (the arena, draws allowed, no varied kickoffs) but SECONDS long (the user's choice,
+2026-12-06: a rated pickup is DURATION = 90 s), with the person on one seat:
 the 2N-1 others are players drawn near the person's current Elo (near_weights, the pickup draw of RL training), every available
 player of the size, a net promoted a minute ago included (the roster follows local/players/nets). The person's Elo is fitted
 alone against everyone else's *current* ratings held fixed (summarise: the same fit as a training checkpoint's estimate), so it
@@ -24,6 +25,7 @@ from . import BASE, ENGINE, K, PLAYER_CI, model
 PICKUP_CUT = 2.5      # players further than this many sigmas from the level are left out
 PICKUP_MIN = 24       # ... unless fewer than this many are left: then the nearest PICKUP_MIN (a match needs 9 strangers)
 SIGMA = 150.0         # how near the others are drawn (Elo; rl/selfplay_args.py --pickup_sigma)
+SECONDS = 180.0       # a ranked match lasts 3 minutes (the user, 2026-12-06)
 NEW_DAYS = 7          # a player promoted this recently (or not placed yet) is shown as new
 
 
