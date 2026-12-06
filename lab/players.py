@@ -12,7 +12,7 @@ from in `origin.run`). Its rating is that player's Elo in random pickup sides (e
   python3 lab/lab.py players                 who is whose (run -> player)
   python3 lab/lab.py players sync [--yes]    the backfill (without --yes: only what it would do)
 
-Names are drawn from the pools below, deterministically from the run's name, never one a player already has."""
+Names are drawn from the pools in lab/names.py, deterministically from the run's name, never one a player already has."""
 import datetime
 import glob
 import hashlib
@@ -27,16 +27,7 @@ from soccer.paths import LOCAL_PREFIX, exp_dir, local_dir, local_players_dir, mo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-FIRST = ["Aksel", "Albin", "Alva", "Arne", "Astrid", "Bastian", "Bjarne", "Bo", "Carl", "Casper", "Dag", "Ebba", "Edvin", "Einar",
-         "Elin", "Emil", "Erik", "Frida", "Gustav", "Hanna", "Harald", "Ida", "Ingrid", "Isak", "Jakob", "Jonas", "Karin", "Klara",
-         "Lars", "Lene", "Linnea", "Lukas", "Magnus", "Maja", "Mats", "Mikkel", "Nora", "Ole", "Oskar", "Paul", "Rasmus", "Rune",
-         "Selma", "Sigrid", "Sven", "Tilde", "Tobias", "Tove", "Ulrik", "Vera", "Viggo", "Wilma", "Yrsa", "Felix", "Greta", "Henrik",
-         "Johan", "Lotta", "Moritz", "Signe"]
-LAST = ["Aalto", "Arnesen", "Bauer", "Berger", "Brandt", "Dahlgren", "Eklund", "Engel", "Falk", "Fjord", "Graf", "Hagen", "Holm",
-        "Horn", "Iversen", "Jansson", "Kessler", "Krause", "Lang", "Lund", "Lorenz", "Mohr", "Moller", "Nyberg", "Olsen", "Petersen",
-        "Quist", "Roth", "Sandberg", "Schulz", "Seidel", "Strand", "Thiel", "Ulvaeus", "Vik", "Voss", "Wagner", "Wendt", "Wolff",
-        "Zimmer", "Ahlgren", "Brenner", "Carlsen", "Dietrich", "Ekberg", "Forsberg", "Gerber", "Hedlund", "Jung", "Keller",
-        "Lindgren", "Maurer", "Norberg", "Ostberg", "Pfeiffer", "Ruud", "Sjoberg", "Trapp", "Unger", "Winkler"]
+from lab.names import FIRST, LAST   # hundreds of first names and surnames from many countries
 
 
 def _rel(path, root):
@@ -90,12 +81,27 @@ def _slug(name):
 
 
 def new_name(key, taken_names, taken_ids):
-    """A first and last name for `key` (a run's name), the same every time, that no player has."""
+    """A first and last name for `key` (a run's name), the same every time, that no player has. It prefers a first name and a
+    surname that no player has either (so players do not look alike), then one of them new, then any free combination."""
     rng = random.Random(int(hashlib.sha1(key.encode()).hexdigest()[:12], 16))
-    for _ in range(10000):
-        name = "%s %s" % (rng.choice(FIRST), rng.choice(LAST))
-        if name.lower() not in taken_names and _slug(name) not in taken_ids:
+    words = [n.split() for n in taken_names if n]
+    used_first = {w[0] for w in words}
+    used_last = {w[-1] for w in words}
+    best = None
+    for i in range(20000):
+        first, last = rng.choice(FIRST), rng.choice(LAST)
+        name = "%s %s" % (first, last)
+        if name.lower() in taken_names or _slug(name) in taken_ids:
+            continue
+        fresh = (first.lower() not in used_first) + (last.lower() not in used_last)
+        if fresh == 2:
             return name
+        if best is None or fresh > best[0]:
+            best = (fresh, name)
+        if i >= 5000 and best[0] == 1:   # every first name or every surname is taken: one new part is the best left
+            return best[1]
+    if best:
+        return best[1]
     raise RuntimeError("no free name left for %s" % key)
 
 
