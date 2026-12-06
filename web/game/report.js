@@ -10,6 +10,8 @@ export function report(res, cont) {
   let note = "Full time";
   if (res.overtime) note = "Full time · golden goal in overtime";
   else if (res.winner === -1) note = "Full time · draw";
+  const rk = res.ranked;                                             // a ranked match: your Elo of that size before and after
+  const rkLine = rk ? `<div class="rp-ranked">Your ${rk.size}v${rk.size} Elo ${rk.before == null ? "" : `${rk.before} → `}<b>${rk.after}</b> ± ${rk.pm}${rk.delta == null ? "" : ` <span class="${rk.delta >= 0 ? "up" : "down"}">${rk.delta >= 0 ? "+" : ""}${rk.delta}</span>`}</div>` : "";
   const scorers = (t) => res.events.filter((e) => e.team === t).map((e) =>
     `<div>${Math.floor(e.clock / 60) + 1}' ${esc(e.scorer_name)}${e.own ? " (OG)" : ""}${e.assist_name ? ` <span>· ${esc(e.assist_name)}</span>` : ""}</div>`).join("") || '<div class="none">no goals</div>';
   const ts = res.team_stats;
@@ -32,7 +34,7 @@ export function report(res, cont) {
       p.key_passes, p.tackles, p.interceptions, p.dribbles, p.blocks] })));
   const v = mount(shell(`<section class="rp-head" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}">
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[0].name)}</div><div class="rp-goals">${scorers(0)}</div></div>
-      <div class="rp-mid"><div class="rp-score">${res.scores[0]} – ${res.scores[1]}</div><div class="rp-note">${esc(note)}</div><button type="button" class="ks-go" id="r-go">Continue</button></div>
+      <div class="rp-mid"><div class="rp-score">${res.scores[0]} – ${res.scores[1]}</div><div class="rp-note">${esc(note)}</div>${rkLine}<button type="button" class="ks-go" id="r-go">Continue</button></div>
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[1].name)}</div><div class="rp-goals">${scorers(1)}</div></div></section>
     <div class="rp-grid"><section class="gp-card rp-stats" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}"><h2>Match stats</h2>${stats}</section></div>
     ${[0, 1].map((t) => `<section class="gp-card"><h2 class="rp-th"><span class="rp-tcrest" data-t="${t}"></span>${esc(T[t].name)} · players</h2>${ptable(t)}</section>`).join("")}`,

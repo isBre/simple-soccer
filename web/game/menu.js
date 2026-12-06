@@ -5,10 +5,12 @@ import { loadCo } from "./coach.js";
 import { match, play, prepareMeta } from "./match.js";
 import { clockText, drawMatch, drawNets, drawPitch, drawPlayers } from "./render.js";
 import { teams } from "./teams.js";
+import { rankedLine } from "./ranked.js";
 
-// ---------- main menu: a title screen. Behind it a real match plays between the two teams of your last quick match (showcase());
-// Quick match leads, then the other pages; every crest along the bottom opens its team.
-// Keys: Up / Down move, Enter opens, 1-9 jump to an entry.
+// ---------- main menu: a title screen. Behind it a real match plays between the two teams of your last quick match (showcase()).
+// Two big buttons (Quick match, Ranked with your Elo), then the rest in three labelled rows: Play, Careers, Club; Options is the gear
+// at the top. Every crest along the bottom opens its team.
+// Keys: 1-9 jump to an entry in reading order, O opens the options, arrows move, Enter opens.
 export const ICON = {
   resume: '<path d="M7 5v14l12-7z"/>',
   puzzle: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 2M9.5 2.5h5M12 2.5V6"/>',
@@ -21,6 +23,7 @@ export const ICON = {
   legend: '<path d="M12 2.5l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 16.9 6.3 20l1.2-6.4-4.7-4.4 6.4-.8z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  ranked: '<path d="M4 20h4v-6H4zM10 20h4V9h-4zM16 20h4V4h-4z"/>',
 };
 export const icon = (k, px = 22) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 export function menu() {
@@ -32,15 +35,16 @@ export function menu() {
     return [a, rest[Math.floor(Math.random() * rest.length)] || C.teams.find((t) => t.id !== a.id)];
   })();
   const vs = `<span class="gm-vs">${Draw.logoTag(pair[0].id, 18)}<span>${esc(pair[0].name)}</span><i>vs</i><span>${esc(pair[1].name)}</span>${Draw.logoTag(pair[1].id, 18)}</span>`;
-  // a saved tournament makes the Tournament tile a Continue (its hub has New tournament): the menu stays at three rows
-  const items = [["puzzle", "Puzzle", "#/game/puzzle", "One-minute rounds"],
-      save ? ["resume", "Tournament", "#/game/tournament", "Continue: " + (save.title || "your saved tournament")] : ["trophy", "Tournament", "#/game/tournament/new", "League teams or random ones"],
-      ["shield", "Teams", "#/game/teams", `${C.teams.length} teams · team ranking`],
-      ["people", "Players", "#/game/players", `${C.players.length} players · ranking`],
-      ["build", "Build a team", "#/game/build", "Your own line-up"],
-      career && !career.retired ? ["legend", "Become a Legend", "#/game/legend", `${career.you.name} · season ${career.season}`] : ["legend", "Become a Legend", "#/game/legend/new", "One player, a whole career"],
-      bench && !bench.retired ? ["coach", "Become a Coach", "#/game/coach", `${bench.coach.name} · ${bench.teams?.[bench.club]?.name || "no club"} · season ${bench.season}`] : ["coach", "Become a Coach", "#/game/coach/new", "Run a club, buy and sell"],
-      ["gear", "Options", "#/game/options", "Graphics, calls, names, controls"]];
+  // the rest in three groups; a saved tournament or career makes its entry a Continue
+  const groups = [
+    ["Play", [["puzzle", "Puzzle", "#/game/puzzle", "One-minute rounds"],
+      save ? ["resume", "Tournament", "#/game/tournament", "Continue: " + (save.title || "your tournament")] : ["trophy", "Tournament", "#/game/tournament/new", "League or knockout"]]],
+    ["Careers", [career && !career.retired ? ["legend", "Become a Legend", "#/game/legend", `Continue · ${career.you.name} · season ${career.season}`] : ["legend", "Become a Legend", "#/game/legend/new", "One player, a whole career"],
+      bench && !bench.retired ? ["coach", "Become a Coach", "#/game/coach", `Continue · ${bench.teams?.[bench.club]?.name || "no club"} · season ${bench.season}`] : ["coach", "Become a Coach", "#/game/coach/new", "Run a club, buy and sell"]]],
+    ["Club", [["shield", "Teams", "#/game/teams", `${C.teams.length} teams`], ["people", "Players", "#/game/players", `${C.players.length} players`],
+      ["build", "Build a team", "#/game/build", "Your own line-up"]]]];
+  let key = 2;
+  const entry = ([ic, label, href, sub]) => `<a class="gm-item gm-link" href="${href}"><span class="gm-ic">${icon(ic, 18)}</span><span class="gm-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span><kbd>${++key}</kbd></a>`;
   const ranked = C.teams.slice().sort((a, b) => (b.elo || 0) - (a.elo || 0));
   const crests = ranked.map((t) => `<a href="#/game/teams/${encodeURIComponent(t.id)}" title="${esc(t.name)}${t.elo ? " · Elo " + t.elo : ""}" tabindex="-1">${Draw.logoTag(t.id, 34)}</a>`).join("");
   const bug = (t) => `${Draw.logoTag(t.id, 20)}<b>${esc(t.short || t.name.slice(0, 3).toUpperCase())}</b>`;
@@ -48,17 +52,21 @@ export function menu() {
     <div class="gm-stage" aria-hidden="true"><canvas class="gm-pitch"></canvas></div><div class="gm-shade" aria-hidden="true"></div>
     <div class="gm-bug" aria-hidden="true" hidden><span class="gm-bug-l">Live</span>${bug(pair[0])}<span class="gm-score" id="gm-score">0 – 0</span>${bug(pair[1])}<span class="gm-clock" id="gm-clock"></span></div>
     <div class="gm-in">
-      <div class="gm-kicker">5-a-side football</div>
+      <div class="gm-head"><div class="gm-kicker">5-a-side football</div><a class="gm-opt gm-link" href="#/game/options" title="Options: graphics, calls, names, controls (O)" aria-label="Options">${icon("gear", 18)}<span>Options</span></a></div>
       <h1 class="gm-title"><span>Simple</span><span>Soccer</span></h1>
       <nav class="gm-list" aria-label="Main menu">
-        <a class="gm-play gm-link" href="#/game/quick"><span class="gm-play-t"><b>Quick match</b>${last.length === 2 ? vs : "<span>Pick two teams and play</span>"}</span>${icon("arrow", 26)}</a>
-        <div class="gm-grid">${items.map(([ic, label, href, sub], k) => `<a class="gm-item gm-link" href="${href}"><span class="gm-ic">${icon(ic)}</span><span class="gm-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span><kbd>${k + 2}</kbd></a>`).join("")}</div>
+        <div class="gm-plays">
+          <a class="gm-play gm-link" href="#/game/quick"><span class="gm-play-t"><b>Quick match</b>${last.length === 2 ? vs : "<span>Pick two teams and play</span>"}</span>${icon("arrow", 26)}</a>
+          <a class="gm-play gm-rank gm-link" href="#/game/ranked"><span class="gm-play-t"><b>Ranked</b><span id="gm-rank">Find out your Elo</span></span>${icon("arrow", 26)}</a>
+        </div>
+        ${groups.map(([name, items]) => `<div class="gm-group"><span class="gm-gl">${esc(name)}</span><div class="gm-row">${items.map(entry).join("")}</div></div>`).join("")}
       </nav>
     </div>
     <div class="gm-reel" aria-label="Teams by Elo"><div class="gm-reel-track">${crests}${crests.replace(/<a /g, '<a aria-hidden="true" ')}</div></div>
   </div>`);
-  const links = [...v.querySelectorAll(".gm-link")];
+  const links = [...v.querySelectorAll(".gm-list .gm-link")];
   links[0].focus({ preventScroll: true });
+  rankedLine().then((t) => { const el = $("#gm-rank", v); if (el) el.textContent = t; });
   const scoreEl = $("#gm-score", v), clockEl = $("#gm-clock", v), bugEl = $(".gm-bug", v);
   let shown = "";
   showcase($(".gm-pitch", v), pair, (f) => {
@@ -71,10 +79,11 @@ export function menu() {
     if (!down || e.metaKey || e.ctrlKey || e.altKey) return;
     const n = Number(e.key);
     if (n >= 1 && n <= links.length) { e.preventDefault(); location.hash = links[n - 1].getAttribute("href"); return; }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (e.key === "o" || e.key === "O") { e.preventDefault(); location.hash = "#/game/options"; return; }
+    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
     e.preventDefault();
-    const k = Math.max(0, links.indexOf(document.activeElement));
-    links[(k + (e.key === "ArrowDown" ? 1 : -1) + links.length) % links.length].focus();
+    const k = Math.max(0, links.indexOf(document.activeElement)), fwd = e.key === "ArrowDown" || e.key === "ArrowRight";
+    links[(k + (fwd ? 1 : -1) + links.length) % links.length].focus();
   };
 }
 

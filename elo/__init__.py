@@ -8,6 +8,7 @@ its own team-vs-team matches.
   schedule.py  which matches to play next (pickups: random sides, uncertain players first; teams: placement, then informative)
   play.py      plays a batch of matches on a pool of niced workers
   api.py       cached ratings and the ranking tables the game and the Lab show
+  ranked.py    a person's own Elo (the Game's Ranked page): the near-Elo draw, the fit against the players' ratings held fixed
   __main__.py  python3 -m elo init | round | rank | status | roster | refine | archive
 
 docs/ratings.md explains the model, the storage and how to read the numbers. Every machine has its own database and its own

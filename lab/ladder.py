@@ -26,7 +26,7 @@ import zlib
 
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
-from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, roster as elo_roster
+from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, ranked, roster as elo_roster
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -106,25 +106,8 @@ def ranking(size=SIZE):
 
 
 def _summarise(games, r, size):
-    """The estimate from pickups the checkpoint played with everyone else's ratings held fixed. games: [(mates, opps, gf, ga)]
-    (player entry ids; gf / ga: goals of the checkpoint's side). Its Elo (logit of a match = (x + mates - opps) / N on the
-    pinned scale) and its attack / defence (a side's are the mean of its players')."""
-    rat, gm, w = r.rat, r.gm, 1.0 / size
-    th = {i: (v["elo"] - BASE) / K for i, v in rat.items()}
-    offs = [(sum(th[m] for m in mates) - sum(th[o] for o in opps)) * w for mates, opps, _, _ in games]
-    scores = [1.0 if gf > ga else 0.5 if gf == ga else 0.0 for _, _, gf, ga in games]
-    elo, se = model.rating_with_offsets(offs, scores, w)
-    att = model.strength_vs_fixed([gm["mu"] + w * (sum(gm["att"][m][0] for m in mates) - sum(gm["def"][o][0] for o in opps)) for mates, opps, _, _ in games],
-                                  [gf for _, _, gf, _ in games], +1, w)
-    dfn = model.strength_vs_fixed([gm["mu"] + w * (sum(gm["att"][o][0] for o in opps) - sum(gm["def"][m][0] for m in mates)) for mates, opps, _, _ in games],
-                                  [ga for _, _, _, ga in games], -1, w)
-    nw = sum(1 for s in scores if s == 1.0)
-    nd = sum(1 for s in scores if s == 0.5)
-    n = len(games)
-    return {"elo": round(elo, 1), "se": round(se, 1), "lo": round(elo - 1.96 * se, 1), "hi": round(elo + 1.96 * se, 1),
-            **{k: (round(v, 3) if v is not None else None) for k, v in model.adjusted_goals(gm, att, dfn, w=w).items()},
-            "games": n, "w": nw, "d": nd, "l": n - nw - nd,
-            "raw_gf": round(sum(g[2] for g in games) / n, 3), "raw_ga": round(sum(g[3] for g in games) / n, 3)}
+    """The estimate from pickups the checkpoint played with everyone else's ratings held fixed (elo/ranked.py summarise)."""
+    return ranked.summarise(games, r, size)
 
 
 def checkpoint_desc(model_path):
@@ -134,11 +117,7 @@ def checkpoint_desc(model_path):
     return {"id": "ckpt:" + os.path.basename(rel)[:-5], "model": rel}
 
 
-def est_matches(ci, size, draws=0.37):
-    """About how many pickups it takes to estimate one player of a side of `size` to ±ci (95%): a match tells (1/N)^2 p(1-p) about
-    it (p ~ 1/2, a draw a little less)."""
-    info = (1.96 * K / ci) ** 2
-    return int(math.ceil(info / ((1.0 / size) ** 2 * 0.25 * (1 - draws / 2))))
+est_matches = ranked.est_matches             # about how many pickups pin one player of a side to ±ci (elo/ranked.py)
 
 
 def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3, seed=None, path=ESTIMATES, size=SIZE):

@@ -6,6 +6,9 @@
                `use` (1: in the training datasets; set it to 0 to leave a match out without deleting it)
   labels       the user's judgements from the Lab's Moments page (lab/moments.py): the clip, the kind, yes / no / unsure,
                whether the default thresholds counted it, the note; `record` is the row as the page stored it
+  ranked       the user's ranked matches (the Game's Ranked page, elo/ranked.py): the size, the drawn sides (player ids and
+               their brain shas, comma-joined), the person's side and spot, the score, `status` pending (drawn, not played
+               yet: at most one per size) | played | quit (left after the kickoff: a loss), the engine, the Elo before / after
 
   python3 lab/lab.py data status          what is in it
   python3 lab/lab.py data sync            indexes the recordings folder again (new files in, removed files out)
@@ -26,6 +29,10 @@ CREATE INDEX IF NOT EXISTS recordings_when ON recordings(recorded_at);
 CREATE TABLE IF NOT EXISTS labels (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, clip_file TEXT, tick INTEGER, k INTEGER,
   kind TEXT, verdict TEXT, in_default INTEGER, note TEXT, why TEXT, version INTEGER, record TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS labels_kind ON labels(kind);
+CREATE TABLE IF NOT EXISTS ranked (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL,
+  side INTEGER, slot INTEGER, mates TEXT, mates_sha TEXT, opps TEXT, opps_sha TEXT, gf INTEGER, ga INTEGER, seed INTEGER,
+  engine INTEGER, elo_before REAL, elo_after REAL, pm_after REAL, played_at TEXT, setup TEXT);
+CREATE INDEX IF NOT EXISTS ranked_size ON ranked(size, status);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 _lock = threading.Lock()
@@ -195,6 +202,64 @@ def import_labels(path, conn=None):
             conn.close()
 
 
+# ---------------------------------------------------------------- ranked matches
+def _with(conn, fn):
+    own = conn is None
+    conn = conn or connect()
+    try:
+        return fn(conn)
+    finally:
+        if own:
+            conn.close()
+
+
+def ranked_rows(size=None, conn=None):
+    """The ranked matches (dicts), oldest first; of one size if given."""
+    q, a = ("SELECT * FROM ranked WHERE size = ? ORDER BY id", (size,)) if size else ("SELECT * FROM ranked ORDER BY id", ())
+    return _with(conn, lambda c: [dict(r) for r in c.execute(q, a)])
+
+
+def ranked_pending(size, conn=None):
+    """The drawn, not yet played ranked match of a size (a dict), or None."""
+    def f(c):
+        r = c.execute("SELECT * FROM ranked WHERE size = ? AND status = 'pending' ORDER BY id DESC LIMIT 1", (size,)).fetchone()
+        return dict(r) if r else None
+    return _with(conn, f)
+
+
+def ranked_get(rid, conn=None):
+    def f(c):
+        r = c.execute("SELECT * FROM ranked WHERE id = ?", (int(rid),)).fetchone()
+        return dict(r) if r else None
+    return _with(conn, f)
+
+
+def ranked_add(row, conn=None):
+    """Stores a drawn ranked match (status pending); returns its id."""
+    keys = ("t", "size", "status", "side", "slot", "mates", "mates_sha", "opps", "opps_sha", "seed", "engine", "elo_before", "setup")
+    def f(c):
+        with _lock, c:
+            return c.execute("INSERT INTO ranked (%s) VALUES (%s)" % (", ".join(keys), ", ".join("?" * len(keys))),
+                             tuple(row.get(k) for k in keys)).lastrowid
+    return _with(conn, f)
+
+
+def ranked_finish(rid, status, gf, ga, conn=None):
+    """A pending ranked match is over: played (with its score) or quit. False if it was not pending (already finished)."""
+    def f(c):
+        with _lock, c:
+            return c.execute("UPDATE ranked SET status = ?, gf = ?, ga = ?, played_at = ? WHERE id = ? AND status = 'pending'",
+                             (status, int(gf), int(ga), time.strftime("%Y-%m-%dT%H:%M:%S"), int(rid))).rowcount == 1
+    return _with(conn, f)
+
+
+def ranked_elo_after(rid, elo, pm, conn=None):
+    def f(c):
+        with _lock, c:
+            c.execute("UPDATE ranked SET elo_after = ?, pm_after = ? WHERE id = ?", (elo, pm, int(rid)))
+    return _with(conn, f)
+
+
 def status():
     path = default_path()
     if not os.path.exists(path):
@@ -204,6 +269,7 @@ def status():
         r = conn.execute("SELECT COUNT(*) n, SUM(use) used, SUM(rows) rows, SUM(bytes) bytes, MIN(recorded_at) first, MAX(recorded_at) last "
                          "FROM recordings").fetchone()
         kinds = {k: n for k, n in conn.execute("SELECT kind, COUNT(*) FROM labels GROUP BY kind")}
-        return {"db": path, "exists": True, "recordings": dict(r), "labels": kinds}
+        ranked = {"%dv%d %s" % (n, n, st): k for n, st, k in conn.execute("SELECT size, status, COUNT(*) FROM ranked GROUP BY size, status")}
+        return {"db": path, "exists": True, "recordings": dict(r), "labels": kinds, "ranked": ranked}
     finally:
         conn.close()

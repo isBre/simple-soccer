@@ -80,6 +80,7 @@ export async function playersList(size) {
       <div class="pl-seg" id="pl-kind">${KINDS.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join("")}</div>
       <input id="pl-q" class="pl-q" type="search" placeholder="Search by name or style" aria-label="Search players" value="${esc(state.q)}">
       <span class="g-caption" id="pl-meta"></span></div>
+    <p class="pl-you" id="pl-you" hidden></p>
     <section class="gp-card" id="pl-table"><p class="gh-empty">Loading the ratings…</p></section>`, [["1-5", "size"], ["/", "search"], ["Esc", "menu"]]));
   v.querySelectorAll("#pl-size button").forEach((b) => (b.onclick = () => go("#/game/players/size/" + b.dataset.n)));
   let rk = null;
@@ -93,6 +94,15 @@ export async function playersList(size) {
   });
   $("#pl-meta", v).textContent = rk.error ? "The ratings could not be read: " + rk.error
     : rk.matches ? `${(rk.pickups ?? rk.matches).toLocaleString()} pickup matches · last ${rk.last ? rk.last.replace("T", " ") : "–"}` : "No ratings yet: run python3 -m elo init";
+  // where you would stand (Ranked, web/game/ranked.js): your Elo of this size against the rated players; never part of their ratings
+  api("/api/game/ranked").then((st) => {
+    const me = st.sizes[String(size)], el = $("#pl-you", v);
+    if (!el || !me || !me.games) return;
+    const rated = (rk.players || []).filter((r) => r.games);
+    const above = rated.filter((r) => r.elo > me.elo).length;
+    el.innerHTML = `<span class="you-pill">You</span> Elo <b>${me.elo}</b> ± ${me.pm} at ${size}v${size} from ${me.games} ranked match${me.games > 1 ? "es" : ""}: about #${above + 1} of ${rated.length + 1}. <a href="#/game/ranked">Ranked</a>`;
+    el.hidden = false;
+  }).catch(() => {});
   const paint = () => {
     for (const b of v.querySelectorAll("#pl-kind button")) b.classList.toggle("on", b.dataset.k === state.kind);
     const q = state.q.trim().toLowerCase();

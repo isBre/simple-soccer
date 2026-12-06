@@ -101,6 +101,26 @@ drawn evenly from the placed players) until its 95% interval is within ±200 (`e
 5v5, 60 at 2v2. Only its own rating and goal strengths are fitted, everyone else's held fixed; nothing is stored in the ratings.
 It is on the scale of player Elo: the run's final number is its player's Elo after placement.
 
+## Your Elo (Ranked, `elo/ranked.py`)
+
+The Game's **Ranked** page measures *you* on the scale of player Elo, one rating per size. A ranked match is a rated pickup (the
+arena, 90 s, draws allowed, no varied kickoffs) with you on one spot of a random side. The other 2N−1 players are drawn near your
+current Elo (weights exp(−½((elo − yours)/150)²), nobody beyond 2.5σ unless fewer than 24 are left: the same draw as RL pickup
+training). Every available player of the size can be drawn, rule-based or a net. A run's new player joins as soon as it is promoted
+(the roster follows `local/players/nets`); until it is placed it is matched by its run's latest estimated Elo.
+
+Your Elo is fitted alone, with everyone else held at their **current** ratings (`summarise`, the same fit as a checkpoint's
+estimate). So your matches never move a player's rating, and your number follows theirs as they settle, unplaced nets included.
+Before your first match you are at the prior, 1500.
+
+- **Storage.** Your matches live in `local/data.db` (`ranked`, next to your recordings), not in `local/elo.db`. A ratings reset
+  (`ladder archive`) does not erase them.
+- **When a match stops counting.** A match no longer counts when one of its players changed brain or left, or when it was played
+  under another `ENGINE`. The page says how many no longer count.
+- **No reroll.** A drawn match waits until it is played, so you cannot reroll bad teammates.
+- **Quitting.** Leaving once the clock has run is a loss. Leaving before that keeps the same draw for next time.
+- **How long it takes.** You are 1/N of a side, so ±200 takes about 14 matches at 1v1, 57 at 2v2, 120 at 3v3 and 330 at 5v5.
+
 ## When results stop counting
 
 - **A brain changes:** every entry carries a hash of what its play depends on: a player's **brain** (`elo/roster.py brain_sha`: its

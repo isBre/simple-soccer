@@ -13,6 +13,10 @@
               bootstrap interval around the truth, split-half agreement); a size with too few players gets no fit
   schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
               without games is paired first
+  ranked      a person's Elo (elo/ranked.py): the near-Elo draw (the far ones left out, never fewer than PICKUP_MIN; the same
+              as RL pickup training's), 2N-1 distinct players per draw with a new unplaced player among them, the fit against
+              fixed ratings recovers a strength, a match whose player changed brain or that was played under another engine
+              no longer counts, a quit is a loss
 
   python3 tests/test_elo.py"""
 import math
@@ -454,7 +458,70 @@ def test_schedule():
           all(sum(1 for p in pairs if i in p) <= 2 for i in trat), "%d pairs" % len(pairs))
 
 
+class FakeRatings:
+    """What elo/ranked.py reads of elo.api.Ratings: rat, gm, ros."""
+
+    def __init__(self, elos, shas=None):
+        ids = list(elos)
+        self.rat = {i: {"elo": e, "se": 30.0, "placed": True} for i, e in elos.items()}
+        self.gm = {"mu": 0.0, "att": {i: (0.0, 0.3) for i in ids}, "def": {i: (0.0, 0.3) for i in ids}, "ref": ids, "w": 1.0 / N}
+        self.ros = FakeRoster([FakeEntry(i, "rules", sha=(shas or {}).get(i, "x")) for i in ids])
+
+
+def test_ranked():
+    from elo import ENGINE, ranked
+    import rl.opponents as opp
+    pool = [("p%d" % i, 1000.0 + 10 * i) for i in range(100)]
+    w, info = ranked.near_weights(pool, 1500.0, 50.0)
+    check("ranked: the draw keeps only the near ones (within 2.5 sigma)", all(abs(dict(pool)[i] - 1500) <= 125 for i, _ in w) and len(w) == 25,
+          "%d kept of %d" % (len(w), len(pool)))
+    w2, _ = ranked.near_weights(pool, 3000.0, 50.0)
+    check("ranked: ... but never fewer than PICKUP_MIN", len(w2) == ranked.PICKUP_MIN, "%d" % len(w2))
+    check("ranked: RL pickup training draws the same way", opp.pickup_weights(pool, 1500.0, 50.0) == (w, info))
+
+    elos = {"player:p%d" % i: 1300.0 + 20 * i for i in range(20)}
+    r = FakeRatings(elos)
+    rows = [{"id": e[7:], "eid": e, "name": e, "kind": "rules", "elo": round(v), "pm": 50, "placed": i != 3, "level": v, "new": i == 3, "sha": "x"}
+            for i, (e, v) in enumerate(elos.items())]
+    real_pool, ranked.pool = ranked.pool, lambda size, r=None: rows
+    try:
+        rng = random.Random(4)
+        draws = [ranked.draw(N, 1370.0, rng, r) for _ in range(300)]
+    finally:
+        ranked.pool = real_pool
+    ok = all(len(d["mates"]) == N - 1 and len(d["opps"]) == N and len({x["id"] for x in d["mates"] + d["opps"]}) == 2 * N - 1
+             and d["side"] in (0, 1) and 0 <= d["slot"] < N for d in draws)
+    check("ranked: a draw has N-1 mates and N opponents, all different", ok)
+    check("ranked: a new, unplaced player is drawn too", any(x["id"] == "p3" for d in draws for x in d["mates"] + d["opps"]))
+
+    # a person of true strength 1600 among them: matches drawn from the model, then fitted against the fixed ratings
+    rng = random.Random(9)
+    ids = list(elos)
+    true, stored = 1600.0, []
+    for k in range(1500):
+        pick = rng.sample(ids, 2 * N - 1)
+        mates, opps = pick[:N - 1], pick[N - 1:]
+        x = ((true - BASE) + sum(elos[m] - BASE for m in mates) - sum(elos[o] - BASE for o in opps)) / N / (400.0 / math.log(10.0))
+        win = rng.random() < 1.0 / (1.0 + math.exp(-x))
+        stored.append({"status": "played", "engine": ENGINE, "mates": ",".join(m[7:] for m in mates), "opps": ",".join(o[7:] for o in opps),
+                       "mates_sha": ",".join("x" for _ in mates), "opps_sha": ",".join("x" for _ in opps), "gf": 1 if win else 0, "ga": 0 if win else 1})
+    got = ranked.rating(stored, N, r)
+    check("ranked: the fit against fixed ratings recovers a person's strength", abs(got["elo"] - true) < 2.5 * got["se"] + 5,
+          "%.0f ± %.0f (true %.0f), %d games" % (got["elo"], 1.96 * got["se"], true, got["games"]))
+    stale = FakeRatings(elos, {"player:p0": "changed"})
+    n_p0 = sum(1 for x in stored if "p0," in x["mates"] + "," or "p0," in x["opps"] + ",")
+    old = dict(stored[0], engine=ENGINE - 1)
+    g2 = ranked.rating(stored + [old], N, stale)
+    check("ranked: matches with a changed player or another engine no longer count", g2["games"] == len(stored) - n_p0 and g2["stale"] == n_p0 + 1,
+          "%d counted, %d stale" % (g2["games"], g2["stale"]))
+    won = [dict(x, gf=3, ga=0) for x in stored[:40]]
+    quit = [dict(x, status="quit") for x in won]
+    check("ranked: a quit is a loss", ranked.rating(quit, N, r)["elo"] < ranked.rating(won, N, r)["elo"] and ranked.rating(quit, N, r)["l"] == 40)
+    check("ranked: no match, the prior (and how many matches to go)", ranked.rating([], N, r)["games"] == 0 and ranked.rating([], N, r)["to_go"] > 0)
+
+
 if __name__ == "__main__":
+    test_ranked()
     test_players()
     test_teams()
     test_intervals()

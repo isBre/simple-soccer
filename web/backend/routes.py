@@ -24,13 +24,16 @@
        simulate  plays the rest of the matchday by the match core, every division (your match too if unplayed)
        lineup    {"ids"}: your starting 5;  bid {"player", "amount", "swap"?};  sign {"player"};  release {"player"}
        sell      {"bid"}: accept a club's bid for your player;  decline {"player"?};  job {"club"}: after a sacking;  next_season;  retire;  view
+  GET  /api/game/ranked           your own Elo per size (Ranked, web/backend/ranked.py status): rating, matches to go, history
+  POST /api/game/ranked           {"size"} -> the ranked match to play (the pending draw of that size, else a new one near your Elo):
+                                  {"setup", "preview"}; the server records its result itself (web/backend/session.py)
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   GET  /api/game/player_metrics?id=P[&size=N]   how a player plays: its match metrics per 90 s with percentiles (elo/metrics.py)
   GET  /api/game/lan              {"ip": this machine's LAN IPv4 (127.0.0.1 without a network), "port": the server's port (from the
                                   Host header)}: the address a phone on the same Wi-Fi opens (the controller's QR, web/phones.py)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
                                   the game (local/my_teams, this machine only; the teams of data/teams can only be copied)
-The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
+The browser keeps the tournament (localStorage); the server keeps the built teams and your ranked matches (local/data.db)."""
 import random
 import socket
 
@@ -335,6 +338,15 @@ def handle(method, path, body, query=None, headers=None):
             q = query or {}
             size = int(q["size"]) if str(q.get("size", "")).isdigit() else None
             return 200, {"card": api.player_metrics(str(q.get("id", "")), size)}
+        if method == "GET" and path == "/api/game/ranked":
+            from web.backend import ranked
+            return 200, ranked.status()
+        if method == "POST" and path == "/api/game/ranked":
+            from web.backend import ranked
+            size = int((body or {}).get("size", 1))
+            if size not in (1, 2, 3, 4, 5):
+                raise BadRequest("size must be 1 to 5")
+            return 200, ranked.draw(size)
         if method == "POST" and path == "/api/game/tournament":
             return 200, tournament(body or {})
         if method == "POST" and path == "/api/game/career":

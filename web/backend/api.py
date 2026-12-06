@@ -485,6 +485,21 @@ def player_pool(size):
     return sorted(p.id for p in players().values() if not p.hidden and p.can_play(size))
 
 
+def random_identity(rng, names=()):
+    """A made-up team's looks: {name (not one of `names`), short, colors, kit, logo}."""
+    for _ in range(50):
+        noun = rng.choice(RANDOM_NOUN)
+        name = "%s FC" % noun if rng.random() < 0.2 else "%s %s" % (rng.choice(RANDOM_FIRST), noun)
+        if name not in names:
+            break
+    c1 = rng.choice(RANDOM_COLORS)
+    c2 = rng.choice([c for c in RANDOM_COLORS if _color_dist(c, c1) > 0.45])
+    c3 = "ffffff" if _color_dist(c1, "ffffff") > 0.6 else "1d1d1f"
+    return {"name": name, "short": noun[:3].upper(), "colors": {"primary": c1, "secondary": c2}, "kit": rng.choice(KITS),
+            "logo": {"shape": rng.choice(CREST["shape"]), "pattern": rng.choice(CREST["pattern"]), "symbol": rng.choice(CREST["symbol"]),
+                     "c1": c1, "c2": c2, "c3": c3}}
+
+
 def random_teams(n, size, rng=None, taken=(), deal=False):
     """n temporary teams (the dict of a data/teams file, id tmp_<k>): a made-up name, colours, kit and crest, and five different
     random players who can play `size` (rule-based and nets mixed). `taken`: team dicts already made (names are not repeated).
@@ -501,19 +516,9 @@ def random_teams(n, size, rng=None, taken=(), deal=False):
     while len(out) < n:
         while "tmp_%d" % k in ids:
             k += 1
-        for _ in range(50):
-            noun = rng.choice(RANDOM_NOUN)
-            name = "%s FC" % noun if rng.random() < 0.2 else "%s %s" % (rng.choice(RANDOM_FIRST), noun)
-            if name not in names:
-                break
-        c1 = rng.choice(RANDOM_COLORS)
-        c2 = rng.choice([c for c in RANDOM_COLORS if _color_dist(c, c1) > 0.45])
-        c3 = "ffffff" if _color_dist(c1, "ffffff") > 0.6 else "1d1d1f"
-        d = {"id": "tmp_%d" % k, "name": name, "short": noun[:3].upper(), "colors": {"primary": c1, "secondary": c2},
-             "kit": rng.choice(KITS), "logo": {"shape": rng.choice(CREST["shape"]), "pattern": rng.choice(CREST["pattern"]),
-                                               "symbol": rng.choice(CREST["symbol"]), "c1": c1, "c2": c2, "c3": c3},
+        d = {"id": "tmp_%d" % k, **random_identity(rng, names),
              "lineup": [deck.pop() for _ in range(LINEUP)] if deal else rng.sample(pool, LINEUP), "league": RANDOM_LEAGUE}
-        names.add(name)
+        names.add(d["name"])
         ids.add(d["id"])
         out.append(d)
     return out

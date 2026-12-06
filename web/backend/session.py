@@ -19,8 +19,13 @@ Server -> page:
   {"k": "f", ...}   every tick while playing (see frame(); "hu": [[controlled uid, next-Q uid, in the Q window], ...] per person;
                     "c": every player's call as an index of "intents", in the order of "p"; the game draws them on the pitch,
                     web/game/render.js drawCalls)
-  {"k": "r", "result": {...}}   once, after the final whistle ("humans": [{team, mode, played: [uids]}, ...] per person)
+  {"k": "r", "result": {...}}   once, after the final whistle ("humans": [{team, mode, played: [uids]}, ...] per person; a ranked
+                                match: "ranked": your Elo before / after, web/backend/ranked.py finish)
   {"k": "e", "error": "..."}    the match could not start
+
+Ranked: a setup with "ranked": <id> plays the stored setup of that pending ranked match (web/backend/ranked.py), only the page's
+"record" flag is taken; the server stores the result at the final whistle, and a quit or a lost connection once the clock has run as
+a quit (a loss); before that the draw stays pending (the same match comes back).
 
 Kickoff intro: at every kickoff the match is held for INTRO_TICKS while the page zooms in.
 The Lab's live demo match (lab/live.py) streams the same meta / frames with the same intro, drawn by the same renderer."""
@@ -117,10 +122,16 @@ def frame(g, intro, events, clock=0):
 def run(ws):
     """Plays one match on an accepted WebSocket until it closes. A recorded match is saved when it ends, or when the page quits
     or disconnects (if long enough)."""
-    rec = []
+    rec, ranked = [], {}
     try:
-        _run(ws, rec)
+        _run(ws, rec, ranked)
     finally:
+        if ranked.get("id") is not None and ranked["match"].elapsed() > 0:   # left a ranked match once the clock ran: a loss
+            try:
+                from web.backend import ranked as rk
+                rk.finish(ranked["id"], list(ranked["match"].scores), quit=True)
+            except Exception as e:
+                print("ranked: could not store the quit (%s: %s)" % (type(e).__name__, e), flush=True)
         if rec and not rec[0].saved:
             try:
                 rec[0].save()
@@ -128,7 +139,7 @@ def run(ws):
                 print("recorder: could not save (%s: %s)" % (type(e).__name__, e), flush=True)
 
 
-def _run(ws, rec):
+def _run(ws, rec, ranked):
     first = None
     while first is None:
         msgs = ws.poll(30.0)
@@ -136,6 +147,12 @@ def _run(ws, rec):
             return
         first = next((x for x in msgs if isinstance(x, dict) and "setup" in x), None)
     try:
+        if first["setup"].get("ranked") is not None:           # a ranked match: the stored setup, never the page's copy
+            from web.backend import ranked as rk
+            stored = rk.setup_of(first["setup"]["ranked"])
+            if stored is None:
+                raise ValueError("this ranked match was already played: find a new one")
+            first["setup"] = {**stored, "record": bool(first["setup"].get("record"))}
         g = new_game(api.config(first["setup"]))
         m, ppl = g.match, g.people
         puzzle = first.get("puzzle") is not None
@@ -147,6 +164,8 @@ def _run(ws, rec):
         ws.send({"k": "e", "error": "%s: %s" % (type(e).__name__, e)})
         ws.close()
         return
+    if first["setup"].get("ranked") is not None:
+        ranked.update(id=first["setup"]["ranked"], match=m)
     if recorder.wanted(first["setup"], g):
         rec.append(recorder.Recorder(g, {**first["setup"], "puzzle": first.get("puzzle")}, min_rows=30 if puzzle else recorder.MIN_ROWS))
     ws.send({**meta(g), "rec": bool(rec)})
@@ -220,6 +239,12 @@ def _run(ws, rec):
                 result["humans"] = [{"team": h.team, "mode": h.mode, "played": list(h.played)} for h in ppl.humans]
             if puzzle:
                 result["puzzle"] = {"end": "goal" if goal_end is not None else "time", "seconds": round(m.elapsed(), 2)}
+            if ranked.get("id") is not None:
+                try:
+                    from web.backend import ranked as rk
+                    result["ranked"] = rk.finish(ranked.pop("id"), list(m.scores))
+                except Exception as e:
+                    print("ranked: could not store the result (%s: %s)" % (type(e).__name__, e), flush=True)
             if rec:
                 try:
                     rec[0].save(result)

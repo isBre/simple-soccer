@@ -107,8 +107,7 @@ def league_models(size, n, exclude=()):
 
 # ---- pickup training (rl/selfplay.py --pickup): the net as one player among random players near its own level ----------------
 
-PICKUP_CUT = 2.5      # players further than this many sigmas from the level are left out
-PICKUP_MIN = 24       # ... unless fewer than this many are left: then the nearest PICKUP_MIN (a match needs 9 strangers)
+from elo.ranked import PICKUP_CUT, PICKUP_MIN   # players beyond PICKUP_CUT sigmas are left out, but never fewer than PICKUP_MIN
 
 
 def player_pool(size):
@@ -169,17 +168,7 @@ def run_estimates(tag, size):
 
 def pickup_weights(pool, level, sigma):
     """([(player id, weight)], info): every player of `pool` weighted exp(-((elo - level) / sigma)^2 / 2), those beyond
-    PICKUP_CUT sigmas left out (but never fewer than the PICKUP_MIN nearest). level None: the pool's median."""
-    if not pool:
-        return [], {"players": 0}
-    if level is None:
-        vals = sorted(e for _, e in pool)
-        level = vals[len(vals) // 2]
-    near = sorted(pool, key=lambda x: abs(x[1] - level))
-    keep = [x for x in near if abs(x[1] - level) <= PICKUP_CUT * sigma]
-    if len(keep) < PICKUP_MIN:
-        keep = near[:PICKUP_MIN]
-    out = [(pid, max(1e-3, math.exp(-0.5 * ((e - level) / sigma) ** 2))) for pid, e in keep]
-    elos = [e for _, e in keep]
-    return out, {"level": round(level), "sigma": sigma, "players": len(out), "of": len(pool),
-                 "elo_range": [round(min(elos)), round(max(elos))]}
+    PICKUP_CUT sigmas left out (but never fewer than the PICKUP_MIN nearest). level None: the pool's median. The same draw as
+    a ranked match's (elo/ranked.py near_weights)."""
+    from elo.ranked import near_weights
+    return near_weights(pool, level, sigma)

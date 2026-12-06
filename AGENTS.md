@@ -19,7 +19,9 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - Players and teams: a player (`data/players/rules/<archetype>/`, `data/players/nets/`, this machine's `local/players/nets/`) is a brain with a name (a rule-based algorithm + its settings, or a net), the same kind of agent whatever its brain: strength only from its Elo,
   style only from its match statistics (tags, `soccer/metrics/style.py`), never a hand-written label or the hidden `settings.skill`; it decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
   is a line-up of 5 players (mixed allowed), with no tactic. No keeper role, golden-goal overtime, no shootouts (README "Players and
-  teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md).
+  teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md). The user's own Elo (the Game's
+  Ranked page, `elo/ranked.py`, docs/ratings.md "Your Elo") is fitted against the players' ratings held fixed and stored in
+  `local/data.db`; it never feeds the players' ratings that judge runs.
 - `docs/ratings.md`: **the ratings**: Elo per player (from random pickup sides) and per team (from its own matches), two separate
   scales, per size (1v1 to 5v5), in a local database (`local/elo.db`) (`python3 -m elo init` once after cloning, a few hours; the
   web app refines in the background).

@@ -4,6 +4,9 @@
              meaning, grouped training settings); the Lab's live demo match (lab/live.py) streams the Game's own meta and frames, so the Game's renderer draws it
   catalog    leagues, players, teams (line-ups of known players), pitches, formations
   team select a mixed team fields the players who can play the size; a team of 5v5 nets is refused at 3v3
+  ranked     /api/game/ranked: a 2v2 draw (you on one spot, two sides of made-up teams) is kept until played; a page's changed setup
+             is ignored (the server plays the stored one); a quit before the clock runs leaves it pending; played to the end, the
+             server stores the result and your Elo of that size; the next draw is a new one
   live       a match played over the WebSocket (/ws/match, at 8x speed) ends with the same result as the same setup simulated
              in one go (web/backend/api.py play): the live path and the simulation are the same match
   calls      every frame of it carries every player's call ("c", indexes of meta "intents", drawn at the sides by the game): the
@@ -129,6 +132,25 @@ def ws_result(port, setup):
             return m.get("result")
 
 
+def ranked_play(port, setup):
+    """A ranked match played to the end over the WebSocket at 8x speed by a person who runs at the ball and kicks."""
+    ws = WS(port)
+    ws.send({"setup": setup})
+    meta = ws.recv()
+    if meta.get("k") != "m":
+        return None
+    order = [p["uid"] for p in meta["players"]]
+    ws.send({"speed": 8})
+    while True:
+        m = ws.recv()
+        if m["k"] != "f":
+            return m.get("result")
+        me = order.index(m["hu"][0][0]) if m["hu"] and m["hu"][0][0] in order else None
+        if me is not None:
+            dx, dy = m["b"][0] - m["p"][2 * me], m["b"][1] - m["p"][2 * me + 1]
+            ws.send({"in": [dx, dy, 1]})
+
+
 def check(name, ok, detail=""):
     print("%-11s %s  %s" % (name, "OK  " if ok else "FAIL", detail))
     return ok
@@ -195,6 +217,29 @@ def main():
         results.append(check("team select", refused and names == {"Lars Holm", "Viktor Lund", "Mateo Alonso"} and all(t["sizes"] == [5] for t in nets_only)
                              and len(described) == len(players) and all("plays" in t and "elo" in t for t in cat["teams"]),
                              "%d players with a brain and a style (no skill, no archetype label), %d teams rated, 3v3 all_stars fields %s" % (len(described), len(rated), ", ".join(sorted(names)))))
+
+        # Ranked (web/backend/ranked.py): a draw near your Elo, kept until it is played; the server plays its own copy of the setup
+        # and stores the result; a quit before the clock runs leaves the draw pending
+        st0 = json.loads(get(port, "/api/game/ranked")[1])
+        d1, d2 = post(port, "/api/game/ranked", {"size": 2}), post(port, "/api/game/ranked", {"size": 2})
+        mine = d1["preview"][d1["side"]]["players"]
+        ws = WS(port)
+        ws.send({"setup": {**d1["setup"], "home": "cobalt", "away": "ember"}})
+        meta = ws.recv()
+        ws.send({"quit": 1})
+        ws.recv()
+        still = post(port, "/api/game/ranked", {"size": 2})
+        ranked_res = ranked_play(port, still["setup"])
+        st1 = json.loads(get(port, "/api/game/ranked")[1])
+        again = post(port, "/api/game/ranked", {"size": 2})
+        results.append(check("ranked", all(st0["sizes"][str(n)]["games"] == 0 for n in range(1, 6)) and d1["id"] == d2["id"] == still["id"]
+                             and len(mine) == 2 and sum(1 for p in mine if p.get("you")) == 1
+                             and [t["name"] for t in meta["teams"]] == [x["info"]["name"] for x in d1["preview"]] and len(meta["humans"]) == 1
+                             and ranked_res and ranked_res.get("ranked") and ranked_res["ranked"]["status"] == "played"
+                             and st1["sizes"]["2"]["games"] == 1 and st1["last_size"] == 2 and again["id"] != d1["id"],
+                             "draw %d kept until played; %s; your 2v2 Elo after it %s ± %s" % (
+                                 d1["id"], ranked_res and "%d-%d" % (ranked_res["ranked"]["gf"], ranked_res["ranked"]["ga"]),
+                                 st1["sizes"]["2"]["elo"], st1["sizes"]["2"]["pm"])))
 
         setup = {"home": "cobalt", "away": "rl_team_4", "pitch": "arena", "size": 5, "duration": 40.0, "seed": 21, "control": "none",
                  "allow_draw": False}
