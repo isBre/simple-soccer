@@ -86,7 +86,9 @@ controller: LT / RT and the right stick), Enter kicks off.
 - **Local multiplayer**: every device (the keyboard, each controller and each phone) picks a side and what it controls on the
   Quick match screen, up to 10 people (5v5 with every seat a person). Opponents may each control a whole team or one player;
   people on the same side each control one player for the whole match. Each person's player shows their label (P1 ... P10) in
-  white instead of its shirt number; each person's colour is on their chip, the pause card and their phone.
+  white instead of its shirt number; each person's colour is on their chip, the pause card and their phone. Options → Graphics
+  (and the pause card) pick the **Marker** (P-label, Ring, Arrow, Spotlight, Ring + P-label; the styles that keep the shirt
+  number write a small P-tag above the player when several people play) and its **colour** (white or each person's).
 - **A phone as a controller**: the Quick match screen shows a QR code; a phone on the same Wi-Fi scans it, opens the controller
   page (`/controller`, `web/controller.html`) and gets a chip like a controller (‹ › its side, ↑ ↓ what it controls, Kick off). In
   the match: a stick for the thumb, KICK, the four calls, switch and pause. The server relays the phone to the Game page

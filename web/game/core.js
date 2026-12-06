@@ -12,7 +12,7 @@ export const PREFS = "soccer.prefs";
 export const prefs = (() => { try { return { record: true, ...JSON.parse(localStorage.getItem(PREFS) || "{}") }; } catch (e) { return { record: true }; } })();
 export const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} };
 // the graphics options (web/game/options.js): read every frame by web/game/render.js, so a change shows at once
-export const GFX = { field: "varied", ball: "varied", ballSpin: true, shadows: true, camera: "normal", effects: true };
+export const GFX = { field: "varied", ball: "varied", ballSpin: true, shadows: true, camera: "normal", effects: true, marker: "label", markerColor: "white" };
 export const gfx = () => ({ ...GFX, ...(prefs.gfx || {}) });
 export const setGfx = (k, v) => { prefs.gfx = { ...(prefs.gfx || {}), [k]: v }; savePrefs(); };
 export const $ = (s, el = document) => el.querySelector(s);

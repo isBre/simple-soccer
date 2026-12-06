@@ -1,7 +1,7 @@
 // The Game (web/game.js has the overview): drawing the match on the canvas (camera, pitch, players, scorebug, goal banner, sounds).
 import { $, G, gfx } from "./core.js";
 import { BALLS, TONES } from "./looks.js";
-import { match, play, syncOverlay } from "./match.js";
+import { humanColor, match, play, syncOverlay } from "./match.js";
 import { drawPuzzleHud } from "./puzzle.js";
 
 // the camera uses the whole window (no HUD strip); TOP = just below the scorebug (the off-screen marker stays under it)
@@ -245,12 +245,40 @@ export function drawNets(ctx, m) {                                   // nets in 
   }
 }
 export const surname = (name) => { const w = String(name).trim().split(/\s+/); return w[w.length - 1] || ""; };
-// a person's player: no ring and no shirt number; the person's label (P1, P2 ...) is written on the disc in white like a shirt
-// number, so "P3" tells a person's player from the AI's "3" without a colour per person on the pitch (the person colours stay on
-// the kick-off chips, the pause card and the phone)
-const LABEL = "#fff";
-function personLabel(ctx, x, y, r, label) {
-  text(ctx, label, x - r, y + 5, "c", 2 * r, label.length > 2 ? 11.5 : 13, LABEL, 4, "rgba(0,0,0,0.85)", 800);
+// the marker on a person's player (Options: Marker, Marker colour; web/game/options.js MARKERS): the person's label (P1, P2 ...)
+// written on the disc like a shirt number, a ring, a floating arrow or a spotlight on the grass, in white or the person's colour.
+// layer "under" is drawn before the kit (spotlight, ring), "over" after it (label, arrow, the small P-tag above the player);
+// tag = also write the label above the player (several people: the styles that keep the shirt number)
+export const MARKERS = { label: "P-label", ring: "Ring", arrow: "Arrow", spot: "Spotlight", "ring+label": "Ring + P-label" };
+export const markerHidesNumber = (style) => style === "label" || style === "ring+label";
+export function markerColor(k) { return gfx().markerColor === "person" ? humanColor(k) : "#ffffff"; }
+export function drawMarker(ctx, x, y, r, label, col, style, t, layer, tag = false) {
+  if (!MARKERS[style]) style = "label";
+  if (layer === "under") {
+    if (style === "spot") {
+      const c = Draw.rgb(col), rx = r * 2.4, ry = r * 2;
+      ctx.save(); ctx.translate(x, y + 2); ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, rx);
+      g.addColorStop(0, Draw.css(c, 0.85)); g.addColorStop(0.65, Draw.css(c, 0.45)); g.addColorStop(1, Draw.css(c, 0.08));
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, 2 * Math.PI); ctx.fillStyle = g; ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.ellipse(x, y + 2, rx, ry, 0, 0, 2 * Math.PI); ctx.lineWidth = 1.5; ctx.strokeStyle = Draw.css(c, 0.75); ctx.stroke();
+    }
+    if (style === "ring" || style === "ring+label") {
+      ctx.beginPath(); ctx.arc(x, y, r + 4.5, 0, 2 * Math.PI); ctx.lineWidth = 4.5; ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = col; ctx.stroke();
+    }
+    return;
+  }
+  if (markerHidesNumber(style)) text(ctx, label, x - r, y + 5, "c", 2 * r, label.length > 2 ? 11.5 : 13, col, 4, "rgba(0,0,0,0.85)", 800);
+  let top = y - r - 4;                                         // where the P-tag sits (above the disc, or above the arrow)
+  if (style === "arrow") {
+    const b = y - r - 7 - 2.5 * (1 + Math.sin(t / 220)), w = 7, h = 9;
+    ctx.beginPath(); ctx.moveTo(x, b); ctx.lineTo(x - w, b - h); ctx.lineTo(x + w, b - h); ctx.closePath();
+    ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.8)"; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+    top = b - h - 3;
+  }
+  if (tag && !markerHidesNumber(style)) text(ctx, label, x - 20, top, "c", 40, 10.5, col, 3.5, "rgba(0,0,0,0.85)", 800);
 }
 // the ball in this match's design (web/game/looks.js BALLS); with "Ball rotation" on, its marks turn with the distance it rolls
 // (M.roll), so it spins while it moves and rests when it stops; with "Shadows" on, it casts one
@@ -273,28 +301,30 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
   if (g.shadows) m.players.forEach((pl, i) => {               // ground shadows first, so none falls on a neighbour's disc
     if (2 * i + 1 < b.p.length) shadow(ctx, L(a.p[2 * i], b.p[2 * i]), L(a.p[2 * i + 1], b.p[2 * i + 1]), pl.r);
   });
+  const style = MARKERS[g.marker] ? g.marker : "label", t = performance.now();
   m.players.forEach((pl, i) => {
     if (2 * i + 1 >= b.p.length) return;
     const x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]), r = pl.r, fl = b.h[i] || 0, kit = m.teams[pl.team];
     const who = many ? hu.findIndex((q) => q[0] === pl.uid) : -1, next = many ? hu.findIndex((q) => q[1] === pl.uid) : -1;
-    let mark = null;                                          // a person's player: its label written on the disc (off screen: drawOffscreen)
+    let mark = null;                                          // a person's player: [label, colour] (off screen: drawOffscreen)
     if (many && who >= 0) {
-      mark = "P" + (who + 1);
-      M.mes.push({ x, y, pl, col: LABEL, label: mark });
-    } else if (many && next >= 0 && f.st !== 2) {             // who that person's next Q picks: a dashed ring in their colour
+      mark = ["P" + (who + 1), markerColor(who)];
+      M.mes.push({ x, y, pl, col: mark[1], label: mark[0] });
+    } else if (many && next >= 0 && f.st !== 2) {             // who that person's next Q picks: a dashed ring in their marker colour
       ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 2 * Math.PI);
-      ctx.globalAlpha = hu[next][2] ? 0.9 : 0.6; ctx.lineWidth = 1.5; ctx.strokeStyle = LABEL; ctx.stroke(); ctx.restore();
+      ctx.globalAlpha = hu[next][2] ? 0.9 : 0.6; ctx.lineWidth = 1.5; ctx.strokeStyle = markerColor(next); ctx.stroke(); ctx.restore();
     } else if (!many && fl & 1) {                             // you: P1
-      mark = "P1";
-      M.mes.push({ x, y, pl, col: LABEL, label: mark });
+      mark = ["P1", markerColor(0)];
+      M.mes.push({ x, y, pl, col: mark[1], label: mark[0] });
     } else if (!many && pl.uid === f.nx && f.st !== 2) {      // who the next Q picks: a thin dashed ring, a bit brighter inside the 1 s window
       ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 2 * Math.PI);
       ctx.lineWidth = 1; ctx.strokeStyle = f.nw ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.45)"; ctx.stroke(); ctx.restore();
     }
+    if (mark) drawMarker(ctx, x, y, r, mark[0], mark[1], style, t, "under");
     Draw.kit(ctx, x, y, r, "#" + kit.kit[0], "#" + kit.kit[1], kit.pattern);
     ctx.beginPath(); ctx.arc(x, y, r - 1, 0, 2 * Math.PI); ctx.lineWidth = 2.5; ctx.strokeStyle = fl & 2 && !(fl & 4) ? "#fff" : "#000"; ctx.stroke();
-    if (mark) personLabel(ctx, x, y, r, mark);
-    else text(ctx, String(pl.number), x - r, y + 5.5, "c", 2 * r, 14, "#fff", 5);
+    if (!mark || !markerHidesNumber(style)) text(ctx, String(pl.number), x - r, y + 5.5, "c", 2 * r, 14, "#fff", 5);
+    if (mark) drawMarker(ctx, x, y, r, mark[0], mark[1], style, t, "over", many);
     if (!M.hideNames && pl.name) text(ctx, surname(pl.name), x - 45, y + r + 11, "c", 90, 9.5, "rgba(255,255,255,0.92)", 3);   // who wears the number (L)
   });
   if (f.st === 1 && f.gs >= 0 && m.byUid[f.gs] && g.effects) {   // celebration: pulsing rings and confetti around the scorer

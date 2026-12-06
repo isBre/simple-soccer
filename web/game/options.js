@@ -4,7 +4,7 @@
 import { $, G, gfx, mount, pitchOf, prefs, savePrefs, setGfx, shell } from "./core.js";
 import { BALLS, MOWS, TONES, dressPitch, pickLook } from "./looks.js";
 import { seg, toggleBtn } from "./quick.js";
-import { drawBall, drawNets, drawPitch, shadow, text } from "./render.js";
+import { MARKERS, drawBall, drawMarker, drawNets, drawPitch, markerColor, markerHidesNumber, shadow, text } from "./render.js";
 
 // every option: a segmented choice (seg: [[value, label]]) or an on / off switch; get / set read and store it
 const G_ = (k) => () => gfx()[k], S_ = (k) => (v) => setGfx(k, v);
@@ -18,13 +18,17 @@ export const OPTIONS = {
   camera: { label: "Camera", desc: "How close the camera follows the ball.", seg: [["close", "Close"], ["normal", "Normal"], ["far", "Whole pitch"]],
     get: G_("camera"), set: S_("camera") },
   effects: { label: "Goal effects", desc: "Confetti, sparks and rings around the scorer when a goal goes in.", get: G_("effects"), set: S_("effects") },
+  marker: { label: "Marker", desc: "How the player you control stands out: P1 on its shirt, a ring, an arrow above it or a spotlight under it.",
+    seg: Object.entries(MARKERS), get: G_("marker"), set: S_("marker") },
+  markerColor: { label: "Marker colour", desc: "White, or each person's own colour (P1 red, P2 blue ...), also on the off-screen arrow.",
+    seg: [["white", "White"], ["person", "Each person's"]], get: G_("markerColor"), set: S_("markerColor") },
   calls: { label: "Show calls", key: "C", desc: "When a player calls (on ball, free, running, cover), a mark on the pitch for a moment.",
     get: () => prefs.calls !== false, set: (v) => { prefs.calls = v; savePrefs(); if (G.match) G.match.hideCalls = !v; } },
   names: { label: "Show names", key: "L", desc: "Each player's surname under its number.",
     get: () => prefs.names !== false, set: (v) => { prefs.names = v; savePrefs(); if (G.match) G.match.hideNames = !v; } },
 };
-export const GRAPHICS = ["field", "ball", "ballSpin", "shadows", "camera", "effects"];
-export const IN_MATCH = ["calls", "names", "ballSpin", "shadows", "camera", "effects"];   // the pause card's Options (a match's field and ball are set)
+export const GRAPHICS = ["field", "ball", "marker", "markerColor", "ballSpin", "shadows", "camera", "effects"];
+export const IN_MATCH = ["calls", "names", "marker", "markerColor", "ballSpin", "shadows", "camera", "effects"];   // the pause card's Options (a match's field and ball are set)
 
 // the rows of `keys`: label, what it does, the control; onChange() after every change
 export function optionRows(keys, onChange = () => {}) {
@@ -105,18 +109,24 @@ function preview(cv, cap) {
     stripes: 10, pitch: c.pitch || "5f8f4e", outer: c.outer || "466b3a", line: c.line || "dcefd2", statics: [[-300, -60, 8], [-300, 60, 8], [300, -60, 8], [300, 60, 8]] } };
   const kits = [["e5413b", "ffffff"], ["2f6fe0", "ffffff"]];
   const S = {}, players = [[-120, -40, 0, 7], [-40, 70, 0, 10], [90, -60, 1, 4], [170, 50, 1, 9]];
-  let at = 0;
+  let at = 0, shown = null;
+  const caption = () => {
+    const L = m.look, g = gfx();
+    shown = g.marker;
+    cap.textContent = (g.field === "classic" ? "Classic field" : `${TONES[L.tone].label} · ${MOWS[L.mow].toLowerCase()}`) + ` · ${BALLS[L.ball].label} ball`
+      + ` · marker: ${MARKERS[g.marker] || MARKERS.label}`;
+  };
   const relook = () => {
     m.look = pickLook(gfx()); dressPitch(m); at = performance.now();
     m.goalCols = kits.map((k) => Draw.goalColour([Draw.rgb(k[0]), Draw.rgb(k[1])], m.pitch.cPitch));
-    const L = m.look, g = gfx();
-    cap.textContent = (g.field === "classic" ? "Classic field" : `${TONES[L.tone].label} · ${MOWS[L.mow].toLowerCase()}`) + ` · ${BALLS[L.ball].label} ball`;
+    caption();
   };
   relook();
   const loop = (ts) => {
     if (!cv.isConnected) return;
     requestAnimationFrame(loop);
-    const g = gfx();
+    const g = gfx(), style = MARKERS[g.marker] ? g.marker : "label", col = markerColor(0);
+    if (g.marker !== shown) caption();
     if ((g.field === "varied" || g.ball === "varied") && ts - at > 3500) relook();
     const dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
     if (!cw || !ch) return;
@@ -126,10 +136,13 @@ function preview(cv, cap) {
     drawPitch(ctx, m);
     const t = ts / 1000, bx = 230 * Math.sin(t * 0.55), by = 110 * Math.sin(t * 1.1);
     if (g.shadows) for (const [x, y] of players) shadow(ctx, x, y, 15);
-    for (const [x, y, team, n] of players) {
+    for (const [x, y, team, n] of players) {                 // the number 7 is you: drawn with the Marker option, so a click shows at once
+      const me = n === 7;
+      if (me) drawMarker(ctx, x, y, 15, "P1", col, style, ts, "under");
       Draw.kit(ctx, x, y, 15, "#" + kits[team][0], "#" + kits[team][1], team ? "solid" : "stripes");
       ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.lineWidth = 2.5; ctx.strokeStyle = "#000"; ctx.stroke();
-      text(ctx, String(n), x - 15, y + 5.5, "c", 30, 14, "#fff", 5);
+      if (!me || !markerHidesNumber(style)) text(ctx, String(n), x - 15, y + 5.5, "c", 30, 14, "#fff", 5);
+      if (me) drawMarker(ctx, x, y, 15, "P1", col, style, ts, "over");
     }
     drawBall(ctx, S, bx, by, 10, m.look.ball);
     drawNets(ctx, m);
