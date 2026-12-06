@@ -3,8 +3,8 @@
 #   - the health sampler (lab/health_log.py: battery temperature, thermal pressure, load) if it is not running yet,
 #   - the runner on all cores (performance and efficiency; since 2026-12-06), nice 10, evaluations on 3 processes, no idle sleep
 #     while it runs, no ladder loop afterwards (it exits when the queue is empty),
-#   - the thermal guard (lab/thermal_guard.py): under heavy thermal pressure for 2 min it moves the run to the efficiency cores
-#     (back after 5 min of nominal pressure); it pauses everything above MAX °C of battery, resumes at RESUME °C.
+#   - the thermal guard (lab/thermal_guard.py): under heavy thermal pressure for 1 min it moves the run to the efficiency cores
+#     (back after 1 min at moderate or below); it pauses everything above MAX °C of battery, resumes at RESUME °C.
 #
 #   lab/run.sh [MAX] [RESUME]               defaults 35 34 (battery temperature, °C; the battery idles at about 30.6 on AC)
 #   LAB_QOS=bg lab/run.sh                   the coolest setting before 2026-12-06: the runner on the efficiency cores only

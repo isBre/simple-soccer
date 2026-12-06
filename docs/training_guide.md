@@ -371,7 +371,7 @@ Pushes of notes only don't run the tests. To find runs again later: `python3 lab
 |---|---|
 | `runner.active: false` with specs in the queue | the runner exited (queue done, reboot, crash): `lab/run.sh` |
 | `stalled: true` | no training output for 15 min outside an evaluation: `tail -50 logs/runner.out` and `tail local/exp/runner.log`; stop and restart (`pkill -f lab/exp_runner.py`, then `lab/run.sh`), the run resumes |
-| `thermal_cool` set | macOS reported heavy thermal pressure for 2 min: the run is on the efficiency cores (slower) until the pressure is nominal for 5 min. Not an error |
+| `thermal_cool` set | macOS reported heavy thermal pressure for 1 min: the run is on the efficiency cores (slower) until the pressure is moderate or below for 1 min. Not an error |
 | `thermal_pause` set | the battery is above 35 °C (or the pressure reached trapping); it resumes on its own at 34 °C. Not an error |
 | a spec landed in `local/exp/failed/` | `python3 lab/lab.py run NAME` shows `status.error` (and `local/exp/runner.log` the details); fix the spec, **give it a new name**, queue it again |
 | `queue validate`: "unknown selfplay option" | a typo in `rewards` / `args`: check `python3 rl/selfplay.py --help` |

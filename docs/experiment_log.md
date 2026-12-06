@@ -1071,3 +1071,8 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   `lab/thermal_guard.py` moves the run to the efficiency cores after 2 min of heavy pressure (2), back after 5 min of nominal (0);
   pauses at trapping (3) or above 35 °C of battery (was 33), resumes at 34 °C. `lab.py status` shows `thermal_cool`.
 - Baseline (`e3_hbc`, u50-u94, efficiency cores): about 3,740 decisions/s. `e3_hbc` changes speed in the middle of its run.
+- 19:20, measured: all cores 16,000 decisions/s training alone (unchanged at heavy pressure), 8,000 beside an estimate; heavy
+  pressure after about 3 min; the first ease-off (2 min heavy -> efficiency cores) fell to 2,900 and waited 6 min for nominal.
+  15 min: nominal 63%, moderate 11%, heavy 26% of samples, battery 30.2-30.5 °C, u150 -> u456 (2.9 s per update with the
+  estimates; e3_anchor took 5.2). User, for running 24/7 without wearing the Mac out: the **middle setting** (ease off after
+  1 min at heavy, back after 1 min at moderate or below), and the battery capped at 80% (AlDente).

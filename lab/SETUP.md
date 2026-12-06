@@ -91,9 +91,12 @@ trainer and the estimates out of it.
 - Engine 3 (2026-12-05): bots skip their decisions during the goal celebration, a net reads its outputs as Python floats and
   multiplies by pre-transposed weights: rule matches, net matches and the training env about 14-18% faster (`tools/bench.py`).
 - `lab/thermal_guard.py` (started by `lab/run.sh`, `lab/run.sh MAX RESUME`, defaults 35 and 34 °C of battery temperature) watches
-  two signals of the health log. Thermal pressure (macOS's own judgement of the chip's heat): at heavy (2) for 2 minutes it moves
+  two signals of the health log. Thermal pressure (macOS's own judgement of the chip's heat): at heavy (2) for 1 minute it moves
   the runner and every process it started to the efficiency cores (background mode, like `taskpolicy -b -p`), back to all cores
-  after 5 minutes of nominal (0); at trapping (3) it pauses. The battery temperature (the only sensor readable without admin
+  after 1 minute at moderate (1) or below; at trapping (3) it pauses. This "middle setting" (user, 2026-12-06, for running 24/7)
+  keeps the chip mostly at moderate; staying on all cores through heavy was about 2x faster again (`--heavy 3`). Measured the
+  same evening: training alone 16,000 decisions/s on all cores (also at heavy pressure), 3,700 on the efficiency cores, 2,900
+  there with an estimate beside it. For 24/7 running the battery is also capped at 80% (AlDente, set up by the user). The battery temperature (the only sensor readable without admin
   rights; it hardly follows the chip: 2026-12-05 had hours of heavy pressure at 30.7 °C): above MAX it pauses the runner and its
   workers (SIGSTOP), resumes them at RESUME (battery wear). It finds the runner by its PID file (`logs/runner.pid`,
   `lab/procs.py`), never by its command line; every process group the runner starts is recorded in `logs/jobs/` and ended with it.

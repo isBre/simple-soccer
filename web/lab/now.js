@@ -30,7 +30,7 @@ function runStrip(o, run, focus, d) {
     eyebrow = `Running experiment · since ${esc(ago(run.started).replace(" ago", ""))}`;
     badgeHtml = run.thermal_pause ? `<span class="badge evaluating" title="lab/thermal_guard.py: resumes at ${f(run.thermal_pause.resume, 1)} °C">paused to cool · ${f(run.thermal_pause.temp, 1)} °C</span>`
       : run.evaluating ? badge("evaluating") : run.stalled ? `<span class="badge failed">no progress for ${dur(run.log_age_s)}</span>` : badge("running")
-      + (run.thermal_cool ? ` <span class="badge evaluating" title="lab/thermal_guard.py: heavy thermal pressure, the run is on the efficiency cores until the pressure is nominal for 5 min">efficiency cores · heat</span>` : "");
+      + (run.thermal_cool ? ` <span class="badge evaluating" title="lab/thermal_guard.py: heavy thermal pressure, the run is on the efficiency cores until the pressure is moderate or below for 1 min">efficiency cores · heat</span>` : "");
   } else {
     eyebrow = `Runner idle · last experiment finished ${esc(ago(row.finished))}`;
     badgeHtml = badge(row.state) + (row.stop_reason && !["budget", row.state].includes(row.stop_reason) ? ` <span class="badge failed">${esc(row.stop_reason)}</span>` : "");

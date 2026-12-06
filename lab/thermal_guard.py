@@ -2,8 +2,9 @@
 
 - **ease off**: when macOS reports heavy thermal pressure (level --heavy, default 2: the CPU is being slowed hard) for --heavy_s
   seconds, it moves the experiment runner and everything it started (training, env workers, evaluations, estimates, live match)
-  to the efficiency cores (background mode, as `taskpolicy -b -p PID`) and keeps them there until the pressure has been nominal
-  (0) for --calm_s seconds; then they go back to the performance cores. Only with --qos fg (lab/run.sh's default): a runner
+  to the efficiency cores (background mode, as `taskpolicy -b -p PID`) and keeps them there until the pressure has been at
+  --calm or below (1, moderate) for --calm_s seconds; then they go back to the performance cores. The defaults (2026-12-06, the
+  user's "middle setting" for running 24/7) keep the chip mostly at moderate: short stretches at heavy, short rests. Only with --qos fg (lab/run.sh's default): a runner
   started in background mode is already on the efficiency cores.
 - **pause**: SIGSTOP when the battery temperature passes --max (battery wear) or the pressure reaches --stop_level (3, trapping),
   and SIGCONT once the battery is back at --resume and the pressure below --stop_level. Without a fresh health sample (older than
@@ -109,8 +110,9 @@ def main():
     ap.add_argument("--qos", choices=["fg", "bg"], default="fg", help="how lab/run.sh started the runner: fg (all cores; the guard eases "
                     "off to the efficiency cores under heavy thermal pressure) or bg (efficiency cores already)")
     ap.add_argument("--heavy", type=int, default=2, help="thermal pressure level that makes it ease off (1 moderate, 2 heavy)")
-    ap.add_argument("--heavy_s", type=float, default=120.0, help="seconds at --heavy or above before it eases off")
-    ap.add_argument("--calm_s", type=float, default=300.0, help="seconds of nominal pressure before the run goes back to all cores")
+    ap.add_argument("--heavy_s", type=float, default=60.0, help="seconds at --heavy or above before it eases off")
+    ap.add_argument("--calm", type=int, default=1, help="thermal pressure level at or below which it counts as cooled down (0 nominal, 1 moderate)")
+    ap.add_argument("--calm_s", type=float, default=60.0, help="seconds at --calm or below before the run goes back to all cores")
     ap.add_argument("--stop_level", type=int, default=3, help="thermal pressure level that pauses the run (3 trapping)")
     ap.add_argument("--every", type=float, default=10.0, help="seconds between checks")
     ap.add_argument("--match", default=MATCH, help="command line of the root process to guard (tests: a dummy); default: logs/runner.pid")
@@ -121,7 +123,7 @@ def main():
     MATCH, STATE, RUNNER_LOG, HEALTH = a.match, a.state, a.log, a.health
     paused, since, paused_s = False, None, 0.0
     cool, cool_since, cool_s = False, None, 0.0        # eased off to the efficiency cores (--qos fg only)
-    heavy_from, calm_from = None, None                 # since when the pressure has been at --heavy or above / nominal
+    heavy_from, calm_from = None, None                 # since when the pressure has been at --heavy or above / at --calm or below
 
     def write(temp, thermal):
         tmp = STATE + ".tmp"
@@ -160,14 +162,14 @@ def main():
         now = time.time()
         if fresh and thermal is not None:
             heavy_from = (heavy_from or now) if thermal >= a.heavy else None
-            calm_from = (calm_from or now) if thermal == 0 else None
+            calm_from = (calm_from or now) if thermal <= a.calm else None
         if a.qos == "fg" and sys.platform == "darwin":
             if not cool and heavy_from is not None and now - heavy_from >= a.heavy_s:
                 cool, cool_since = True, now
-                log("thermal guard: thermal pressure %d for %.0f s, the run moves to the efficiency cores (back after %.0f s of nominal)"
-                    % (thermal, now - heavy_from, a.calm_s))
+                log("thermal guard: thermal pressure %d for %.0f s, the run moves to the efficiency cores (back after %.0f s at %d or below)"
+                    % (thermal, now - heavy_from, a.calm_s, a.calm))
             elif cool and calm_from is not None and now - calm_from >= a.calm_s:
-                warm_up("nominal for %.0f s" % (now - calm_from))
+                warm_up("pressure %d or below for %.0f s" % (a.calm, now - calm_from))
             if cool:
                 set_background(tree(roots), True)          # every check: processes started meanwhile, and any that left background mode
         hot = not fresh or temp is None or temp > a.max or (thermal is not None and thermal >= a.stop_level)
