@@ -1022,3 +1022,20 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   `e3_anchor`. To read: player Elo / metric Elo, and the off-ball crowding measured again on its player. The pickup runs may change
   the crowding on their own (strangers as teammates): compare.
 
+### Note 2026-12-06 14:10: the pickup runs and `e3_puzzle`, no gain
+| run | change vs e3_anchor | player Elo (95%) | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `e3_anchor` / `_s11` | control | 2083 / 2162 | 2114 / 2131 | 0.83 / 0.54, 0.86 / 0.58 |
+| `e3_critic` | centralised critic | 2207 [2036-2378] | 2140 | 0.89 / **0.49** |
+| `e3_pickup_s11` | `pickup` 0.5, seed 11 | 2111 [1918-2305] | 2006 | 0.85 / 0.53 |
+| `e3_pickup_all` | `pickup` 1.0 | 2010 [1814-2207] | 2131 | 0.81 / 0.55 |
+| `e3_puzzle` | `puzzle` 0.3 | 2107 [1925-2290] | 2037 | 0.84 / 0.56 |
+- `e3_pickup` (0.5, seed 7) stopped as **regressed** at u218: its start estimate came out 2266 (the same net's u0 was 2057-2059
+  in the other two runs), and 1948 / 1971 at u100 / u200 counted as clearly below it. Likely the noise of one high start
+  estimate, not a break; no player.
+- Pickups (training next to strangers near its level) did not move the Elo either way; the metric Elo disagrees between the two
+  (2006 vs 2131). The runs took 1.1-1.4 h, not the 2-3 h feared. `e3_critic` is the only run above both controls on both
+  measures, still inside the intervals: its seed 11 (`e3_critic_s11`) is queued.
+- The width test (`wide_pk` running, then `narrow_pk`, `wide_pk_s11`, `narrow_pk_s11`) keeps `pickup` 0.5: both widths of a pair
+  share it, so the width comparison stays clean, and `wide_pk` had already started with it.
+
