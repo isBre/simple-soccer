@@ -1001,3 +1001,12 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   metrics still correlate about 0.5 there (knock-ons, combos, completed passes, recoveries, take-ons, assists). Proposed: a
   **metric Elo ± interval** next to the Elo (a separate task); the Elo still judges.
 
+### Note 2026-12-06 10:10: a clean width test queued after the pickup runs (user: "is the net big enough?" -> "Yes, after pickups")
+- Today's ratings: the wide players (`wide_b256*`, 46-256-256-10) 2176 / 1984 / 2097 (metric Elo 2155 / 2025 / 2086) against
+  `e3_anchor` 2078 (2102): level. The 2026-11-26 test (-39) was confounded: a wide copy of a 128-wide net, pulled to the 128-wide
+  jit8 (KL 0.3), 300 updates. Inputs mattered more at the same width (`io_goalsclock` 2108 vs `io_base` 1899).
+- Batch 4, after `e3_pickup_all`: `wide_pk` / `narrow_pk` (seed 7) and `wide_pk_s11` / `narrow_pk_s11` (seed 11), each pair the
+  same recipe at 256 and 128 wide: `pickup` 0.5, constant KL 0.05 to jit8 (a third of today's pull), 1200 updates; wide from the
+  `wide_b256` bests, narrow from `anchor_bigbatch`'s best. About 4 h a run with pickups (~16 h). Judge each pair by player Elo and
+  metric Elo. If the pickup runs show no gain, the pickup share can be dropped from these before they start.
+
