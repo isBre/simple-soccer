@@ -1106,3 +1106,16 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   6. `crit_marathon_s11`: seed 11 of 1 (runs past 08:00).
   The seed-11 runs show `e3_anchor_s11` as their control (`e3_critic_s11` did not exist at queue time); their pair is `e3_critic_s11`.
 - To read in the morning: player Elo / metric Elo / aga against `e3_critic` and Signe Graf (2236), each run's estimates.
+
+### Note 2026-12-06 21:35: the small sizes again (user: "we should train some 1v1 2v2 and 3v3 sometimes as well")
+- At 1v1-3v3 the rule players lead: the best net is first at 1v1 (Signe Ekberg, `cur2_1v1`, 1905; the best rule player 1877),
+  fifth at 2v2 (Mats Winkler, `spc3_s11_4v4`, 1723; rule 1743) and below the top eight at 3v3 (Mats Winkler 1694; Lars Holm
+  1840). Only the 43 slots nets (the curricula of Nov 27 - Dec 1, before engine 3) play these sizes; the strong team46 line is 5v5 only.
+- Smoke runs (4 updates, today's code): pickups work at 3v3 and 1v1 with the slots net (pool level 1694 / 1905 from the start's
+  player, 117 / 74 players near it); small matches simulate 2-3x faster than 5v5.
+- Queued between the 5v5 runs, one per size: the best net of the size continued at that size on the spc3 stage recipe (slots,
+  lr 3e-5, ball shaping 0.5, `w_space` 0.012, `space_ball` 0) + `pickup` 0.5, 1000 updates, seed 7: `s3_pk` (from
+  `best:spc3_s11_4v4`, after `e3_replay`), `s2_pk` (the same start, after `crit_marathon`), `s1_pk` (from `best:cur2_1v1`, after
+  `e3_hbc_fade`). Each is estimated and placed at its own size. To read: its player's Elo at the size against its start's player
+  and the best rule players there.
+- From now on a batch gets a small-size run now and then (the user's wish), not only 5v5.
