@@ -26,10 +26,13 @@
        sell      {"bid"}: accept a club's bid for your player;  decline {"player"?};  job {"club"}: after a sacking;  next_season;  retire;  view
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   GET  /api/game/player_metrics?id=P[&size=N]   how a player plays: its match metrics per 90 s with percentiles (elo/metrics.py)
+  GET  /api/game/lan              {"ip": this machine's LAN IPv4 (127.0.0.1 without a network), "port": the server's port (from the
+                                  Host header)}: the address a phone on the same Wi-Fi opens (the controller's QR, web/phones.py)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
                                   the game (local/my_teams, this machine only; the teams of data/teams can only be copied)
 The browser keeps the tournament (localStorage); the server keeps nothing but the built teams."""
 import random
+import socket
 
 from elo import BASE
 from web.backend import api
@@ -296,9 +299,31 @@ def coach(b):
     return {"c": c, "view": coach_view(c)}
 
 
-def handle(method, path, body, query=None):
-    """(status, JSON-able answer) for /api/game/<...>."""
+def lan_ip():
+    """This machine's IPv4 address on the local network: the source address of a route to a public address (a UDP "connect" sends
+    no packet); 127.0.0.1 without a network."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
+        s.connect(("10.254.254.254", 1))
+        ip = s.getsockname()[0]
+    except OSError:
+        ip = "127.0.0.1"
+    finally:
+        s.close()
+    return ip
+
+
+def lan(host_header):
+    """{"ip", "port"} for the phone controller's address; the port is the one the page reached the server on (8080 without one)."""
+    port = (host_header or "").rsplit("]", 1)[-1].rpartition(":")[2]
+    return {"ip": lan_ip(), "port": int(port) if port.isdigit() else 8080}
+
+
+def handle(method, path, body, query=None, headers=None):
+    """(status, JSON-able answer) for /api/game/<...>; headers: the request's (only the Host header is read)."""
+    try:
+        if method == "GET" and path == "/api/game/lan":
+            return 200, lan((headers or {}).get("Host", ""))
         if method == "GET" and path == "/api/game/catalog":
             return 200, api.catalog()
         if method == "GET" and path.startswith("/api/game/rankings"):

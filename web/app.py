@@ -8,7 +8,8 @@
 Pages: web/index.html (shell), web/style.css, web/lab/*.js (the Lab, plain scripts), web/game.js + web/game/*.js (the Game, ES modules),
 web/game.css, web/draw.js, web/sound.js (every sound, synthesised), web/music.js (the menu songs, synthesised).
 Routes: everything of web/lab_routes.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
-/ws/match (a live match over a WebSocket, web/backend/session.py). The game needs numpy (net teams); without it the Lab still works.
+/ws/match (a live match over a WebSocket, web/backend/session.py), and the phone controller (web/phones.py): /controller?room=R (the
+page a phone opens: web/controller.html, .js, .css), /ws/pad?room=R (a phone) and /ws/pad-host?room=R (the host Game page). The game needs numpy (net teams); without it the Lab still works.
 Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db).
 No login: use it on a trusted network only."""
 import argparse
@@ -25,6 +26,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):   # ti
     os.environ.setdefault(_v, "1")
 
 from web import lab_routes            # noqa: E402
+from web import phones                 # noqa: E402
 from web import ws                     # noqa: E402
 
 _game = None
@@ -48,6 +50,11 @@ class Handler(lab_routes.Handler):
         path = unquote(self.path.split("?")[0])
         if path == "/ws/match":
             return self.match()
+        if path in ("/ws/pad", "/ws/pad-host"):
+            return self.pad(path == "/ws/pad-host")
+        if path == "/controller":
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "controller.html"), "rb") as f:   # its .js / .css: the static files
+                return self.send(f.read(), "text/html; charset=utf-8")
         if path.startswith("/api/game/"):
             return self.game_api("GET", path, None)
         return super().do_GET()
@@ -72,7 +79,7 @@ class Handler(lab_routes.Handler):
         try:
             from urllib.parse import parse_qsl
             query = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
-            code, out = routes.handle(method, path, body, query)
+            code, out = routes.handle(method, path, body, query, self.headers)
         except Exception as e:                                       # a bug: report it, keep serving
             code, out = 500, {"error": repr(e)}
         return self.send(json.dumps(out, separators=(",", ":")).encode(), "application/json", code)
@@ -95,6 +102,32 @@ class Handler(lab_routes.Handler):
             import traceback
             traceback.print_exc()
             sock.send({"k": "e", "error": repr(e)})
+        finally:
+            sock.close()
+
+
+    def pad(self, is_host):
+        """A phone controller (/ws/pad) or the host page of its room (/ws/pad-host), relayed by web/phones.py (this request's thread
+        reads the connection; the relay may write to it from others)."""
+        if not self._same_origin():
+            return self.send(b"not allowed", "text/plain", 403)
+        from urllib.parse import parse_qsl
+        q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
+        room = q.get("room", "")
+        if not phones.valid_room(room):
+            return self.send(b"room expected (letters, digits, - and _, up to 32)", "text/plain", 400)
+        sock = ws.accept(self)
+        if sock is None:
+            return self.send(b"WebSocket upgrade expected", "text/plain", 400)
+        self.close_connection = True
+        try:
+            if is_host:
+                phones.host(sock, room)
+            else:
+                phones.phone(sock, room, q.get("id"))
+        except Exception:                                            # a bug in the relay must not take the server down
+            import traceback
+            traceback.print_exc()
         finally:
             sock.close()
 

@@ -1,7 +1,7 @@
 // The Game (web/game.js has the overview): drawing the match on the canvas (camera, pitch, players, scorebug, goal banner, sounds).
 import { $, G, gfx } from "./core.js";
 import { BALLS, TONES } from "./looks.js";
-import { HUMAN_COLORS, match, play, syncOverlay } from "./match.js";
+import { humanColor, match, play, syncOverlay } from "./match.js";
 import { drawPuzzleHud } from "./puzzle.js";
 
 // the camera uses the whole window (no HUD strip); TOP = just below the scorebug (the off-screen marker stays under it)
@@ -245,18 +245,11 @@ export function drawNets(ctx, m) {                                   // nets in 
   }
 }
 export const surname = (name) => { const w = String(name).trim().split(/\s+/); return w[w.length - 1] || ""; };
-const ME = "#ef5350";                                               // you (one person): the P1 red of the side picker, ring + off-screen badge
-// a person's player: a solid ring in their colour on a dark edge (it reads on grass and on any kit); the triangle above it is
-// drawn after every disc (pointer()), so a neighbour never covers it
-function ring(ctx, x, y, r, col) {
-  ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 2 * Math.PI);
-  ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.stroke();
-  ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
-}
-function pointer(ctx, x, y, r, col) {
-  const t = y - r - 12, bob = Math.sin(performance.now() / 260) * 1.5;
-  Draw.path(ctx, [[x - 7, t - 9 + bob], [x + 7, t - 9 + bob], [x, t + bob]]);
-  ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+const ME = "#ef5350";                                               // you (one person): the P1 red of the side picker, label + off-screen badge
+// a person's player: no ring and no shirt number; the person's label (P1, P2 ...) is written on the disc in their colour, with a
+// dark outline so it reads on any kit (one person: P1 in red)
+function personLabel(ctx, x, y, r, col, label) {
+  text(ctx, label, x - r, y + 5, "c", 2 * r, label.length > 2 ? 11.5 : 13, col, 4, "rgba(0,0,0,0.85)", 800);
 }
 // the ball in this match's design (web/game/looks.js BALLS); with "Ball rotation" on, its marks turn with the distance it rolls
 // (M.roll), so it spins while it moves and rests when it stops; with "Shadows" on, it casts one
@@ -271,11 +264,11 @@ export function drawBall(ctx, M, x, y, r, design) {
   ctx.restore();
   ctx.beginPath(); ctx.arc(x, y, r - 0.75, 0, 2 * Math.PI); ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke();
 }
-// local multiplayer (more than one person): every person's player has a translucent ring in that person's colour (P1 red, P2 blue)
+// local multiplayer (more than one person): every person's player carries that person's label in their colour (P1 red, P2 blue ...)
 const multi = (m) => (m.humans || []).length > 1;
 export function drawPlayers(ctx, M, m, a, b, L, f) {
   M.mes = [];
-  const many = multi(m), hu = f.hu || [], ptr = [], g = gfx();
+  const many = multi(m), hu = f.hu || [], g = gfx();
   if (g.shadows) m.players.forEach((pl, i) => {               // ground shadows first, so none falls on a neighbour's disc
     if (2 * i + 1 < b.p.length) shadow(ctx, L(a.p[2 * i], b.p[2 * i]), L(a.p[2 * i + 1], b.p[2 * i + 1]), pl.r);
   });
@@ -283,22 +276,24 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
     if (2 * i + 1 >= b.p.length) return;
     const x = L(a.p[2 * i], b.p[2 * i]), y = L(a.p[2 * i + 1], b.p[2 * i + 1]), r = pl.r, fl = b.h[i] || 0, kit = m.teams[pl.team];
     const who = many ? hu.findIndex((q) => q[0] === pl.uid) : -1, next = many ? hu.findIndex((q) => q[1] === pl.uid) : -1;
-    if (many && who >= 0) {                                   // a person's player: a ring and a triangle in their colour (off screen: drawOffscreen)
-      M.mes.push({ x, y, pl, col: HUMAN_COLORS[who % 4], label: "P" + (who + 1) });
-      ring(ctx, x, y, r, HUMAN_COLORS[who % 4]); ptr.push([x, y, r, HUMAN_COLORS[who % 4]]);
+    let mark = null;                                          // a person's player: [colour, label] written on the disc (off screen: drawOffscreen)
+    if (many && who >= 0) {
+      mark = [humanColor(who), "P" + (who + 1)];
+      M.mes.push({ x, y, pl, col: mark[0], label: mark[1] });
     } else if (many && next >= 0 && f.st !== 2) {             // who that person's next Q picks: a dashed ring in their colour
       ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 2 * Math.PI);
-      ctx.globalAlpha = hu[next][2] ? 0.9 : 0.6; ctx.lineWidth = 1.5; ctx.strokeStyle = HUMAN_COLORS[next % 4]; ctx.stroke(); ctx.restore();
-    } else if (!many && fl & 1) {                             // you: a red ring and a triangle above (off screen: drawOffscreen)
+      ctx.globalAlpha = hu[next][2] ? 0.9 : 0.6; ctx.lineWidth = 1.5; ctx.strokeStyle = humanColor(next); ctx.stroke(); ctx.restore();
+    } else if (!many && fl & 1) {                             // you: P1 in red
+      mark = [ME, "P1"];
       M.mes.push({ x, y, pl, col: ME });
-      ring(ctx, x, y, r, ME); ptr.push([x, y, r, ME]);
     } else if (!many && pl.uid === f.nx && f.st !== 2) {      // who the next Q picks: a thin dashed ring, a bit brighter inside the 1 s window
       ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 2 * Math.PI);
       ctx.lineWidth = 1; ctx.strokeStyle = f.nw ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.45)"; ctx.stroke(); ctx.restore();
     }
     Draw.kit(ctx, x, y, r, "#" + kit.kit[0], "#" + kit.kit[1], kit.pattern);
     ctx.beginPath(); ctx.arc(x, y, r - 1, 0, 2 * Math.PI); ctx.lineWidth = 2.5; ctx.strokeStyle = fl & 2 && !(fl & 4) ? "#fff" : "#000"; ctx.stroke();
-    text(ctx, String(pl.number), x - r, y + 5.5, "c", 2 * r, 14, "#fff", 5);
+    if (mark) personLabel(ctx, x, y, r, mark[0], mark[1]);
+    else text(ctx, String(pl.number), x - r, y + 5.5, "c", 2 * r, 14, "#fff", 5);
     if (!M.hideNames && pl.name) text(ctx, surname(pl.name), x - 45, y + r + 11, "c", 90, 9.5, "rgba(255,255,255,0.92)", 3);   // who wears the number (L)
   });
   if (f.st === 1 && f.gs >= 0 && m.byUid[f.gs] && g.effects) {   // celebration: pulsing rings and confetti around the scorer
@@ -316,7 +311,6 @@ export function drawPlayers(ctx, M, m, a, b, L, f) {
     }
   }
   drawBall(ctx, M, L(a.b[0], b.b[0]), L(a.b[1], b.b[1]), m.ball_r, m.look?.ball);
-  if (f.st !== 2) for (const [x, y, r, col] of ptr) pointer(ctx, x, y, r, col);
 }
 // you cannot be seen (off screen, on its very edge, or under the scorebug): an arrow on the window edge pointing at you, with your number
 export function drawOffscreen(ctx, M, m, sp, W, H, me) {

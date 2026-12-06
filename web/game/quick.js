@@ -3,6 +3,8 @@ import { $, CHEV, CONTROLS, G, btn, eloText, esc, go, leagueTeams, loadT, mount,
 import { match, play } from "./match.js";
 import { devOfEvent } from "./match.js";
 import { seatsModel } from "./seats.js";
+import { connectPhones, onPhones, phoneUrl, tellAll } from "./phone.js";
+import { qrSvg } from "./qr.js";
 import { menu } from "./menu.js";
 import { showReport } from "./report.js";
 import { teams } from "./teams.js";
@@ -190,9 +192,10 @@ export function teamSelect() {
     for (const lane of v.querySelectorAll(".ks-lane")) {
       const col = Number(lane.dataset.col), here = seats.devs().filter((d) => seats.st[d].col === col);
       lane.innerHTML = (col === 1 ? '<span class="ks-lane-l">Watching</span>' : "") + here.map((d) => seats.chip(d, flash)).join("")
-        + (col !== 1 && !here.length ? `<span class="ks-lane-ai">AI plays ${col ? "away" : "home"}</span>` : "");
+        + (col !== 1 && !here.length ? `<span class="ks-lane-ai">AI plays ${col ? "away" : "home"}</span>` : "")
+        + (col === 1 ? phoneCard() : "");
     }
-    sync();
+    sync(); tellAll();
   }
   function seatMove(d, dir) {
     if (seats.move(d, dir)) { Sound.ui("move"); seatsPaint(); return; }
@@ -203,9 +206,18 @@ export function teamSelect() {
   seatBox.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
   seatBox.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.classList.contains("ks-phone")) { qrBig = !qrBig; seatsPaint(); return; }
     if (b.classList.contains("ks-chip-a")) seatMove(b.dataset.d, Number(b.dataset.m));
     else if (b.classList.contains("ks-chip-what")) seatCycle(b.dataset.d, 1);
   });
+  // a phone as a controller: the QR code of this tab's room in the middle lane (web/game/phone.js); click it for a bigger one
+  let qr = "", qrBig = false;
+  const phoneCard = () => (qr ? `<button type="button" class="ks-phone${qrBig ? " big" : ""}" title="Scan with a phone on the same Wi-Fi to play with it (click: ${qrBig ? "smaller" : "bigger"})">
+      ${qr.svg}<span><b>Play from your phone</b><small>${esc(qr.url.replace(/^https?:\/\//, ""))}</small></span></button>` : "");
+  connectPhones();
+  phoneUrl().then((url) => { qr = { url, svg: qrSvg(url, 220) }; seatsPaint(); }).catch(() => {});
+  const offPhones = onPhones(() => { if (!v.isConnected) { offPhones(); return; } seats.refresh(); seatsPaint(); });
+  G.quickSeats = { seats, alive: () => v.isConnected };
   const onPads = () => { if (!v.isConnected) { window.removeEventListener("gamepadconnected", onPads); window.removeEventListener("gamepaddisconnected", onPads); return; } seats.refresh(); seatsPaint(); };
   window.addEventListener("gamepadconnected", onPads); window.addEventListener("gamepaddisconnected", onPads);
   const pitch = seg("Pitch", P.map((p) => p.name), pitchIdx, (i) => {

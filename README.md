@@ -46,13 +46,13 @@ The screenshots and GIFs are made by `tools/capture/capture.mjs` (headless Chrom
 
 ## Playing
 
-| In a match | Keys | Controller |
-|---|---|---|
-| Move | Arrows / WASD | left stick |
-| Kick | X / Space | A, X or RT |
-| Call to your teammates: on ball / free / running / cover (same again: drop it) | 1 / 2 / 3 / 4 | right stick flicked ↓ / ↑ / → / ← |
-| Switch player (whole-team control) | Q | LB / RB |
-| Pause / quit (while paused) | Esc or P / M | Start |
+| In a match | Keys | Controller | Phone |
+|---|---|---|---|
+| Move | Arrows / WASD | left stick | thumb on the left half (the stick appears where it lands) |
+| Kick | X / Space | A, X or RT | KICK |
+| Call to your teammates: on ball / free / running / cover (same again: drop it) | 1 / 2 / 3 / 4 | right stick flicked ↓ / ↑ / → / ← | Ball / Open / Run / Cover |
+| Switch player (whole-team control) | Q | LB / RB | Switch |
+| Pause / quit (while paused) | Esc or P / M | Start | pause button / Resume |
 | Simulation speed x1 / x2 / x4 / x8 | T | |
 | Show / hide the calls | C | |
 | Continue after the final whistle | Enter | |
@@ -62,7 +62,7 @@ Left / Right its team, Up / Down its league, S swaps the teams, R picks random t
 controller: LT / RT and the right stick), Enter kicks off.
 
 - **Quick match**: pick a league and a team for each side, the size (1v1 to 5v5), length and pitch. Under the teams, a chip per
-  device (keyboard, each controller) sits on the home side, the away side or in the middle (watching), and says what it controls:
+  device (keyboard, each controller, each phone) sits on the home side, the away side or in the middle (watching), and says what it controls:
   the whole team, any player or one player of the line-up. Nobody on a side: the AI plays it. Each team shows its Elo at that size and one sentence on how it plays, measured from scouting
   matches (`tools/team_profiles.py`).
 - **Puzzle**: one-minute rounds from a random layout of every player and the ball, over at the first goal.
@@ -83,9 +83,15 @@ controller: LT / RT and the right stick), Enter kicks off.
   and the player ranking of each team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on
   this machine only (`local/my_teams/`).
-- **Local multiplayer**: every device (the keyboard and each controller) picks a side and what it controls on the Quick match
-  screen. Opponents may each control a whole team or one player; people on the same side
-  each control one player for the whole match. Each person's player wears a ring in their colour.
+- **Local multiplayer**: every device (the keyboard, each controller and each phone) picks a side and what it controls on the
+  Quick match screen, up to 10 people (5v5 with every seat a person). Opponents may each control a whole team or one player;
+  people on the same side each control one player for the whole match. Each person's player shows their label (P1 ... P10) in
+  their colour instead of its shirt number.
+- **A phone as a controller**: the Quick match screen shows a QR code; a phone on the same Wi-Fi scans it, opens the controller
+  page (`/controller`, `web/controller.html`) and gets a chip like a controller (‹ › its side, ↑ ↓ what it controls, Kick off). In
+  the match: a stick for the thumb, KICK, the four calls, switch and pause. The server relays the phone to the Game page
+  (`web/phones.py`); it must listen on the network (`web/app.py`'s default `--host 0.0.0.0`, and the macOS firewall must let
+  Python accept connections). Turn the phone sideways; on an iPhone, "Add to Home Screen" gives it the whole screen.
 - **Record my play** (on by default): every match you play is saved as a training file for imitation learning (`local/recordings/`).
 
 ## Players and teams

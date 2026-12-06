@@ -18,12 +18,17 @@ export function stopMatch() {
   try { M.ws.close(); } catch (e) {}
   G.match = null;
 }
-// Who plays with what. p.devices (local multiplayer, web/game/seats.js): one device per person of setup.humans, in order, "kb" or
-// "pad:<index>" (the Gamepad API index); each device moves only its own person. Without it every device moves the one human.
+// Who plays with what. p.devices (local multiplayer, web/game/seats.js): one device per person of setup.humans, in order, "kb",
+// "pad:<index>" (the Gamepad API index) or "phone:<id>" (web/game/phone.js); each device moves only its own person. Without it
+// every device moves the one human.
 export const humanOf = (M, dev) => (M.p.devices ? M.p.devices.indexOf(dev) : 0);
-export const devOfEvent = (e) => (e && e.padIndex != null ? "pad:" + e.padIndex : "kb");
-export const devName = (dev) => (dev === "kb" ? "Keyboard" : "Controller " + (Number(dev.slice(4)) + 1));
-export const HUMAN_COLORS = ["#ef5350", "#42a5f5", "#aed581", "#ffb74d"];   // P1 red, P2 blue, P3, P4: rings, the side picker
+export const devOfEvent = (e) => (e && e.dev ? e.dev : e && e.padIndex != null ? "pad:" + e.padIndex : "kb");
+export const devName = (dev) => (dev === "kb" ? "Keyboard" : dev.startsWith("phone:") ? "Phone " + (G.phoneNo?.[dev.slice(6)] || "")
+  : "Controller " + (Number(dev.slice(4)) + 1));
+// P1 red, P2 blue, P3 lime, P4 orange, then purple, cyan, yellow, pink, brown, white: up to 10 people (5v5, every seat a person);
+// rings, tags, the side picker
+export const HUMAN_COLORS = ["#ef5350", "#42a5f5", "#aed581", "#ffb74d", "#ba68c8", "#4dd0e1", "#fff176", "#f48fb1", "#a1887f", "#eceff1"];
+export const humanColor = (k) => HUMAN_COLORS[k % HUMAN_COLORS.length];
 // the calls a person picks for the teammates (soccer/ai/person.py): keys 1-4, the controller's right stick (web/game/pad.js)
 export const CALL_KEYS = { Digit1: "ball", Digit2: "open", Digit3: "run", Digit4: "cover", Numpad1: "ball", Numpad2: "open", Numpad3: "run", Numpad4: "cover" };
 export function sendCall(M, h, call) { if (h >= 0) wsSend(M, M.p.devices ? { call, h } : { call }); }
@@ -52,15 +57,19 @@ export function match(p) {
     else if (d.k === "e") M.error = d.error;
   };
   M.ws.onclose = () => { if (!M.result && !M.stopped && !M.error) M.error = "the connection to the game server closed"; };
-  M.onBlur = () => { M.held.clear(); M.pads = {}; sendAll(M); };
+  M.onBlur = () => {                                   // this window lost the keyboard and the controllers; the phones still play
+    M.held.clear();
+    for (const d of Object.keys(M.pads)) if (!d.startsWith("phone:")) delete M.pads[d];
+    sendAll(M);
+  };
   window.addEventListener("blur", M.onBlur);
   G.keyHandler = (e, down) => onKey(M, e, down);
   const loop = (ts) => { if (M.stopped) return; M.raf = requestAnimationFrame(loop); drawMatch(M, ts); };
   M.raf = requestAnimationFrame(loop);
 }
 export function wsSend(M, obj) { try { if (M.ws.readyState === 1) M.ws.send(JSON.stringify(obj)); } catch (e) {} }
-// the keys of person h (default the one human): the keyboard's arrows / WASD first, else a controller's stick (web/game/pad.js sets
-// M.pads[index] = {stick, kick}); sent only when they change
+// the keys of person h (default the one human): the keyboard's arrows / WASD first, else a controller's or a phone's stick
+// (web/game/pad.js and phone.js set M.pads[device] = {stick, kick}); sent only when they change
 export function sendInput(M, h = 0) {
   if (h < 0) return;
   const mine = (dev) => !M.p.devices || M.p.devices[h] === dev;
@@ -70,8 +79,8 @@ export function sendInput(M, h = 0) {
     dx = Math.sign(dx); dy = Math.sign(dy);
     if (M.held.has("KeyX") || M.held.has("Space")) kick = 1;
   }
-  for (const [i, q] of Object.entries(M.pads)) {
-    if (!mine("pad:" + i)) continue;
+  for (const [dev, q] of Object.entries(M.pads)) {
+    if (!mine(dev)) continue;
     if (!dx && !dy && q.stick) [dx, dy] = q.stick;
     if (q.kick) kick = 1;
   }
@@ -128,7 +137,7 @@ export function syncOverlay(M, f) {
   ov.hidden = false;
   const k = (x) => `<kbd>${x}</kbd>`;
   const sw = m.control === 2 || (m.humans || []).some((h) => h.mode === 2);
-  const who = M.p.devices ? `<div class="mo-keys mo-who">${M.p.devices.map((d, i) => `<span><b style="color:${HUMAN_COLORS[i % 4]}">P${i + 1}</b> ${devName(d)} · ${esc(m.teams[m.humans[i].team].name)} · ${m.humans[i].mode === 2 ? "whole team" : "one player"}</span>`).join("")}</div>` : "";
+  const who = M.p.devices ? `<div class="mo-keys mo-who">${M.p.devices.map((d, i) => `<span><b style="color:${humanColor(i)}">P${i + 1}</b> ${devName(d)} · ${esc(m.teams[m.humans[i].team].name)} · ${m.humans[i].mode === 2 ? "whole team" : "one player"}</span>`).join("")}</div>` : "";
   if (kind === "error") ov.innerHTML = `<div class="mo-card"><div class="mo-k">The match stopped</div><p class="mo-msg">${esc(M.error)}</p>
     <div class="mo-btns"><button type="button" class="ks-go" data-act="quit">Back ${k("Enter")}</button></div></div>`;
   else if (kind === "pause:options" || kind === "pause:controls") {

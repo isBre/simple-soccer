@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1117">
+<title>Soccer Pad</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/controller.css">
+</head>
+<!-- The phone controller (web/phones.py has the protocol): opened from the QR of the quick match's kick-off screen. -->
+<body>
+<header id="bar">
+  <span id="label" class="label">··</span>
+  <span id="who"><span id="name" class="muted"></span> <b id="side">Waiting</b> <span id="what" class="muted"></span></span>
+  <span class="grow"></span>
+  <button id="switch" class="small-btn match-only" data-b="switch" aria-label="Switch player">⇄ Switch</button>
+  <button id="pause" class="small-btn match-only" data-b="pause" aria-label="Pause">❚❚</button>
+</header>
+
+<main id="lobby" class="view">
+  <div class="lobby-grid">
+    <div class="lobby-side">
+      <div class="eyebrow">Side</div>
+      <div class="row">
+        <button class="big" data-b="left" aria-label="Left">‹</button>
+        <button class="big" data-b="right" aria-label="Right">›</button>
+      </div>
+    </div>
+    <div class="lobby-mid">
+      <div id="bigLabel" class="big-label">··</div>
+      <div id="bigWhat" class="muted"></div>
+      <button class="kickoff" data-b="start">Kick off</button>
+    </div>
+    <div class="lobby-side">
+      <div class="eyebrow">Player</div>
+      <div class="row col">
+        <button class="big" data-b="up" aria-label="Up">↑</button>
+        <button class="big" data-b="down" aria-label="Down">↓</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<main id="match" class="view" hidden>
+  <div id="stickZone" class="zone">
+    <div class="hint">Move: thumb anywhere here</div>
+    <div id="stickBase" class="stick-base" hidden><div id="stickKnob" class="stick-knob"></div></div>
+  </div>
+  <div id="kickZone" class="zone">
+    <div class="calls">
+      <button class="call" data-b="ball">Ball</button>
+      <button class="call" data-b="open">Open</button>
+      <button class="call" data-b="run">Run</button>
+      <button class="call" data-b="cover">Cover</button>
+    </div>
+    <div id="kick" class="kick">KICK</div>
+  </div>
+  <div id="paused" class="paused" hidden>
+    <div class="big-label">Paused</div>
+    <button class="kickoff" data-b="pause">Resume</button>
+  </div>
+</main>
+
+<div id="rotate" class="cover rotate"><div class="phone-ico">▯</div><div>Turn your phone sideways</div></div>
+<div id="status" class="cover"><div id="statusTitle" class="big-label">Connecting…</div><div id="statusText" class="muted"></div></div>
+<script src="/controller.js"></script>
+</body>
+</html>

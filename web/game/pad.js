@@ -11,8 +11,8 @@
 //           Y on the pause / full-time card = restart / rematch;
 //           on the pause / full-time / error card: A = Enter (or resume), B = Esc.
 // Every connected controller is read. The keys it fires carry its index (e.padIndex), so a page can tell the devices apart
-// (web/game/sides.js, local multiplayer); in a multiplayer match each controller moves only its own person (match.js p.devices),
-// and a controller of the match that disconnects pauses it.
+// (web/game/seats.js, local multiplayer); in a multiplayer match each controller moves only its own person (match.js p.devices,
+// M.pads["pad:<index>"]), and a controller of the match that disconnects pauses it. A phone works the same way (web/game/phone.js).
 import { G } from "./core.js";
 import { act, devName, humanOf, overlayKind, sendAll, sendCall, sendInput } from "./match.js";
 
@@ -129,8 +129,8 @@ function inMatch(M, g, edge) {
   const kickHeld = pressed(g, B.A) || pressed(g, B.X) || pressed(g, B.RT), i = g.index;
   if (card) P.kickLock[i] = true; else if (!kickHeld) P.kickLock[i] = false;   // the A that closed a card does not kick
   const kick = !card && !P.kickLock[i] && kickHeld;
-  const stick = card ? null : (x || y ? [x, y] : null), was = M.pads[i] || {};
-  if (String(stick) !== String(was.stick) || kick !== !!was.kick) { M.pads[i] = { stick, kick }; sendInput(M, humanOf(M, "pad:" + i)); }
+  const stick = card ? null : (x || y ? [x, y] : null), was = M.pads["pad:" + i] || {};
+  if (String(stick) !== String(was.stick) || kick !== !!was.kick) { M.pads["pad:" + i] = { stick, kick }; sendInput(M, humanOf(M, "pad:" + i)); }
   if (card) {
     if (edge(B.A)) { if (card === "pause") act(M, "pause"); else tap("Enter", "Enter"); }
     if (edge(B.B)) tap("Escape", "Escape");
@@ -179,7 +179,7 @@ window.addEventListener("gamepaddisconnected", (e) => {
   const M = G.match, i = e.gamepad.index;
   delete P.prev[i];
   if (!M) return;
-  delete M.pads[i];
+  delete M.pads["pad:" + i];
   sendAll(M);
   const mine = M.p.devices && M.p.devices.includes("pad:" + i);
   if (mine) {                                         // a person of this match lost their controller: pause until it is back
