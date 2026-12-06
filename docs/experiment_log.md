@@ -992,6 +992,7 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   the start net's player Elo, then the mean of the run's last two estimates. Measured: at 2061 the pool is 115 of 264 players
   (1690-2251), **99% nets by weight** (the best rule player is about 1790); a pickup match is about 3x slower (nine nets think
   one by one; a shared per-tick frame halved the observation work).
+  **The user kept the pool near-level** (2026-12-06: "keep it near-level"), no rule-player share.
 - **Batch 3, first in the queue** (e3_anchor recipe): `e3_pickup` (0.5), `e3_pickup_s11`, `e3_pickup_all` (1.0); then the
   queued `e3_replay`, `io_stick`, `e3_critic_s11` (`e3_puzzle` running).
 - **The match metrics predict the Elo** (read-only pilot on `local/elo.db` `pmetrics`, 264 placed 5v5 players, ~1M traced
