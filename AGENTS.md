@@ -28,6 +28,8 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   from replayed rated matches (`tools/metrics_corpus.py`, `local/traces/`), evidence `docs/match_metrics_data.md`
   (`tools/metrics_explore.py`), validated by the user's labels on the Lab's Moments page (`tools/metrics_tune.py`).
 - `docs/lab_design.md`: the Lab's look (tokens, components, page layouts); read it before changing a Lab page.
+- `docs/video.md`: the learning video, made by `tools/video/make_video.py` from a storyboard (replayed matches, the user's
+  recordings, Elo charts, the user's voiceover per scene in English and Italian); output in `local/video/`.
 - `docs/public_view.md`: **what a player may know**. Every agent (rule-based, net, anything new) decides from the same public view
   (`soccer/core/view.py`): anonymous bodies, their recent history, clock, score, kickoff, last touch, the pitch and the physics, plus
   anything it computes from that; never the match engine or another team's inside. A new observation or agent is a function of the

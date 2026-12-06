@@ -14,6 +14,7 @@ dependencies = ["numpy"]              # the match core, the game, evaluations an
 
 [project.optional-dependencies]
 train = ["torch"]                     # rl/selfplay.py, rl/ppo.py, rl/distill.py, il/train.py
+video = ["pillow", "matplotlib", "imageio", "imageio-ffmpeg"]   # tools/video/make_video.py (docs/video.md); ffmpeg comes with imageio-ffmpeg
 
 [tool.setuptools.packages.find]
 include = ["soccer*", "web*", "rl*", "lab*", "il*", "elo*"]
