@@ -103,3 +103,83 @@ def league_models(size, n, exclude=()):
         if len(out) >= n:
             break
     return out
+
+
+# ---- pickup training (rl/selfplay.py --pickup): the net as one player among random players near its own level ----------------
+
+PICKUP_CUT = 2.5      # players further than this many sigmas from the level are left out
+PICKUP_MIN = 24       # ... unless fewer than this many are left: then the nearest PICKUP_MIN (a match needs 9 strangers)
+
+
+def player_pool(size):
+    """[(player id, player Elo)] of every placed player of `size` that can play it on this machine (rule-based players and nets
+    whose model is here), from this machine's ratings (elo/, docs/ratings.md): the players the ratings' pickups draw from."""
+    from elo import api
+    from soccer.game.data import database
+    players = database().players
+    out = []
+    for r in api.table(size):
+        if r.get("entry") != "player" or not r.get("placed") or not r["id"].startswith("player:"):
+            continue
+        pd = players.get(r["id"][7:])
+        if pd is None or not pd.available or not pd.can_play(size):
+            continue
+        out.append((pd.id, float(r["elo"])))
+    return out
+
+
+def player_level(start, size, tag=""):
+    """The net's level on the player scale: the mean of this run's last two pickup estimates (a resume), else the player Elo of
+    the placed net player whose model is the start checkpoint (same file stem: a run's player copies its best checkpoint), else
+    None (the pool's median)."""
+    est = run_estimates(tag, size)
+    if est:
+        return sum(est[-2:]) / len(est[-2:])
+    if not start or start == "scratch":
+        return None
+    stem = os.path.splitext(os.path.basename(start))[0]
+    try:
+        from elo import api
+        from soccer.game.data import database
+        players = database().players
+        for r in api.table(size):
+            if r.get("entry") != "player" or not r.get("placed") or not r["id"].startswith("player:"):
+                continue
+            pd = players.get(r["id"][7:])
+            if pd is not None and pd.kind == "net" and os.path.splitext(os.path.basename(pd.model))[0] == stem:
+                return float(r["elo"])
+    except Exception:
+        pass
+    return None
+
+
+def run_estimates(tag, size):
+    """This run's pickup estimates (player Elo) in update order (exp/elo_estimates.jsonl), [] if none."""
+    if not tag:
+        return []
+    try:
+        from soccer.paths import EXP
+        with open(os.path.join(EXP, "elo_estimates.jsonl")) as f:
+            est = [json.loads(l) for l in f if l.strip()]
+    except (OSError, ValueError):
+        return []
+    est = [e for e in est if e.get("tag") == tag and e.get("size", 5) == size and str(e.get("protocol", "")).startswith("estimate/pickup")]
+    return [float(e["elo"]) for e in sorted(est, key=lambda e: e.get("update", 0))]
+
+
+def pickup_weights(pool, level, sigma):
+    """([(player id, weight)], info): every player of `pool` weighted exp(-((elo - level) / sigma)^2 / 2), those beyond
+    PICKUP_CUT sigmas left out (but never fewer than the PICKUP_MIN nearest). level None: the pool's median."""
+    if not pool:
+        return [], {"players": 0}
+    if level is None:
+        vals = sorted(e for _, e in pool)
+        level = vals[len(vals) // 2]
+    near = sorted(pool, key=lambda x: abs(x[1] - level))
+    keep = [x for x in near if abs(x[1] - level) <= PICKUP_CUT * sigma]
+    if len(keep) < PICKUP_MIN:
+        keep = near[:PICKUP_MIN]
+    out = [(pid, max(1e-3, math.exp(-0.5 * ((e - level) / sigma) ** 2))) for pid, e in keep]
+    elos = [e for _, e in keep]
+    return out, {"level": round(level), "sigma": sigma, "players": len(out), "of": len(pool),
+                 "elo_range": [round(min(elos)), round(max(elos))]}

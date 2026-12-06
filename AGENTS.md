@@ -86,7 +86,8 @@ A spec: `{"name": "xga", "start": "out_5v5/ckpt/t48_u100.pt", "updates": 300, "l
 **Inputs and outputs per run** (`docs/training_guide.md` "Observation blocks and action heads"): `"obs"` = a preset (team,
 rank, slots) or blocks joined by `+` (`me+ball+goals+mates+opps+flags+clock+score`; without `mates` / `opps` it plays every size),
 `"act"` = `dirs9+kick`, `stick+kick` (2-D stick, may walk slower), `+call` optional; training situations are `args`: `puzzle`,
-`replay`, `league` N, `critic` full. A start net must have the run's heads; `rl/distill.py` copies a net into other inputs / heads.
+`replay`, `league` N, `critic` full, `pickup` P (the net alone on one seat among random placed players near its own Elo, as in
+the ratings' pickups; level from its estimates). A start net must have the run's heads; `rl/distill.py` copies a net into other inputs / heads.
 **Curricula** (phase D, rl/README.md "Every team size, with calls"): a spec with `"stages": [{"size": 1, "opp": "none"}, {"size": 1},
 ..., {"size": 5}]` is queued as one run per stage (`<name>_1v0`, `<name>_1v1`, ...), each from the previous stage's best checkpoint
 (`"start": "best:<run>"`; the first `"scratch"`), on the `slots` observation; `"plateau": K` stops a stage after K estimated Elos

@@ -93,6 +93,7 @@ class View:
                 if len(on) < len(self.bodies) else self.team_lists
         self.ball.pos, self.ball.vel = m.ball.pos, m.ball.vel
         self.tick = m.tick
+        self._frame = None                             # the nets' shared numbers of this state (soccer/ai/nets/obs.py), built on demand
         self.state = m.state
         self.scores = list(m.scores)
         self.time_left = m.time_left

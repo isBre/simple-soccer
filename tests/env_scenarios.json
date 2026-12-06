@@ -1,5 +1,5 @@
 {
- "_doc": "Training environments run by tests/test_env.py with seeded random actions and compared with tests/golden/env_<name>.json. Every reward term is switched on somewhere.",
+ "_doc": "Training environments run by tests/test_env.py with seeded random actions and compared with tests/golden/env_<name>.json. Every reward term is switched on somewhere. pickup_alone: pickups (rl/selfplay.py --pickup), the net on one seat among drawn players, rule-based and nets.",
  "scenarios": [
   {
    "name": "selfplay_default",
@@ -232,6 +232,76 @@
     "varied_kickoffs": true,
     "w_keeper": 0.01,
     "w_far": 0.002
+   }
+  },
+  {
+   "name": "pickup_alone",
+   "steps": 2000,
+   "pickup": true,
+   "cfg": {
+    "pitch": "arena",
+    "size": 5,
+    "n_active": 5,
+    "with_keeper": true,
+    "opp": "aurora,cobalt",
+    "match_mode": true,
+    "duration": 20.0,
+    "obs": "team",
+    "own_team": "owls",
+    "learner_col": true,
+    "pickup": 1.0,
+    "pickup_seats": 1,
+    "pickup_pool": [
+     [
+      "anton_richter",
+      1.0
+     ],
+     [
+      "astrid_wolff",
+      1.0
+     ],
+     [
+      "einar_bauer",
+      1.0
+     ],
+     [
+      "elias_berg",
+      1.0
+     ],
+     [
+      "finn_dahl",
+      1.0
+     ],
+     [
+      "hugo_lindqvist",
+      1.0
+     ],
+     [
+      "aaron_keller",
+      0.5
+     ],
+     [
+      "aaron_laine",
+      0.5
+     ],
+     [
+      "aaron_lindgren",
+      0.5
+     ],
+     [
+      "gabriel_zielinski",
+      0.5
+     ],
+     [
+      "henrik_brodersen",
+      0.5
+     ],
+     [
+      "marco_bellini",
+      0.5
+     ]
+    ],
+    "random_start": 0.5
    }
   }
  ]

@@ -28,6 +28,10 @@ Config (configure()):
   replay       share of match-mode episodes restarted from a "danger" state: where the bodies and the ball were about 3 s before a
                goal of an earlier match of this environment (both sides' goals; up to REPLAY_KEEP states), over at the first goal or
                after replay_s seconds. Episodes of both kinds end with outcome OUT_GOAL / OUT_CONCEDED / OUT_TIMEOUT
+  pickup       share of rule-group match-mode episodes that are a pickup instead (rl/selfplay.py --pickup): both sides are drawn
+               one player at a time from `pickup_pool` (player ids with weights: this machine's placed players near the net's
+               level, rl/opponents.py), and the net drives only `pickup_seats` random seats of side 0; every other seat plays
+               with its own brain (rule-based or net) and is dropped from the update (learner_col), as in the ratings' pickups
   critic       true: CRITIC_DIM more numbers per agent after the layouts and the extra columns, the full state for a centralised
                critic (rl/selfplay.py --critic full; training only: never a net's input, docs/public_view.md)"""
 import math
@@ -65,7 +69,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
-                varied_kickoffs=False, act="", puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
+                varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -113,6 +117,9 @@ class RLEnv:
         self.short_steps = 0
         self.ring = []               # the last few frames of this match (replay): (step, frame)
         self.replay_buf = []         # danger states of earlier matches (replay)
+        self.pickup_ids, self.pickup_cum = [], []   # pickup pool: player ids and their cumulative weights (set_pickup)
+        self.pickup_ep = False       # this episode is a pickup
+        self.pickup_n = self.pickup_pts = 0   # finished pickup matches and the learner side's points in them (rl/client.py "T")
 
     # names in the config dict are the attribute names, except "pitch" / "size" / "obs" (kept as is)
     def configure(self, c):
@@ -123,8 +130,47 @@ class RLEnv:
         self.opp = str(c.get("opp", self.opp))
         self.opp_pool = [x for x in self.opp.split(",") if x] if self.opp not in ("none", "keeper") else []
         self.own_keeper = bool(c.get("own_keeper", self.opp != "none"))
+        if "pickup_pool" in c:
+            self.set_pickup(c["pickup_pool"])
         if "seed" in c:
             self.rng.seed = int(c["seed"])
+
+    def set_pickup(self, pool):
+        """The pickup pool: [(player id, weight)] (rl/opponents.py pickup_weights); the trainer sends a new one when the net's
+        level moves (rl/client.py "P")."""
+        db = database()
+        pool = [(str(i), float(w)) for i, w in pool if str(i) in db.players and w > 0.0]
+        self.pickup_ids, self.pickup_cum, acc = [], [], 0.0
+        for i, w in pool:
+            acc += w
+            self.pickup_ids.append(i)
+            self.pickup_cum.append(acc)
+
+    def _draw_players(self, n):
+        """n distinct player ids from the pickup pool, each drawn by its weight (the env's own random numbers)."""
+        out, tot = [], self.pickup_cum[-1]
+        for _ in range(50 * n):
+            if len(out) == n:
+                break
+            x = self.rng.randf() * tot
+            lo, hi = 0, len(self.pickup_cum) - 1
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if self.pickup_cum[mid] < x:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            pid = self.pickup_ids[lo]
+            if pid not in out:
+                out.append(pid)
+        return out if len(out) == n else None
+
+    def _pickup_team(self, tid, ids, db):
+        """An ad-hoc side of drawn players (as elo/play.py builds a pickup side)."""
+        from soccer.game.teams import Team
+        t = Team({"id": tid, "name": "Pickup", "lineup": ids})
+        t.players = [db.players[i] for i in ids]
+        return t
 
     def layouts(self):
         """The layouts of config "obs", in order ("both" = team then legacy, "both_rank" = rank then legacy)."""
@@ -167,10 +213,17 @@ class RLEnv:
         if self.opp_pool:
             opp_id = self.opp_pool[self.rng.randi() % len(self.opp_pool)]
         own_id, mixed = self.own_team, False
-        if self.mix_seats > 0.0 and not self.opp_external and self.rng.randf() < self.mix_seats:   # mixed seats: the net is
-            pool = [x for x in self.mix_pool.split(",") if x] or self.opp_pool or [self.own_team]  # part of a random team
-            own_id, mixed = pool[self.rng.randi() % len(pool)], True
-        cfg.teams = [db.teams[own_id], db.teams[opp_id]]
+        picked = None                                   # a pickup: both sides drawn player by player (drawn only when it is on)
+        if self.pickup > 0.0 and self.pickup_ids and not self.opp_external and self.match_mode and self.rng.randf() < self.pickup:
+            picked = self._draw_players(2 * self.size)
+        self.pickup_ep = picked is not None
+        if self.pickup_ep:
+            cfg.teams = [self._pickup_team("pick_a", picked[:self.size], db), self._pickup_team("pick_b", picked[self.size:], db)]
+        else:
+            if self.mix_seats > 0.0 and not self.opp_external and self.rng.randf() < self.mix_seats:   # mixed seats: the net is
+                pool = [x for x in self.mix_pool.split(",") if x] or self.opp_pool or [self.own_team]  # part of a random team
+                own_id, mixed = pool[self.rng.randi() % len(pool)], True
+            cfg.teams = [db.teams[own_id], db.teams[opp_id]]
         self.used_selfplay = self.opp_net is not None and self.rng.randf() < self.selfplay
         if self.used_selfplay:
             cfg.nets[1] = self.opp_net
@@ -191,8 +244,12 @@ class RLEnv:
                 ordered.append(p)
         n_seats = min(self.n_active, len(ordered))
         net_idx = set(range(n_seats))
-        if mixed and n_seats > 1:                       # the net plays 1..n-1 random seats, the team's own players the others
+        k = None
+        if self.pickup_ep:                              # a pickup: the net plays pickup_seats random seats, drawn players the others
+            k = max(1, min(int(self.pickup_seats), n_seats))
+        elif mixed and n_seats > 1:                     # the net plays 1..n-1 random seats, the team's own players the others
             k = 1 + self.rng.randi() % (n_seats - 1)
+        if k is not None and k < n_seats:
             idx = list(range(n_seats))
             for j in range(n_seats - 1, 0, -1):         # seeded shuffle (the env's own random numbers)
                 q = self.rng.randi() % (j + 1)
@@ -700,6 +757,9 @@ class RLEnv:
                 outcome = OUT_WIN if sim.scores[0] > sim.scores[1] else (OUT_LOSS if sim.scores[0] < sim.scores[1] else OUT_DRAW)
                 bonus = self.w_win if outcome == OUT_WIN else (self.w_draw if outcome == OUT_DRAW else 0.0)
                 r += bonus
+                if self.pickup_ep:
+                    self.pickup_n += 1
+                    self.pickup_pts += 3 if outcome == OUT_WIN else (1 if outcome == OUT_DRAW else 0)
                 self._acc("result", bonus)
         else:
             if sim.scores[0] > 0:

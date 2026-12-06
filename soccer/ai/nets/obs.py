@@ -371,7 +371,11 @@ def features_group(m, players, n_in, name=""):
         on = {o.uid for o in m.players}
         return [features_slots(m, p, on) for p in players]
     if n_in in (TEAM_OBS, RANK_OBS):
-        f = _Frame(m)
+        f = m.__dict__.get("_frame")                   # a View keeps one per state (reset by its refresh): every net of the tick shares it
+        if f is None:
+            f = _Frame(m)
+            if "_frame" in m.__dict__:
+                m._frame = f
         return [features_many(m, [p], True, n_in == RANK_OBS, False, f) for p in players]
     return [features_ego(m, p) for p in players]
 

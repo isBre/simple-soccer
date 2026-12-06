@@ -102,6 +102,10 @@ def main():
             same = res["rewards"] == ref["rewards"] and res["episodes"] == ref["episodes"]
             print("%-24s %s  same play as %s" % (s["name"], "OK  " if same else "FAIL", s["same_play_as"]))
             ok_all &= same
+        if s.get("pickup"):                                 # pickups: the net on exactly pickup_seats seats in every episode
+            good = len(res["mixed"]) >= 3 and all(k == s["cfg"]["pickup_seats"] for k in res["mixed"])
+            print("%-24s %s  %d pickups, learner seats %s" % (s["name"], "OK  " if good else "FAIL", len(res["mixed"]), sorted(set(res["mixed"]))))
+            ok_all &= good
         if s.get("spots"):
             sp = res["spots"]
             good = sp["kickoffs"] >= 4 and sp["layouts"] >= 3 and sp["keeper_back"]

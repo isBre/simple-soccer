@@ -125,7 +125,7 @@ def make_cfgs(args, log=None):
     base = {"pitch": "arena", "size": args.size, "own_team": "owls", "n_active": args.size, "with_keeper": True,
             "match_mode": True, "duration": 90.0, "max_steps": 3200,
             "w_pass_prog": args.w_pass_prog, "w_pass_ok": args.w_pass_ok, "w_pass_fail": args.w_pass_fail,
-            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "learner_col": args.mix_seats > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
+            "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "space_ball": args.space_ball, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "learner_col": args.mix_seats > 0 or args.pickup > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
             "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
@@ -133,7 +133,39 @@ def make_cfgs(args, log=None):
             "puzzle": args.puzzle, "replay": args.replay, "critic": args.critic == "full"}
     if args.opp_mode == "none":                                    # the 1v0 stage: an empty pitch, first-goal episodes
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
-    return {**base, "opp": pool, "mix_seats": args.mix_seats}, {**base, "opp": "owls", "opp_external": True}
+    rule = {**base, "opp": pool, "mix_seats": args.mix_seats}
+    if args.pickup > 0:                                            # pickups: players near the net's level (rl/opponents.py)
+        from rl import opponents
+        try:
+            PICKUP["pool"] = opponents.player_pool(args.size)
+        except Exception as e:                                      # no ratings here: no pickups
+            PICKUP["pool"] = []
+            if log:
+                log("pickups: no rated players (%s)" % e)
+        PICKUP["level"] = opponents.player_level(args.start, args.size, args.tag)
+        weights, info = opponents.pickup_weights(PICKUP["pool"], PICKUP["level"], args.pickup_sigma)
+        rule.update(pickup=args.pickup, pickup_seats=args.pickup_seats, pickup_pool=weights)
+        if log:
+            log("pickups (--pickup %g, %d seat(s)): %s" % (args.pickup, args.pickup_seats, json.dumps(info)))
+    return rule, {**base, "opp": "owls", "opp_external": True}
+
+
+PICKUP = {"pool": [], "level": None}                               # the pickup pool and the level it is weighted around
+
+
+def pickup_level_moved(args, er, log):
+    """After a new estimated Elo of this run: the level = the mean of the last two (each is about ±190), the pool reweighted
+    around it and sent to the rule workers (between rollouts)."""
+    est = ESTIMATE.results
+    if not est or not PICKUP["pool"]:
+        return
+    level = sum(est[-2:]) / len(est[-2:])
+    from rl import opponents
+    weights, info = opponents.pickup_weights(PICKUP["pool"], level, args.pickup_sigma)
+    if weights:
+        er.set_pickup(weights)
+        PICKUP["level"] = level
+        log("pickups: level %s" % json.dumps(info))
 
 
 def eval_blocking(model_path, tag, args, log, mode="full", qos=None):
@@ -176,6 +208,8 @@ class Estimate:
 
     def __init__(self):
         self.proc = None
+        self.results = []          # this run's estimated Elos, in order (rl/selfplay.py pickup_level_moved)
+        self.fresh = False         # a new one since the trainer last looked
 
     def start(self, model_path, args, log, qos=None):
         self.wait(log)
@@ -232,6 +266,8 @@ class Estimate:
         try:
             text = open(self.out).read().strip()
             r = json.loads(text.splitlines()[-1])
+            self.results.append(float(r["elo"]))
+            self.fresh = True
             self.log("estimated Elo of %s u%d: %.0f ± %.0f (GF %.2f, GA %.2f, %d games, %.0f s)" % (
                 self.tag, self.upd, r["elo"], 1.96 * r["se"], r["gf"], r["ga"], r["games"], time.time() - self.t0))
             os.remove(self.out)
@@ -319,7 +355,7 @@ def main():
     D_lay = sum(obs_dim_of(x) for x in env_lays)
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs a net that calls (--act ...+call, or --obs slots)"
     T_COL = D_lay if args.call_coef > 0 else None                  # extra env columns after the layouts: the teacher's call,
-    M_COL = D_lay + (1 if args.call_coef > 0 else 0) if args.mix_seats > 0 else None   # then "the net drives this slot"
+    M_COL = D_lay + (1 if args.call_coef > 0 else 0) if args.mix_seats > 0 or args.pickup > 0 else None   # then "the net drives this slot"
     C0 = D_lay + (T_COL is not None) + (M_COL is not None)
     D_env = C0 + (CRITIC_DIM if args.critic == "full" else 0)
     L = slice(0, obs_dim)                                           # the learner's columns of the environment observation
@@ -437,7 +473,8 @@ def main():
         obs_s = torch.from_numpy(es.step(np.zeros((Es, 2 * A, W), np.float32))[0].copy()) if es is not None else torch.zeros(0, 2 * A, D)
         stats = {"rule": deque(maxlen=200), "bench": deque(maxlen=120), "league": deque(maxlen=200), "goal": deque(maxlen=400),
                  "puzzle": deque(maxlen=400),                       # puzzles / danger replays: 1 we scored first, 0 they did or nobody
-                 "cut": deque(maxlen=400)}                          # share of episodes cut by the max_steps cap (not the whistle)
+                 "cut": deque(maxlen=400),                         # share of episodes cut by the max_steps cap (not the whistle)
+                 "pickup": deque(maxlen=200)}                       # pickup matches: the learner side's points
         # a result bonus (--w_win / --w_draw) makes the whistle a real end: then only the step cap is a cut-off
         boot_kinds = (TRUNC_CAP,) if args.w_win or args.w_draw else (TRUNC_WHISTLE, TRUNC_CAP)
         t_start = time.time()
@@ -515,12 +552,18 @@ def main():
                     obs_s = torch.from_numpy(ns[0].copy())
             t_sim = time.time() - t0
             ESTIMATE.poll()
+            if args.pickup > 0 and ESTIMATE.fresh:
+                ESTIMATE.fresh = False
+                pickup_level_moved(args, er, log)
             sums, n_steps = {}, 0
             for venv in [er] + ([es] if es is not None else []):                               # what the reward was made of in this update (shown by the viewer's INSIGHT page)
                 got, n = venv.terms()
                 n_steps += n
                 for k, v in got.items():
                     sums[k] = sums.get(k, 0.0) + v
+            n_pk, pts_pk = er.take_pickup()
+            if n_pk:
+                stats["pickup"].extend([pts_pk / n_pk] * n_pk)
             if n_steps:
                 with open(os.path.join(ROOT, "logs", args.tag + "_terms.jsonl"), "a") as tf:
                     tf.write(json.dumps({"upd": upd, "terms": {k: v / n_steps for k, v in sums.items()}}) + "\n")
@@ -617,13 +660,14 @@ def main():
                 f = lambda d: ("%.2f(%d)" % (np.mean(d), len(d))) if d else "-"
                 m2 = lambda d: float("%.2f" % np.mean(d)) if d else None
                 dps, elapsed = 2 * T * Er / t_sim, time.time() - t_start
-                log("sp upd %d %s | pts/m vs rules %s | goal rate %s | vs frozen benchmark %s | vs league %s | rew/step %.4f | ent %.2f | pool %d | "
-                    "%.0f dec/s sim %.1fs learn %.1fs | %.0fs" % (upd, "%dv%d" % (A, 0 if args.opp_mode == "none" else A), f(stats["rule"]), f(stats["goal"]), f(stats["bench"]), f(stats["league"]),
+                log("sp upd %d %s | pts/m vs rules %s | pickups %s | goal rate %s | vs frozen benchmark %s | vs league %s | rew/step %.4f | ent %.2f | pool %d | "
+                    "%.0f dec/s sim %.1fs learn %.1fs | %.0fs" % (upd, "%dv%d" % (A, 0 if args.opp_mode == "none" else A), f(stats["rule"]), f(stats["pickup"]), f(stats["goal"]), f(stats["bench"]), f(stats["league"]),
                                                               b_rew.mean().item(), ent.item(), len(pool), dps,
                                                               t_sim, t_learn, elapsed))
                 with open(os.path.join(ROOT, "logs", args.tag + "_train.jsonl"), "a") as tf:     # the same numbers for lab/tracker.py train_rows
                     tf.write(json.dumps({"clock": time.strftime("%H:%M:%S"), "upd": upd, "size": A, "rules": m2(stats["rule"]), "n_rules": len(stats["rule"]),
                                          "goal_rate": m2(stats["goal"]), "cut": m2(stats["cut"]), "puzzle": m2(stats["puzzle"]),
+                                         "pickup": m2(stats["pickup"]), "n_pickup": len(stats["pickup"]), "pickup_level": round(PICKUP["level"]) if PICKUP["level"] else None,
                                          "bench": m2(stats["bench"]), "league": m2(stats["league"]), "rew": float("%.4f" % b_rew.mean().item()),
                                          "ent": float("%.2f" % ent.item()), "dps": int("%.0f" % dps), "sim": float("%.1f" % t_sim),
                                          "learn": float("%.1f" % t_learn), "elapsed": int("%.0f" % elapsed)}) + "\n")
