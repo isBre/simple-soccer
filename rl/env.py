@@ -66,7 +66,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 ball_speed=0.0, match_mode=False, duration=90.0, selfplay=0.0, shaping=1.0, opp_external=False,
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
-                w_space=0.0, space_radius=140.0, space_ball=70.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
+                w_space=0.0, space_radius=140.0, space_ball=70.0, w_space_off=0.0, space_off_ball=300.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
                 varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
@@ -530,7 +530,7 @@ class RLEnv:
         sim = self.sim
         out = [0.0] * (len(self.agents) + len(self.opp_agents))
         credit = self.match_mode and self.pass_individual
-        if self.w_kick == 0.0 and self.w_space == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
+        if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
                 and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0:
             return out
@@ -575,6 +575,13 @@ class RLEnv:
                         if d < self.space_radius and abs(b.pos - bp) > self.space_ball:
                             r -= self.w_space * (1.0 - d / self.space_radius)
                             self._acc("space", -self.w_space * (1.0 - d / self.space_radius) / n_learn)
+            if self.w_space_off > 0.0 and da > self.space_off_ball and not self._we_have_ball():   # off the ball and next to a
+                for j, b in enumerate(self.agents):                   # teammate while we do not have it: two players covering one spot
+                    if j != i:
+                        d = abs(a.pos - b.pos)
+                        if d < self.space_radius:
+                            r -= self.w_space_off * (1.0 - d / self.space_radius)
+                            self._acc("space_off", -self.w_space_off * (1.0 - d / self.space_radius) / n_learn)
             if self.w_far > 0.0 and a.line != "GK" and da > self.far_radius:   # an outfield player far away from the play
                 pen = self.w_far * min((da - self.far_radius) / self.far_radius, 1.0)
                 r -= pen

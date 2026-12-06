@@ -1010,3 +1010,15 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   `wide_b256` bests, narrow from `anchor_bigbatch`'s best. About 4 h a run with pickups (~16 h). Judge each pair by player Elo and
   metric Elo. If the pickup runs show no gain, the pickup share can be dropped from these before they start.
 
+### Note 2026-12-06 11:00: crowding off the ball, a new term (user: "it doesn't make sense that one is very far from the ball and at the same time too close to the ally players"; "build and queue")
+- Measured (6 matches each, 90 s, against random rule sides): `e3_critic`'s net on all five seats is more than 300 px from the
+  ball 40% of the time and then has a teammate within 140 px **60%** of it (rule players 35% / **34%**); median nearest teammate
+  while away from the ball **76 px** (rule players 218); near the ball 92% vs 68%. `w_space` only counts while we have the ball,
+  `w_far` pulls towards the ball, `w_compact` (too stretched, harmful in t47) is the opposite of what we see.
+- New option `w_space_off` (`space_off_ball` 300): while we do not have the ball, a player further than 300 px from the ball is
+  penalised for every teammate within `space_radius`, the shape of `w_space` (near the ball two players may still press
+  together). A crowding penalty, not a position to take, so the no-hand-made-defence rule holds; the user's decision.
+- Queued after the width test: `e3_spoff` = e3_anchor's recipe + `w_space_off` 0.006 (the `w_space` weight), seed 7, control
+  `e3_anchor`. To read: player Elo / metric Elo, and the off-ball crowding measured again on its player. The pickup runs may change
+  the crowding on their own (strangers as teammates): compare.
+

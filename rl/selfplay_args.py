@@ -127,6 +127,8 @@ def parser():
     ap.add_argument("--w_xa", type=float, default=0.0, help="reward per expected assist: the xG of the shot a pass led to (cooperation: capped by --coop_cap)")
     ap.add_argument("--w_space", type=float, default=0.006, help="penalty per decision for crowding a teammate (closer than --space_radius px) while our team has the ball")
     ap.add_argument("--space_radius", type=float, default=140.0)
+    ap.add_argument("--w_space_off", type=float, default=0.0, help="penalty per decision for a player further than --space_off_ball px from the ball with a teammate closer than --space_radius px, while our team does not have the ball (user, 2026-12-06: far from the ball and next to a teammate covers nothing; the nets did it 60%% of their off-ball time, rule players 34%%); same shape as --w_space")
+    ap.add_argument("--space_off_ball", type=float, default=300.0, help="--w_space_off counts only players further than this from the ball (px): near the ball, two players may press together")
     ap.add_argument("--space_ball", type=float, default=70.0, help="--w_space leaves out players this close to the ball (px); 0 = only our ball carrier is left out, so a clump around the ball counts too")
     ap.add_argument("--w_kick", type=float, default=0.01, help="penalty per decision for pressing kick out of reach of the ball (kick discipline)")
     ap.add_argument("--random_start", type=float, default=0.0, help="fraction of episodes that start from a fully random layout instead of a kickoff")
