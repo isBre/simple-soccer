@@ -1076,3 +1076,33 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   15 min: nominal 63%, moderate 11%, heavy 26% of samples, battery 30.2-30.5 °C, u150 -> u456 (2.9 s per update with the
   estimates; e3_anchor took 5.2). User, for running 24/7 without wearing the Mac out: the **middle setting** (ease off after
   1 min at heavy, back after 1 min at moderate or below), and the battery capped at 80% (AlDente).
+
+### Note 2026-12-06 21:15: imitation of the user on the ball costs strength; the overnight queue (user: "I sped up the training a bit, add something more to the queue, I'll check tomorrow morning"; "estimate it due to 8am, you can add more")
+| run | `human_bc` | player Elo (95%) | metric Elo | `bc_acc_val` u0 -> u600 | goals / shots per 90 s | take-ons won % |
+|---|---|---|---|---|---|---|
+| `e3_anchor` | 0 | 2092 [1940-2243] | 2110 | (0.30) | 0.18 / 0.83 | 42 |
+| `e3_hbc_lo` | 0.03 | 1956 [1760-2151] | 1961 | 0.30 -> 0.42 | 0.12 / 0.63 | 33 |
+| `e3_hbc` | 0.1 | 1885 [1695-2075] | 1828 | 0.30 -> 0.45 | 0.10 / 0.54 | 35 |
+| `e3_hbc_s11` | 0.1 | regressed at u315 (2225 -> 1836 / 1840) | | 0.30 -> 0.45 | | |
+- The net learned the user's keys on the ball (held-out agreement 45%, the whole-game imitation `human_bc` 47%) and got
+  **worse at what the user is good at**: fewer goals and shots, a lower take-on rate, a dose-response in Elo. Copying the key
+  presses does not copy what makes them work (timing against the defender, what the user saw over several frames); move
+  entropy rose (0.88 -> 1.05) and `kl_teacher` with it (0.27 -> 0.33-0.37): the user's ball play and the jit8 pull fight.
+  To "not good" as a constant loss. One test left: `e3_hbc_fade` (0.1 fading to 0 at u300, 900 updates), the pattern
+  that let the human starts gain 400 Elo (2026-12-03).
+- Training is now about 4 s per update (8 before), a 600-update run about 0.7 h with its evaluation.
+- **The plateau**: every strong-line run of engine 3 lands at 2000-2240 (seed noise about ±80, intervals ±130); the top players
+  are still the Nov 25-26 runs: Tobias Ulvaeus (`gen2_s11`) 2237, Signe Graf (`anchor_marathon`, 3000 updates, the jit8 pull
+  fading 0.3 -> 0) 2236, `dist_team46` 2235 (the jit8 player 2130). Of the recent ones only `e3_critic` (2180, metric Elo 2125,
+  aga 0.51) is above both controls. Width so far: `wide_pk` 2065, `narrow_pk` 2022 (seed 7, overlap).
+- Queued after `e3_critic_s11` (team obs, lr 5e-5; ends about 08:35 except the last), all with `critic full` + `vf_warmup` 30
+  except `e3_hbc_fade`:
+  1. `crit_marathon`: from `x_anchor_bigbatch_best`, the jit8 pull 0.15 fading to 0 at u2000, 2000 updates, seed 7 (control
+     `e3_critic`): the long fading pull of the top player plus the critic.
+  2. `top_critic` / 4. `top_critic_s11`: e3_critic's recipe (constant KL 0.15, 600 updates) from `best:anchor_marathon`, seeds
+     7 / 11: can the best recipe lift the best net? A high start makes a regression stop more likely.
+  3. `e3_hbc_fade` (above, control `e3_hbc`).
+  5. `crit_k05`: e3_critic with constant KL 0.05, 1200 updates: a looser anchor with the critic.
+  6. `crit_marathon_s11`: seed 11 of 1 (runs past 08:00).
+  The seed-11 runs show `e3_anchor_s11` as their control (`e3_critic_s11` did not exist at queue time); their pair is `e3_critic_s11`.
+- To read in the morning: player Elo / metric Elo / aga against `e3_critic` and Signe Graf (2236), each run's estimates.
