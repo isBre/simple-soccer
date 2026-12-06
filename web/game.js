@@ -77,9 +77,10 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => { if (document.body.dataset.area === "game" && G.keyHandler) G.keyHandler(e, false); });
 
 // ---------- sound around the pages ----------
-// browsers start audio only from a key press or a click: the first one in the Game area starts the menu music
+// browsers start audio only from a key press or a click: the first one in the Game area starts the menu music. Safari counts
+// fewer events as a gesture than Chrome (click, pointerup, keydown, touchend: not always pointerdown), so every one of them tries.
 const wake = () => { if (document.body.dataset.area === "game") Sound.unlock().then(() => Music.refresh()); };
-for (const ev of ["pointerdown", "keydown", "touchend"]) document.addEventListener(ev, wake, true);
+for (const ev of ["pointerdown", "pointerup", "click", "keydown", "touchend"]) document.addEventListener(ev, wake, true);
 // the two buttons in the top bar (music, all sound) and their keys in the menus (M, N; in a match N is the match's own key)
 const ICONS = {
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',

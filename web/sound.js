@@ -71,10 +71,14 @@ const Sound = (() => {
     return claps;
   }
   // call from a key press / click (or right after one): browsers only let a page start audio then. Resolves once it runs.
+  // Safari: its context can also be "interrupted" (the tab went to the background, the Mac slept, another app took the audio) and
+  // then only resumes from a gesture like a suspended one; and it starts producing sound only once something is played inside the
+  // gesture, so a one-sample silent buffer goes out with every resume.
   function unlock() {
     if (!init()) return Promise.resolve(false);
-    if (ac.state === "suspended") return ac.resume().then(() => true, () => false);
-    return Promise.resolve(ac.state === "running");
+    if (ac.state === "running") return Promise.resolve(true);
+    try { const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, ac.sampleRate); s.connect(ac.destination); s.start(0); } catch (e) {}
+    return ac.resume().then(() => ac.state === "running", () => false);
   }
   const ready = () => on && ac && ac.state === "running";
   const running = () => !!ac && ac.state === "running";
