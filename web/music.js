@@ -1,4 +1,4 @@
-// The menu music of the Game area: four short songs synthesised with Web Audio (no audio files) by a small step sequencer,
+// The menu music of the Game area: songs synthesised with Web Audio (no audio files) by a small step sequencer,
 // played on web/sound.js's "music" bus. They play on every Game page except the match itself (the crowd takes over there) and
 // never in the Lab: web/game.js calls play() / stop() as the routes change, web/lab/app.js stop() when the Lab opens.
 // A song is data (SONGS): tempo, key, scale, one chord per bar, 16-step patterns for the drums, bass, keys and arpeggio, a
@@ -8,6 +8,9 @@
 //   arpeggio tokens: 0..4 the chord's notes from the bottom, . rest;  keys tokens: x play the chord, - hold, . rest
 //   drum tokens: x hit, X accent, o soft, . rest;  form parts: k kick, s snare, c clap, h hat, o open hat, b bass, p keys,
 //   a arpeggio, l lead
+// The longer songs name their sections (verse, chorus, bridge ...): a form entry [bars, parts, section, lift] plays that
+// section's own chords (from its first bar) and melody, and its own drums / bass / keys / arp patterns where it has them, lifted
+// by `lift` semitones (a key change for the last chorus). A form entry without a section uses the song's chords and melody.
 "use strict";
 
 const Music = (() => {
@@ -49,6 +52,102 @@ const Music = (() => {
         ". . 5 - 7 - 5 - 3 - 1 - . . 3 4", "6 - - - 4 - 6 - 1' - - - 6 - - -", ". . 5 - 7 - 1' - 7 - 5 - 3 - 5 -", "4 - - - - - 3 - 1 - - - . . . .",
         "1' - . 1' 7 - 5 - 7 - . 7 5 - 3 -", "4 - 6 - 1' - 6 - 4 - - - 3 - 1 -", "5 - - 5 7 - 5 - 3 - 5 - 7 - 1' -", "6 - - - - - - - 4 - - - . . . ."] },
       form: [[4, "khbs"], [8, "kshbpl"], [4, "khbp"], [8, "kshbpl"], [4, "kshb"]] },
+    // ---- the longer songs: verse, chorus, bridge (about two minutes each) ----
+    { name: "Extra Time", bpm: 128, key: 52, scale: MINOR, swing: 0, pump: true,
+      drums: { k: "x...x...x...x...", c: "....x.......x...", h: "xoxoxoxoxoxoxoxo", o: "..x...x...x...x." },
+      bass: { pat: "R..R..R.O..R..5.", cut: 1200 },
+      keys: { inst: "pad" }, arp: { pat: "0.1.2.3.2.1.0.2.", inst: "pluck" },
+      lead: { inst: "lead", oct: 12 },
+      sections: {
+        verse: { chords: ["Em", "C", "G", "D"], mel: [
+          "5 - - - 3 - 1 - 3 - 5 - . . 3 4", "6 - - - 5 - 3 - 1 - - - . . 1 2", "3 - - - 2 - 3 - 5 - - - 7 - 5 -", "4 - - - 2 - - - 7, - - - . . . .",
+          "5 - - - 3 - 1 - 3 - 5 - . . 1' 7", "6 - - - 5 - 6 - 1' - - - 6 - 5 -", "3 - - - 5 - - - 7 - 5 - 3 - 2 -", "2 - - - - - - - . . . . . . . ."] },
+        pre: { chords: ["Am", "C", "Dsus4", "D"], bass: "R.R.R.R.R.R.R.R.", mel: [
+          "1 - 3 - 4 - 3 - 4 - 6 - 4 - 3 -", "3 - 5 - 6 - 5 - 6 - 1' - 6 - 5 -", "7 - 4 - 7 - 1' - 7 - - - 4 - - -", "2' - - - - - - - . . . . 7 - 1' -"] },
+        chorus: { chords: ["C", "G", "D", "Em"], mel: [
+          "3' - - - 2' - 1' - 2' - 3' - - - 1' -", "7 - - - 5 - - - 3 - 5 - 7 - - -", "4 - - - 2' - - - 1' - 7 - 4 - - -", "5 - - - - - - - 3 - 5 - 7 - 1' -",
+          "3' - - - 2' - 1' - 2' - 3' - - - 4' -", "5' - - - 4' - 3' - 2' - - - 1' - 7 -", "7 - - - 2' - - - 4' - - - 2' - 1' -", "1' - - - - - - - . . . . . . . ."] },
+        bridge: { chords: ["Am", "Em", "C", "D"], arp: "0...2...1...3...", mel: [
+          "1' - - - - - 7 - 6 - - - 4 - - -", "5 - - - - - - - 3 - - - 1 - - -", "6 - - - 5 - 6 - 1' - - - 3' - - -", "2' - - - - - - - 1' - 7 - 6 - 4 -"] },
+        outro: { chords: ["Em", "C", "G", "D"] },
+      },
+      form: [[4, "hpa", "outro"], [8, "kchbpl", "verse"], [4, "kchbpal", "pre"], [8, "kchobpal", "chorus"], [8, "kchbpal", "verse"],
+        [4, "kchbpal", "pre"], [8, "kchobpal", "chorus"], [8, "hpal", "bridge"], [4, "kchbpa", "pre"], [8, "kchobpal", "chorus", 2],
+        [4, "khpa", "outro", 2]] },
+    { name: "Floodlights", bpm: 90, key: 67, scale: MAJOR, swing: 0.18,
+      drums: { k: "x......x..x.....", s: "....x.......x...", h: "x.x.x.x.x.x.x.xo" },
+      bass: { pat: "R-----.5R---..3.", cut: 560, vol: 0.55 },
+      keys: { inst: "ep", pat: "x-------..x-----" },
+      lead: { inst: "ep", oct: 0 },
+      sections: {
+        verse: { chords: ["Cmaj7", "Bm7", "Em7", "Em7", "Am7", "Bm7", "Cmaj7", "D7"], mel: [
+          "3 - - - 5 - - - 6 - - - 5 - 3 -", "2 - - - - - 3 - 5 - - - . . . .", "6, - - - 7, - 1 - 2 - - - 3 - - -", "5 - - - 3 - - - . . . . 1 - 2 -",
+          "3 - - - 1 - - - 6, - - - 1 - 3 -", "5 - - - 3 - - - 2 - - - 3 - 5 -", "1' - - - 6 - 5 - 3 - - - 5 - - -", "4 - - - 3 - 2 - - - . . . . . ."] },
+        chorus: { chords: ["Gmaj7", "Em7", "Am7", "D7"], keys: "x---..x---x-..x-", mel: [
+          "5 - - - 1' - - - 7 - 1' - 2' - - -", "3' - - - - - 2' - 1' - - - 7 - 5 -", "6 - - - 1' - - - 3' - - - 2' - 1' -", "2' - - - - - - - 1' - 7 - 6 - - -",
+          "5 - - - 1' - - - 7 - 1' - 2' - 3' -", "3' - - - 5' - - - 3' - 2' - 1' - - -", "6 - - - 1' - - - 3' - 2' - 1' - 6 -", "1' - - - 7 - - - . . . . . . . ."] },
+        bridge: { chords: ["Em7", "A7", "Cmaj7", "Bm7", "Em7", "A7", "Am7", "D7"], bass: "R-------5-------", mel: [
+          "1' - - - - - - - 7 - 5 - 3 - - -", "2 - - - - - - - 3 - 5 - 6 - - -", "5 - - - 3 - - - 1 - - - 3 - 5 -", "6 - - - - - 5 - 2 - - - . . . .",
+          "1' - - - - - 2' - 3' - - - 2' - 1' -", "6 - - - - - - - 5 - 6 - 3 - - -", "1' - - - 6 - - - 3 - - - 5 - - -", "2' - - - 1' - - - 7 - - - 6 - - -"] },
+      },
+      form: [[4, "hp", "chorus"], [8, "kshbpl", "verse"], [8, "kshbpl", "chorus"], [8, "khbpl", "verse"], [8, "kshbpl", "chorus"],
+        [8, "hbpl", "bridge"], [8, "kshbpl", "chorus"], [4, "hp", "chorus"]] },
+    { name: "Wing Play", bpm: 112, key: 64, scale: DORIAN, swing: 0.1,
+      drums: { k: "x..x..x...x..x..", s: "....x..o....x...", h: "xoxoxoxoxoxoxoxo", o: "......x.......x." },
+      bass: { pat: "R..O..R.R..5..O.", cut: 1150 },
+      keys: { inst: "stab", pat: "..x...x...x..x.." },
+      lead: { inst: "lead", oct: 12 },
+      sections: {
+        verse: { chords: ["Em7", "A7"], mel: [
+          "1 - 3 - . 1 . 3 5 - - - 3 - 1 -", "6 - - - 5 - 6 - 1' - - - 6 - 5 -", "1 - 3 - . 1 . 3 5 - 7 - 1' - 7 -", "6 - - - - - 5 - 4 - - - . . . .",
+          "5 - . 5 7 - 5 - 3 - . 3 1 - 3 -", "4 - 3 - 4 - 6 - 1' - - - 2' - 1' -", "7 - - - 5 - - - 3 - 5 - 7 - 5 -", "6 - - - - - - - . . . . 2 - 3 -"] },
+        chorus: { chords: ["Gmaj7", "A7", "F#m7", "Bm7"], keys: "x.x...x.x.x..x..", mel: [
+          "7 - - - 5 - 7 - 2' - - - 1' - 7 -", "1' - - - 6 - - - 5 - 6 - - - . .", "4 - - - 6 - - - 1' - - - 2' - 1' -", "7 - - - - - - - 5 - - - 4 - 5 -",
+          "7 - - - 5 - 7 - 2' - - - 3' - 2' -", "1' - - - 3' - - - 1' - 6 - 5 - - -", "6 - - - 4 - 6 - 1' - 2' - 1' - 6 -", "5 - - - - - - - . . . . . . . ."] },
+        bridge: { chords: ["F#m7", "Bm7", "Gmaj7", "A7"], bass: "R-..R-....R-..5.", keys: "x-------........", mel: [
+          "2' - - - - - - - 1' - - - 6 - - -", "7 - - - - - - - 5 - - - 4 - - -", "3 - - - 5 - - - 7 - - - 2' - - -", "1' - - - - - - - . . . . . . . ."] },
+      },
+      form: [[4, "khbs", "verse"], [8, "kshbpl", "verse"], [8, "kshobpl", "chorus"], [8, "kshbpl", "verse"], [8, "kshobpl", "chorus"],
+        [8, "hbpl", "bridge"], [8, "kshobpl", "chorus"], [4, "kshb", "verse"]] },
+    { name: "Top Corner", bpm: 124, key: 62, scale: MAJOR, swing: 0, pump: true,
+      drums: { k: "x...x...x...x...", c: "....x.......x...", h: "x.x.x.x.x.x.x.x.", o: "..x...x...x...x." },
+      bass: { pat: "R.O.R.O.R.O.5.O.", cut: 1000 },
+      keys: { inst: "pad" }, arp: { pat: "0.1.2.0.1.2.0.1.", inst: "pluck" },
+      lead: { inst: "lead", oct: 12 },
+      sections: {
+        verse: { chords: ["D", "A", "Bm", "G"], mel: [
+          "3 - - - 1 - 3 - 5 - - - 3 - 2 -", "2 - - - 7, - 2 - 5 - - - . . . .", "3 - - - 1 - 3 - 6 - - - 5 - 3 -", "4 - - - - - 3 - 2 - - - . . . .",
+          "3 - - - 1 - 3 - 5 - - - 1' - 7 -", "7 - - - 5 - - - 2' - - - 1' - 7 -", "6 - - - 5 - 6 - 1' - - - 6 - 5 -", "4 - - - - - - - 5 - - - 6 - 7 -"] },
+        pre: { chords: ["Em7", "G", "Asus4", "A"], bass: "R.R.R.R.R.R.R.R.", mel: [
+          "2 - - - 4 - - - 6 - - - 5 - 4 -", "4 - - - 6 - - - 1' - - - 7 - 6 -", "1' - - - - - 7 - 1' - - - 2' - - -", "7 - - - - - - - . . . . 5 - 7 -"] },
+        chorus: { chords: ["Bm", "G", "D", "A"], mel: [
+          "1' - - - 1' - 7 - 1' - - - 3' - - -", "2' - - - 1' - 7 - 6 - - - 5 - - -", "5 - - - 1' - - - 3' - - - 2' - 1' -", "7 - - - - - 5 - 7 - - - 1' - 2' -",
+          "3' - - - - - 2' - 1' - - - 6 - 1' -", "2' - - - 1' - 2' - 3' - - - 2' - 1' -", "1' - - - 5 - - - 3 - 5 - 1' - - -", "7 - - - - - - - . . . . . . . ."] },
+        bridge: { chords: ["G", "A", "F#m", "Bm", "G", "A", "Bm", "A"], arp: "0..1..2..1..0...", mel: [
+          "6 - - - - - - - 5 - - - 4 - - -", "5 - - - - - - - 3 - - - 2 - - -", "3 - - - - - - - 7, - - - 3 - - -", "3 - - - - - - - 1 - - - 6, - - -",
+          "6 - - - - - - - 1' - - - 7 - 6 -", "5 - - - - - - - 7 - - - 2' - - -", "3' - - - - - - - 2' - - - 1' - - -", "7 - - - - - - - 5 - - - 7 - - -"] },
+      },
+      form: [[4, "hpa", "chorus"], [8, "kchbpl", "verse"], [4, "kchbpal", "pre"], [8, "kchobpal", "chorus"], [8, "kchbpal", "verse"],
+        [4, "kchbpal", "pre"], [8, "kchobpal", "chorus"], [8, "hpal", "bridge"], [8, "kchobpal", "chorus"], [4, "khpa", "chorus"]] },
+    { name: "Away Day", bpm: 96, key: 60, scale: MINOR, swing: 0.08,
+      drums: { k: "x.........x.....", s: "........x.......", h: "x.x.x.x.x.x.x.x." },
+      bass: { pat: "R-----R-..R-5-..", cut: 700, vol: 0.6 },
+      keys: { inst: "ep", pat: "x-----..x-----.." }, arp: { pat: "0...1...2...1...", inst: "pluck" },
+      lead: { inst: "lead", oct: 0 },
+      sections: {
+        verse: { chords: ["Cm7", "Fm7", "Abmaj7", "G7"], mel: [
+          "5 - - - - - 3 - 5 - 7 - 1' - - -", "1' - - - 6 - - - 4 - - - 3 - 4 -", "3 - - - 5 - - - 1 - - - 3 - 5 -", "2 - - - - - - - 5, - - - . . . .",
+          "5 - - - - - 3 - 5 - 7 - 2' - 1' -", "1' - - - 6 - - - 1' - - - 3' - - -", "3' - - - 1' - - - 5 - - - 6 - 5 -", "4 - - - - - - - 2 - - - 5, - - -"] },
+        chorus: { chords: ["Abmaj7", "Bb", "Gm7", "Cm7"], drums: { k: "x.....x...x.....", s: "....x.......x...", h: "xoxoxoxoxoxoxoxo" },
+          bass: "R-----R-R---7---", arp: "0.1.2.3.2.1.0.1.", mel: [
+          "1' - - - 1' - 2' - 3' - - - 2' - 1' -", "2' - - - - - 1' - 7 - - - 5 - - -", "7 - - - 5 - - - 4 - 5 - 7 - - -", "1' - - - - - - - . . 5 - 7 - 1' -",
+          "3' - - - 2' - 1' - 3' - - - 5' - - -", "4' - - - - - 3' - 2' - - - 1' - - -", "7 - - - 2' - - - 1' - 7 - 5 - - -", "1' - - - - - - - . . . . . . . ."] },
+        bridge: { chords: ["Fm7", "Gm7", "Abmaj7", "Bb", "Fm7", "Gm7", "Abmaj7", "G7"], mel: [
+          "6 - - - - - - - 4 - - - 1 - - -", "7 - - - - - - - 5 - - - 2 - - -", "1' - - - - - - - 5 - - - 3 - - -", "2' - - - - - - - 1' - 7 - 4 - - -",
+          "6 - - - 1' - - - 3' - - - 1' - - -", "7 - - - 2' - - - 4' - - - 2' - - -", "3' - - - - - 1' - 5 - - - 1' - - -", "2' - - - - - - - 5 - - - 4 - 2 -"] },
+      },
+      form: [[4, "hpa", "verse"], [8, "kshbpl", "verse"], [8, "kshbpal", "chorus"], [8, "kshbpal", "verse"], [8, "kshbpal", "chorus"],
+        [8, "hbpal", "bridge"], [8, "kshbpal", "chorus"], [4, "hpa", "chorus"]] },
   ];
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const QUAL = { "": [0, 4, 7], m: [0, 3, 7], "7": [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], sus4: [0, 5, 7], add9: [0, 4, 7, 14] };
@@ -72,8 +171,13 @@ const Music = (() => {
     return out;
   }
   for (const S of SONGS) {                                                   // parse once (and say so if a bar is malformed)
-    S.ch = S.chords.map(chord);
-    S.mel = S.lead.mel.map((b) => { if (tokens(b).length !== 16) console.warn("music: a melody bar of", S.name, "is not 16 steps:", b); return melody(b, S); });
+    const mel = (b) => { if (tokens(b).length !== 16) console.warn("music: a melody bar of", S.name, "is not 16 steps:", b); return melody(b, S); };
+    S.ch = (S.chords || []).map(chord);
+    S.mel = (S.lead.mel || []).map(mel);
+    S.secs = {};
+    for (const [k, X] of Object.entries(S.sections || {}))
+      S.secs[k] = { ...X, ch: X.chords.map(chord), mel: X.mel ? X.mel.map(mel) : S.mel, D: { ...S.drums, ...X.drums } };
+    for (const f of S.form) if (f[2] && !S.secs[f[2]]) console.warn("music:", S.name, "has no section", f[2]);
     S.bars = S.form.reduce((a, f) => a + f[0], 0);
   }
 
@@ -98,10 +202,10 @@ const Music = (() => {
     c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(Math.max(c.g.gain.value, 0.0001), t); c.g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
     setTimeout(() => { try { c.g.disconnect(); } catch (e) {} }, (fade + 3) * 1000);
   }
-  function section(S, bar) {                                                 // [the section's parts, bar inside it, its length]
+  function section(S, bar) {                                                 // [the section's parts, bar inside it, its length, name, lift]
     let b = bar % S.bars;
-    for (const [n, parts] of S.form) { if (b < n) return [parts, b, n]; b -= n; }
-    return [S.form[0][1], 0, S.form[0][0]];
+    for (const [n, parts, sec, lift] of S.form) { if (b < n) return [parts, b, n, sec, lift || 0]; b -= n; }
+    return [S.form[0][1], 0, S.form[0][0], S.form[0][2], S.form[0][3] || 0];
   }
   function tick() {
     if (!cur || !ac) return;
@@ -120,7 +224,8 @@ const Music = (() => {
 
   // ---------- one 16th ----------
   function play(c, s, bar, t) {
-    const S = c.S, [parts, inBar, len] = section(S, bar), has = (p) => parts.includes(p), D = S.drums, ch = S.ch[bar % S.ch.length];
+    const S = c.S, [parts, inBar, len, sec, lift] = section(S, bar), has = (p) => parts.includes(p), X = S.secs[sec];
+    const D = X ? X.D : S.drums, c0 = X ? X.ch[inBar % X.ch.length] : S.ch[bar % S.ch.length], ch = lift ? { root: c0.root + lift, iv: c0.iv } : c0;
     const fill = inBar === len - 1 && s >= 12 && (has("s") || has("c"));
     const hit = (pat) => pat && pat[s] !== "." && pat[s] !== undefined ? ({ x: 0.8, X: 1, o: 0.4 }[pat[s]] || 0.8) : 0;
     if (s === 0 && inBar === 0 && bar > 0 && has("k")) crash(c, t);
@@ -134,9 +239,9 @@ const Music = (() => {
     if (S.crackle && Math.random() < 0.4) crackle(c, t);
     const st = c.st;
     if (has("b")) {
-      const x = S.bass.pat[s];
+      const bp = (X && X.bass) || S.bass.pat, x = bp[s];
       if (x && x !== "." && x !== "-") {
-        let n = 1; while (S.bass.pat[s + n] === "-") n++;
+        let n = 1; while (bp[s + n] === "-") n++;
         const iv = { R: 0, O: 12, 5: 7, 3: ch.iv[1], 7: ch.iv[3] ?? 10 }[x] ?? 0;
         bassI(c, t, win(ch.root, 33) + iv, n * st);
       }
@@ -145,21 +250,21 @@ const Music = (() => {
     if (has("p")) {
       if (S.keys.inst === "pad") { if (s === 0) padI(c, t, tones, 16 * st); }
       else {
-        const x = S.keys.pat[s];
+        const kp = (X && X.keys) || S.keys.pat, x = kp[s];
         if (x === "x") {
-          let n = 1; while (S.keys.pat[s + n] === "-") n++;
+          let n = 1; while (kp[s + n] === "-") n++;
           if (S.keys.inst === "ep") for (const m of tones) epI(c, t, m, n * st, 0.55);
           else for (const m of tones) stabI(c, t, m + 12);
         }
       }
     }
     if (has("a") && S.arp) {
-      const x = S.arp.pat[s];
+      const x = ((X && X.arp) || S.arp.pat)[s];
       if (x && x !== ".") { const k = Number(x), up = tones.map((m) => win(m, 67)).sort((a, b) => a - b); pluckI(c, t, up[k % up.length] + 12 * Math.floor(k / up.length), st * 1.5); }
     }
     if (has("l")) {
-      const mel = S.mel[inBar % S.mel.length];
-      for (const [i, m, n] of mel) if (i === s) (S.lead.inst === "ep" ? epI(c, t, m, n * st, 0.9) : leadI(c, t, m, n * st));
+      const mels = X ? X.mel : S.mel, mel = mels[inBar % mels.length];
+      for (const [i, m0, n] of mel) if (i === s) { const m = m0 + lift; if (S.lead.inst === "ep") epI(c, t, m, n * st, 0.9); else leadI(c, t, m, n * st); }
     }
   }
 
