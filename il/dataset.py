@@ -14,6 +14,8 @@ Options of load():
   smooth=K         the move label is the most frequent move of the K decisions from t+lag on (ties: the earliest), so the model
                    learns the direction the user commits to, not every tap
   outcome="won"    only matches the user's team won ("not_lost": won or drawn): imitation of the good games only
+  near_ball=R      only rows where the controlled player is within R px of the ball when it sees the picture (the user's play
+                   on the ball: rl/selfplay.py --human_bc)
 
 Mirror augmentation (`mirror=True`): the pitch is symmetric top / bottom, so every row also exists upside down: every y position
 and y speed in the observation changes sign, up and down moves swap. Sorting by distance does not change.
@@ -66,7 +68,19 @@ def width(obs):
     return SLOTS_OBS if obs == "slots" else N_OBS + (10 if obs == "rank" else 0)
 
 
-def load(folder=None, lag=0, control=None, obs="team", smooth=0, outcome=None):
+def ball_dist(d, rows):
+    """The controlled player's distance to the ball (px) in the given rows, from the stored state (inf: no player controlled)."""
+    n = len(d["meta"]["players"])
+    k_of = {p["uid"]: k for k, p in enumerate(d["meta"]["players"])}
+    k = np.array([k_of.get(int(c), -1) for c in d["ctrl"][rows]], np.int64)
+    st = d["state"][rows]
+    r = np.arange(len(rows))
+    kk = np.maximum(k, 0)
+    out = np.hypot(st[r, 4 * kk] - st[:, 4 * n], st[r, 4 * kk + 1] - st[:, 4 * n + 1])
+    return np.where(k >= 0, out, np.inf)
+
+
+def load(folder=None, lag=0, control=None, obs="team", smooth=0, outcome=None, near_ball=0.0):
     """All matches -> dict(X, move, kick, match, names). Rows without a label `lag` decisions later in the same play
     (end of match, a goal celebration in between) are dropped."""
     Xs, ms, ks, ids, names = [], [], [], [], []
@@ -83,6 +97,8 @@ def load(folder=None, lag=0, control=None, obs="team", smooth=0, outcome=None):
         src = np.arange(n - lag)
         ok = tick[src + lag] - tick[src] == lag * AI_PERIOD       # the same stretch of play
         src = src[ok]
+        if near_ball > 0:
+            src = src[ball_dist(d, src) <= near_ball]
         X = d["obs"][src].astype(np.float32)
         if obs == "slots":
             X = slots_features(d, src)

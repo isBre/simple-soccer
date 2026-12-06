@@ -1039,3 +1039,26 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
 - The width test (`wide_pk` running, then `narrow_pk`, `wide_pk_s11`, `narrow_pk_s11`) keeps `pickup` 0.5: both widths of a pair
   share it, so the width comparison stays clean, and `wide_pk` had already started with it.
 
+
+### Note 2026-12-06 16:10: the user's play on the ball as an extra loss (user: "I'm still convinced we can use my dataset, there are A LOT of games but still the bot is weak"; "build and queue")
+- **How strong the user is** (197 recordings, 658k decisions; 127 complete 5v5 matches on one seat, "single" control, the other
+  nine the players of random sides): 73-24-30 with teammates about 1700 against opponents about 1650, so a player Elo of about
+  **2070-2160 ±320** (one seat of five barely moves a side's result). The metric Elo of the user's own traced play
+  (`soccer/metrics/trace.py from_recording`, the 5v5 ridge fit) about **2250-2300** (2332 on 107 recordings with inferred touches,
+  2073 on 21 exact ones; the bots in the same recordings come out +48 / −185 off their own metric Elo, so ±~150). The user is at
+  the level of the best nets (2100-2200), not far above: imitating all of the user's play cannot pass them, and it reached ~1650.
+- **Where the user is better**, per 90 s, all 128 single-seat 5v5 recordings against `e3_critic` (median player in brackets):
+  goals **0.59** vs 0.20 (0.14), goals − xG **+0.19** vs −0.09, on target 65% vs 54%, take-ons won **61%** vs 39% (32%), progressive
+  carries **0.85** vs 0.37, knock-ons 1.28 vs 2.37, distance to the ball 235-246 px vs 357-369. As many shots and box touches as
+  the net; the user keeps the ball close, beats a man and finishes. Off the ball the user's teammates were bots, so the data says
+  little about positioning (the imitation teams left the goal empty).
+- **New option `human_bc`** W (`rl/selfplay.py`, `il/dataset.py near_ball`): W x the cross-entropy of the learner's move and kick
+  on a batch of the user's decisions per minibatch, only the rows with the user's player within 60 px of the ball (127k of them,
+  lag 6, mirrored; every 10th match held out). On those held-out rows the strong net presses the user's key **30%** of the time
+  (CE 3.18), `human_bc` 47% (1.72): the strong nets play the ball very differently from the user. Smoke run (6 updates, W 0.1):
+  held-out 0.300 -> 0.306, `kl_teacher` as without it, actor gradient norm 1.2-1.4 against 0.5-0.9 (one clip at 0.5 over both).
+- Queued (e3_anchor recipe: team obs, `x_anchor_bigbatch_best`, jit8 KL 0.15 constant, 600 updates, lr 5e-5):
+  `e3_hbc` (W 0.1, seed 7), `e3_hbc_lo` (W 0.03, seed 7), `e3_hbc_s11` (W 0.1, seed 11, control `e3_anchor_s11`).
+- To read: player Elo / metric Elo against `e3_anchor` (2083 / 2114) and `_s11` (2162 / 2131); `bc_acc_val` over the run (how far
+  towards the user); the play profile: goals, goals − xG, take-on %, knock-ons. If the profile moves towards the user's and the
+  Elo does not drop, the dataset adds something PPO did not find; if the Elo drops, the jit8 pull and the user's ball play fight.

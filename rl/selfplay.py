@@ -278,6 +278,34 @@ class Estimate:
 ESTIMATE = Estimate()
 
 
+def load_human(args, obs_dim, log):
+    """The user's recorded decisions for --human_bc (il/dataset.py, lag --human_bc_lag, within --human_bc_ball of the ball, mirrored
+    top / bottom as il/train.py does): (train, held out) as dicts of tensors X, move, kick; every 10th match is held out (its
+    accuracy is logged per update: does the net play more like the user on the ball?)."""
+    from il import dataset
+    assert args.obs in ("team", "rank") and obs_dim in (dataset.N_OBS, dataset.N_OBS + 10), "--human_bc needs the team or rank observation"
+    d = dataset.load(lag=args.human_bc_lag, obs=args.obs, near_ball=args.human_bc_ball)
+    assert len(d["move"]), "--human_bc: no recorded decisions (local/recordings)"
+    held = d["match"] % 10 == 9
+    out = []
+    for sel in (~held, held):
+        X, m, k = d["X"][sel], d["move"][sel], d["kick"][sel]
+        Xm, mm, km = dataset.mirror(X, m, k)
+        out.append({"X": torch.tensor(np.concatenate([X, Xm])), "move": torch.tensor(np.concatenate([m, mm])),
+                    "kick": torch.tensor(np.concatenate([k, km]))})
+    log("human_bc: %d of the user's decisions within %.0f px of the ball (%d matches, lag %d), %d held out; weight %g" % (
+        len(out[0]["move"]) // 2, args.human_bc_ball, len(d["names"]), args.human_bc_lag, len(out[1]["move"]) // 2, args.human_bc))
+    return out
+
+
+def human_loss(actor, h, idx, spec):
+    """Cross-entropy of the learner's move and kick on the user's decisions h[idx] (il/train.py's loss), and the move accuracy."""
+    z = actor(h["X"][idx])
+    m = h["move"][idx]
+    ce = F.cross_entropy(z[:, :9], m) + F.binary_cross_entropy_with_logits(z[:, spec.kick], h["kick"][idx])
+    return ce, (z[:, :9].argmax(-1) == m).float().mean()
+
+
 def drop_old_train_states(tag, upd):
     """Only the newest optimizer state is ever read again (a resume starts from the newest checkpoint): the older ones of this run
     go once the new one is written (they were 60% of out_5v5/ckpt). The weights (.pt, .json) stay."""
@@ -399,6 +427,10 @@ def main():
             assert w == args.hidden, "--hidden %d but the start checkpoint is %d wide" % (args.hidden, w)
         load_padded(agent, args.start, fresh_critic=True)
     opt = torch.optim.Adam(agent.parameters(), lr=args.lr)
+    human = None
+    if args.human_bc > 0:
+        assert not spec.stick, "--human_bc: the user's moves are 9 directions (a stick net: not supported)"
+        human = load_human(args, obs_dim, log)
     baseline = load_net(args.baseline) if args.baseline else (copy.deepcopy(agent) if scratch else load_net(args.start))
     if not hasattr(baseline, "layout"):
         baseline.layout = args.obs
@@ -585,10 +617,11 @@ def main():
             f_val = b_val.reshape(-1)
             if M_COL is not None:
                 f_val = f_val[keep]
-            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "gradnorm_actor": [], "gradnorm_critic": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": []}
+            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "gradnorm_actor": [], "gradnorm_critic": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": [], "bc_ce": [], "bc_acc": []}
             kl_ws = [c * max(0.0, 1.0 - upd / max(d, 1)) for _, _, c, d, _ in teachers]
             kl_w = kl_ws[0] if teachers and teacher is not None else 0.0
             kl2_w = kl_ws[-1] if teacher2 is not None else 0.0
+            bc_w = args.human_bc * max(0.0, 1.0 - upd / max(args.human_bc_decay, 1)) if human is not None else 0.0
             critic_only = upd <= args.vf_warmup                 # critic warm-up: the actor stays as it is while the fresh critic learns
             call_w = args.call_coef * (max(0.0, 1.0 - upd / args.call_decay) if args.call_decay > 0 else 1.0) if args.call_coef > 0 else 0.0
             ev = 1.0 - float((f_ret - f_val).var() / (f_ret.var() + 1e-8))      # explained variance of the critic (before this update)
@@ -615,6 +648,13 @@ def main():
                         health[key].append(float(klt.detach()))
                         if w > 0:
                             loss = loss + w * klt
+                    if human is not None:                           # the user's decisions on the ball (--human_bc)
+                        hi = torch.randint(len(human[0]["move"]), (args.human_bc_batch,))
+                        bce, bacc = human_loss(agent.actor, human[0], hi, spec)
+                        health["bc_ce"].append(float(bce.detach()))
+                        health["bc_acc"].append(float(bacc))
+                        if bc_w > 0:
+                            loss = loss + bc_w * bce
                     if critic_only:
                         loss = 0.5 * vl
                     ce = None
@@ -653,8 +693,14 @@ def main():
                     if dc is not None:
                         health["ent_call"].append(float(dc.entropy().mean().detach()))
             t_learn = time.time() - t1
+            bc_val = {}
+            if human is not None:                                   # held-out matches: how the net plays the user's situations
+                with torch.no_grad():
+                    vi = torch.arange(0, len(human[1]["move"]), max(1, len(human[1]["move"]) // 20000))
+                    vce, vacc = human_loss(agent.actor, human[1], vi, spec)
+                bc_val = {"bc_w": bc_w, "bc_ce_val": float(vce), "bc_acc_val": float(vacc)}
             with open(os.path.join(ROOT, "logs", args.tag + "_ppo.jsonl"), "a") as pf:      # PPO health, shown by the viewer's TRAINING page
-                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
+                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, **bc_val, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
 
             if upd % args.log_every == 0 or upd == args.start_update + 1:
                 f = lambda d: ("%.2f(%d)" % (np.mean(d), len(d))) if d else "-"

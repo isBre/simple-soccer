@@ -181,7 +181,7 @@ def recorded_ok():
     m = new_match(make_config("arrows", "aurora", "arena", 5, 120.0, 3))
     order = [q for t in (0, 1) for q in m.team_lists[t]]
     rows = {k: [] for k in ("state", "ctrl", "score", "kickoff", "tick")}
-    want, kts = [], []
+    want, kts, dist = [], [], []
     for k in range(120 * 60):
         if (m.tick + 1) % AI_PERIOD == 0 and m.state == PLAYING and k % 7 == 0:
             p = order[(k // 7) % 10]
@@ -198,6 +198,7 @@ def recorded_ok():
             for key, val in (("state", st), ("ctrl", p.uid), ("score", tuple(m.scores)), ("kickoff", int(m.kickoff_active)), ("tick", m.tick)):
                 rows[key].append(val)
             kts.append(m.kickoff_team)
+            dist.append(abs(p.pos - m.ball.pos))
         if m.state == 3:
             break
         m.step()
@@ -207,8 +208,11 @@ def recorded_ok():
     worst = max(float(np.abs(np.asarray(human_data.slots(d, i, kt), np.float32) - np.asarray(w, np.float32)).max()) for i, w in enumerate(want))
     on = d["kickoff"] == 1
     same_kt = bool((kt[on] == np.asarray(kts)[on]).all())
-    return check("recorded", worst < 1e-5 and same_kt and on.any(), "%d rows, %d goals, %d at a kickoff: slots rebuilt within %.1g, kickoff team %s" % (
-        len(want), sum(m.scores), int(on.sum()), worst, "right" if same_kt else "WRONG"))
+    from il.dataset import ball_dist                       # rl/selfplay.py --human_bc keeps the rows near the ball by it
+    bd = float(np.abs(ball_dist(d, np.arange(len(want))) - np.asarray(dist)).max())
+    return check("recorded", worst < 1e-5 and same_kt and on.any() and bd < 1e-3,
+                 "%d rows, %d goals, %d at a kickoff: slots rebuilt within %.1g, kickoff team %s, ball distance within %.1g" % (
+                     len(want), sum(m.scores), int(on.sum()), worst, "right" if same_kt else "WRONG", bd))
 
 
 def ghosts_ok(layouts):

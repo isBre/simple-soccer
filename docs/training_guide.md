@@ -233,6 +233,17 @@ Two teachers at once: `teacher2` with its own `kl2_coef` / `kl2_decay`, e.g. jit
           "teacher2": "out_5v5/ckpt/human_bc_t05.json", "kl2_coef": 0.05, "kl2_decay": 1000000000, "seed": 31}}
 ```
 
+Your recorded decisions themselves, not a net copied from them: `human_bc` W adds W times the cross-entropy of the learner's move
+and kick on a batch of your decisions to every minibatch (`il/dataset.py`, lag `human_bc_lag` 6), only those with your player
+within `human_bc_ball` px of the ball (60; 0 = all), where you outplay the nets (2026-12-06: finishing, take-ons, carries). Team or
+rank observation, 9 directions; `human_bc_decay` fades it (default constant). The PPO log shows `bc_ce` and, on every 10th match
+held out, `bc_ce_val` / `bc_acc_val` (how often the net presses your key; the strong nets start near 0.30, your imitation 0.47):
+
+```json
+{"name": "my_onball", "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt", "updates": 600, "lr": 5e-5,
+ "args": {"teacher": "out_5v5/ckpt/jit8_best.pt", "kl_coef": 0.15, "kl_decay": 1000000000, "human_bc": 0.1, "seed": 31}}
+```
+
 **E. A new kind of net from a strong one** (a stick net with goals, clock and score). First copy the teacher into the new layout
 and heads (DAgger: about 20 minutes with the defaults; the student's move is pulled towards the teacher's expected direction):
 
