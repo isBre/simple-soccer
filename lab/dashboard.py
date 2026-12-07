@@ -163,13 +163,14 @@ REWARD_INFO = {
     "w_far": ("Positioning", "far from the ball", "player", "every decision"),
     "w_wall": ("Positioning", "at the wall", "player", "every decision"),
     "w_corner": ("Positioning", "ball in a corner", "player", "every decision"),
+    "w_box": ("Positioning", "target in front of goal", "player", "every decision, while we have the ball wide in the final third"),
     "w_keeper": ("Positioning", "keeper strays", "player", "every decision"),
     "w_kick": ("Discipline", "kick discipline", "player", "every decision"),
     "w_jitter": ("Discipline", "twitching", "player", "per sharp change of direction"),
     "shaping": ("Shaping", "ball shaping", "team", "every decision"),
 }
 # the options that tune one term (shown on its row) or a whole group (shown on the group's row): option -> label
-TERM_PARAMS = {"w_space": {"space_radius": "radius px", "space_ball": "ball zone px (0 = only the carrier)"}, "w_space_off": {"space_off_ball": "from the ball px"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
+TERM_PARAMS = {"w_space": {"space_radius": "radius px", "space_ball": "ball zone px (0 = only the carrier)"}, "w_space_off": {"space_off_ball": "from the ball px"}, "w_box": {"box_wide": "ball out wide px", "box_reach": "reach px"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
                "w_compact": {"compact_len": "length px", "compact_wid": "width px"}, "w_keeper": {"keeper_free": "free zone px"},
                "w_xg": {"xg_cap": "cap / match"}, "w_tackle": {"def_cap": "cap / match"}}
 GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Cooperation": {"coop_cap": "cap / match"}}

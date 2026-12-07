@@ -67,6 +67,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
                 w_space=0.0, space_radius=140.0, space_ball=70.0, w_space_off=0.0, space_off_ball=300.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
+                w_box=0.0, box_wide=160.0, box_reach=300.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
                 varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
@@ -532,7 +533,7 @@ class RLEnv:
         credit = self.match_mode and self.pass_individual
         if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
-                and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0:
+                and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0:
             return out
         bp = sim.ball.pos
         pd = sim.pitch
@@ -545,6 +546,18 @@ class RLEnv:
             carrier = lt
         # with --space_ball 0 the spacing penalty leaves out only our player on the ball (the clump around it counts)
         on_ball = lt if self.space_ball <= 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0 else None
+        # a target in front of goal while our team has the ball wide in the final third: of the learners other than the one nearest
+        # the ball (and the keeper), the one nearest the penalty spot earns w_box, falling to 0 at box_reach px from the spot
+        box_agent, box_d = None, 0.0
+        if self.w_box > 0.0 and self._we_have_ball():
+            ad = sim.attack_dir(0)
+            if bp.real * ad > pd.half_w / 3.0 and abs(bp.imag) > self.box_wide:
+                spot = complex(ad * (pd.half_w - 120.0), 0.0)
+                near_ball = min(self.agents, key=lambda b: abs(b.pos - bp))
+                cands = [b for b in self.agents if b is not near_ball and b.line != "GK"]
+                if cands:
+                    box_agent = min(cands, key=lambda b: abs(b.pos - spot))
+                    box_d = abs(box_agent.pos - spot)
         # truthful calls answered with a pass this decision: receivers that called `open` (unmarked) or `run` (going forward)
         called = set()
         if credit and self.w_call_pass > 0.0:
@@ -596,6 +609,10 @@ class RLEnv:
             if self.w_corner > 0.0 and ball_in_corner and lt is not None and lt.team == 0:
                 r -= self.w_corner                                    # our team pushed the ball into a corner
                 self._acc("corner", -self.w_corner / n_learn)
+            if a is box_agent and box_d < self.box_reach:            # waiting in front of goal for the cross
+                g = self.w_box * (1.0 - box_d / self.box_reach)
+                r += g
+                self._acc("box", g / n_learn)
             if self.w_xg > 0.0 or self.w_tackle > 0.0:
                 cd = self._def_vec(a)
                 pdv = self.prev_def.get(a.uid, cd)

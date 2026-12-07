@@ -87,6 +87,39 @@ def gae_and_truncation():
     return ok
 
 
+def box_target():
+    """--w_box: with our ball wide in the final third, of the learners other than the one nearest the ball (and the keeper) the
+    one nearest the penalty spot earns w_box * (1 - d / box_reach); nothing when the ball is central or theirs."""
+    from rl.env import RLEnv
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 5, "n_active": 5, "with_keeper": True, "opp": "aurora", "match_mode": True,
+                 "duration": 30.0, "obs": "team", "w_box": 0.05, "box_wide": 160.0, "box_reach": 300.0, "seed": 5})
+    e.reset()
+    sim, ad, hw = e.sim, e.sim.attack_dir(0), e.sim.pitch.half_w
+    out = [a for a in e.agents if a.line != "GK"]
+    ball = complex(ad * 420.0, 220.0)
+    spot = complex(ad * (hw - 120.0), 0.0)
+    sim.ball.pos = ball
+    out[0].pos = ball + complex(-ad * 20.0, 0.0)               # on the ball
+    out[1].pos = spot + complex(-ad * 100.0, 0.0)             # 100 px short of the spot: the target
+    out[2].pos = spot + complex(-ad * 250.0, -120.0)
+    out[3].pos = complex(-ad * 100.0, 0.0)
+    for k, a in enumerate(e.agents):
+        if a.line == "GK":
+            a.pos = complex(-ad * (hw - 30.0), 0.0)
+    want = 0.05 * (1.0 - 100.0 / 300.0)
+    rows = []
+    for owner, bpos in ((out[0], ball), (None, ball), (out[0], complex(ad * 420.0, 40.0))):
+        sim.ball.pos = bpos
+        sim.last_touch = owner if owner is not None else sim.team_lists[1][0]
+        e.term_sums = {}
+        r = e._individual()
+        rows.append((round(e.term_sums.get("box", 0.0) * len(e.agents), 6), round(r[e.agents.index(out[1])], 6)))
+    ok = rows[0] == (round(want, 6), round(want, 6)) and rows[1][0] == 0.0 and rows[2][0] == 0.0
+    print("%-24s %s  wide and ours %s (want %.4f), theirs %s, central %s" % ("box_target", "OK  " if ok else "FAIL", rows[0], want, rows[1][0], rows[2][0]))
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     update = "--update" in sys.argv
@@ -114,6 +147,7 @@ def main():
             ok_all &= good
     if not args:
         ok_all &= gae_and_truncation()
+        ok_all &= box_target()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))
     return 0 if ok_all else 1
 
