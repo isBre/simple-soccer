@@ -1119,3 +1119,44 @@ unless stated, at lr 3e-5, with ball shaping 0.5.
   `e3_hbc_fade`). Each is estimated and placed at its own size. To read: its player's Elo at the size against its start's player
   and the best rule players there.
 - From now on a batch gets a small-size run now and then (the user's wish), not only 5v5.
+
+### Review 2026-12-07 08:15: the overnight queue (batches 4-7), and batch 8
+Player Elo at the run's size (± 95%, games), metric Elo, agf / aga; the new players have 380-600 games and are still settling.
+
+| run | change | player Elo | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `e3_anchor` / `_s11` | control (KL 0.15 to jit8, 600 upd) | 2077 / 2135 | 2109 / 2167 | 0.83 / 0.53, 0.84 / 0.57 |
+| `e3_critic` / `_s11` | `critic full` | 2176 / 2096 ±177 | 2168 / 2018 | 0.90 / 0.54, 0.80 / 0.56 |
+| `crit_k05` | critic, KL 0.05, 1200 upd | **2279** ±198 (384) | 2162 | 0.89 / 0.52 |
+| `top_critic` / `_s11` | critic recipe from `best:anchor_marathon` | 2264 / 2104 | 2171 / 2192 | 0.89 / 0.51, 0.84 / 0.58 |
+| `crit_marathon` | critic, KL 0.15 -> 0 at u2000 | 2240 ±174 | 2208 | 0.95 / 0.61 |
+| `e3_spoff` | `w_space_off` 0.006 | 2205 ±163 | 2122 | 0.88 / 0.55 |
+| `e3_replay` | `replay` 0.2 | 2083 | 2085 | 0.82 / 0.55 |
+| `io_stick` | stick head | 1852 | 1846 | 0.74 / 0.65 |
+| `wide_pk` / `_s11` | 256 wide, pickup 0.5, KL 0.05 | 2098 / 2103 | 2023 / 2049 | |
+| `narrow_pk` / `_s11` | 128 wide, same | 2040 / 2205 | 2100 / 2151 | |
+| `e3_hbc_fade` | human_bc 0.1 fading to 0 at u300, 900 upd | 2120 ±188 | 2070 | 0.87 / 0.56 |
+
+- 5v5: the critic runs hold four of the top five places (`crit_k05` first, `top_critic` second, `crit_marathon` fourth;
+  the settled `dist_team46` 2242 third), but every interval overlaps and the seed-11 twins land 80-160 lower. The estimates
+  stay flat (2050-2300) across all 2000 updates of `crit_marathon`; the fading pull reached 0 without a collapse (with the
+  critic), and without a climb. The kept best is the highest of 7-20 noisy estimates, so a new player's first rating leans high.
+- Width: no effect (256 wide 2098 / 2103, 128 wide 2040 / 2205). `io_stick` is clearly weaker (1852). `e3_replay` no change.
+- `e3_spoff` +128 over `e3_anchor` on seed 7 (overlap): the one reward term worth a second seed.
+- The dataset: `e3_hbc_fade` recovers to 2120 from `e3_hbc`'s 1885 once the imitation is gone, but does not beat the control.
+  Imitating the user's keys on the ball does not add strength; closed unless a new idea comes up.
+- Small sizes: **`s1_pk` (Yaya Shapiro) is first at 1v1 with 2101** (its start Signe Ekberg 1906, the best rule player 1877).
+  `s3_pk` (Yuto Meier) 1723, tenth at 3v3 (start 1697, Lars Holm 1841). `s2_pk` (Yassine Zhang) placed at 1561 (72 games) below
+  its start (1724) while its estimates rose 1708 -> 2021: to re-read after more games. The small runs take 0.2-0.4 h per 1000
+  updates; their PPO steps are tiny (KL ~0.001, clip fraction < 1% at lr 3e-5).
+- Batch 8 (queued after `crit_marathon_s11`, ends about 18:00): critic recipe = `critic full`, `vf_warmup` 30, constant KL 0.05,
+  1200 updates, lr 5e-5 (`local/exp/pending_e3/batch8`):
+  1. `crit_k05_s11`: the top recipe on seed 11.  2. `s1_pk2`: 1v1 from `best:s1_pk`, lr 6e-5, 1500 updates.
+  3. `e3_spoff_s11` (control `e3_anchor_s11`).  4. `tchr_top` / 9. `tchr_top_s11`: the critic recipe pulled to the settled top
+  player (`x_dist_team46_best`, 2242) instead of jit8 (2130): every anchored run sits near its teacher's level.
+  5. `s3_pk2`: 3v3 from `best:s3_pk`, lr 6e-5, 1500 updates.  6. `crit_spoff` / 10. `crit_spoff_s11`: the critic recipe +
+  `w_space_off` 0.006.  7. `gen3_crit` / 11. `gen3_crit_s11`: the critic recipe from `best:crit_k05`.
+  8. `s2_pk_s11`: `s2_pk` on seed 11 (same recipe).
+  The seed-11 5v5 runs show `e3_critic_s11` as their control; their pair is `crit_k05_s11`.
+- To read: each pair over both seeds (`runs --group seed`), `tchr_top` against `crit_k05`, the small runs against their starts
+  and the best rule players at their size.
