@@ -1169,3 +1169,23 @@ Player Elo at the run's size (± 95%, games), metric Elo, agf / aga; the new pla
   `crit_k05_s23` and `tchr_top_s23` (third seeds of the top recipe and of the stronger teacher), `tchr_top_k15` (pull 0.15 to
   `dist_team46`'s best), and small sizes: `s2_lr` (2v2 from Mats Winkler at lr 1.5e-4), `s1_lr` (1v1 from `best:s1_pk` at lr 2e-4,
   pair `s1_pk2` at 6e-5), `s3_pk_s11` (`s3_pk` on seed 11). The seed-23 runs show `crit_k05` as their control (no engine-3 seed-23 run).
+
+### Note 2026-12-07 09:10: nobody in the centre for the tap-in (user: "the biggest mistake is still positioning")
+- The user: with the ball on the side, no one is in the centre waiting for a tap-in. Measured (`tools/box_presence.py`, 8 matches
+  per side against a side of average rule players, five copies of a net per side):
+
+  | side | ball wide in the final third (of possession) | someone in front of goal then | nearest teammate to the goal |
+  |---|---|---|---|
+  | `crit_k05` x5 (Zakaria Buchanan) | 38% | 4.5% | 354 px |
+  | `dist_team46` x5 (Ingrid Keller) | 38% | 2.0% | 344 px |
+  | average rule players | 12% | 64% | 221 px |
+
+  "In front of goal": within 220 px of the goal line and inside the goal's width, not the player nearest the ball. The nets take
+  the ball to the wing far more often and then leave the centre empty.
+- New term `w_box` (rl/env.py, off by default; docs/rewards.md): while our team has the ball wide in the final third (beyond a
+  third of the half, further than `box_wide` 160 px from the middle line), the player nearest the penalty spot (not the one
+  nearest the ball, not the keeper) earns `w_box`, falling to 0 at `box_reach` 300 px. One term at a time, on the top recipe.
+  Its size at the start net: about 1e-4 per player-decision at 0.01 (`w_space` -1.5e-3, goals 6e-3).
+- Queued first (after the running `crit_k05_s11`): `crit_box` (`crit_k05` + `w_box` 0.03, seed 7), `crit_box_s11`, `crit_box_hi`
+  (0.08). To read: the player Elo against `crit_k05` / `crit_k05_s11`, and `tools/box_presence.py` on each run's player (does the
+  centre fill, do the goals follow).
