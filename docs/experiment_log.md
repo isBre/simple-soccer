@@ -1160,3 +1160,12 @@ Player Elo at the run's size (± 95%, games), metric Elo, agf / aga; the new pla
   The seed-11 5v5 runs show `e3_critic_s11` as their control; their pair is `crit_k05_s11`.
 - To read: each pair over both seeds (`runs --group seed`), `tchr_top` against `crit_k05`, the small runs against their starts
   and the best rule players at their size.
+
+### Note 2026-12-07 08:25: batch 9 ("add more, just in case")
+- The PPO steps are small: at 5v5 KL 0.0013 per update and clip fraction about 1% (lr 5e-5, `crit_k05`, `e3_critic`); at 1v1
+  KL 0.0001 and clip fraction about 0 (`s1_pk`, lr 3e-5). PPO usually works near KL 0.01, so the learning rate is a lever not yet tried
+  on the critic recipe (the 46-input line held at lr 1e-4 before: `b256_lr1e4_s23`, 2206).
+- Queued after batch 8 (ends about 01:00; `local/exp/pending_e3/batch9`): `crit_lr15` / `crit_lr15_s11` (`crit_k05` at lr 1.5e-4),
+  `crit_k05_s23` and `tchr_top_s23` (third seeds of the top recipe and of the stronger teacher), `tchr_top_k15` (pull 0.15 to
+  `dist_team46`'s best), and small sizes: `s2_lr` (2v2 from Mats Winkler at lr 1.5e-4), `s1_lr` (1v1 from `best:s1_pk` at lr 2e-4,
+  pair `s1_pk2` at 6e-5), `s3_pk_s11` (`s3_pk` on seed 11). The seed-23 runs show `crit_k05` as their control (no engine-3 seed-23 run).
