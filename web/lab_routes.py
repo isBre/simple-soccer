@@ -63,6 +63,20 @@ def health_sampler():
         print("health sampler stopped: %r" % e, flush=True)
 
 
+_live_child = None               # the lab/live.py this server started (follow_live), if any
+
+
+def stop_live():
+    """Stops the live demo match this server started (before it restarts itself: a new server starts its own)."""
+    p = _live_child
+    if p is not None and p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(10)
+        except Exception:
+            p.kill()
+
+
 def follow_live(every=10):
     """The live demo match (lab/live.py) of this machine's current run: the running experiment, else the most recently updated one
     (lab/tracker.py viewer_target). Only while no other lab/live.py runs (the runner's --viewer owns it while it trains: started
@@ -70,8 +84,10 @@ def follow_live(every=10):
     stream (Live.bound) plays it."""
     import subprocess
     from lab import tracker
+    global _live_child
     own, cur = None, None
     while True:
+        _live_child = own
         time.sleep(every)
         if not Live.bound:
             continue
@@ -94,6 +110,7 @@ def follow_live(every=10):
             own = cur = None
         if own is None and not others and tag:
             own, cur = tracker.viewer_window(tag, model), tag
+            _live_child = own
             print("live demo: follows %s (pid %d)" % (tag, own.pid), flush=True)
 
 

@@ -10,12 +10,17 @@ web/game.css, web/draw.js, web/sound.js (every sound, synthesised), web/music.js
 Routes: everything of web/lab_routes.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
 /ws/match (a live match over a WebSocket, web/backend/session.py), and the phone controller (web/phones.py): /controller?room=R (the
 page a phone opens: web/controller.html, .js, .css), /ws/pad?room=R (a phone) and /ws/pad-host?room=R (the host Game page). The game needs numpy (net teams); without it the Lab still works.
-Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db).
+Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db), and
+it keeps itself up to date: when the checkout gets a new commit that changes Python code, it restarts itself on it as soon as no
+Game match or phone controller is connected (pages, scripts and docs are read from disk on every request and need no restart).
 No login: use it on a trusted network only."""
 import argparse
 import json
 import os
+import subprocess
+import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from urllib.parse import unquote
 
@@ -30,6 +35,13 @@ from web import phones                 # noqa: E402
 from web import ws                     # noqa: E402
 
 _game = None
+_sessions = [0]                   # Game matches and phone controllers connected now (a restart waits for them)
+_sessions_lock = threading.Lock()
+
+
+def _session(delta):
+    with _sessions_lock:
+        _sessions[0] += delta
 
 
 def game():
@@ -96,6 +108,7 @@ class Handler(lab_routes.Handler):
         if sock is None:
             return self.send(b"WebSocket upgrade expected", "text/plain", 400)
         self.close_connection = True
+        _session(1)
         try:
             session.run(sock)
         except Exception as e:                                       # a bug in a match must not take the server down
@@ -103,6 +116,7 @@ class Handler(lab_routes.Handler):
             traceback.print_exc()
             sock.send({"k": "e", "error": repr(e)})
         finally:
+            _session(-1)
             sock.close()
 
 
@@ -120,6 +134,7 @@ class Handler(lab_routes.Handler):
         if sock is None:
             return self.send(b"WebSocket upgrade expected", "text/plain", 400)
         self.close_connection = True
+        _session(1)
         try:
             if is_host:
                 phones.host(sock, room)
@@ -129,6 +144,7 @@ class Handler(lab_routes.Handler):
             import traceback
             traceback.print_exc()
         finally:
+            _session(-1)
             sock.close()
 
 
@@ -142,17 +158,63 @@ def _refine():
         print("elo: no background ratings (%s)" % e, flush=True)
 
 
+def _head(root):
+    try:
+        return subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=20).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _follow_code(every=15):
+    """Restarts this server on the checkout's new code: when HEAD moves (a commit, a merge, a pull) and the change touches a .py
+    file, it waits until no Game match or phone controller is connected, stops its live demo match and replaces itself (same
+    command, same port). Changes to pages, scripts, styles and docs need nothing: they are read from disk on every request."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    head = _head(root)
+    while True:
+        time.sleep(every)
+        new = _head(root)
+        if not new or not head or new == head:
+            head = head or new
+            continue
+        try:
+            files = subprocess.run(["git", "-C", root, "diff", "--name-only", head, new], capture_output=True, text=True,
+                                   timeout=20).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            files = ["?.py"]
+        if not any(f.endswith(".py") for f in files):
+            print("code: %s -> %s, no Python changes: nothing to restart" % (head[:7], new[:7]), flush=True)
+            head = new
+            continue
+        if _sessions[0] > 0:
+            print("code: %s -> %s: restart waits for %d Game connection(s) to end" % (head[:7], new[:7], _sessions[0]), flush=True)
+        while _sessions[0] > 0:                                      # never cut a match someone is playing
+            time.sleep(5)
+        print("code: %s -> %s changed %d Python files: restarting on the new code" %
+              (head[:7], new[:7], sum(f.endswith(".py") for f in files)), flush=True)
+        try:
+            lab_routes.stop_live()
+        except Exception as e:
+            print("code: could not stop the live demo match: %r" % (e,), flush=True)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = the local network can open it; 127.0.0.1 = this machine only")
-    ap.add_argument("--no-helpers", action="store_true", help="no health sampler, no live demo match and no background ratings from this server (tests)")
+    ap.add_argument("--no-helpers", action="store_true", help="no health sampler, no live demo match, no background ratings and no restart on new code from this server (tests)")
+    ap.add_argument("--no-reload", action="store_true", help="do not restart this server when the checkout gets new Python code")
     a = ap.parse_args()
     threading.Thread(target=lab_routes.Live.listen, daemon=True).start()
     if not a.no_helpers:
         threading.Thread(target=lab_routes.health_sampler, daemon=True).start()
         threading.Thread(target=lab_routes.follow_live, daemon=True).start()
         threading.Thread(target=_refine, daemon=True).start()
+        if not a.no_reload:
+            threading.Thread(target=_follow_code, daemon=True).start()
     server = ThreadingHTTPServer((a.host, a.port), Handler)
     server.daemon_threads = True
     print("Simple Soccer web app on http://%s:%d  (Game: #/game, Lab: #/)" % ("localhost" if a.host == "0.0.0.0" else a.host, a.port), flush=True)
