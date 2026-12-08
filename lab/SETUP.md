@@ -46,7 +46,7 @@ over a fresh clone.
 ## Every time
 ```
 lab/run.sh                     # the runner (all cores, no idle sleep), the health sampler and the thermal guard (.venv/bin/python)
-python3 web/app.py             # the dashboard and the game: http://localhost:8080 (#/ = Lab, #/game = Game)
+python3 web/app.py             # the dashboard and the game: http://localhost:8080 (#/ = Lab, #/game = Game); restarts itself on new Python code
 ```
 **One home: the main checkout.** The lab's state is plain files next to the code (`local/`, `logs/`, `out_5v5/`), so
 a git worktree has copies of its own. Every lab entry point (`lab/run.sh`, `lab/exp_runner.py`, `lab/lab.py`, `lab/health_log.py`,
