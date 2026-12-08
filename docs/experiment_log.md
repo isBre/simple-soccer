@@ -1189,3 +1189,41 @@ Player Elo at the run's size (± 95%, games), metric Elo, agf / aga; the new pla
 - Queued first (after the running `crit_k05_s11`): `crit_box` (`crit_k05` + `w_box` 0.03, seed 7), `crit_box_s11`, `crit_box_hi`
   (0.08). To read: the player Elo against `crit_k05` / `crit_k05_s11`, and `tools/box_presence.py` on each run's player (does the
   centre fill, do the goals follow).
+
+### Review 2026-12-08 01:30: batches 8-10, and batch 11 (user: "queue something more till 1pm")
+Player Elo at the run's size (± 95%), metric Elo, agf / aga; crit = `critic full`, constant jit8 pull 0.05, 1200 updates.
+
+| run | change | Elo | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `crit_k05` / `_s11` | crit (top recipe) | 2239 ±153 / 2213 ±157 | 2121 / 2160 | 0.87 / 0.54, 0.95 / 0.59 |
+| `crit_marathon` / `_s11` | crit, pull 0.15 -> 0 at u2000 | **2280** / 2074 | 2230 / 2116 | 0.97 / 0.59, 0.84 / 0.58 |
+| `tchr_top` / `_s11` | pull to `dist_team46`'s best | 2226 / 2137 | 2130 / 2240 | 0.92 / 0.63, 0.92 / 0.64 |
+| `crit_spoff` / `_s11` | + `w_space_off` 0.006 | 2138 / 2172 | 2109 / 2064 | |
+| `e3_spoff_s11` | `w_space_off`, seed 11 | 2060 (`e3_anchor_s11` 2128) | 2136 | |
+| `crit_lr15` | lr 1.5e-4 | 1993 ±196 | 2071 | 0.89 / 0.64 |
+| `crit_box` / `_s11` | + `w_box` 0.03 | 2091 / 2187 | 2145 / 2106 | 0.91 / 0.57, 0.91 / 0.56 |
+| `crit_box_hi` | + `w_box` 0.08 | 2154 | 2120 | 0.84 / 0.57 |
+| `s1_pk2` (1v1) | from `best:s1_pk`, lr 6e-5, 1500 upd | **2437** ±189 (504) | | 4.79 / 0.14 |
+| `s3_pk2` (3v3) | from `best:s3_pk`, lr 6e-5 | diverged u268 | | |
+| `s2_pk_s11` / `s2_lr` (2v2) | seed 11 / lr 1.5e-4 | 1781 / 1789 (72 games) | 1881 / 1795 | |
+
+- 5v5: still a plateau at about 2200; seeds move a run by 100-200. Less off-ball crowding (`w_space_off`) adds nothing on two
+  recipes and two seeds; a higher learning rate costs strength; a stronger teacher does not lift it.
+- **`w_box` barely changed the play** (`tools/box_presence.py`, 8 matches against average rule players):
+
+  | run | someone in front of goal (ball wide in the final third) | nearest teammate to the goal | ball wide (of possession) |
+  |---|---|---|---|
+  | `crit_k05` / `_s11` | 4.5% / 3.8% | 354 / 371 px | 38% / 39% |
+  | `crit_box` / `_s11` (0.03) | 3.9% / 7.2% | 368 / 304 px | 42% / 43% |
+  | `crit_box_hi` (0.08) | 3.6% | 300 px | 45% |
+
+  Rule players: 64%, 221 px. At these weights the term is small next to the jit8 pull (jit8 never goes to the centre); the
+  nearest teammate comes 50 px closer but nobody stands in front of goal.
+- Small sizes: **`s1_pk2` is first at 1v1 with 2437** (+380 over `s1_pk`): lr 6e-5 works there. At 3v3 the same lr diverged.
+- `gen3_crit` / `gen3_crit_s11` failed at start: the frozen benchmark (`load_net`) was built without the critic's input width
+  of a `critic full` net; fixed (2026-12-08), starts from crit nets now load.
+- Batch 11 (after `tchr_top_s23`, ends about 12:30-13:00; `local/exp/pending_e3/batch11`): `crit_boxx` / `crit_boxx_s11`
+  (`w_box` 0.2), `crit_box_free` (`w_box` 0.2, the pull fading 0.05 -> 0 at u600: does the anchor hold the positions?),
+  `gen3_cm` / `_s11` / `_s23` (crit recipe from `best:crit_marathon`, 2280), `s1_pk3` / `s1_pk3_s11` (1v1 from `best:s1_pk2`,
+  lr 6e-5), `s2_pk2` (2v2 from `best:s2_pk_s11`, lr 3e-5), `s3_pk3` (3v3 from `best:s3_pk`, lr 3e-5, 2000 updates).
+- To read: Elo against the controls, and `tools/box_presence.py` on `crit_boxx`, `crit_boxx_s11`, `crit_box_free`.
