@@ -15,7 +15,7 @@ trained on the others. Reported per held-out match and pooled:
   kick F1       of "kick" vs the user's kick (threshold 0.5)
 Baselines on the same rows: "always the most common move" and "always run at the ball".
 
-Techniques (2026-11-30, provisional team Elo of five copies vs 10 teams, il/quick_eval.py; docs/experiment_log.md):
+Techniques (2026-11-30, provisional team Elo of five copies vs 10 teams, il/quick_eval.py; docs/notebook/log/03_players_engine2.md):
   --lag 6                     the reaction lag that plays best (0 copies "keep holding the key" and plays worst)
   --hidden 256 --layers 3     a wider, deeper net: the best so far, and better still at move temperature 0.5
   --obs rank                  the 10 ranks as extra inputs (a 56-input net)

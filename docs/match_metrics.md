@@ -126,7 +126,7 @@ player page ("In rated matches": ten numbers with a percentile bar). `python3 -m
 
 The **metric Elo** (`elo/metrics.py predicted(size)`, since 2026-12-06) is a player's Elo predicted from its profile. It is shown
 next to the Elo and **never instead of it**: the Elo (pickups, `docs/ratings.md`) still judges a run (AGENTS.md "Judge
-correctly", a standing decision in `docs/experiment_log.md`).
+correctly", a standing decision in `docs/notebook/decisions.md`).
 
 - **Fit, per size**: a ridge regression of the placed players' Elo on their profile, over the players with at least 100 traced
   matches of their current file (`FIT_MATCHES`; a size needs 30 such players, `FIT_MIN_PLAYERS`). Features: every count and sum

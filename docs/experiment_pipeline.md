@@ -67,9 +67,9 @@ ratings, compare, the machine's health (lab/README.md lists every page). It is r
 network only.
 
 ## Agent loop
-History, conclusions and the review of every finished experiment: [experiment_log.md](experiment_log.md). An agent session
-reads the finished runs (`lab.py runs`, `lab.py players`), writes a review in the log, updates [rewards.md](rewards.md) and
-queues the next specs. It follows the standing decisions at the top of the log (one reward term at a time, judge by Elo and
+History, conclusions and the review of every finished experiment: the notebook, [experiment_log.md](experiment_log.md) (index and where we stand) and [notebook/](notebook/findings.md) (decisions, findings, what to revisit, the dated logs). An agent session
+reads the finished runs (`lab.py runs`, `lab.py players`), writes a review in the current log, updates [rewards.md](rewards.md) and
+queues the next specs. It follows the standing decisions ([notebook/decisions.md](notebook/decisions.md): one reward term at a time, judge by Elo and
 goals, ...). Without an agent, a person does the same by hand ([training_guide.md](training_guide.md)).
 
 ## Status

@@ -134,7 +134,7 @@ Before your first match you are at the prior, 1500.
   player files, `tools/migrate_players.py`): every result from before stops counting once, and `python3 -m elo init` refills
   them, when the user decides.
 - **The game changes:** `elo.ENGINE` is bumped together with a re-recording of the golden tests (`tests/golden/`) for an
-  intended change of behaviour; results of another engine stop counting. Engine 3 (2026-12-05, docs/experiment_log.md): after
+  intended change of behaviour; results of another engine stop counting. Engine 3 (2026-12-05, docs/notebook/log/04_engine3.md): after
   the bump every rating starts again from the matches of the new engine, so `python3 -m elo init` (a few hours) refills them.
 - **The rating model changed on 2026-11-29** (`elo.RATING` 2): matches of a player as five copies of itself no longer count (they
   stay in the database); the older team-vs-team matches still count for the teams.

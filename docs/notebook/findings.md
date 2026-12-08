@@ -1,0 +1,122 @@
+# Findings by topic
+
+Part of the lab notebook: start at [experiment_log.md](../experiment_log.md).
+
+Each line gives a claim, its **status**, the evidence and the Log date.
+- **Established**: shown over seeds or repeatedly.
+- **Likely**: consistent but inside the intervals.
+- **Refuted**: tried, no gain.
+- **Open**: not tested yet.
+
+## Evaluation and noise
+- League points against the rule teams saturate near 3 and cannot rank nets. **Established** (2026-11-17 to 11-21).
+- One recipe over seeds spreads about 65 Elo at rollout 128 (team ladder) and sd 10 at rollout 256 (2026-11-23, 11-24). In today's
+  pickup Elo, seed twins differ by 100-200 (`crit_marathon` 2258 / 2094, `tchr_top` 2226 / 2180 / 2130). Test every variant on 2-3
+  seeds. **Established**.
+- A finished run keeps the checkpoint with the highest of 7-20 noisy estimates (±200 each), so a new player's first rating leans high.
+  Read it again after it settles. **Established** (2026-11-26, 12-07).
+- At 5v5 the estimate curves of the strong line are flat within ±150: they show a break, not a small gain. **Established**.
+- The metric Elo predicts the Elo (leave-one-out R² 0.97 at 5v5, ±~50). It supports the Elo and never judges. **Established**
+  (2026-12-06).
+
+## The teacher anchor (KL to jit8)
+- Without a pull to jit8 the net declines or diverges. **Established**. Evidence:
+  - `minimal`, `wall` and `strong_opponents` (2026-11-17);
+  - `anchor_long` after its fade (11-23);
+  - `human_ppo_free` and the human anchors (12-02);
+  - `crit_box_free`, which diverged at u610 just after its pull reached 0, with `kl_teacher` 0.33 -> 1.6 (12-08).
+
+  Every one of these runs kept the dense minimal rewards. Whether goals alone hold is **open** (batch 12: `free_min` vs `free_goals`).
+- A fade that reaches 0 exactly at the end of the run is safe (`b256_long`, `crit_marathon`). **Established**.
+- A constant pull (0.15 or 0.05) gives no Elo over a fading one, concedes fewer goals and has no late decline. **Likely** (11-24, 12-06).
+- The anchored nets end near the teacher's level. **Established**.
+  - A stronger teacher (`tchr_top*`, pulled to `dist_team46`'s best: 2226 / 2180 / 2130) does not lift them.
+  - Neither does pulling to the start net (`e3_selfanchor`).
+- At 5v5 the pull outweighs the small reward terms: per decision, 0.05 x KL 0.35 ≈ 0.017 against +0.0014 for `w_box` 0.2. That is
+  probably why no reward term changes the play of the strong line. **Likely** (12-08).
+- A fading jit8 pull lifts a weak start: the imitation of the user gained +400 (`human_kick_t05`, `human_dual`, 12-03 / 12-04).
+  **Established**.
+
+## PPO step size, learning rate and batch
+- At 5v5 keep lr 5e-5. **Established**.
+  - 1e-4 gave no gain and a larger spread (11-25).
+  - 1.5e-4 with the critic gave 1993 / 2143 against 2189 / 2227 (12-08).
+- PPO steps are tiny: at 5v5 KL 0.0013 per update with a clip fraction of about 1%; at 1v1 about 0.0001 (12-07).
+- Rollout 256 beats 128 (+36, seed sd 32 -> 10), and 512 gives +40 with sd 5 (11-24, rollout-128 line, no critic). **Established
+  there; open with the critic** (batch 12: `crit_b512*`).
+- At 1v1 a higher lr helps: 6e-5 (`s1_pk2`, 2382) and 2e-4 (`s1_lr`, 2399) against 3e-5 (`s1_pk`, 2031). At 3v3, 6e-5 diverged
+  (`s3_pk2`); at 2v2, 1.5e-4 gave no gain. **Likely**.
+
+## The critic
+- The centralised critic (`critic full` + `vf_warmup` 30) holds most of the 5v5 top ten: `crit_k05` seeds 2189 / 2227 / 2200,
+  `top_critic` 2255, `crit_marathon` 2258, against `e3_anchor` 2077 / 2135. Still inside the intervals. **Likely** worth +50-100
+  (12-06, 12-07).
+
+## Net width and inputs
+- Width 256 gives no gain, tested twice: -39 (11-26), then 2098 / 2103 against 2040 / 2205 at 128 (12-07). **Refuted**.
+- Rank features change nothing (11-21). **Refuted**.
+- Distilled block layouts (12-06, 12-07):
+  - goals, clock and score (`io_goalsclock`) score 2108, level with the control;
+  - the plain block layout (`io_base`) 1899;
+  - the stick head (`io_stick`) 1852.
+
+  So the stick costs strength, and the inputs matter more than width. **Likely**.
+- Today's role-free 46-input nets rate above the jit8 player (about 2130); the 65-Elo gap to jit8 of 11-26 is closed.
+  **Established**.
+
+## Opponents and training situations
+- None of these moved the Elo, mostly under a KL of 0.15 (11-18 to 12-07). **Refuted**:
+  - strong opponents with PFSP;
+  - the worker mix;
+  - a league of engine-2 nets (`e3_league`);
+  - pickups (`e3_pickup*`, `*_pk`);
+  - puzzles;
+  - replays.
+- Training points against the rule teams are 2.94 of 3, so the rule games teach little.
+- A league of today's critic nets is **open** (batch 12: `crit_league*`).
+
+## Generations and length
+- Restarting the recipe from the best net does not stack. **Established** at 5v5.
+  - `gen2*` ended below its start on every seed (11-26).
+  - `gen3_cm` scored 2176 against its start `crit_marathon` at 2258 (12-08).
+- At 1v1 `s1_pk3` (2157, settling) is below its start `s1_pk2` (2382).
+- At 2v2 it did stack once: `s2_pk2` 1928 from `s2_pk_s11` 1785.
+- Length adds nothing: 3000 updates equal 300 (11-26), and 2000 equal 1200 (`crit_marathon`). **Established**.
+
+## Rewards (details in [rewards.md](../rewards.md))
+- Beyond the minimal set and `w_wall`, no reward term has gained Elo. **Refuted**:
+  - `w_xga`, `w_corner`, `w_tackle`, `w_xg`, `w_win`;
+  - `w_space_off` (two recipes, two seeds);
+  - `w_box` (0.03-0.2);
+  - imitation of the user on the ball as a constant loss.
+- `w_wall` 0.02 halves wall time at no cost. **Established**.
+
+## Imitation of the user
+- Imitating all of the user's play reaches about 1650.
+- Pulled to jit8 the imitation reaches about 2000 but twitches (14-16 direction changes per second; the user about 3).
+- On-ball imitation as a loss costs strength in proportion to its weight (12-06).
+- A human pull on a strong net breaks it (12-02).
+
+**Closed** unless a new idea comes up.
+
+## Calls
+- Calls lose their randomness but gain no meaning.
+- Imitating the rule players' calls gives them some meaning while it trains, but the passer stops using it (11-29, 11-30).
+- **Open, parked**.
+
+## Spacing and positioning
+- The slots nets' bunching came with the curriculum. Spacing from the 4v4 stage at lr 3e-5 spreads the team by 20-35% at 5v5
+  (11-30). **Established** for slots.
+- Nobody waits in front of goal for the tap-in (`tools/box_presence.py`, 12-07 / 12-08). **Established** under the pull; **open**
+  without it.
+  - The 5v5 nets have the ball wide in the final third for 38-45% of their possession, and someone is in front of goal only 2-5% of
+    that time. The rule players manage 64%.
+  - `w_box` at 0.03-0.2 does not change it under the jit8 pull.
+
+## Small sizes
+- With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand" in [experiment_log.md](../experiment_log.md)).
+- A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
+
+## Speed and machine
+- Estimates on the performance cores (12-04) and training on all cores under the thermal guard (12-06) bring a 5v5 update to about
+  2.3-3 s including estimates.

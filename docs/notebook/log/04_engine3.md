@@ -1,0 +1,403 @@
+# Log 4: engine 3 (2026-12-05 – now)
+
+Part of the lab notebook: start at [experiment_log.md](../../experiment_log.md). The current log: player Elo in pickups on engine 3, metric Elo from 2026-12-06. **New entries go at the end of this file** (template below).
+
+Dated entries, oldest first. A **Review** reads finished runs; a **Note** records a change, a measurement or a queue.
+
+Previous: [Log 3: players and teams, engine 2 (2026-11-27 – 12-04)](03_players_engine2.md)
+
+## Entry template
+Copy this for a new Log entry: one per review or queue, appended at the end of this file.
+
+```
+### Review|Note YYYY-MM-DD HH:MM: <the question in a few words> (user: "<the user's words>")
+<one line: what is compared, on which scale; abbreviations of the recipe used in the table>
+
+| run | change | control | Elo [95%] (games) | metric Elo | agf / aga |
+|---|---|---|---|---|---|
+
+- What it shows: one claim per bullet, with its numbers; say when it is inside the intervals or the seed spread.
+- Findings changed: which lines of notebook/findings.md / notebook/revisit.md (and rows of docs/rewards.md) moved, and how.
+- Queued: batch folder (`local/exp/pending_e3/batchN`), the runs in order with one line each, the expected end.
+- To read: what to compare when they finish.
+```
+Then rewrite "Where we stand" in [experiment_log.md](../../experiment_log.md).
+
+## Entries
+
+### Note 2026-12-05 15:40: engine-3 restart, inputs and outputs to combine, new training situations (user: "we should continue training there is nothing in the queue"; "i want you to have [different combinations], so we can pick different options for training")
+- **Ratings**: engine 3 reset every rating this afternoon (0 of 256 players placed). `python3 -m elo init --workers 6` runs in the
+  main checkout (user yes: "I run init, then queue"); batch 1 is queued when 5v5 players are placed, so its estimates and
+  placements are on a settled ladder. Note: the player-style work (separate session) changes the rule players' files and the
+  player sha (user: option B), so the ratings start over once more when it is merged; the runs of batch 1 are then re-placed.
+- **19:25, after the merge** (`ff4e19b`, code and docs on main, pushed; the web app restarted on it): the brain sha voided every
+  result again (0 matches counted), so `elo init --workers 6` was restarted on the merged code (`logs/elo_init_e3b.out`; the first
+  one, 9340 s, finished on the old sha). `e3_anchor` is queued; `local/exp/pending_e3/start_after_init.sh` (log
+  `logs/start_after_init.out`) waits for init, starts `lab/run.sh`, then queues `e3_klconst`, `e3_anchor_s11`, `e3_league` (the two
+  with control `e3_anchor` validate only once it exists). After a reboot before that: `lab/run.sh` and queue them from that folder.
+- **20:00, faster rule players** (user: "can we improve the rule based speed?", Python only): the same play, measured interleaved
+  with the old code under the rebuild's load: rule matches -22% time, the training environment -12% (docs/architecture.md
+  "Speed"). Nothing to re-rate: `tools/bench.py --check` and every golden say the matches are identical.
+- **Batch 1** (existing options only, `bootstrap_end` 1, 600 updates, constant jit8 pull 0.15; the engine-3 controls of what follows):
+  1. `e3_anchor`: from `anchor_bigbatch`'s best (the top engine-2 player, about 2330): the strongest line under the klconst lesson.
+  2. `e3_anchor_s11`: the same on seed 11 (control `e3_anchor`): the seed spread.
+  3. `e3_klconst`: `klconst_jit`'s best continued with its recipe (`w_jitter` 0.004).
+  4. `e3_league`: `e3_anchor` + `opp_models` = the 6 strongest engine-2 net players of 46 / 54 inputs, PFSP 0.5 (control `e3_anchor`).
+- **New code** (branch `claude/training-strategy-design-1aa59a`): observation blocks and action heads (`soccer/ai/nets/obs.py`
+  BLOCKS, `soccer/ai/nets/heads.py`), a stick head (2-D Normal, learned spread, projected onto the unit disk), teachers and
+  opponents of any layout or heads (a stick student learns a 9-direction teacher by the cross-entropy of its 9 directions under its
+  Normal: the mean goes to the teacher's expected direction), `rl/distill.py` into any layout / heads, and four training options:
+  `puzzle` (Live-page puzzles as short first-goal episodes), `replay` (restarts from where everybody was ~3 s before a goal of an
+  earlier match), `league` N (the N strongest placed net players as PFSP opponents), `critic full` (centralised critic).
+- **Next, after batch 1** (each one change against `e3_anchor`; judged by player Elo, agf / aga, direction changes per second):
+  `io_goalsclock` (team blocks + `goals` + `clock` + `score`, 9 directions, distilled from `e3_anchor`) vs the same without;
+  `io_stick` (the same blocks, `stick+kick`, distilled, then the jit8 pull) vs `io_goalsclock`; `io_min` (`me+ball`, `stick+kick`,
+  from scratch: a lower bound and a curiosity); `critic_full` (+ `vf_warmup` 30); `puzzle` 0.3; `replay` 0.2; `league` 8.
+  Expect a stick student of a 9-direction teacher to start slower (an uncertain teacher's expected direction is short); PPO must
+  sharpen it.
+
+### Note 2026-12-05 20:45: batch 2 queued behind batch 1 (user: "it's time to train ... the goal is to create the best agent")
+- Each run is **one change against `e3_anchor`'s recipe** (start `anchor_bigbatch`'s best, constant KL 0.15 to jit8, 600 updates,
+  lr 5e-5, seed 7, `bootstrap_end` 1), ordered by what is most likely to break the ~2300 plateau of the 46-input line:
+  1. `e3_critic`: `critic full` + `vf_warmup` 30. A centralised critic for a 5-player team (credit assignment).
+  2. `e3_selfanchor`: the pull goes to the start net itself (the strongest engine-2 player) instead of jit8: is jit8 a ceiling?
+  3. `io_base`: the start distilled into `me+ball+mates+opps+flags` (56 inputs, 9 directions): what the distillation and the block
+     layout cost; the pair of 4.
+  4. `io_goalsclock`: distilled into `me+ball+ball_rel+goals+mates+opps+flags+clock+score` (68): do ball / goals relative to me,
+     clock and score help? (pair `io_base`)
+  5. `e3_puzzle`: `puzzle` 0.3. 6. `e3_replay`: `replay` 0.2.
+  7. `io_stick`: 4's blocks with `stick+kick` (pair `io_goalsclock`; a stick student of a 9-direction teacher starts slower).
+- The three io starts are distilled from `x_anchor_bigbatch_best` (`rl/distill.py --steps 1400 --rounds 6`, `out_5v5/io_*_start`,
+  logs `logs/distill_io_*.out`). The io pairs' dashboard control is `e3_anchor` (a control must exist at queue time).
+- Specs and scripts in `local/exp/pending_e3/batch2/`: `queue_batch2.sh` (log `logs/queue_batch2.out`) waits for the distills and
+  for `start_after_init.sh`, then queues 1-7 in order. After a reboot before that: run it again. About 11 h after batch 1 (~6 h).
+- Left out: `league 8` (waits for `e3_league`, the same question with fixed opponents), `io_min` (not a candidate for the best
+  player). Next: seed 11 of every change that beats `e3_anchor`, then the winners combined. Judge by player Elo and agf / aga at
+  5v5 (read again once the ratings settle), and direction changes/s.
+
+### Note 2026-12-06 09:40: batch 1-2 flat, pickup training built and queued first, the metrics as a support for the Elo (user: "he learns also ALONE"; "random players not random teams"; "not that far in terms of elo from the current agent")
+- **Overnight** (all 600 updates, stopped at budget; 5v5 player Elo ±~170 after 380-530 games, read again once settled):
+
+  | run | the one change | player Elo | agf / aga |
+  |---|---|---|---|
+  | `e3_anchor_s11` | seed 11 | 2162 | 0.86 / 0.59 |
+  | `e3_critic` | centralised critic + `vf_warmup` 30 | 2158 | 0.87 / **0.50** |
+  | `e3_klconst` | `klconst_jit` continued | 2140 | 0.84 / 0.51 |
+  | `io_goalsclock` | + ball / goals relative, clock, score (distilled, 93% agreement) | 2108 | 0.85 / 0.54 |
+  | `e3_selfanchor` | pull to the start net instead of jit8 | 2090 | 0.86 / 0.56 |
+  | `e3_anchor` | control | 2078 | 0.84 / 0.54 |
+  | `e3_league` | the 6 strongest engine-2 nets as opponents | 2072 | 0.88 / 0.56 |
+  | `io_base` | block layout, distilled (93%) | 1899 | 0.74 / 0.60 |
+
+  Every estimate curve flat (start 2025-2274, ends 2076-2216). Nothing beyond the seed spread of the control itself (2078 / 2162).
+  `io_stick`'s start: 83% agreement (a stick of a 9-direction teacher).
+- **Why it may be flat**: a run is judged in pickups (one net among random players, 156 of the 264 placed 5v5 players are nets),
+  but every training match had the net on all 5 seats (5 copies learning together) against a rule team or frozen nets. The
+  existing `mix_seats` puts it in a rule **team**; the user wants random **players** near its level.
+- **New: `--pickup P`** (`2a15c6c`): that share of the rule-group matches is a pickup, both sides drawn player by player from the
+  placed players of the size, weighted exp(-((elo - level)/`pickup_sigma`)^2/2) (150; none beyond 2.5 sigma, at least the 24
+  nearest), the net on `pickup_seats` (1) random seats, the others with their own brains and dropped from the update. Level =
+  the start net's player Elo, then the mean of the run's last two estimates. Measured: at 2061 the pool is 115 of 264 players
+  (1690-2251), **99% nets by weight** (the best rule player is about 1790); a pickup match is about 3x slower (nine nets think
+  one by one; a shared per-tick frame halved the observation work).
+  **The user kept the pool near-level** (2026-12-06: "keep it near-level"), no rule-player share.
+- **Batch 3, first in the queue** (e3_anchor recipe): `e3_pickup` (0.5), `e3_pickup_s11`, `e3_pickup_all` (1.0); then the
+  queued `e3_replay`, `io_stick`, `e3_critic_s11` (`e3_puzzle` running).
+- **The match metrics predict the Elo** (read-only pilot on `local/elo.db` `pmetrics`, 264 placed 5v5 players, ~1M traced
+  player-matches): ridge on the per-90 profile, leave-one-out R² 0.95 (rmse 71 Elo; nets only corr 0.98). Among the 88 players
+  above 1950 the Elo spread (sd 72) is smaller than its own noise (half-interval 139): the ratings cannot rank the plateau; the
+  metrics still correlate about 0.5 there (knock-ons, combos, completed passes, recoveries, take-ons, assists). Proposed: a
+  **metric Elo ± interval** next to the Elo (a separate task); the Elo still judges.
+
+### Note 2026-12-06 10:10: a clean width test queued after the pickup runs (user: "is the net big enough?" -> "Yes, after pickups")
+- Today's ratings: the wide players (`wide_b256*`, 46-256-256-10) 2176 / 1984 / 2097 (metric Elo 2155 / 2025 / 2086) against
+  `e3_anchor` 2078 (2102): level. The 2026-11-26 test (-39) was confounded: a wide copy of a 128-wide net, pulled to the 128-wide
+  jit8 (KL 0.3), 300 updates. Inputs mattered more at the same width (`io_goalsclock` 2108 vs `io_base` 1899).
+- Batch 4, after `e3_pickup_all`: `wide_pk` / `narrow_pk` (seed 7) and `wide_pk_s11` / `narrow_pk_s11` (seed 11), each pair the
+  same recipe at 256 and 128 wide: `pickup` 0.5, constant KL 0.05 to jit8 (a third of today's pull), 1200 updates; wide from the
+  `wide_b256` bests, narrow from `anchor_bigbatch`'s best. About 4 h a run with pickups (~16 h). Judge each pair by player Elo and
+  metric Elo. If the pickup runs show no gain, the pickup share can be dropped from these before they start.
+
+### Note 2026-12-06 11:00: crowding off the ball, a new term (user: "it doesn't make sense that one is very far from the ball and at the same time too close to the ally players"; "build and queue")
+- Measured (6 matches each, 90 s, against random rule sides): `e3_critic`'s net on all five seats is more than 300 px from the
+  ball 40% of the time and then has a teammate within 140 px **60%** of it (rule players 35% / **34%**); median nearest teammate
+  while away from the ball **76 px** (rule players 218); near the ball 92% vs 68%. `w_space` only counts while we have the ball,
+  `w_far` pulls towards the ball, `w_compact` (too stretched, harmful in t47) is the opposite of what we see.
+- New option `w_space_off` (`space_off_ball` 300): while we do not have the ball, a player further than 300 px from the ball is
+  penalised for every teammate within `space_radius`, the shape of `w_space` (near the ball two players may still press
+  together). A crowding penalty, not a position to take, so the no-hand-made-defence rule holds; the user's decision.
+- Queued after the width test: `e3_spoff` = e3_anchor's recipe + `w_space_off` 0.006 (the `w_space` weight), seed 7, control
+  `e3_anchor`. To read: player Elo / metric Elo, and the off-ball crowding measured again on its player. The pickup runs may change
+  the crowding on their own (strangers as teammates): compare.
+
+### Note 2026-12-06 14:10: the pickup runs and `e3_puzzle`, no gain
+| run | change vs e3_anchor | player Elo (95%) | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `e3_anchor` / `_s11` | control | 2083 / 2162 | 2114 / 2131 | 0.83 / 0.54, 0.86 / 0.58 |
+| `e3_critic` | centralised critic | 2207 [2036-2378] | 2140 | 0.89 / **0.49** |
+| `e3_pickup_s11` | `pickup` 0.5, seed 11 | 2111 [1918-2305] | 2006 | 0.85 / 0.53 |
+| `e3_pickup_all` | `pickup` 1.0 | 2010 [1814-2207] | 2131 | 0.81 / 0.55 |
+| `e3_puzzle` | `puzzle` 0.3 | 2107 [1925-2290] | 2037 | 0.84 / 0.56 |
+- `e3_pickup` (0.5, seed 7) stopped as **regressed** at u218: its start estimate came out 2266 (the same net's u0 was 2057-2059
+  in the other two runs), and 1948 / 1971 at u100 / u200 counted as clearly below it. Likely the noise of one high start
+  estimate, not a break; no player.
+- Pickups (training next to strangers near its level) did not move the Elo either way; the metric Elo disagrees between the two
+  (2006 vs 2131). The runs took 1.1-1.4 h, not the 2-3 h feared. `e3_critic` is the only run above both controls on both
+  measures, still inside the intervals: its seed 11 (`e3_critic_s11`) is queued.
+- The width test (`wide_pk` running, then `narrow_pk`, `wide_pk_s11`, `narrow_pk_s11`) keeps `pickup` 0.5: both widths of a pair
+  share it, so the width comparison stays clean, and `wide_pk` had already started with it.
+
+
+### Note 2026-12-06 16:10: the user's play on the ball as an extra loss (user: "I'm still convinced we can use my dataset, there are A LOT of games but still the bot is weak"; "build and queue")
+- **How strong the user is** (197 recordings, 658k decisions; 127 complete 5v5 matches on one seat, "single" control, the other
+  nine the players of random sides): 73-24-30 with teammates about 1700 against opponents about 1650, so a player Elo of about
+  **2070-2160 ±320** (one seat of five barely moves a side's result). The metric Elo of the user's own traced play
+  (`soccer/metrics/trace.py from_recording`, the 5v5 ridge fit) about **2250-2300** (2332 on 107 recordings with inferred touches,
+  2073 on 21 exact ones; the bots in the same recordings come out +48 / −185 off their own metric Elo, so ±~150). The user is at
+  the level of the best nets (2100-2200), not far above: imitating all of the user's play cannot pass them, and it reached ~1650.
+- **Where the user is better**, per 90 s, all 128 single-seat 5v5 recordings against `e3_critic` (median player in brackets):
+  goals **0.59** vs 0.20 (0.14), goals − xG **+0.19** vs −0.09, on target 65% vs 54%, take-ons won **61%** vs 39% (32%), progressive
+  carries **0.85** vs 0.37, knock-ons 1.28 vs 2.37, distance to the ball 235-246 px vs 357-369. As many shots and box touches as
+  the net; the user keeps the ball close, beats a man and finishes. Off the ball the user's teammates were bots, so the data says
+  little about positioning (the imitation teams left the goal empty).
+- **New option `human_bc`** W (`rl/selfplay.py`, `il/dataset.py near_ball`): W x the cross-entropy of the learner's move and kick
+  on a batch of the user's decisions per minibatch, only the rows with the user's player within 60 px of the ball (127k of them,
+  lag 6, mirrored; every 10th match held out). On those held-out rows the strong net presses the user's key **30%** of the time
+  (CE 3.18), `human_bc` 47% (1.72): the strong nets play the ball very differently from the user. Smoke run (6 updates, W 0.1):
+  held-out 0.300 -> 0.306, `kl_teacher` as without it, actor gradient norm 1.2-1.4 against 0.5-0.9 (one clip at 0.5 over both).
+- Queued (e3_anchor recipe: team obs, `x_anchor_bigbatch_best`, jit8 KL 0.15 constant, 600 updates, lr 5e-5):
+  `e3_hbc` (W 0.1, seed 7), `e3_hbc_lo` (W 0.03, seed 7), `e3_hbc_s11` (W 0.1, seed 11, control `e3_anchor_s11`).
+- To read: player Elo / metric Elo against `e3_anchor` (2083 / 2114) and `_s11` (2162 / 2131); `bc_acc_val` over the run (how far
+  towards the user); the play profile: goals, goals − xG, take-on %, knock-ons. If the profile moves towards the user's and the
+  Elo does not drop, the dataset adds something PPO did not find; if the Elo drops, the jit8 pull and the user's ball play fight.
+
+### Note 2026-12-06 19:00: training on all cores, the thermal guard watches thermal pressure (user: "the mac is not going over 30 degree while training i believe we can stress it a bit more")
+- Why: the guard watched only the battery temperature (max 31.2 °C in two weeks), which barely follows the chip: on 2026-12-05
+  15:00-22:00 macOS reported moderate / heavy thermal pressure for hours (load 7-8, not the runner) at 30.7 °C of battery. The
+  runner's env workers sat in background mode on the efficiency cores (about 40% CPU each), the 4 performance cores mostly idle.
+- Change (speed only, nothing learned changes): `lab/run.sh` starts the runner on all cores (`LAB_QOS=bg` for the old setting).
+  `lab/thermal_guard.py` moves the run to the efficiency cores after 2 min of heavy pressure (2), back after 5 min of nominal (0);
+  pauses at trapping (3) or above 35 °C of battery (was 33), resumes at 34 °C. `lab.py status` shows `thermal_cool`.
+- Baseline (`e3_hbc`, u50-u94, efficiency cores): about 3,740 decisions/s. `e3_hbc` changes speed in the middle of its run.
+- 19:20, measured: all cores 16,000 decisions/s training alone (unchanged at heavy pressure), 8,000 beside an estimate; heavy
+  pressure after about 3 min; the first ease-off (2 min heavy -> efficiency cores) fell to 2,900 and waited 6 min for nominal.
+  15 min: nominal 63%, moderate 11%, heavy 26% of samples, battery 30.2-30.5 °C, u150 -> u456 (2.9 s per update with the
+  estimates; e3_anchor took 5.2). User, for running 24/7 without wearing the Mac out: the **middle setting** (ease off after
+  1 min at heavy, back after 1 min at moderate or below), and the battery capped at 80% (AlDente).
+
+### Note 2026-12-06 21:15: imitation of the user on the ball costs strength; the overnight queue (user: "I sped up the training a bit, add something more to the queue, I'll check tomorrow morning"; "estimate it due to 8am, you can add more")
+| run | `human_bc` | player Elo (95%) | metric Elo | `bc_acc_val` u0 -> u600 | goals / shots per 90 s | take-ons won % |
+|---|---|---|---|---|---|---|
+| `e3_anchor` | 0 | 2092 [1940-2243] | 2110 | (0.30) | 0.18 / 0.83 | 42 |
+| `e3_hbc_lo` | 0.03 | 1956 [1760-2151] | 1961 | 0.30 -> 0.42 | 0.12 / 0.63 | 33 |
+| `e3_hbc` | 0.1 | 1885 [1695-2075] | 1828 | 0.30 -> 0.45 | 0.10 / 0.54 | 35 |
+| `e3_hbc_s11` | 0.1 | regressed at u315 (2225 -> 1836 / 1840) | | 0.30 -> 0.45 | | |
+- The net learned the user's keys on the ball (held-out agreement 45%, the whole-game imitation `human_bc` 47%) and got
+  **worse at what the user is good at**: fewer goals and shots, a lower take-on rate, a dose-response in Elo. Copying the key
+  presses does not copy what makes them work (timing against the defender, what the user saw over several frames); move
+  entropy rose (0.88 -> 1.05) and `kl_teacher` with it (0.27 -> 0.33-0.37): the user's ball play and the jit8 pull fight.
+  To "not good" as a constant loss. One test left: `e3_hbc_fade` (0.1 fading to 0 at u300, 900 updates), the pattern
+  that let the human starts gain 400 Elo (2026-12-03).
+- Training is now about 4 s per update (8 before), a 600-update run about 0.7 h with its evaluation.
+- **The plateau**: every strong-line run of engine 3 lands at 2000-2240 (seed noise about ±80, intervals ±130); the top players
+  are still the Nov 25-26 runs: Tobias Ulvaeus (`gen2_s11`) 2237, Signe Graf (`anchor_marathon`, 3000 updates, the jit8 pull
+  fading 0.3 -> 0) 2236, `dist_team46` 2235 (the jit8 player 2130). Of the recent ones only `e3_critic` (2180, metric Elo 2125,
+  aga 0.51) is above both controls. Width so far: `wide_pk` 2065, `narrow_pk` 2022 (seed 7, overlap).
+- Queued after `e3_critic_s11` (team obs, lr 5e-5; ends about 08:35 except the last), all with `critic full` + `vf_warmup` 30
+  except `e3_hbc_fade`:
+  1. `crit_marathon`: from `x_anchor_bigbatch_best`, the jit8 pull 0.15 fading to 0 at u2000, 2000 updates, seed 7 (control
+     `e3_critic`): the long fading pull of the top player plus the critic.
+  2. `top_critic` / 4. `top_critic_s11`: e3_critic's recipe (constant KL 0.15, 600 updates) from `best:anchor_marathon`, seeds
+     7 / 11: can the best recipe lift the best net? A high start makes a regression stop more likely.
+  3. `e3_hbc_fade` (above, control `e3_hbc`).
+  5. `crit_k05`: e3_critic with constant KL 0.05, 1200 updates: a looser anchor with the critic.
+  6. `crit_marathon_s11`: seed 11 of 1 (runs past 08:00).
+  The seed-11 runs show `e3_anchor_s11` as their control (`e3_critic_s11` did not exist at queue time); their pair is `e3_critic_s11`.
+- To read in the morning: player Elo / metric Elo / aga against `e3_critic` and Signe Graf (2236), each run's estimates.
+
+### Note 2026-12-06 21:35: the small sizes again (user: "we should train some 1v1 2v2 and 3v3 sometimes as well")
+- At 1v1-3v3 the rule players lead: the best net is first at 1v1 (Signe Ekberg, `cur2_1v1`, 1905; the best rule player 1877),
+  fifth at 2v2 (Mats Winkler, `spc3_s11_4v4`, 1723; rule 1743) and below the top eight at 3v3 (Mats Winkler 1694; Lars Holm
+  1840). Only the 43 slots nets (the curricula of Nov 27 - Dec 1, before engine 3) play these sizes; the strong team46 line is 5v5 only.
+- Smoke runs (4 updates, today's code): pickups work at 3v3 and 1v1 with the slots net (pool level 1694 / 1905 from the start's
+  player, 117 / 74 players near it); small matches simulate 2-3x faster than 5v5.
+- Queued between the 5v5 runs, one per size: the best net of the size continued at that size on the spc3 stage recipe (slots,
+  lr 3e-5, ball shaping 0.5, `w_space` 0.012, `space_ball` 0) + `pickup` 0.5, 1000 updates, seed 7: `s3_pk` (from
+  `best:spc3_s11_4v4`, after `e3_replay`), `s2_pk` (the same start, after `crit_marathon`), `s1_pk` (from `best:cur2_1v1`, after
+  `e3_hbc_fade`). Each is estimated and placed at its own size. To read: its player's Elo at the size against its start's player
+  and the best rule players there.
+- From now on a batch gets a small-size run now and then (the user's wish), not only 5v5.
+
+### Review 2026-12-07 08:15: the overnight queue (batches 4-7), and batch 8
+Player Elo at the run's size (± 95%, games), metric Elo, agf / aga; the new players have 380-600 games and are still settling.
+
+| run | change | player Elo | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `e3_anchor` / `_s11` | control (KL 0.15 to jit8, 600 upd) | 2077 / 2135 | 2109 / 2167 | 0.83 / 0.53, 0.84 / 0.57 |
+| `e3_critic` / `_s11` | `critic full` | 2176 / 2096 ±177 | 2168 / 2018 | 0.90 / 0.54, 0.80 / 0.56 |
+| `crit_k05` | critic, KL 0.05, 1200 upd | **2279** ±198 (384) | 2162 | 0.89 / 0.52 |
+| `top_critic` / `_s11` | critic recipe from `best:anchor_marathon` | 2264 / 2104 | 2171 / 2192 | 0.89 / 0.51, 0.84 / 0.58 |
+| `crit_marathon` | critic, KL 0.15 -> 0 at u2000 | 2240 ±174 | 2208 | 0.95 / 0.61 |
+| `e3_spoff` | `w_space_off` 0.006 | 2205 ±163 | 2122 | 0.88 / 0.55 |
+| `e3_replay` | `replay` 0.2 | 2083 | 2085 | 0.82 / 0.55 |
+| `io_stick` | stick head | 1852 | 1846 | 0.74 / 0.65 |
+| `wide_pk` / `_s11` | 256 wide, pickup 0.5, KL 0.05 | 2098 / 2103 | 2023 / 2049 | |
+| `narrow_pk` / `_s11` | 128 wide, same | 2040 / 2205 | 2100 / 2151 | |
+| `e3_hbc_fade` | human_bc 0.1 fading to 0 at u300, 900 upd | 2120 ±188 | 2070 | 0.87 / 0.56 |
+
+- 5v5: the critic runs hold four of the top five places (`crit_k05` first, `top_critic` second, `crit_marathon` fourth;
+  the settled `dist_team46` 2242 third), but every interval overlaps and the seed-11 twins land 80-160 lower. The estimates
+  stay flat (2050-2300) across all 2000 updates of `crit_marathon`; the fading pull reached 0 without a collapse (with the
+  critic), and without a climb. The kept best is the highest of 7-20 noisy estimates, so a new player's first rating leans high.
+- Width: no effect (256 wide 2098 / 2103, 128 wide 2040 / 2205). `io_stick` is clearly weaker (1852). `e3_replay` no change.
+- `e3_spoff` +128 over `e3_anchor` on seed 7 (overlap): the one reward term worth a second seed.
+- The dataset: `e3_hbc_fade` recovers to 2120 from `e3_hbc`'s 1885 once the imitation is gone, but does not beat the control.
+  Imitating the user's keys on the ball does not add strength; closed unless a new idea comes up.
+- Small sizes: **`s1_pk` (Yaya Shapiro) is first at 1v1 with 2101** (its start Signe Ekberg 1906, the best rule player 1877).
+  `s3_pk` (Yuto Meier) 1723, tenth at 3v3 (start 1697, Lars Holm 1841). `s2_pk` (Yassine Zhang) placed at 1561 (72 games) below
+  its start (1724) while its estimates rose 1708 -> 2021: to re-read after more games. The small runs take 0.2-0.4 h per 1000
+  updates; their PPO steps are tiny (KL ~0.001, clip fraction < 1% at lr 3e-5).
+- Batch 8 (queued after `crit_marathon_s11`, ends about 18:00): critic recipe = `critic full`, `vf_warmup` 30, constant KL 0.05,
+  1200 updates, lr 5e-5 (`local/exp/pending_e3/batch8`):
+  1. `crit_k05_s11`: the top recipe on seed 11.  2. `s1_pk2`: 1v1 from `best:s1_pk`, lr 6e-5, 1500 updates.
+  3. `e3_spoff_s11` (control `e3_anchor_s11`).  4. `tchr_top` / 9. `tchr_top_s11`: the critic recipe pulled to the settled top
+  player (`x_dist_team46_best`, 2242) instead of jit8 (2130): every anchored run sits near its teacher's level.
+  5. `s3_pk2`: 3v3 from `best:s3_pk`, lr 6e-5, 1500 updates.  6. `crit_spoff` / 10. `crit_spoff_s11`: the critic recipe +
+  `w_space_off` 0.006.  7. `gen3_crit` / 11. `gen3_crit_s11`: the critic recipe from `best:crit_k05`.
+  8. `s2_pk_s11`: `s2_pk` on seed 11 (same recipe).
+  The seed-11 5v5 runs show `e3_critic_s11` as their control; their pair is `crit_k05_s11`.
+- To read: each pair over both seeds (`runs --group seed`), `tchr_top` against `crit_k05`, the small runs against their starts
+  and the best rule players at their size.
+
+### Note 2026-12-07 08:25: batch 9 ("add more, just in case")
+- The PPO steps are small: at 5v5 KL 0.0013 per update and clip fraction about 1% (lr 5e-5, `crit_k05`, `e3_critic`); at 1v1
+  KL 0.0001 and clip fraction about 0 (`s1_pk`, lr 3e-5). PPO usually works near KL 0.01, so the learning rate is a lever not yet tried
+  on the critic recipe (the 46-input line held at lr 1e-4 before: `b256_lr1e4_s23`, 2206).
+- Queued after batch 8 (ends about 01:00; `local/exp/pending_e3/batch9`): `crit_lr15` / `crit_lr15_s11` (`crit_k05` at lr 1.5e-4),
+  `crit_k05_s23` and `tchr_top_s23` (third seeds of the top recipe and of the stronger teacher), `tchr_top_k15` (pull 0.15 to
+  `dist_team46`'s best), and small sizes: `s2_lr` (2v2 from Mats Winkler at lr 1.5e-4), `s1_lr` (1v1 from `best:s1_pk` at lr 2e-4,
+  pair `s1_pk2` at 6e-5), `s3_pk_s11` (`s3_pk` on seed 11). The seed-23 runs show `crit_k05` as their control (no engine-3 seed-23 run).
+
+### Note 2026-12-07 09:10: nobody in the centre for the tap-in (user: "the biggest mistake is still positioning")
+- The user: with the ball on the side, no one is in the centre waiting for a tap-in. Measured (`tools/box_presence.py`, 8 matches
+  per side against a side of average rule players, five copies of a net per side):
+
+  | side | ball wide in the final third (of possession) | someone in front of goal then | nearest teammate to the goal |
+  |---|---|---|---|
+  | `crit_k05` x5 (Zakaria Buchanan) | 38% | 4.5% | 354 px |
+  | `dist_team46` x5 (Ingrid Keller) | 38% | 2.0% | 344 px |
+  | average rule players | 12% | 64% | 221 px |
+
+  "In front of goal": within 220 px of the goal line and inside the goal's width, not the player nearest the ball. The nets take
+  the ball to the wing far more often and then leave the centre empty.
+- New term `w_box` (rl/env.py, off by default; docs/rewards.md): while our team has the ball wide in the final third (beyond a
+  third of the half, further than `box_wide` 160 px from the middle line), the player nearest the penalty spot (not the one
+  nearest the ball, not the keeper) earns `w_box`, falling to 0 at `box_reach` 300 px. One term at a time, on the top recipe.
+  Its size at the start net: about 1e-4 per player-decision at 0.01 (`w_space` -1.5e-3, goals 6e-3).
+- Queued first (after the running `crit_k05_s11`): `crit_box` (`crit_k05` + `w_box` 0.03, seed 7), `crit_box_s11`, `crit_box_hi`
+  (0.08). To read: the player Elo against `crit_k05` / `crit_k05_s11`, and `tools/box_presence.py` on each run's player (does the
+  centre fill, do the goals follow).
+
+### Review 2026-12-08 01:30: batches 8-10, and batch 11 (user: "queue something more till 1pm")
+Player Elo at the run's size (± 95%), metric Elo, agf / aga; crit = `critic full`, constant jit8 pull 0.05, 1200 updates.
+
+| run | change | Elo | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `crit_k05` / `_s11` | crit (top recipe) | 2239 ±153 / 2213 ±157 | 2121 / 2160 | 0.87 / 0.54, 0.95 / 0.59 |
+| `crit_marathon` / `_s11` | crit, pull 0.15 -> 0 at u2000 | **2280** / 2074 | 2230 / 2116 | 0.97 / 0.59, 0.84 / 0.58 |
+| `tchr_top` / `_s11` | pull to `dist_team46`'s best | 2226 / 2137 | 2130 / 2240 | 0.92 / 0.63, 0.92 / 0.64 |
+| `crit_spoff` / `_s11` | + `w_space_off` 0.006 | 2138 / 2172 | 2109 / 2064 | |
+| `e3_spoff_s11` | `w_space_off`, seed 11 | 2060 (`e3_anchor_s11` 2128) | 2136 | |
+| `crit_lr15` | lr 1.5e-4 | 1993 ±196 | 2071 | 0.89 / 0.64 |
+| `crit_box` / `_s11` | + `w_box` 0.03 | 2091 / 2187 | 2145 / 2106 | 0.91 / 0.57, 0.91 / 0.56 |
+| `crit_box_hi` | + `w_box` 0.08 | 2154 | 2120 | 0.84 / 0.57 |
+| `s1_pk2` (1v1) | from `best:s1_pk`, lr 6e-5, 1500 upd | **2437** ±189 (504) | | 4.79 / 0.14 |
+| `s3_pk2` (3v3) | from `best:s3_pk`, lr 6e-5 | diverged u268 | | |
+| `s2_pk_s11` / `s2_lr` (2v2) | seed 11 / lr 1.5e-4 | 1781 / 1789 (72 games) | 1881 / 1795 | |
+
+- 5v5: still a plateau at about 2200; seeds move a run by 100-200. Less off-ball crowding (`w_space_off`) adds nothing on two
+  recipes and two seeds; a higher learning rate costs strength; a stronger teacher does not lift it.
+- **`w_box` barely changed the play** (`tools/box_presence.py`, 8 matches against average rule players):
+
+  | run | someone in front of goal (ball wide in the final third) | nearest teammate to the goal | ball wide (of possession) |
+  |---|---|---|---|
+  | `crit_k05` / `_s11` | 4.5% / 3.8% | 354 / 371 px | 38% / 39% |
+  | `crit_box` / `_s11` (0.03) | 3.9% / 7.2% | 368 / 304 px | 42% / 43% |
+  | `crit_box_hi` (0.08) | 3.6% | 300 px | 45% |
+
+  Rule players: 64%, 221 px. At these weights the term is small next to the jit8 pull (jit8 never goes to the centre); the
+  nearest teammate comes 50 px closer but nobody stands in front of goal.
+- Small sizes: **`s1_pk2` is first at 1v1 with 2437** (+380 over `s1_pk`): lr 6e-5 works there. At 3v3 the same lr diverged.
+- `gen3_crit` / `gen3_crit_s11` failed at start: the frozen benchmark (`load_net`) was built without the critic's input width
+  of a `critic full` net; fixed (2026-12-08), starts from crit nets now load.
+- Batch 11 (after `tchr_top_s23`, ends about 12:30-13:00; `local/exp/pending_e3/batch11`): `crit_boxx` / `crit_boxx_s11`
+  (`w_box` 0.2), `crit_box_free` (`w_box` 0.2, the pull fading 0.05 -> 0 at u600: does the anchor hold the positions?),
+  `gen3_cm` / `_s11` / `_s23` (crit recipe from `best:crit_marathon`, 2280), `s1_pk3` / `s1_pk3_s11` (1v1 from `best:s1_pk2`,
+  lr 6e-5), `s2_pk2` (2v2 from `best:s2_pk_s11`, lr 3e-5), `s3_pk3` (3v3 from `best:s3_pk`, lr 3e-5, 2000 updates).
+- To read: Elo against the controls, and `tools/box_presence.py` on `crit_boxx`, `crit_boxx_s11`, `crit_box_free`.
+
+### Review 2026-12-08 11:00: batch 11, a look back through the notebook, batch 12 (user: "some training finish, give it a tought about them and the proceed to enqueue new trainings"; "is there something in the past that changed? maybe something that we experimented in the past that now maybe works?")
+Player Elo at the run's size (95%), metric Elo, agf / aga. "Crit" means `critic full`, a constant jit8 pull of 0.05 and 1200 updates.
+
+| run | change | Elo [95%] (games) | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `crit_k05` / `_s11` / `_s23` | crit (control) | 2189 / 2227 / 2200 | 2113 / 2155 / 2125 | 0.87 / 0.56, 0.95 / 0.58, 0.93 / 0.60 |
+| `crit_boxx` / `_s11` | + `w_box` 0.2 | 2134 / **2275** [2079-2472] (436 / 408) | 2145 / 2250 | 0.90 / 0.60, 0.93 / 0.55 |
+| `crit_box_free` | `w_box` 0.2, pull fading 0.05 -> 0 at u600 | diverged at u610 | | |
+| `gen3_cm` | crit from `best:crit_marathon` (2258) | 2176 (416) | 2131 | 0.92 / 0.55 |
+| `tchr_top_k15` / `tchr_top_s23` | pull 0.15 / seed 23 to `dist_team46`'s best | 2087 / 2130 | 2105 / 2162 | |
+| `crit_lr15_s11` | lr 1.5e-4, seed 11 | 2143 | 2105 | 0.89 / 0.60 |
+| `s1_lr` (1v1) | from `best:s1_pk`, lr 2e-4 | **2399** (410) | | 5.13 / 0.10 |
+| `s1_pk3` (1v1) | from `best:s1_pk2`, lr 6e-5 | 2157 (96) | | 4.29 / 0.26 |
+| `s2_pk2` (2v2) | from `best:s2_pk_s11` (1785), lr 3e-5 | **1928** (96), first | 2194 | 1.91 / 0.52 |
+| `s3_pk_s11` (3v3) | `s3_pk` on seed 11 | **1842** (168), first | 1768 | 1.11 / 0.58 |
+
+- **5v5: the plateau holds.**
+  - The `w_box` 0.2 pair averages 2205, the same as the three `crit_k05` seeds (2205).
+  - `crit_boxx_s11` is first at 5v5 but inside every interval.
+  - `gen3_cm` lands below its start, the second time a generation does not stack (`gen2*`, 2026-11-26).
+  - `tchr_top_k15` (a stronger pull to the stronger teacher) is lower, not higher.
+- **`w_box` 0.2 does not move the positions** (`tools/box_presence.py`, 8 matches per side against average rule players):
+  - Someone is in front of goal while the ball is wide in the final third 3.0% / 5.2% of that time (control `crit_k05_s23` 3.6%,
+    `crit_k05` 4.5%); the nearest teammate is 308 / 318 px from goal (314-371).
+  - Per decision the term pays +0.0014 on average (`reward_terms`), while the pull costs about 0.05 x 0.35 = 0.017.
+- **Without the pull the net breaks.**
+  - `crit_box_free` held to u400 (estimates 2049-2235), fell to 1902 at u500, and was stopped as diverged at u610 (training points
+    2.92 -> 1.75).
+  - `kl_teacher` rose from 0.33 to 1.6.
+  - This is the fifth way the free net has failed ([findings.md](../findings.md), "The teacher anchor").
+- **Small sizes: the nets now lead 1v1, 2v2, 3v3 and 4v4.**
+  - 1v1 takes a high learning rate (2e-4 = 6e-5).
+  - Continuing the 1v1 leader did not add (`s1_pk3`, still settling), but continuing at 2v2 did (+143).
+- **Looking back through the notebook** (the user's question; now [revisit.md](../revisit.md)). Three past results were found
+  under conditions that no longer hold:
+  1. Rollout 512 was the only recipe change that ever helped (11-24), but only on the rollout-128 line without a critic.
+  2. The unanchored decline was put down to the loss (11-17), but no free run ever dropped the dense rewards.
+  3. Strong opponents were tried with engine-2 nets under KL 0.15, while today two thirds of the rollouts are rule games the net
+     wins 2.94 of 3.
+  - Width, generations, a higher lr at 5v5 and the extra reward terms stay closed: each was repeated under the new conditions.
+- **The notebook was restructured** (this commit). New sections above the Log: Where we stand, Standing decisions (grouped, with a
+  Superseded list), Findings by topic, Worth another look, Eras and scales, and an entry template. The dated entries are unchanged.
+  The old top sections (history before the pipeline, the 2026-11-16 queue and changes, the wall term, the net convention) moved into
+  the Log.
+  Later the same day (user: "a better .md file structure rather than a huge one, so the agent can use only the file that he needs")
+  the notebook was split into files: `docs/experiment_log.md` (the index and where we stand), `notebook/decisions.md`,
+  `findings.md`, `revisit.md`, `eras.md`, and one log file per era (`notebook/log/01-04`); the Lab's Docs page lists them under Notebook.
+- **Batch 12** (`local/exp/pending_e3/batch12`, after `s1_pk3_s11`, about 13:15 -> 22:30):
+  1. `free_min`: crit with no teacher.
+  2. `s4_pk`: 4v4 from `best:spc3_s7_4v4` (1919).
+  3. `free_goals`: `free_min` with every dense term at 0 (goals and the fixed time cost).
+  4. `crit_b512`: rollout 512, 600 updates.
+  5. `s2_pk3`: 2v2 from `best:s2_pk2`.
+  6. `crit_league`: `league` 8.
+  7. `crit_b512_s11`.
+  8. `s3_pk4`: 3v3 from `best:s3_pk_s11`.
+  9. `crit_league_s11`.
+
+  The small runs use the slots-pickup recipe at lr 3e-5 for 1500 updates. The free runs keep the divergence and regression stops.
+  `free_goals` shows `crit_k05` as its control (a control must exist at queue time); its pair is `free_min`.
+- To read:
+  - `free_min` against `free_goals`: does either hold, and how fast does `kl_teacher`-free play drift? If `free_goals` holds where
+    `free_min` breaks, the dense rewards break the free net, and `w_box` without the pull becomes testable.
+  - `crit_b512*` and `crit_league*` against the `crit_k05` seeds.
+  - The small runs against their starts.

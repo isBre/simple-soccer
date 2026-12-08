@@ -1,7 +1,7 @@
 # Reward register: what helps, what is unsure, what hurt
 
 One place for every reward term (and the loss terms around them), with the evidence we have. Updated by the agent after each review;
-the experiment log (`docs/experiment_log.md`) has the full story, `local/exp/results.md` the numbers. Standing rules: reward terms come back one at a time,
+the notebook (`docs/experiment_log.md`, the dated logs in `docs/notebook/log/`) has the full story, `local/exp/results.md` the numbers. Standing rules: reward terms come back one at a time,
 no hand-made positioning for defence or keeper (decided by the user, 2026-11-14 / 2026-11-16). Weights are per decision unless said otherwise.
 
 ## 1. Beneficial or in use (the minimal set, plus w_wall)

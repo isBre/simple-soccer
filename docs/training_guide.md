@@ -355,9 +355,10 @@ Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md
 
 ## 7. Write it down (optional)
 
-The notebook is [experiment_log.md](experiment_log.md): start from its "Where we stand", "Findings by topic" and "Worth another
-look"; then append a short entry to its Log (the question, the runs, the Elo and what you take from it; the "Entry template" at the
-end of the file) and update the lines of those sections it changes. If a reward term proved itself (or hurt), update [rewards.md](rewards.md). Then save the notes in git, from the
+The notebook starts at [experiment_log.md](experiment_log.md) (where we stand, and a table of its files): read
+[findings.md](notebook/findings.md) and [revisit.md](notebook/revisit.md) before planning runs; then append a short entry to the
+current log, [log/04_engine3.md](notebook/log/04_engine3.md) (the question, the runs, the Elo and what you take from it; the
+template is at its top), and update the lines of the other files it changes. If a reward term proved itself (or hurt), update [rewards.md](rewards.md). Then save the notes in git, from the
 main checkout (the runs themselves, their specs and results stay in `local/` and are not pushed: `lab/SETUP.md` "What is not in git"):
 
 ```bash

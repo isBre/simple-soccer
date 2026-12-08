@@ -9,9 +9,14 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - `docs/training_guide.md`: the same pipeline step by step for a person (spec fields, templates, troubleshooting); keep it
   current when the runner, the spec format or the defaults change.
 - `docs/rewards.md`: every reward term sorted into beneficial / unsure / not good, with the evidence (update it after each review).
-- `docs/experiment_log.md`: the notebook. **Where we stand** (best players and recipes per size), **standing decisions** (do not
-  violate them without asking the user), **findings by topic** (with a status), **worth another look** (past results whose
-  conditions changed: check it before queuing), eras and scales, then the dated Log of every review (entry template at the end).
+- **The notebook**, small files so you read only the one you need (`docs/experiment_log.md` is the index; Lab > Docs > Notebook):
+  - `docs/experiment_log.md`: **where we stand** (best players and recipes per size, the plateau, how noisy the numbers are); read first.
+  - `docs/notebook/decisions.md`: the user's **standing decisions** (do not violate them without asking the user).
+  - `docs/notebook/findings.md`: what we know, by topic, each with a status (established / likely / refuted / open).
+  - `docs/notebook/revisit.md`: past results whose conditions changed, with the run that tests each; check it before queuing.
+  - `docs/notebook/eras.md`: which scale judged runs when; numbers from different eras are not comparable.
+  - `docs/notebook/log/04_engine3.md`: the current dated log (entry template at its top; append new entries at its end);
+    `log/01`-`03` hold the earlier eras.
 - `lab/schema.json`: what every metric means, its unit and direction, the evaluation protocols and the comparison rules.
 - **Where the data lives** (`soccer/paths.py`, `lab/SETUP.md` "What is not in git"): git holds code, docs, the game's data and the
   starter nets (`models/README.md`); everything made or recorded on this machine is in `local/` and never pushed: the experiments
@@ -148,7 +153,7 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
   the same answers from any session; `SOCCER_LAB_HERE=1` only for a preview of changed code on the worktree's own data.
 
 ## Commit
-Code and docs are versioned (the notebook `docs/experiment_log.md`, `docs/rewards.md`, `lab/schema.json`); results, specs, run
+Code and docs are versioned (the notebook `docs/experiment_log.md` and `docs/notebook/`, `docs/rewards.md`, `lab/schema.json`); results, specs, run
 players, weights and recordings are not (decided 2026-12-05: they stay in `local/`, see "Where the data lives"). Commit with the
 repository owner's identity (the one of the existing commits) and a `Co-Authored-By` line, then `git push`. The test hook
 (`.githooks/`, `docs/architecture.md` "Tests") runs the tests before a push that changes code; pushes of docs only are not held up.

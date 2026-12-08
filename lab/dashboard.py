@@ -480,7 +480,11 @@ def health_view(hours=12.0):
     return {"rows": lab.thin(hl, 720), "reboots": lab.reboots(lab.health(72)), "hours": hours}
 
 
-DOC_FILES = [("Experiments", "docs/training_guide.md"), ("Experiments", "AGENTS.md"), ("Experiments", "docs/experiment_log.md"), ("Experiments", "docs/rewards.md"), ("Experiments", "docs/experiment_pipeline.md"),
+DOC_FILES = [("Notebook", "docs/experiment_log.md"), ("Notebook", "docs/notebook/decisions.md"), ("Notebook", "docs/notebook/findings.md"),
+             ("Notebook", "docs/notebook/revisit.md"), ("Notebook", "docs/notebook/eras.md"), ("Notebook", "docs/notebook/log/04_engine3.md"),
+             ("Notebook", "docs/notebook/log/03_players_engine2.md"), ("Notebook", "docs/notebook/log/02_team_ladder.md"),
+             ("Notebook", "docs/notebook/log/01_league_points.md"),
+             ("Experiments", "docs/training_guide.md"), ("Experiments", "AGENTS.md"), ("Experiments", "docs/rewards.md"), ("Experiments", "docs/experiment_pipeline.md"),
              ("Experiments", "exp/results.md"), ("Experiments", "lab/README.md"), ("Experiments", "lab/SETUP.md"),
              ("Project", "README.md"), ("Project", "docs/architecture.md"), ("Project", "rl/README.md"), ("Project", "docs/design.md"), ("Project", "docs/lab_design.md"),
              ("Teams", "docs/opus_5_5_high.md"), ("Teams", "docs/elo_ranking.md"), ("Teams", "docs/ratings.md"), ("Teams", "docs/public_view.md"),
