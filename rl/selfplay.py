@@ -94,7 +94,8 @@ def load_net(path):
                 a.actor.log_std.copy_(torch.tensor(d["log_std"], dtype=torch.float32))
     else:
         sd = torch.load(path, weights_only=False)
-        a = Agent(n_in, hidden, obs_name=obs, act=spec)
+        ci = sd.get("critic.0.weight")                              # a net trained with --critic full: its critic reads the full state
+        a = Agent(n_in, hidden, obs_name=obs, act=spec, critic_in=ci.shape[1] if ci is not None and ci.shape[1] != n_in else None)
         sd.setdefault("_extra_state", a.get_extra_state())
         a.load_state_dict(sd)
     a.layout = layout_of(n_in, obs)
