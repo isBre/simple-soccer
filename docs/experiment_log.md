@@ -1,19 +1,85 @@
 # Experiment log (lab notebook)
 
-What was tried, what came out, and what we concluded. Up to 2026-11-21 numbers are league points per match against the 16 rule-based teams
-(3 = always win), mean ± standard error, unless stated; from then on runs are judged by Elo and goals scored / conceded (standing decision below). Full evaluations use 90 s matches (32 matches); fast checks use 60 s matches
-against every 3rd team (24 matches) and are only comparable with other fast checks. Raw results: `local/exp/results.jsonl` (this machine's, not in git), table: `local/exp/results.md`, queries: `lab.py runs --where`, `lab.py query`,
-dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appends a review after every finished experiment.
+What was tried, what came out, what we concluded, and what is still open. Raw results live on this machine, not in git
+(`local/exp/`, the tracking database `local/lab.db`: `lab.py runs --where ... --group seed`, `lab.py query`; dashboard
+`http://localhost:8080`).
 
-## Standing decisions (read first)
-- **This machine's data stays out of git** (user, 2026-12-05): experiments (`local/exp`), the players made from runs and their nets
-  (`local/players`, `local/models`), the recorded play and the Moments labels (`local/recordings`, `local/data.db`), checkpoints and
-  logs are never pushed; git holds code, docs (this notebook, `rewards.md`, `lab/schema.json`) and the starter nets the committed teams
-  field. Runs are found and compared with the tracking database (`local/lab.db`, `lab.py runs --where ... --group seed`, `lab.py query`);
-  `lab.py backup` copies the local data to a folder. History before 2026-12-05 keeps the old files in git. Checkpoints of a
-  finished run: only `_best` (`.json` + `.pt`) and the `.json` of the last checkpoint and of the best's are kept; every other
-  checkpoint and every `.train_state` is removed when the run is done (`lab/retention.py`, `lab/SETUP.md` "Checkpoints"; the older
-  runs pruned the same day, 5.07 GB). Intermediate checkpoints of a finished run cannot be started from or evaluated again.
+**How to use this file.** The sections below the title are kept current. The Log keeps the dated entries, oldest first, and is
+never rewritten.
+- **Read first**: "Where we stand" (one screen), then "Standing decisions" (the user's; do not violate them without asking).
+- **Before queuing runs**: read "Findings" (what is settled) and "Worth another look" (past results whose conditions changed).
+- **After each review**:
+  - append a Log entry (template at the end);
+  - rewrite "Where we stand";
+  - update the Findings and "Worth another look" lines it changes, with a link by date;
+  - move rows in `docs/rewards.md` if a reward term's evidence changed.
+- **Numbers**: compare them only within one era (see "Eras and scales"). Player Elo and team Elo are separate scales.
+
+Contents: [Where we stand](#where-we-stand) · [Standing decisions](#standing-decisions) · [Findings](#findings-by-topic) ·
+[Worth another look](#worth-another-look) · [Eras and scales](#eras-and-scales) · [Log](#log) · [Entry template](#entry-template)
+
+## Where we stand
+*(2026-12-08 11:00; rewritten at every review)*
+
+**Best players.** Player Elo in random pickup sides at the size, this machine's ratings, engine 3.
+
+| size | top net (run) | Elo [95%] | best rule player |
+|---|---|---|---|
+| 5v5 | Aroha Testa (`crit_boxx_s11`) | 2275 [2079-2472] | about 1790 |
+| 5v5 | Driss Shala (`crit_marathon`) | 2258 [2122-2394] | |
+| 5v5 | Szymon Svoboda (`top_critic`) | 2255 [2116-2393] | |
+| 4v4 | Lotta Wolff (`spc3_s7_4v4`, before engine 3) | 1919 | Ruben Achterberg 1821 |
+| 3v3 | Rocio Kavanagh (`s3_pk_s11`) | 1842 [1646-2039] | Lars Holm 1840 |
+| 2v2 | Thanos Neumann (`s2_pk2`) | 1928 [1750-2106] | Albin Nordqvist 1745 |
+| 1v1 | Zeki Chukwu (`s1_lr`) | 2399 [2218-2581] | Samuel Okoro 1888 |
+| 1v1 | Ainhoa Duarte (`s1_pk2`) | 2382 | |
+
+At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of ±110-200.
+
+**Best recipes.**
+- **5v5, "crit"**:
+  - start `out_5v5/ckpt/x_anchor_bigbatch_best.pt`;
+  - obs `team` (46 inputs, net 46-128-128-10);
+  - `critic full` with `vf_warmup` 30;
+  - a constant KL pull of 0.05 to jit8 (`teacher out_5v5/ckpt/jit8_best.pt`, `kl_decay` 1e9);
+  - lr 5e-5, rollout 256, 1200 updates;
+  - the minimal rewards (with `w_wall` 0.02);
+  - rule teams plus self-play.
+
+  A run takes about 1.1 h with its estimates.
+- **Small sizes, "slots pickup"**:
+  - obs `slots` (76 inputs, 15 outputs), `opp rules`, started from the size's best net (`best:<run>`);
+  - `w_space` 0.012, `space_ball` 0, `shaping` 0.5, `pickup` 0.5;
+  - lr 3e-5 (1v1 also takes 6e-5 to 2e-4; 3v3 diverged at 6e-5);
+  - 1000-1500 updates, 0.2-0.4 h.
+
+**The plateau.**
+- Since 2026-12-06 every strong-line 5v5 run has ended between 2050 and 2280.
+- No change has moved the 5v5 line beyond seed noise: reward terms, width, inputs, opponents, learning rate, teacher, length or a
+  second generation.
+- The anchored nets sit near the teacher's level, and without the anchor the net breaks.
+- At 1v1-3v3 the nets passed the rule players in the last two days.
+
+**How noisy the numbers are.**
+- A new 5v5 player's Elo carries ±150-200 at 400-800 games, and its first rating leans high. The kept checkpoint is the highest
+  of 7-20 estimates of ±200 each.
+- Seed twins at 5v5 differ by 100-200.
+- The metric Elo is about ±50, but it only supports the Elo (see "Standing decisions").
+- Read a run again a day later, and test a variant on 2-3 seeds.
+
+**Running.** Batch 12 runs until about 22:30 (`local/exp/pending_e3/batch12`):
+- free training: `free_min`, `free_goals`;
+- rollout 512: `crit_b512*`;
+- a league of today's nets: `crit_league*`;
+- small sizes: `s4_pk`, `s2_pk3`, `s3_pk4`.
+
+See the Log entry of 2026-12-08 11:00.
+
+## Standing decisions
+The user's decisions, grouped by subject; the date says when each was taken. Do not violate them without asking. Wording that a
+later decision replaced is listed under "Superseded" at the end.
+
+### Judging runs
 - **Every run is a player; a run is judged by its player's Elo in random teams** (user, 2026-11-29; replaces the five-copies rating of
   2026-11-27 below): the best checkpoint of every finished run becomes a net player with a name of its own (`lab/players.py`,
   `origin.run`; `lab.py players sync` did the backfill), so the Runs page and the Players list are one thing. **Player Elo and team
@@ -31,6 +97,25 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   2026-11-29: in random pickup sides, above) and its opponent-adjusted goals per match. No better / worse verdict: a finished run is
   placed and its rating settles as more matches are played. Points against the rule bots saturate near 3 and are kept only as a
   health check.
+- **Ratings per machine and per size** (user, 2026-11-27; `docs/ratings.md`, `elo/`): every player and team has an Elo
+  per team size from matches played on this machine, stored in `local/elo.db` (never pushed). (Until 2026-11-29: a player as five
+  copies of itself, team = average of its players on the pitch + a small bonus; now two separate ratings, above.) The average
+  rule-based player of a size is pinned at 1500. A clone runs `python3 -m elo init`
+  once; the web app refines in the background. The old team ladder (`exp/ladder.jsonl`) is archived, not imported. Runs are judged
+  by their 5v5 rating on the machine that rated them.
+
+### Data and machine
+- **This machine's data stays out of git** (user, 2026-12-05): experiments (`local/exp`), the players made from runs and their nets
+  (`local/players`, `local/models`), the recorded play and the Moments labels (`local/recordings`, `local/data.db`), checkpoints and
+  logs are never pushed; git holds code, docs (this notebook, `rewards.md`, `lab/schema.json`) and the starter nets the committed teams
+  field. Runs are found and compared with the tracking database (`local/lab.db`, `lab.py runs --where ... --group seed`, `lab.py query`);
+  `lab.py backup` copies the local data to a folder. History before 2026-12-05 keeps the old files in git. Checkpoints of a
+  finished run: only `_best` (`.json` + `.pt`) and the `.json` of the last checkpoint and of the best's are kept; every other
+  checkpoint and every `.train_state` is removed when the run is done (`lab/retention.py`, `lab/SETUP.md` "Checkpoints"; the older
+  runs pruned the same day, 5.07 GB). Intermediate checkpoints of a finished run cannot be started from or evaluated again.
+- **One machine** (user, 2026-11-28): the Raspberry Pi is retired (its services, watchdog and the sync are removed); one machine trains, evaluates, keeps the ratings and the results, serves the dashboard (`lab/SETUP.md`). The Pi's ratings database was not kept. Training stays on 3 workers (2 rule + 1 self-play), learning step on 2 threads, evaluation processes on 1 BLAS thread.
+
+### Game rules and fairness
 - **No fixed roles.** One net drives all 5 players; the observation has no player slot or ID, so roles must come from the situation (decided 2026-11-14).
 - **Players and teams** (user, 2026-11-27; branch `game-players`, phase A): a **player** is a brain with a name (`data/players`: rule-based
   style + skill, Opus, or a net), every player has the same body; a **team** is an identity and a line-up of 5 players (no tactic, no formation: every player plays its own style), mixed
@@ -39,12 +124,6 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   without a time limit. The old nets are players that only play 5v5 (46 / 54 inputs); the ladder's old team ratings no longer apply
   to the rule teams (their files changed). Next: phase B (game UI), C (local rating database, player and team Elo per size), D (55-number
   observation with on/off flags and whose kickoff, curriculum 1v0 -> 5v5 from scratch).
-- **Ratings per machine and per size** (user, 2026-11-27; `docs/ratings.md`, `elo/`): every player and team has an Elo
-  per team size from matches played on this machine, stored in `local/elo.db` (never pushed). (Until 2026-11-29: a player as five
-  copies of itself, team = average of its players on the pitch + a small bonus; now two separate ratings, above.) The average
-  rule-based player of a size is pinned at 1500. A clone runs `python3 -m elo init`
-  once; the web app refines in the background. The old team ladder (`exp/ladder.jsonl`) is archived, not imported. Runs are judged
-  by their 5v5 rating on the machine that rated them.
 - **Fair information: every player sees the public view only** (user, 2026-11-27; `docs/public_view.md`, `soccer/ai/view.py`,
   enforced by `tests/test_view.py`). A player may use what a spectator could know (the ball and anonymous bodies with their last
   32 ticks, clock, score, overtime, state, kickoff, last touch, pitch, the public physics) and anything it computes from it; never
@@ -59,11 +138,35 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   **New baseline**: every evaluation against rule teams before this date (league points, `full/g1/d90`, the tiers of
   `rl/teams_info.json`) was played against the old team-brain bots and is not comparable; `elo.ENGINE` = 2 (ratings start over:
   `python3 -m elo init` on every machine).
+
+### Inputs and outputs
+- **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
+  normalised), a kickoff flag and a goal-celebration flag. No goal positions, no "ball relative to me", no score, no time.
+- **Role-free derived observation features are allowed** (user yes, 2026-11-21): observation `rank` (56 numbers) = `team` + for me and my
+  4 teammates (nearest first) the rank in our team by distance to the ball and by depth (`soccer/ai/nets.py` `ranks`). No slot, no fixed role.
+  `team` stays the default; nets with 56 inputs pick the rank observation automatically everywhere (`features_for`).
 - **Phase D: one observation for every size, nets that call, a curriculum from scratch** (user, 2026-11-27; rl/README.md
   "Every team size, with calls"). Observation `slots` (76 numbers: me, 4 teammate slots with an on-the-pitch flag and their call,
   5 opponent slots with the flag, ball, kickoff on / ours, celebration), a function of the public view; the net has 15 outputs
   (moves, kick, 5 calls). New nets train 1v0 -> 1v1 -> ... -> 5v5 from scratch, each stage from the
   previous one's best checkpoint, judged by the estimated Elo at the stage's size; a stage stops on its budget or a plateau.
+- **Inputs and outputs are picked per run** (user, 2026-12-05: "we can pick different options for training"): `obs` may be any
+  combination of observation blocks (`me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score`; all
+  functions of the public view, a block layout plays every size) and `act` any heads (`dirs9` or `stick`, `kick`, optional
+  `call`). A **stick** may walk slower than full speed, and so may a person's controller (the server keeps how far the stick is
+  pushed; the keyboard is unchanged). Calls no longer come with the slots observation only. **A centralised critic is allowed**
+  as an option (`--critic full`, training only, never a net's input; `docs/public_view.md`). Ratings identify a player by what its
+  brain uses (kind, algorithm, settings with skill, a net's model), not the file's bytes (user, 2026-12-05, from the
+  player-style work: a description or name edit no longer starts the ratings over).
+
+### Rewards
+- **Reward terms come back one at a time** on top of the minimal set, each as its own experiment (2026-11-16; judged by the Elo since 2026-11-21).
+  Minimal set: goals, passing (progressive / ok / failed, individual credit, receive, key pass, xA), cooperation (capped at 8/match),
+  "open for a pass", spacing **only while our team has the ball**, kick discipline. Off: shaping, twitching, keeper-far, too-far-from-ball,
+  xG for/against, win/draw bonus, tackles, goal-side, opponent-in-our-half, compactness.
+- **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: `docs/rewards.md`.
+- **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
+  solution, e.g. high pressing without a keeper (2026-11-16).
 - **Communication is rewarded** (user, 2026-11-29: "we should reward the communication"; replaces Phase D's "calls carry no
   reward"). The curriculum nets bunched (teammates 81 px apart vs about 405 px for the rule players) and their calls stayed
   near random (call entropy 1.55 of 1.61). New options, all off by default: `w_call_pass` (passer and receiver of a completed pass
@@ -75,24 +178,8 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   **Call imitation** (user, 2026-11-29, after the overnight runs: "spacing, then calls"): `--call_coef` / `--call_decay` teach the
   call head the call its seat's rule player would make. The teacher decides from the same public view of its team (the
   fair-information rule holds) and only answers what it would call; it does not drive the player.
-- **Training situations** (user, 2026-11-29: nets should train in normal matches against random teams by Elo level, from
-  random positions, and as single players of a random team). Random positions were already in (`random_start` 0.6). New, off
-  by default: `--opp_elo_sigma` (the rule-team opponents are every placed team of the size in this machine's ratings, weighted
-  by closeness to the net's own Elo, `rl/opponents.py`; held-out and user-built teams excluded; before: a uniform draw from 16
-  teams by stale tiers) and `--mix_seats` (that share of rule-group matches: the net plays 1..size-1 random seats of a random
-  team, its own players the others, which train nothing but call and move as in a match).
-- **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
-  normalised), a kickoff flag and a goal-celebration flag. No goal positions, no "ball relative to me", no score, no time.
-- **Reward terms come back one at a time** on top of the minimal set, each as its own experiment judged by a full evaluation (2026-11-16).
-  Minimal set: goals, passing (progressive / ok / failed, individual credit, receive, key pass, xA), cooperation (capped at 8/match),
-  "open for a pass", spacing **only while our team has the ball**, kick discipline. Off: shaping, twitching, keeper-far, too-far-from-ball,
-  xG for/against, win/draw bonus, tackles, goal-side, opponent-in-our-half, compactness.
-- **Role-free derived observation features are allowed** (user yes, 2026-11-21): observation `rank` (56 numbers) = `team` + for me and my
-  4 teammates (nearest first) the rank in our team by distance to the ball and by depth (`soccer/ai/nets.py` `ranks`). No slot, no fixed role.
-  `team` stays the default; nets with 56 inputs pick the rank observation automatically everywhere (`features_for`).
-- **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: `docs/rewards.md`.
-- **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
-  solution, e.g. high pressing without a keeper (2026-11-16).
+
+### Training defaults and situations
 - **Rollout 256 is the training default** (user yes, 2026-11-24, after `anchor_bigbatch*` / `anchor_batch512*`: about +36 Elo and a
   smaller seed spread over 3 seeds). Runs started earlier keep 128 on a resume and in the dashboard (`lab/tracker.py` `ROLLOUT_ON`,
   `defaults_for`). The plain controls `anchor_wall_repro` / `_s11` / `_s23` / `_s31` are rollout 128; the `anchor_bigbatch*` runs are
@@ -106,17 +193,182 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
   `clip_split` (actor / critic clipped separately) is opt-in. (3) **The estimated Elo plays next to the training** instead of
   pausing it (it was about 19% of a run's time); worker counts unchanged. Runs before and after the cutover differ in these
   three ways: compare them only with that in mind.
-- **Inputs and outputs are picked per run** (user, 2026-12-05: "we can pick different options for training"): `obs` may be any
-  combination of observation blocks (`me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score`; all
-  functions of the public view, a block layout plays every size) and `act` any heads (`dirs9` or `stick`, `kick`, optional
-  `call`). A **stick** may walk slower than full speed, and so may a person's controller (the server keeps how far the stick is
-  pushed; the keyboard is unchanged). Calls no longer come with the slots observation only. **A centralised critic is allowed**
-  as an option (`--critic full`, training only, never a net's input; `docs/public_view.md`). Ratings identify a player by what its
-  brain uses (kind, algorithm, settings with skill, a net's model), not the file's bytes (user, 2026-12-05, from the
-  player-style work: a description or name edit no longer starts the ratings over).
-- **One machine** (user, 2026-11-28): the Raspberry Pi is retired (its services, watchdog and the sync are removed); one machine trains, evaluates, keeps the ratings and the results, serves the dashboard (`lab/SETUP.md`). The Pi's ratings database was not kept. Training stays on 3 workers (2 rule + 1 self-play), learning step on 2 threads, evaluation processes on 1 BLAS thread.
+- **Training situations** (user, 2026-11-29: nets should train in normal matches against random teams by Elo level, from
+  random positions, and as single players of a random team). Random positions were already in (`random_start` 0.6). New, off
+  by default: `--opp_elo_sigma` (the rule-team opponents are every placed team of the size in this machine's ratings, weighted
+  by closeness to the net's own Elo, `rl/opponents.py`; held-out and user-built teams excluded; before: a uniform draw from 16
+  teams by stale tiers) and `--mix_seats` (that share of rule-group matches: the net plays 1..size-1 random seats of a random
+  team, its own players the others, which train nothing but call and move as in a match). Pickups (`--pickup`, 2026-12-06): the
+  pool stays near the net's level (user: "keep it near-level").
+- **Small sizes in the queue** (user, 2026-12-06: "we should train some 1v1 2v2 and 3v3 sometimes as well"): every batch mixes
+  small-size runs between the 5v5 runs.
 
-## History before the pipeline
+### Superseded
+| was | since | replaced by |
+|---|---|---|
+| Runs judged by league points against the 16 rule teams, full evaluations, paired verdicts | 2026-11-21 | Elo and goals (above) |
+| Reward terms "judged by a full evaluation" | 2026-11-21 | by the run's player Elo |
+| A player rated as five copies of itself; team = average of its players | 2026-11-29 | separate player and team Elo |
+| The Raspberry Pi trains, the Mac helps | 2026-11-28 | one machine |
+| Phase D: calls carry no reward | 2026-11-29 | communication is rewarded |
+| Engine 2 ratings and evaluations | 2026-12-05 | engine 3 (everything re-rated) |
+
+## Findings by topic
+Each line gives a claim, its **status**, the evidence and the Log date.
+- **Established**: shown over seeds or repeatedly.
+- **Likely**: consistent but inside the intervals.
+- **Refuted**: tried, no gain.
+- **Open**: not tested yet.
+
+### Evaluation and noise
+- League points against the rule teams saturate near 3 and cannot rank nets. **Established** (2026-11-17 to 11-21).
+- One recipe over seeds spreads about 65 Elo at rollout 128 (team ladder) and sd 10 at rollout 256 (2026-11-23, 11-24). In today's
+  pickup Elo, seed twins differ by 100-200 (`crit_marathon` 2258 / 2094, `tchr_top` 2226 / 2180 / 2130). Test every variant on 2-3
+  seeds. **Established**.
+- A finished run keeps the checkpoint with the highest of 7-20 noisy estimates (±200 each), so a new player's first rating leans high.
+  Read it again after it settles. **Established** (2026-11-26, 12-07).
+- At 5v5 the estimate curves of the strong line are flat within ±150: they show a break, not a small gain. **Established**.
+- The metric Elo predicts the Elo (leave-one-out R² 0.97 at 5v5, ±~50). It supports the Elo and never judges. **Established**
+  (2026-12-06).
+
+### The teacher anchor (KL to jit8)
+- Without a pull to jit8 the net declines or diverges. **Established**. Evidence:
+  - `minimal`, `wall` and `strong_opponents` (2026-11-17);
+  - `anchor_long` after its fade (11-23);
+  - `human_ppo_free` and the human anchors (12-02);
+  - `crit_box_free`, which diverged at u610 just after its pull reached 0, with `kl_teacher` 0.33 -> 1.6 (12-08).
+
+  Every one of these runs kept the dense minimal rewards. Whether goals alone hold is **open** (batch 12: `free_min` vs `free_goals`).
+- A fade that reaches 0 exactly at the end of the run is safe (`b256_long`, `crit_marathon`). **Established**.
+- A constant pull (0.15 or 0.05) gives no Elo over a fading one, concedes fewer goals and has no late decline. **Likely** (11-24, 12-06).
+- The anchored nets end near the teacher's level. **Established**.
+  - A stronger teacher (`tchr_top*`, pulled to `dist_team46`'s best: 2226 / 2180 / 2130) does not lift them.
+  - Neither does pulling to the start net (`e3_selfanchor`).
+- At 5v5 the pull outweighs the small reward terms: per decision, 0.05 x KL 0.35 ≈ 0.017 against +0.0014 for `w_box` 0.2. That is
+  probably why no reward term changes the play of the strong line. **Likely** (12-08).
+- A fading jit8 pull lifts a weak start: the imitation of the user gained +400 (`human_kick_t05`, `human_dual`, 12-03 / 12-04).
+  **Established**.
+
+### PPO step size, learning rate and batch
+- At 5v5 keep lr 5e-5. **Established**.
+  - 1e-4 gave no gain and a larger spread (11-25).
+  - 1.5e-4 with the critic gave 1993 / 2143 against 2189 / 2227 (12-08).
+- PPO steps are tiny: at 5v5 KL 0.0013 per update with a clip fraction of about 1%; at 1v1 about 0.0001 (12-07).
+- Rollout 256 beats 128 (+36, seed sd 32 -> 10), and 512 gives +40 with sd 5 (11-24, rollout-128 line, no critic). **Established
+  there; open with the critic** (batch 12: `crit_b512*`).
+- At 1v1 a higher lr helps: 6e-5 (`s1_pk2`, 2382) and 2e-4 (`s1_lr`, 2399) against 3e-5 (`s1_pk`, 2031). At 3v3, 6e-5 diverged
+  (`s3_pk2`); at 2v2, 1.5e-4 gave no gain. **Likely**.
+
+### The critic
+- The centralised critic (`critic full` + `vf_warmup` 30) holds most of the 5v5 top ten: `crit_k05` seeds 2189 / 2227 / 2200,
+  `top_critic` 2255, `crit_marathon` 2258, against `e3_anchor` 2077 / 2135. Still inside the intervals. **Likely** worth +50-100
+  (12-06, 12-07).
+
+### Net width and inputs
+- Width 256 gives no gain, tested twice: -39 (11-26), then 2098 / 2103 against 2040 / 2205 at 128 (12-07). **Refuted**.
+- Rank features change nothing (11-21). **Refuted**.
+- Distilled block layouts (12-06, 12-07):
+  - goals, clock and score (`io_goalsclock`) score 2108, level with the control;
+  - the plain block layout (`io_base`) 1899;
+  - the stick head (`io_stick`) 1852.
+
+  So the stick costs strength, and the inputs matter more than width. **Likely**.
+- Today's role-free 46-input nets rate above the jit8 player (about 2130); the 65-Elo gap to jit8 of 11-26 is closed.
+  **Established**.
+
+### Opponents and training situations
+- None of these moved the Elo, mostly under a KL of 0.15 (11-18 to 12-07). **Refuted**:
+  - strong opponents with PFSP;
+  - the worker mix;
+  - a league of engine-2 nets (`e3_league`);
+  - pickups (`e3_pickup*`, `*_pk`);
+  - puzzles;
+  - replays.
+- Training points against the rule teams are 2.94 of 3, so the rule games teach little.
+- A league of today's critic nets is **open** (batch 12: `crit_league*`).
+
+### Generations and length
+- Restarting the recipe from the best net does not stack. **Established** at 5v5.
+  - `gen2*` ended below its start on every seed (11-26).
+  - `gen3_cm` scored 2176 against its start `crit_marathon` at 2258 (12-08).
+- At 1v1 `s1_pk3` (2157, settling) is below its start `s1_pk2` (2382).
+- At 2v2 it did stack once: `s2_pk2` 1928 from `s2_pk_s11` 1785.
+- Length adds nothing: 3000 updates equal 300 (11-26), and 2000 equal 1200 (`crit_marathon`). **Established**.
+
+### Rewards (details in `docs/rewards.md`)
+- Beyond the minimal set and `w_wall`, no reward term has gained Elo. **Refuted**:
+  - `w_xga`, `w_corner`, `w_tackle`, `w_xg`, `w_win`;
+  - `w_space_off` (two recipes, two seeds);
+  - `w_box` (0.03-0.2);
+  - imitation of the user on the ball as a constant loss.
+- `w_wall` 0.02 halves wall time at no cost. **Established**.
+
+### Imitation of the user
+- Imitating all of the user's play reaches about 1650.
+- Pulled to jit8 the imitation reaches about 2000 but twitches (14-16 direction changes per second; the user about 3).
+- On-ball imitation as a loss costs strength in proportion to its weight (12-06).
+- A human pull on a strong net breaks it (12-02).
+
+**Closed** unless a new idea comes up.
+
+### Calls
+- Calls lose their randomness but gain no meaning.
+- Imitating the rule players' calls gives them some meaning while it trains, but the passer stops using it (11-29, 11-30).
+- **Open, parked**.
+
+### Spacing and positioning
+- The slots nets' bunching came with the curriculum. Spacing from the 4v4 stage at lr 3e-5 spreads the team by 20-35% at 5v5
+  (11-30). **Established** for slots.
+- Nobody waits in front of goal for the tap-in (`tools/box_presence.py`, 12-07 / 12-08). **Established** under the pull; **open**
+  without it.
+  - The 5v5 nets have the ball wide in the final third for 38-45% of their possession, and someone is in front of goal only 2-5% of
+    that time. The rule players manage 64%.
+  - `w_box` at 0.03-0.2 does not change it under the jit8 pull.
+
+### Small sizes
+- With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand").
+- A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
+
+### Speed and machine
+- Estimates on the performance cores (12-04) and training on all cores under the thermal guard (12-06) bring a 5v5 update to about
+  2.3-3 s including estimates.
+
+## Worth another look
+Past results whose conditions have changed since, each with the run that tests it. Update this list at every review. **Before
+queuing a batch, check it.**
+
+| idea | first result (when, under what) | what changed since | test | status |
+|---|---|---|---|---|
+| Rollout 512 | +40 Elo, seed sd 5 (2026-11-24; rollout-128 line, no critic, team ladder) | critic, engine 3, pickup Elo; seed twins now 100-200 apart | `crit_b512`, `crit_b512_s11` (600 updates = the samples of 1200 x 256) | queued, batch 12 |
+| Training without the anchor | declines every time (11-17, 11-23, 12-02, 12-08) | the critic (explained variance 0.96); never tried without the dense rewards ("a loss problem, not a reward term" was assumed) | `free_min` vs `free_goals` (goals and the time cost only) | queued, batch 12 |
+| Strong opponents / league | no gain (11-18 `persist_mix`; 12-06 `e3_league`: engine-2 nets, KL 0.15, 600 updates) | training against the rule teams is saturated (2.94 / 3); the league now holds the critic nets (~2250) | `crit_league`, `crit_league_s11` (`league` 8) | queued, batch 12 |
+| `w_box` without the pull | 0.03-0.2 change nothing under the pull (12-07, 12-08) | waits for the free-training test; `crit_box_free` (fading pull) diverged | `w_box` on whichever free recipe holds | blocked |
+| A curriculum up to 5v5 from today's small-size leaders | slots 5v5 nets about 1400-1650 (11-30, engine 2, no pickups) | nets now lead 1v1-4v4 with pickups | `s4_pk`, then a 5v5 stage on slots | later |
+| `w_jitter` for a calmer style | 11 -> 2 direction changes/s on the 54 net; `e3_klconst` (with it) 2140, level | style, not strength | a jitter run on the crit recipe | low priority |
+
+Closed, because the result repeated under the new conditions:
+- width (twice);
+- a second generation (twice);
+- a higher lr at 5v5 (three times);
+- the extra reward terms (seven);
+- imitating the user's keys.
+
+## Eras and scales
+Numbers from different eras are on different scales; compare them only within one era.
+
+| dates | runs judged by | where / what | headline |
+|---|---|---|---|
+| 2026-11-14 – 11-20 | league points against 16 rule teams (3 = always win; mean ± se), head-to-head against RL Team 4 / 5. Full evaluation: 32 matches of 90 s; fast check: 24 matches of 60 s against every third team, comparable only with other fast checks | the Pi, Godot core, then the Python core (11-18) | minimal set plus the jit8 KL anchor; every 46-input net ends near 2.9 points |
+| 11-21 – 11-26 | Elo in the team ladder (five copies of a net), opponent-adjusted goals | the Mac's ladder; it moved by about 30 Elo each evening | rollout 256 (+36) is the only gain; the 46-input line sits about 65 below jit8 |
+| 11-27 – 11-28 | Elo per size, a player as five copies, engine 2 | `local/elo.db` | players and teams; phase D curriculum (slots); lr 3e-5 at 5v5 |
+| 11-29 – 12-05 | player Elo in random pickup sides, engine 2 | ratings rebuilt 11-29 | every run is a player; spacing curricula, calls, imitation of the user, human starts |
+| 12-05 – now | player Elo in pickups, engine 3; metric Elo from 12-06 | ratings rebuilt 12-05 | critic, pickups, small sizes; the 5v5 plateau about 2200; nets lead 1v1-4v4 |
+
+## Log
+Dated entries, oldest first. A **Review** reads finished runs; a **Note** records a change, a measurement or a queue. Each entry
+gives the user's words, the runs, what they show and what was queued.
+
+### Note 2026-11-16: history before the pipeline, and the conclusions of that day
 | Run | What | Result |
 |---|---|---|
 | RL Team 1-5 | 54-number observation with player slot (`legacy`). Team 3: self-play u500; Team 4: cooperation fine-tune (key passes, xA, open); Team 5: anti-farming coop + keeper-home + 60% random starts | Team 3 2.97, Team 4 3.00, all near the 3.0 ceiling of the rule league |
@@ -126,7 +378,7 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
 | t47 | same mix, lr 1e-4; from u100 heavier goal-side 0.01 / compact 0.008 | u100 1.88 ± 0.23 -> u200 1.19 (heavier terms) -> reverted -> u200 1.53, u400 **0.66**, idle 26%. Steady decline. Pi froze at u492 |
 | t48 | 46 numbers from team46_start, **minimal reward set**, lr 5e-5 | u100 **2.25 ± 0.20**, conceded 0.75; best move 2.69, conceded 0.19. h2h RL4 0.38, RL5 0.00 |
 
-### Conclusions so far
+**Conclusions so far (2026-11-16)**
 1. The full reward mix made the 46-number net steadily worse (t46, t47); the minimal set at a small learning rate kept and improved it (t48).
    Which of the new terms hurts is not known yet: that is what the queue measures.
 2. **The 46-number line is still far below the old 54-number jit8** (2.25 vs 2.94, and it loses clearly to RL Team 4/5 head to head).
@@ -136,18 +388,18 @@ dashboard: `http://localhost:8080`. Newest entries at the bottom; the agent appe
 4. Two identical evaluations can differ by about 2 standard errors only by chance; read verdicts with that in mind. Experiment `minimal`
    (control) measures the pipeline's own noise floor.
 
-### The Pi freezes (2026-11-14 and 2026-11-16)
+### Note 2026-11-16: the Pi freezes (2026-11-14 and 2026-11-16)
 The Pi became unreachable with the fan still running (frozen, not a power cut), no kernel message. Before both freezes training slowed
 25-60x (a learning step took 622 s instead of 11). Found and fixed: the venv's numpy (OpenBLAS) started 28 busy threads per net server and
 starved the simulation; the learning step used 4 torch threads next to the Godot workers. Now: BLAS 1 thread, learn 2 threads, hardware
 watchdog (reboot after 15 s frozen), the runner resumes after a reboot, `logs/health.log` records the state every 10 s.
 Not proven that this was the cause: if it freezes again, read the last lines of the health log first.
 
-## Experiment queue (2026-11-16)
+### Note 2026-11-16: experiment queue
 All from `t48_u100`, 300 updates, lr 5e-5, minimal set plus one term: 01 minimal (control), 02 win_draw, 03 xga, 04 goalside, 05 compact,
 06 far, 07 xg, 08 tackle. Baseline `start:t48_u100`: full 2.25 ± 0.20, fast 1.42 ± 0.24.
 
-## Changes on 2026-11-16 (evening)
+### Note 2026-11-16 (evening): changes to the pipeline
 Four reviews of the pipeline (RL, scouting, UI, agent interface) led to: per-match evaluation records and paired comparisons within one
 protocol, provenance (git commit, checkpoint hash), faithful resumes (optimizer + opponent pool saved, frozen benchmark pinned to the
 start net), the agent CLI `rl/lab.py` + `/api/v1` + `AGENTS.md`, a redesigned dashboard with a scouting tab, and a new queue:
@@ -157,21 +409,10 @@ start net), the agent CLI `rl/lab.py` + `/api/v1` + `AGENTS.md`, a redesigned da
   `strong_opponents` (jit8 / RL4 / RL5 in the self-play slots, PFSP) -> `control_long` (1000 updates).
 - Still to try: a wider net (256) distilled from jit8 (`distill.py --hidden 256`), then kickstarted.
 
-## Wall term (2026-11-16, requested by the user)
+### Note 2026-11-16: wall term (requested by the user)
 Players were seen pressed against the arena's outer wall. Measured with the new scouting number `at_wall_pct`: the start net (t48_u100)
 spends **20.8%** of each player's time pressed against the wall. New term `w_wall` (rl_env.gd): a penalty per decision for a player at the
 wall for 2+ decisions in a row. Queued first as experiment `wall` (0.005, minimal set, 300 updates, judged against the `minimal` control).
-
-## Network used (convention, 2026-11-18)
-Every run states its network: `net` in `lab.py runs` / `run`, in `exp/results.md`, as a chip on the dashboard, and in every review here as
-`inputs-hidden-hidden-outputs` (all runs so far: **46-128-128-10**, about 24k parameters; the old 54-number jit8 is 54-128-128-10).
-The wider net (**46-256-256-10**) comes after the current queue: distil it from jit8 (`rl/distill.py --hidden 256 --out team46_w256`), then kickstart it
-like `kickstart` / `kickstart_persist`; its reviews will name the net and compare against the 128-wide runs.
-
-## Reviews
-An automatic review runs every 2 hours while the agent's session is open: it checks the Pi and the runner, appends a review here for every
-finished experiment and adjusts the queue.
-<!-- the agent appends one entry per finished experiment: date, run, verdict with numbers, what it means, what was queued next -->
 
 ### Review 2026-11-17 02:20: `minimal` and `wall` (both stopped "diverged", no full evaluation)
 - `minimal` (control, minimal set, lr 5e-5, seed 7): fast checks 1.79 (u50), 1.42 (u100), 1.12 (u150), 0.67 ± 0.17 (u200, z -2.6 vs start, GD -0.54, conceded 0.88). Training points 1.53 -> 1.07; stopped at u242 as diverged. h2h vs the start net 1.0 ± 0.31 at u200.
@@ -210,6 +451,12 @@ finished experiment and adjusts the queue.
 - h2h: RL Team 4 1.38 (GD -0.38; ctrl 0.94), RL Team 5 0.06 (GD -1.81; ctrl 0.69), start net 1.81; the two h2h moves cancel and are noise on 16 games each. Behaviour: 11.6 direction changes/s, idle 2%, 31.9 passes, 15.6 shots (ctrl 7.1), key passes 8.25 (ctrl 2.9), xA 1.95 (ctrl 1.2): more attacking output.
 - Wall time (scouting `at_wall_pct`, scout mode, same checkpoint): **17.9%** with the wall term vs **21.9%** for the control (start net t48_u100: 20.8%). Direction is as intended but small (-4 points) and from one scout run each: not shown to be significant.
 - Meaning: 0.005 per decision is too weak to change wall behaviour much and costs nothing in league points. Reasonable next step for the user's request: a stronger weight (0.02) judged by `at_wall_pct`; queued after `kickstart_persist`.
+
+### Note 2026-11-18: network used (convention)
+Every run states its network: `net` in `lab.py runs` / `run`, in `exp/results.md`, as a chip on the dashboard, and in every review here as
+`inputs-hidden-hidden-outputs` (all runs so far: **46-128-128-10**, about 24k parameters; the old 54-number jit8 is 54-128-128-10).
+The wider net (**46-256-256-10**) comes after the current queue: distil it from jit8 (`rl/distill.py --hidden 256 --out team46_w256`), then kickstart it
+like `kickstart` / `kickstart_persist`; its reviews will name the net and compare against the 128-wide runs.
 
 ### Review 2026-11-18 08:40: `kickstart_persist` (from kickstart u600, strong opponents + PFSP, KL 0.2 decaying to 0.12 at u400, lr 5e-5, 400 updates)
 - Full evaluation u400: **2.94 ± 0.06**, GD +2.66, conceded 0.06 vs start (kickstart u600) 2.81 / +2.12 / 0.16: +0.13 ± 0.13, paired z 1.0, p 0.32; GD +0.53 (z 1.5): **no difference**.
@@ -1227,3 +1474,83 @@ Player Elo at the run's size (± 95%), metric Elo, agf / aga; crit = `critic ful
   `gen3_cm` / `_s11` / `_s23` (crit recipe from `best:crit_marathon`, 2280), `s1_pk3` / `s1_pk3_s11` (1v1 from `best:s1_pk2`,
   lr 6e-5), `s2_pk2` (2v2 from `best:s2_pk_s11`, lr 3e-5), `s3_pk3` (3v3 from `best:s3_pk`, lr 3e-5, 2000 updates).
 - To read: Elo against the controls, and `tools/box_presence.py` on `crit_boxx`, `crit_boxx_s11`, `crit_box_free`.
+
+### Review 2026-12-08 11:00: batch 11, a look back through the notebook, batch 12 (user: "some training finish, give it a tought about them and the proceed to enqueue new trainings"; "is there something in the past that changed? maybe something that we experimented in the past that now maybe works?")
+Player Elo at the run's size (95%), metric Elo, agf / aga. "Crit" means `critic full`, a constant jit8 pull of 0.05 and 1200 updates.
+
+| run | change | Elo [95%] (games) | metric Elo | agf / aga |
+|---|---|---|---|---|
+| `crit_k05` / `_s11` / `_s23` | crit (control) | 2189 / 2227 / 2200 | 2113 / 2155 / 2125 | 0.87 / 0.56, 0.95 / 0.58, 0.93 / 0.60 |
+| `crit_boxx` / `_s11` | + `w_box` 0.2 | 2134 / **2275** [2079-2472] (436 / 408) | 2145 / 2250 | 0.90 / 0.60, 0.93 / 0.55 |
+| `crit_box_free` | `w_box` 0.2, pull fading 0.05 -> 0 at u600 | diverged at u610 | | |
+| `gen3_cm` | crit from `best:crit_marathon` (2258) | 2176 (416) | 2131 | 0.92 / 0.55 |
+| `tchr_top_k15` / `tchr_top_s23` | pull 0.15 / seed 23 to `dist_team46`'s best | 2087 / 2130 | 2105 / 2162 | |
+| `crit_lr15_s11` | lr 1.5e-4, seed 11 | 2143 | 2105 | 0.89 / 0.60 |
+| `s1_lr` (1v1) | from `best:s1_pk`, lr 2e-4 | **2399** (410) | | 5.13 / 0.10 |
+| `s1_pk3` (1v1) | from `best:s1_pk2`, lr 6e-5 | 2157 (96) | | 4.29 / 0.26 |
+| `s2_pk2` (2v2) | from `best:s2_pk_s11` (1785), lr 3e-5 | **1928** (96), first | 2194 | 1.91 / 0.52 |
+| `s3_pk_s11` (3v3) | `s3_pk` on seed 11 | **1842** (168), first | 1768 | 1.11 / 0.58 |
+
+- **5v5: the plateau holds.**
+  - The `w_box` 0.2 pair averages 2205, the same as the three `crit_k05` seeds (2205).
+  - `crit_boxx_s11` is first at 5v5 but inside every interval.
+  - `gen3_cm` lands below its start, the second time a generation does not stack (`gen2*`, 2026-11-26).
+  - `tchr_top_k15` (a stronger pull to the stronger teacher) is lower, not higher.
+- **`w_box` 0.2 does not move the positions** (`tools/box_presence.py`, 8 matches per side against average rule players):
+  - Someone is in front of goal while the ball is wide in the final third 3.0% / 5.2% of that time (control `crit_k05_s23` 3.6%,
+    `crit_k05` 4.5%); the nearest teammate is 308 / 318 px from goal (314-371).
+  - Per decision the term pays +0.0014 on average (`reward_terms`), while the pull costs about 0.05 x 0.35 = 0.017.
+- **Without the pull the net breaks.**
+  - `crit_box_free` held to u400 (estimates 2049-2235), fell to 1902 at u500, and was stopped as diverged at u610 (training points
+    2.92 -> 1.75).
+  - `kl_teacher` rose from 0.33 to 1.6.
+  - This is the fifth way the free net has failed (Findings, "The teacher anchor").
+- **Small sizes: the nets now lead 1v1, 2v2, 3v3 and 4v4.**
+  - 1v1 takes a high learning rate (2e-4 = 6e-5).
+  - Continuing the 1v1 leader did not add (`s1_pk3`, still settling), but continuing at 2v2 did (+143).
+- **Looking back through the notebook** (the user's question; now the section "Worth another look"). Three past results were found
+  under conditions that no longer hold:
+  1. Rollout 512 was the only recipe change that ever helped (11-24), but only on the rollout-128 line without a critic.
+  2. The unanchored decline was put down to the loss (11-17), but no free run ever dropped the dense rewards.
+  3. Strong opponents were tried with engine-2 nets under KL 0.15, while today two thirds of the rollouts are rule games the net
+     wins 2.94 of 3.
+  - Width, generations, a higher lr at 5v5 and the extra reward terms stay closed: each was repeated under the new conditions.
+- **The notebook was restructured** (this commit). New sections above the Log: Where we stand, Standing decisions (grouped, with a
+  Superseded list), Findings by topic, Worth another look, Eras and scales, and an entry template. The dated entries are unchanged.
+  The old top sections (history before the pipeline, the 2026-11-16 queue and changes, the wall term, the net convention) moved into
+  the Log.
+- **Batch 12** (`local/exp/pending_e3/batch12`, after `s1_pk3_s11`, about 13:15 -> 22:30):
+  1. `free_min`: crit with no teacher.
+  2. `s4_pk`: 4v4 from `best:spc3_s7_4v4` (1919).
+  3. `free_goals`: `free_min` with every dense term at 0 (goals and the fixed time cost).
+  4. `crit_b512`: rollout 512, 600 updates.
+  5. `s2_pk3`: 2v2 from `best:s2_pk2`.
+  6. `crit_league`: `league` 8.
+  7. `crit_b512_s11`.
+  8. `s3_pk4`: 3v3 from `best:s3_pk_s11`.
+  9. `crit_league_s11`.
+
+  The small runs use the slots-pickup recipe at lr 3e-5 for 1500 updates. The free runs keep the divergence and regression stops.
+  `free_goals` shows `crit_k05` as its control (a control must exist at queue time); its pair is `free_min`.
+- To read:
+  - `free_min` against `free_goals`: does either hold, and how fast does `kl_teacher`-free play drift? If `free_goals` holds where
+    `free_min` breaks, the dense rewards break the free net, and `w_box` without the pull becomes testable.
+  - `crit_b512*` and `crit_league*` against the `crit_k05` seeds.
+  - The small runs against their starts.
+
+## Entry template
+Copy this for a new Log entry: one per review or queue, appended at the end of the Log, above this template.
+
+```
+### Review|Note YYYY-MM-DD HH:MM: <the question in a few words> (user: "<the user's words>")
+<one line: what is compared, on which scale; abbreviations of the recipe used in the table>
+
+| run | change | control | Elo [95%] (games) | metric Elo | agf / aga |
+|---|---|---|---|---|---|
+
+- What it shows: one claim per bullet, with its numbers; say when it is inside the intervals or the seed spread.
+- Findings changed: which lines of "Findings by topic" / "Worth another look" (and rows of docs/rewards.md) moved, and how.
+- Queued: batch folder (`local/exp/pending_e3/batchN`), the runs in order with one line each, the expected end.
+- To read: what to compare when they finish.
+```
+Then rewrite "Where we stand".

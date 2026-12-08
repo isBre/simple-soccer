@@ -9,7 +9,9 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - `docs/training_guide.md`: the same pipeline step by step for a person (spec fields, templates, troubleshooting); keep it
   current when the runner, the spec format or the defaults change.
 - `docs/rewards.md`: every reward term sorted into beneficial / unsure / not good, with the evidence (update it after each review).
-- `docs/experiment_log.md`: history, **standing decisions** (do not violate them without asking the user), conclusions, reviews.
+- `docs/experiment_log.md`: the notebook. **Where we stand** (best players and recipes per size), **standing decisions** (do not
+  violate them without asking the user), **findings by topic** (with a status), **worth another look** (past results whose
+  conditions changed: check it before queuing), eras and scales, then the dated Log of every review (entry template at the end).
 - `lab/schema.json`: what every metric means, its unit and direction, the evaluation protocols and the comparison rules.
 - **Where the data lives** (`soccer/paths.py`, `lab/SETUP.md` "What is not in git"): git holds code, docs, the game's data and the
   starter nets (`models/README.md`); everything made or recorded on this machine is in `local/` and never pushed: the experiments
