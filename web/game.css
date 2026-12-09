@@ -575,8 +575,21 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .pl-bar { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 12px; font-size: 13.5px; color: var(--g-muted); }
 .pl-bar i { height: 8px; border-radius: 4px; background: var(--g-panel2); overflow: hidden; }
 .pl-bar b { display: block; height: 100%; background: var(--g-accent); border-radius: 4px; }
-.pl-stat { grid-template-columns: 190px 1fr; margin-top: 6px; }                                   /* a match metric: label, value, percentile bar */
-.pl-stat em { font-style: normal; font-weight: 600; color: var(--g-text); float: right; }
+/* a match metric (the same row as the Lab's Player tab): label, value, bar of where it stands (full = best), median notch, "top 17%" */
+.pl-stattabs { align-self: flex-start; }
+.pl-prs { display: flex; flex-direction: column; gap: 2px; }
+.pl-pr { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(120px, 1.4fr) 92px; align-items: center; gap: 14px; padding: 7px 0; font-size: 14px; border-bottom: 1px solid var(--g-line); }
+.pl-pr:last-child { border-bottom: 0; }
+.pl-pr > span { color: var(--g-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-pr > b { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl-pr > b small { font-weight: 400; font-size: 12px; color: var(--g-muted); margin-left: 6px; }
+.pl-pr > i { position: relative; height: 10px; border-radius: 5px; background: var(--g-panel2); overflow: hidden; }
+.pl-pr > i > b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--g-accent); }
+.pl-pr.style > i > b { background: var(--g-muted); }
+.pl-pr > i > u { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--g-panel); }
+.pl-pr > em { font-style: normal; font-size: 12.5px; color: var(--g-muted); text-align: right; white-space: nowrap; }
+.pl-h3 { font-size: 14px; font-weight: 600; margin: 6px 0 8px; color: var(--g-text); }
+.pl-heat { width: 100%; max-width: 560px; height: auto; display: block; }
 .pl-teams { display: flex; flex-wrap: wrap; gap: 10px; }
 .pl-team { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 10px; background: var(--g-panel2); color: var(--g-text); text-decoration: none; }
 .pl-team:hover { background: var(--g-panel3); }
@@ -617,7 +630,8 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .bd-opt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bd-opt > span { width: 110px; font-size: 13px; color: var(--g-muted); }
 .gt-actions { display: flex; flex-direction: column; gap: 8px; align-self: flex-end; flex: none; }
-@media (max-width: 860px) { .bd-grid { grid-template-columns: 1fr; } .bd-name { font-size: 28px; } .pl-bar { grid-template-columns: 100px 1fr; } }
+@media (max-width: 860px) { .bd-grid { grid-template-columns: 1fr; } .bd-name { font-size: 28px; } .pl-bar { grid-template-columns: 100px 1fr; }
+  .pl-pr { grid-template-columns: minmax(0, 1fr) 90px 1fr; } .pl-pr > em { display: none; } }
 .ks-btn2.gt-edit { display: inline-grid; place-items: center; text-decoration: none; }
 .elo-sizes { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; font-size: 14px; color: var(--g-text); }   /* Elo per team size */
 .elo-sz small { color: var(--g-muted); font-size: 12px; margin: 0 3px; }

@@ -6,6 +6,8 @@
   history   a snapshot of the ratings of one size after a round (the Ranking page's chart), thinned as it ages
   pmetrics  what each player did in a pickup (soccer/metrics: goals, xG, passes, take-ons, saves ...): one row per player and
             pickup row, with the player's file version (sha) and the METRICS_VERSION it was computed with (elo/metrics.py)
+  pheat     where each player stood in a pickup (soccer/metrics/analyze.py HEAT: play ticks per cell, all / in / out of
+            possession, as JSON), keyed like pmetrics; kept apart so the per-match numbers stay one narrow table
   meta      small facts (the machine's name, when the database was created)
 
 Matches are never deleted: a result stops counting when a file it depends on changes (its sha no longer matches) or when ENGINE
@@ -40,6 +42,10 @@ CREATE TABLE IF NOT EXISTS pmetrics (
   version INTEGER NOT NULL, team INTEGER NOT NULL, play_ticks INTEGER NOT NULL, gf INTEGER NOT NULL, ga INTEGER NOT NULL,
   PRIMARY KEY (pickup, k, version));
 CREATE INDEX IF NOT EXISTS pmetrics_player ON pmetrics(size, version, player);
+CREATE TABLE IF NOT EXISTS pheat (
+  pickup INTEGER NOT NULL, k INTEGER NOT NULL, player TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL,
+  version INTEGER NOT NULL, grid TEXT NOT NULL, PRIMARY KEY (pickup, k, version));
+CREATE INDEX IF NOT EXISTS pheat_player ON pheat(size, version, player);
 """
 _ready = set()                    # databases this process has already brought up to date (reads then take no write lock)
 HISTORY_DENSE_H = 6               # hours of history kept after every round; older: the last snapshot of each hour
@@ -115,20 +121,25 @@ def metric_columns():
 
 def add_metrics(conn, pickup_id, row, metrics):
     """Stores what each player did in one pickup row (metrics: elo.play's {"version", "play_ticks", "players": [...]}, a
-    player's id in "id"). Players are matched to the row's ids and file versions; the side's goals are kept with each."""
+    player's id in "id"), and where it stood (a player's "heat", in pheat). Players are matched to the row's ids and file
+    versions; the side's goals are kept with each."""
     ids = row["a"].split(",") + row["b"].split(",")
     shas = dict(zip(ids, row["a_sha"].split(",") + row["b_sha"].split(",")))
     side_a = set(row["a"].split(","))
     cols = metric_columns()
-    out = []
+    out, heat = [], []
     for p in metrics["players"]:
         if p["id"] not in shas:
             continue
         mine = p["id"] in side_a
         out.append((pickup_id, p["k"], p["id"], shas[p["id"]], row["size"], metrics["version"], p["team"], metrics["play_ticks"],
                     row["ga"] if mine else row["gb"], row["gb"] if mine else row["ga"]) + tuple(float(p.get(c, 0)) for c in cols))
+        if p.get("heat"):
+            heat.append((pickup_id, p["k"], p["id"], shas[p["id"]], row["size"], metrics["version"],
+                         json.dumps(p["heat"], separators=(",", ":"))))
     conn.executemany("INSERT OR REPLACE INTO pmetrics (pickup, k, player, sha, size, version, team, play_ticks, gf, ga, %s) "
                      "VALUES (%s)" % (", ".join(cols), ",".join("?" * (10 + len(cols)))), out)
+    conn.executemany("INSERT OR REPLACE INTO pheat (pickup, k, player, sha, size, version, grid) VALUES (?,?,?,?,?,?,?)", heat)
     return len(out)
 
 

@@ -7,7 +7,9 @@ the ratings; the sides are random, so a profile averages over many teammates and
 
   profiles(size)        {player entry id: profile} of every player of a size with traced matches, and the size's reference
   profile(size, eid)    one player's profile with its percentile among the size's players
-  backfill(size, per_player)   python3 -m elo metrics: replays until every player has per_player traced matches
+  backfill(size, per_player)   python3 -m elo metrics: replays until every player has per_player traced matches (heat=True,
+                        --heat: until it has that many position grids)
+  heat(size, eid)       where a player stands: its position grids (table pheat) summed into one heatmap, its side attacking right
   predicted(size)       the metric Elo: every player's Elo predicted from its profile (ridge fit per size, ± a bootstrap over its
                         own matches, the 3 metrics that push it most), with the fit's leave-one-out check; shown next to the Elo,
                         never instead of it (docs/match_metrics.md "Metric Elo")
@@ -17,6 +19,7 @@ A profile: {"id", "name", "matches", "minutes", "m": {key: {"v": per 90 s, "ci":
 over matches); ratios (pass completion, where it stands, what it calls ...) are the sums' ratio. The style (soccer/metrics/style.py:
 tags with their evidence, the players it plays like, a generated sentence) comes from the same profiles, for every kind of player
 alike."""
+import json
 import math
 import os
 import threading
@@ -47,7 +50,7 @@ METRICS = [
     ("saves", "Saves", "Keeping", "higher", 2), ("goals_prevented", "Goals prevented", "Keeping", "higher", 2),
     ("touches", "Touches", "Work", "", 0), ("distance", "Distance (px)", "Work", "", 0), ("loose_kicks", "Loose kicks", "Work", "lower", 1),
     ("own_goals", "Own goals", "Work", "lower", 2),
-    ("depth", "Depth (−1 own goal … +1 theirs)", "Position", "", 2), ("width", "Width (0 middle … 1 touchline)", "Position", "", 2),
+    ("depth", "Depth", "Position", "", 2), ("width", "Width", "Position", "", 2),
     ("ball_dist_in", "To the ball, our ball (px)", "Position", "", 0), ("ball_dist_out", "To the ball, their ball (px)", "Position", "", 0),
     ("deepest_pct", "Deepest of its side %", "Position", "", 0), ("highest_pct", "Most advanced of its side %", "Position", "", 0),
     ("mate_dist", "To the nearest teammate (px)", "Position", "", 0),
@@ -55,6 +58,13 @@ METRICS = [
     ("call_run_pct", "Calling run %", "Talk", "", 0), ("call_cover_pct", "Calling cover %", "Talk", "", 0),
 ]
 DIFFS = {"goals_minus_xg": ("goals", "xg")}
+# what a short label means, where it needs saying (a page shows it on hover)
+HINTS = {"depth": "its average place along the pitch: −1 its own goal line … +1 the other",
+         "width": "its average distance from the middle line: 0 the middle … 1 a touchline"}
+# the ten numbers a player page leads with (the Game's player page and the Lab's Player tab), in this order
+KEY_STATS = ("goals", "xg", "shots", "assists", "passes_ok", "pass_pct", "take_ons_won", "interceptions", "recoveries", "saves")
+# what the denominator of a ratio counts ("62% of 55 shots"); the other ratios divide by time and show no count
+RATIO_OF = {"on_target_pct": "shots", "pass_pct": "passes", "take_on_pct": "take-ons", "pass_len": "passes"}
 
 _lock = threading.Lock()
 _cache = {}                       # (db path, size) -> (pmetrics version, roster, result)
@@ -167,23 +177,65 @@ def profile(size, eid, conn=None, ros=None):
 
 def card(size, eid, conn=None, ros=None, values=False):
     """One player's profile as a list a page or the CLI shows directly: {"id", "name", "size", "version", "matches", "minutes",
-    "shown" (enough matches for its percentiles to mean something), "metrics": [{key, label, group, better, dec, v, ci, n, pct,
-    med, q1, q3[, values: the size's players, for a density strip]}]} (None without traced matches)."""
+    "shown" (enough matches for its percentiles to mean something), "metrics": [{key, label, group, better, dec, v, ci, n (a
+    ratio's denominator), of (what n counts), pct, dir_pct (the percentile turned so that higher is better: 100 - pct where
+    lower is better), med, q1, q3[, values: the size's players, for a density strip]}], "key_stats" (KEY_STATS), "groups"
+    ({group: mean dir_pct of its metrics with a better side})} (None without traced matches)."""
     p = profile(size, eid, conn, ros)
     if p is None:
         return None
-    rows = []
+    rows, groups = [], {}
     for m in p["metrics"]:
         k = m["key"]
         mine, ref = p["m"].get(k, {}), p["ref"].get(k, {})
-        row = {**m, "v": mine.get("v"), "ci": mine.get("ci"), "n": mine.get("n"), "pct": p["pct"].get(k),
+        pct = p["pct"].get(k)
+        row = {**m, "v": mine.get("v"), "ci": mine.get("ci"), "n": mine.get("n") if k in RATIO_OF else None,
+               "of": RATIO_OF.get(k), "hint": HINTS.get(k), "pct": pct, "dir_pct": None if pct is None else (100 - pct if m["better"] == "lower" else pct),
                "med": ref.get("med"), "q1": ref.get("q1"), "q3": ref.get("q3")}
         if values:
             row["values"] = ref.get("values", [])
+        if m["better"] and row["dir_pct"] is not None:
+            groups.setdefault(m["group"], []).append(row["dir_pct"])
         rows.append(row)
     return {"id": p["id"], "name": p["name"], "kind": p["kind"], "size": size, "version": p["version"], "matches": p["matches"],
             "minutes": p["minutes"], "shown": p["matches"] >= p["min_matches"], "min_matches": p["min_matches"], "metrics": rows,
-            "style": p.get("style")}
+            "key_stats": list(KEY_STATS), "groups": {g: round(sum(v) / len(v)) for g, v in groups.items()}, "style": p.get("style")}
+
+
+def heat(size, eid, conn=None, ros=None):
+    """Where a player stands in its traced pickups of a size (its current file, the current METRICS_VERSION): the sum of its
+    pheat grids (soccer/metrics/analyze.py HEAT_GX x HEAT_GY, its side attacking right), as shares of its play time per cell:
+    {"gx", "gy", "matches", "all", "in", "out"} (None without a grid: pickups traced before the grid was kept have none until
+    `python3 -m elo metrics --heat` replays them)."""
+    from soccer.metrics.analyze import HEAT_GX, HEAT_GY
+    ros = ros or roster.get()
+    e = ros.entries.get(eid)
+    if e is None:
+        return None
+    own = conn is None
+    conn = conn or db.connect()
+    try:
+        tot = {part: [0.0] * (HEAT_GX * HEAT_GY) for part in ("all", "in", "out")}
+        n = 0
+        for (g,) in conn.execute("SELECT grid FROM pheat WHERE size = ? AND version = ? AND player = ? AND sha = ?",
+                                 (size, _version(), e.pid, e.sha)):
+            g = json.loads(g)
+            if len(g.get("all", ())) != HEAT_GX * HEAT_GY:
+                continue
+            for part, acc in tot.items():
+                for i, x in enumerate(g.get(part) or ()):
+                    acc[i] += x
+            n += 1
+        if not n:
+            return None
+        out = {"gx": HEAT_GX, "gy": HEAT_GY, "matches": n}
+        for part, acc in tot.items():
+            t = sum(acc)
+            out[part] = [round(x / t, 4) if t else 0.0 for x in acc]
+        return out
+    finally:
+        if own:
+            conn.close()
 
 
 def styles(size, conn=None, ros=None):
@@ -201,10 +253,12 @@ def main_size(ros, eid):
 # ---------------------------------------------------------------- backfill
 
 
-def backfill(size=None, per_player=150, workers=3, max_load=None, minutes=None, batch=60, log=print, conn=None):
+def backfill(size=None, per_player=150, workers=3, max_load=None, minutes=None, batch=60, log=print, conn=None, heat=False):
     """Replays stored pickups (newest first) until every player of the size(s) has `per_player` traced matches of its current
     file and the current METRICS_VERSION. Only rows whose players' files are unchanged are replayed (the replay must give the
-    stored score, else nothing is stored). Waits while background rounds are off (local/refine_off) or the machine is busy."""
+    stored score, else nothing is stored). Waits while background rounds are off (local/refine_off) or the machine is busy.
+    heat: count and fill the position grids (pheat) instead, for pickups traced before the grid was kept (a replay stores
+    both; its pmetrics rows come out the same)."""
     import multiprocessing as mp
     from . import api, play
     own = conn is None
@@ -220,15 +274,16 @@ def backfill(size=None, per_player=150, workers=3, max_load=None, minutes=None, 
             ros = roster.get()
             cur = {e.pid: e.sha for e in ros.players_at(s).values()}
             have = {}
-            for r in conn.execute("SELECT player, sha, COUNT(*) FROM pmetrics WHERE size = ? AND version = ? GROUP BY player, sha",
+            table = "pheat" if heat else "pmetrics"
+            for r in conn.execute("SELECT player, sha, COUNT(*) FROM " + table + " WHERE size = ? AND version = ? GROUP BY player, sha",
                                   (s, version)):
                 if cur.get(r[0]) == r[1]:
                     have[r[0]] = r[2]
             need = {p: per_player - have.get(p, 0) for p in cur if have.get(p, 0) < per_player}
             if not need:
-                log("%dv%d: every player has %d traced matches" % (s, s, per_player))
+                log("%dv%d: every player has %d traced matches%s" % (s, s, per_player, " with a position grid" if heat else ""))
                 continue
-            traced = {r[0] for r in conn.execute("SELECT DISTINCT pickup FROM pmetrics WHERE size = ? AND version = ?", (s, version))}
+            traced = {r[0] for r in conn.execute("SELECT DISTINCT pickup FROM " + table + " WHERE size = ? AND version = ?", (s, version))}
             todo = []
             for r in conn.execute("SELECT * FROM pickups WHERE size = ? AND engine = ? AND stalled = 0 ORDER BY id DESC", (s, ENGINE)):
                 if r["id"] in traced:

@@ -10,7 +10,8 @@
   refine                                               background refining (forever; local/refine_off pauses it)
   metrics [--size N] [--per-player 150] [--workers 3] [--minutes M]   replays stored pickups until every player has that many
                                                        traced matches (what each player did: elo/metrics.py; new pickups are
-                                                       traced as they are played); --status: traced matches per size
+                                                       traced as they are played); --status: traced matches per size;
+                                                       --heat: the same for the position grids (player heatmaps)
   archive [--label L] [--yes]                          ONLY when the user asks: starts the ratings over (the database is moved aside)
 """
 import argparse
@@ -56,6 +57,7 @@ def main(argv=None):
     p.add_argument("--minutes", type=float, default=None)
     p.add_argument("--max-load", type=float, default=None)
     p.add_argument("--status", action="store_true")
+    p.add_argument("--heat", action="store_true", help="replay pickups traced before the position grid was kept (player heatmaps)")
     p = sub.add_parser("archive")
     p.add_argument("--label", default="")
     p.add_argument("--yes", action="store_true")
@@ -112,7 +114,7 @@ def main(argv=None):
                     s, s, v["rows"], v["pickups"], v["players"], v["shown"], metrics.MIN_MATCHES))
         else:
             r = metrics.backfill(a.size, a.per_player, a.workers, a.max_load, a.minutes,
-                                 log=lambda s: print(time.strftime("%H:%M:%S"), s, flush=True))
+                                 log=lambda s: print(time.strftime("%H:%M:%S"), s, flush=True), heat=a.heat)
             print("replayed %(replayed)d pickups (%(mismatch)d did not give the stored score) in %(seconds)d s" % r)
     elif a.cmd == "archive":
         info = api.archive(a.label, dry_run=not a.yes)

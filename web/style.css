@@ -369,11 +369,41 @@ body.live-fs .live-main { height: 100%; border-radius: 0; }
 .heat svg { width: 100%; height: auto; display: block; border-radius: 6px; }
 .hlegend { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
 .hlegend i { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--c3) 8%, transparent), var(--c3)); }
-.bh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; margin-top: 12px; }
-.bh-cell { min-width: 0; }
-.bh-group { margin: 18px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.bh-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink-2); }
-.bh-h b { font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* the Player tab (docs/lab_design.md "Percentile row", "Pitch heatmap") */
+.pp > * + * { margin-top: var(--sp-3); }
+.pp .kpis { margin-bottom: 0; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pp-name { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pp-name h2 { font-size: 18px; }
+.pp-style { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; color: var(--ink-2); }
+.pp-tag { padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.pp-tag.sm { padding: 0 7px; font-size: 10.5px; margin-left: 4px; vertical-align: 1px; }
+.pp-game { white-space: nowrap; font-weight: 600; }
+.pp-push { margin: 0; }
+.pp-where { margin-bottom: 0; align-items: start; }
+.pr-cols { columns: 2 360px; column-gap: 40px; }
+.pr-group { break-inside: avoid; margin-bottom: 14px; }
+.pr-gh { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0 4px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pr-gh span + span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.pr { display: grid; grid-template-columns: minmax(0, 1fr) 104px minmax(90px, 1.1fr) 24px; align-items: center; gap: 10px; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; break-inside: avoid; }
+.pr.click { cursor: pointer; }
+.pr.click:hover, .pr.open { background: var(--panel-2); }
+.pr-l { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.pr-v small { font-weight: 400; color: var(--muted); font-size: 11px; }
+.pr-t { position: relative; height: 8px; border-radius: 4px; background: var(--grid); }
+.pr-band { position: absolute; left: 25%; width: 50%; top: 0; bottom: 0; background: color-mix(in srgb, var(--muted) 24%, transparent); }
+.pr-med { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.pr-dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink-2); border: 2px solid var(--panel); }
+.pr.open .pr-dot, .pr.click:hover .pr-dot { border-color: var(--panel-2); }
+.pr-dot.pos { background: var(--good); } .pr-dot.neg { background: var(--bad); } .pr-dot.style { background: var(--slate); }
+.pr-p { text-align: right; font-size: var(--fs-cap); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pr-x { padding: 2px 0 10px; break-inside: avoid; }
+.pitchheat { width: 100%; height: auto; display: block; border-radius: 6px; }
+.ph-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--fs-cap); color: var(--muted); margin-top: 6px; }
+.ph-leg i { display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid var(--muted); margin-right: 5px; }
+.ph-leg i.me { border-bottom-color: var(--ink); }
+.bh-legend.inl { display: inline-flex; margin: 0; vertical-align: baseline; }
 .bh-gauss { display: block; width: 100%; height: auto; margin: 4px 0 2px; }
 .bh-f { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
 .bh-f .muted { white-space: nowrap; }
@@ -382,12 +412,6 @@ body.live-fs .live-main { height: 100%; border-radius: 0; }
 .bh-k i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .bh-k i.area { width: 14px; height: 8px; border-radius: 3px; background: var(--muted); opacity: .35; }
 .bh-k i.me { width: 2px; height: 12px; border-radius: 0; }
-.tagrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: var(--sp-3); }
-.tag { padding: 4px 12px; border-radius: 99px; background: var(--info-soft); color: var(--ink); font-weight: 600; font-size: 13px; }
-.pitchsvg { width: 100%; height: auto; display: block; max-height: 320px; }
-.pitchsvg .pnum { font-size: 13px; font-weight: 700; }
-.statline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
-.statline b { color: var(--ink); }
 td.rs { font-variant-numeric: tabular-nums; }
 .lgd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 3px 0 8px; }
 tr.thin td:first-child::after { content: " · thin"; color: var(--warn); font-size: 11px; }

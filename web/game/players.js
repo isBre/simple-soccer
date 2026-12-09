@@ -4,7 +4,8 @@
 // sides at that size, this machine's ratings, elo/); the team ranking is on the Teams page (web/game/teams.js teamRanking).
 // One player (#/game/players/<id>) is a card in the style of a sticker album: face, Elo, its top style tag, then how it plays (tags
 // with their evidence, a generated sentence, the players it plays like), its brain and how it was made,
-// and what it does in rated matches (its match metrics per 90 s, with a bar for where it stands among the players of that size).
+// where it plays (one heatmap from its rated matches) and what it does in them (its match metrics per 90 s, with a bar for where it
+// stands among the players of that size: the same rows as the Lab's Player tab).
 import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell, sizesText, table } from "./core.js";
 
 const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"], ["il", "Imitation"]];   // lab: nets made from the Lab's runs (origin.lab); il: imitation of the user's play
@@ -161,20 +162,58 @@ export function tilt(card) {
   });
   card.addEventListener("pointerleave", () => { card.style.transform = ""; });
 }
-// what a player does in rated matches (elo/metrics.py through /api/game/player_metrics): a few numbers per 90 s of play, each
-// with a bar for its percentile among the players of that size (full: more than all of them)
-const PLAY_KEYS = ["goals", "xg", "shots", "assists", "passes_ok", "pass_pct", "take_ons_won", "interceptions", "recoveries", "saves"];
+// what a player does in rated matches (elo/metrics.py card through /api/game/player_metrics), the same rows as the Lab's Player
+// tab in the Game's look: the ten key stats first, every group behind a pill. A row: the label, the number per 90 s (a ratio with
+// what it counts), a bar of where it stands among the players of that size (turned so that full is best; style numbers have no
+// best side and the bar is just how high it is), the median as a notch, and "top 17%" / "bottom 8%"
+const STAT_TABS = [["key", "Key stats"], ["Attack"], ["Creating"], ["Passing"], ["Dribbling"], ["Defending"], ["Keeping"], ["Work"], ["style", "Style"]];
+const STYLE_GROUPS = ["Position", "Talk"];
+function statValue(m) {
+  const pct = m.key.endsWith("_pct");
+  const v = pct ? Math.round(m.v) + "%" : Math.abs(m.v) >= 1000 ? Math.round(m.v).toLocaleString("en") : m.v.toFixed(m.dec);
+  return m.of && m.n != null ? `${v}<small>${Number(m.n).toLocaleString("en")} ${esc(m.of)}</small>` : v;
+}
+function statRow(m, shown) {
+  const p = m.better ? m.dir_pct : m.pct;
+  const where = !shown || p == null ? "" : p >= 50 ? `top ${Math.max(1, 100 - p)}%` : `bottom ${Math.max(1, p)}%`;
+  const tip = (m.hint ? m.hint + ". " : "") + (p == null ? "" : m.better ? `Better than ${p}% of the players` : `Higher than ${p}% of the players (a style: no better side)`);
+  return `<div class="pl-pr${m.better ? "" : " style"}" title="${tip}"><span>${esc(m.label)}</span><b>${statValue(m)}</b>
+    <i>${shown && p != null ? `<b style="width:${Math.max(2, p)}%"></b>` : ""}<u></u></i><em>${where}</em></div>`;
+}
+// one heatmap on a pitch, in the Game's colours: shares of its play time per cell, its side attacking right
+function heatPitch(h) {
+  const W = 480, H = 226, cw = W / h.gx, ch = H / h.gy, mx = Math.max(...h.all, 1e-9);
+  let g = `<rect width="${W}" height="${H}" rx="8" fill="var(--g-panel2)"/>`;
+  h.all.forEach((v, i) => { if (v > 0) g += `<rect x="${((i % h.gx) * cw).toFixed(1)}" y="${(Math.floor(i / h.gx) * ch).toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" fill="var(--g-accent)" opacity="${(0.04 + 0.92 * (v / mx)).toFixed(3)}"/>`; });
+  const box = H * 0.63, bw = W * 0.13;
+  g += `<g fill="none" stroke="color-mix(in srgb, var(--g-text) 22%, transparent)" stroke-width="1.5"><rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="8"/><line x1="${W / 2}" x2="${W / 2}" y1="0" y2="${H}"/><circle cx="${W / 2}" cy="${H / 2}" r="${H * 0.18}"/>
+    <rect x="0" y="${(H - box) / 2}" width="${bw}" height="${box}"/><rect x="${W - bw}" y="${(H - box) / 2}" width="${bw}" height="${box}"/></g>`;
+  return `<svg class="pl-heat" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where it plays: a heatmap of its time on the pitch, attacking right">${g}</svg>`;
+}
 async function playStats(v, id, size) {
   let c = null;
   try { c = (await api("/api/game/player_metrics?id=" + encodeURIComponent(id) + (size ? "&size=" + size : ""))).card; } catch (e) { return; }
   const host = $("#pl-play", v);
   if (!c || !host || !host.isConnected) return;
-  const rows = PLAY_KEYS.map((k) => c.metrics.find((m) => m.key === k)).filter((m) => m && m.v != null);
-  const num = (m) => (m.key.endsWith("_pct") ? Math.round(m.v) + "%" : m.v.toFixed(m.dec));
-  host.innerHTML = `<h2>In rated matches · ${c.size}v${c.size}</h2>
-    <p class="g-caption">Per 90 s of play, from ${c.matches} pickup match${c.matches === 1 ? "" : "es"} with random teammates.${c.shown ? ` The bar: where it stands among the ${c.size}v${c.size} players (full: more than all of them).` : " Too few matches yet for a comparison."}</p>
-    ${rows.map((m) => `<div class="pl-bar pl-stat"><span>${esc(m.label)}<em>${num(m)}</em></span><i><b style="width:${c.shown && m.pct != null ? Math.max(2, m.pct) : 0}%"></b></i></div>`).join("")}`;
+  const rows = (tab) => (tab === "key" ? (c.key_stats || []).map((k) => c.metrics.find((m) => m.key === k))
+    : c.metrics.filter((m) => (tab === "style" ? STYLE_GROUPS.includes(m.group) : m.group === tab))).filter((m) => m && m.v != null);
+  const tabs = STAT_TABS.filter(([k]) => rows(k).length);
+  let tab = "key";
+  const draw = () => {
+    host.innerHTML = `<h2>In rated matches · ${c.size}v${c.size}</h2>
+      <p class="g-caption">Per 90 s of play (one rated match), from ${c.matches} pickup match${c.matches === 1 ? "" : "es"} with random teammates.${c.shown ? ` The bar: where it stands among the ${c.size}v${c.size} players, full is best; the notch is the middle player.` : " Too few matches yet for a comparison."}</p>
+      <div class="pl-seg pl-stattabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? "on" : ""}" aria-selected="${k === tab}">${esc(l || k)}</button>`).join("")}</div>
+      <div class="pl-prs">${rows(tab).map((m) => statRow(m, c.shown)).join("")}</div>
+      ${tab === "style" ? '<p class="g-caption">Style numbers have no better side: the bar is how high it is. Its tags come from these and the others.</p>' : ""}`;
+    for (const b of host.querySelectorAll("[data-tab]")) b.onclick = () => { tab = b.dataset.tab; draw(); };
+  };
+  draw();
   host.hidden = false;
+  const heat = $("#pl-heat", v);
+  if (heat && c.heat && c.heat.all) {
+    heat.innerHTML = `<h3 class="pl-h3">Where it plays</h3>${heatPitch(c.heat)}<p class="g-caption">Its time on the pitch in ${c.heat.matches} rated ${c.size}v${c.size} match${c.heat.matches === 1 ? "" : "es"}, attacking right.</p>`;
+    heat.hidden = false;
+  }
 }
 export function playerPage(id) {
   const p = G.playerById[id];
@@ -206,7 +245,7 @@ export function playerPage(id) {
         <div class="gt-info"><div class="gp-pill">${esc(p.kind_label)}</div><h1 class="gt-name">${esc(p.name)}</h1>${p.tags?.length ? `<div class="pl-chips">${tagChips(p)}</div>` : ""}</div>
         <div class="pl-tiles">${tiles}</div>
         ${o.run ? `<a class="pl-run" href="#/run/${encodeURIComponent(o.run)}"><span><small>Trained in the Lab</small><b>${esc(o.run)}</b></span><span class="go">Open the training run ›</span></a>` : ""}
-        <section class="gp-card"><h2>How it plays</h2>${style}</section>
+        <section class="gp-card"><h2>How it plays</h2>${style}<div id="pl-heat" hidden></div></section>
         <section class="gp-card"><h2>Brain: ${esc(p.brain.charAt(0).toLowerCase() + p.brain.slice(1))}</h2>${al ? `<p class="g-caption">The recipe of its decisions: ${esc(al.description.charAt(0).toLowerCase() + al.description.slice(1))} Its settings:</p>${bars}` : '<p class="g-caption">A net has no hand-written algorithm: it plays as it was trained.' + (p.sizes.length < 5 ? " Its observation only fits 5 per side." : "") + "</p>"}</section>
         <section class="gp-card" id="pl-play" hidden></section>
         <section class="gp-card"><h2>Plays for</h2>${teams.length ? `<div class="pl-teams">${teams.map((t) => `<a class="pl-team" href="#/game/teams/${encodeURIComponent(t.id)}">${Draw.logoTag(t.id, 34)}<span>${esc(t.name)}<small>${esc(t.league_name)} · ×${t.lineup.filter((x) => x === p.id).length}</small></span></a>`).join("")}</div>`

@@ -118,9 +118,26 @@ median and middle half too). Pickup sides are random: a profile averages over ma
 adjusted for them (a later step). The profiles describe a style; they do not judge a run (its player's Elo does,
 AGENTS.md "Judge correctly"); the metric Elo below turns them into a prediction of the Elo that supports reading it.
 
-Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the run page's **Play** tab
-(every metric against every player of the size), the Ranking page's **Play** view (sortable per-90 columns by group), the Game's
-player page ("In rated matches": ten numbers with a percentile bar). `python3 -m elo metrics --status`: traced matches per size.
+A card (`elo/metrics.py card`, what the pages show) gives each metric its value, interval, percentile and the size's median and
+middle half, plus `dir_pct`: the percentile turned so that higher is better (100 − pct where lower is better: passes lost,
+dispossessed, loose kicks, own goals); style metrics (box touches, pass length, combinations, knock-ons, clearances, touches,
+distance, and the Position and Talk groups) have no better side and keep the raw percentile. A ratio carries its count and what it
+counts (`n`, `of`: "73% · 338 passes"); `key_stats` names the ten numbers a player page leads with (`KEY_STATS`), `groups` the mean
+`dir_pct` of each group.
+
+**Where it stands** (since 2026-12-09): the analyzer also counts each player's play ticks on a 12 × 7 grid over the pitch in its
+own attacking frame (`soccer/metrics/analyze.py` HEAT: its side attacks right, the other side's pitch turned half a turn), all
+play and split by possession (its side has the ball / the other side has it); the cells sum to `pos_t`. The grids are stored
+per player and pickup in table `pheat` (JSON, keyed like `pmetrics`, the same file version and `METRICS_VERSION` rules) and
+`elo/metrics.py heat(size, eid)` sums them into one heatmap: shares of its play time per cell. Pickups traced before the grid
+was kept have none: `python3 -m elo metrics --heat [--size N] [--per-player 150]` replays them (a replay stores both tables;
+its `pmetrics` rows come out the same). Until then a page says the heatmap is not measured yet.
+
+Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the run page's **Player** tab
+(the key stats and every metric as percentile rows against every player of the size, a row's density strip on a click, one
+heatmap next to the style numbers), the Ranking page's **Play** view (sortable per-90 columns by group), the Game's player page
+(the same key stats and groups as the Player tab behind pill tabs, the same heatmap under "How it plays").
+`python3 -m elo metrics --status`: traced matches per size.
 
 ## Metric Elo: the Elo predicted from how a player plays
 

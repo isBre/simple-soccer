@@ -43,6 +43,11 @@ SUMS = ("xg", "xa", "pass_px", "goals_prevented", "carry_px", "distance")
 #   call_t       ticks with known calls       call_<c>_t   ticks calling c (ball, open, run, cover)
 POS = ("pos_t", "depth_s", "width_s", "ball_in_s", "ball_in_t", "ball_out_s", "ball_out_t", "mate_s", "mate_t", "deepest_t",
        "highest_t", "call_t") + tuple("call_%s_t" % c for c in INTENTS[1:])
+# where a player stands while the ball is in play, as play ticks per cell of a HEAT_GX x HEAT_GY grid over the pitch in its own
+# attacking frame (its side attacks right, the pitch turned half a turn for the other side, so its left stays its left): "all", and
+# split by possession "in" (its side has the ball) / "out" (the other side has it). Row-major from the top (negative y), the
+# cells sum to pos_t; kept apart from the POS sums (elo/db.py pheat), a player page draws it as one heatmap
+HEAT_GX, HEAT_GY = 12, 7
 
 
 class Spell:
@@ -85,6 +90,7 @@ class _Match:
         self.goal_ticks = [int(g["tick"]) for g in self.goals]
         self.st = {k: [0] * self.n for k in COUNTS}
         self.st.update({k: [0.0] * self.n for k in SUMS + POS})
+        self.heat = [None] * self.n          # HEAT grids per player (positions())
         self.events = []
 
     # ------------------------------------------------------------ helpers
@@ -512,6 +518,7 @@ class _Match:
         poss = self.possession()[mask]
         calls = tr.calls[mask] if tr.calls is not None else None
         ball = np.hypot(P[:, :, 0] - B[:, None, 0], P[:, :, 1] - B[:, None, 1])
+        cells = HEAT_GX * HEAT_GY
         for t in (0, 1):
             idx = [k for k in range(self.n) if self.team[k] == t]
             if not idx:
@@ -526,6 +533,11 @@ class _Match:
                 mine, theirs = poss == t, poss == 1 - t
                 st["ball_in_s"][k], st["ball_in_t"][k] = w * float(ball[mine, k].sum()), w * float(mine.sum())
                 st["ball_out_s"][k], st["ball_out_t"][k] = w * float(ball[theirs, k].sum()), w * float(theirs.sum())
+                gx = np.clip(((depth[:, j] + 1.0) * 0.5 * HEAT_GX).astype(int), 0, HEAT_GX - 1)
+                gy = np.clip(((P[:, k, 1] * self.ax(t) / hh + 1.0) * 0.5 * HEAT_GY).astype(int), 0, HEAT_GY - 1)
+                c = gy * HEAT_GX + gx
+                self.heat[k] = {part: [round(w * float(x)) for x in np.bincount(c[sel], minlength=cells)]
+                                for part, sel in (("all", slice(None)), ("in", mine), ("out", theirs))}
                 if len(idx) > 1:
                     mates = [q for q in idx if q != k]
                     near = np.min(np.hypot(P[:, mates, 0] - P[:, k, None, 0], P[:, mates, 1] - P[:, k, None, 1]), axis=1)
@@ -559,6 +571,8 @@ class _Match:
                 row[key] = int(self.st[key][k])
             for key in SUMS + POS:
                 row[key] = round(float(self.st[key][k]), 3)
+            if self.heat[k] is not None:
+                row["heat"] = self.heat[k]
             players.append(row)
         self.events.sort(key=lambda e: e["tick"])
         play = int(((self.tr.state == PLAYING) & (self.tr.kickoff == 0)).sum()) * int(self.tr.meta.get("rate", 1))

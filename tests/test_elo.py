@@ -339,6 +339,11 @@ def test_database():
     check("database: old history thinned to one snapshot per hour", left == 10, "%d snapshots left of 20" % left)
 
 
+def metrics_cells():
+    from soccer.metrics.analyze import HEAT_GX, HEAT_GY
+    return HEAT_GX * HEAT_GY
+
+
 def test_play_metrics():
     """pmetrics (elo/metrics.py): per 90 s of play over the matches of a player's current file and metrics version only."""
     from elo import metrics
@@ -348,7 +353,9 @@ def test_play_metrics():
     ids = db.add_results(conn, [row, dict(row, ga=1), dict(row, ga=0), dict(row, ga=0)], table="pickups")
 
     def store(pid, r, goals, ticks, version=V):
-        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800, "pos_t": ticks, "depth_s": 0.5 * ticks},
+        cells = metrics_cells()
+        heat = {"all": [ticks if i == 0 else 0 for i in range(cells)], "in": [0] * cells, "out": [ticks if i == 0 else 0 for i in range(cells)]}
+        pl = [{"id": "p1", "k": 0, "team": 0, "goals": goals, "passes_ok": ticks / 1800, "pos_t": ticks, "depth_s": 0.5 * ticks, "heat": heat},
               {"id": "p2", "k": 1, "team": 1, "goals": 0, "saves": 1, "pos_t": ticks, "depth_s": -0.25 * ticks}]
         db.add_metrics(conn, pid, r, {"version": version, "play_ticks": ticks, "players": pl})
     store(ids[0], row, 1, 5400)
@@ -374,6 +381,15 @@ def test_play_metrics():
     c = metrics.card(1, "player:p2", conn, FakeRoster(ents))
     check("metrics: a card lists every metric, unshown below the minimum of matches",
           c and not c["shown"] and len(c["metrics"]) == len(metrics.METRICS) and metrics.card(1, "player:nobody", conn, FakeRoster(ents)) is None, "")
+    rows = {m["key"]: m for m in (c or {}).get("metrics", [])}
+    turned = all(m["dir_pct"] == (None if m["pct"] is None else 100 - m["pct"] if m["better"] == "lower" else m["pct"]) for m in rows.values())
+    check("metrics: a card turns lower-is-better percentiles, names the key stats and a ratio's count",
+          c and turned and c["key_stats"] == list(metrics.KEY_STATS) and all(k in rows for k in c["key_stats"])
+          and rows["pass_pct"]["of"] == "passes" and rows["goals"]["of"] is None and rows["goals"]["n"] is None, "")
+    h1, h2 = metrics.heat(1, "player:p1", conn, FakeRoster(ents)), metrics.heat(1, "player:p2", conn, FakeRoster(ents))
+    check("metrics: a player's heatmap sums its current file's grids into shares of its time", h1 and h1["matches"] == 2
+          and abs(h1["all"][0] - 1) < 1e-9 and abs(sum(h1["all"]) - 1) < 1e-9 and sum(h1["in"]) == 0 and h2 is None,
+          "%s matches" % (h1 or {}).get("matches"))
 
 
 def test_metric_elo():

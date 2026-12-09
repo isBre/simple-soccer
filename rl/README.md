@@ -138,7 +138,7 @@ last one before it ends; `logs/<tag>_eval_running.json` then says `"parallel": t
 6. **Scouting** (`SCOUT` line from `behaviour_stats`, JSON): team shape in and out of possession by depth rank (who is really the deepest / most advanced player: with no
    fixed roles the slot means nothing), how often the goal is guarded or empty, pressing distance and PPDA, possession, field tilt, and located events (shots for and against
    with xG, completed passes between slots, tackles / interceptions / loose balls). The events come from `Match.log_events` (soccer/core/match.py) (off in games and training; on only here).
-   `eval_checkpoint.py --mode scout` runs just this part (about 2 minutes) for any net, e.g. RL Team 4/5 as references. The dashboard shows it on a run's Scouting tab.
+   `eval_checkpoint.py --mode scout` runs just this part (about 2 minutes) for any net, e.g. RL Team 4/5 as references. The scouting summary stays in the evaluation records (`lab.py evals`, `style`); the run page no longer has a tab for it.
 Every league and head-to-head number carries its standard error (`se`, and `gd` / `gdse` for the goal difference per match; points per match are 3 / 1 / 0, so 32 matches give about +-0.2): a difference smaller than about two standard errors is noise,
 the dashboard marks changes beyond noise between evaluations. The matches use fixed seeds, so every checkpoint plays the same kickoffs.
 After each evaluation `eval_checkpoint.py` keeps the **best checkpoint** by league points (`out_5v5/ckpt/<tag>_best.json/.pt`, `logs/<tag>_best.json`).

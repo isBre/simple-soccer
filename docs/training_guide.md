@@ -351,7 +351,7 @@ Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md
 - A new player keeps settling as more matches are played (the web app refines in the background). Look again a day later.
 - **Player Elo and team Elo are separate scales**: never compare a player's rating with a team's.
 - The estimated Elo during training shows a trend (improving? breaking?), not a ranking.
-- The run page's **Play** tab (or `lab.py metrics`) shows how the player plays against every player of its size: it explains a
+- The run page's **Player** tab (or `lab.py metrics`) shows how the player plays against every player of its size: it explains a
   change of Elo, it does not rank runs.
 - Points against the rule bots (training points, the full evaluation's league) saturate near 3: they're a health check, not a score.
 

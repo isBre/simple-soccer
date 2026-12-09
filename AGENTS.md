@@ -133,7 +133,7 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
    ratings of that time, before 2026-11-27 against the old team ladder: other scales.
 5. The full evaluation (`full/g1/d90`, matches against the rule teams) is kept for behaviour and scouting. Its league points (and
    the older `fast/g2/d60` checks) are not used to judge runs; if you compare them, only within one protocol and paired (`compare`, `ablation`).
-6. The **play profile** (`lab.py metrics`, the run page's Play tab: match metrics per 90 s of the player's traced pickups,
+6. The **play profile** (`lab.py metrics`, the run page's Player tab: match metrics per 90 s of the player's traced pickups,
    `docs/match_metrics.md` "Per player") describes how a player plays; it does not rank runs. Read it to explain an Elo change
    ("it stopped shooting", "it passes twice as often"), not instead of it. The **metric Elo** (`elo_m`, `elo_m_lo`, `elo_m_hi` in
    `runs` / `players` / `ranking` / `metrics`, a column on the Ranking page, a KPI on the run page; `docs/match_metrics.md` "Metric

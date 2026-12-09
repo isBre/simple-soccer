@@ -17,6 +17,7 @@ the tracer against the engine.
   own_goal           a defender's touch that turns a shot going wide into his own goal: an own goal
   tracer             the traced touches give the engine's own touch count, player by player
   inference          touches inferred from 30 Hz positions find most of the exact kicks
+  heat_grid          the position grid: both sides in their own attacking frame, every play tick counted once
 
   python3 tests/test_metrics.py"""
 import os
@@ -265,9 +266,22 @@ def inference(trace):
     return check("inference", rec >= 0.75 and prec >= 0.85, "fast kicks: recall %.2f precision %.2f (%d)" % (rec, prec, len(fast)))
 
 
+def heat_grid():
+    # where a player stands (HEAT): a player of each side in its own half, mirrored (team 1 attacks left, so x and y turn): both
+    # land in the same cell of their own attacking frame, every play tick counted once
+    from soccer.metrics.analyze import HEAT_GX, HEAT_GY
+    s = Scene([(0, -500, 200), (1, 500, -200)])
+    p, _ = stats(s)
+    a, b = p[0].get("heat") or {}, p[1].get("heat") or {}
+    cell = lambda g: max(range(len(g)), key=g.__getitem__)  # noqa: E731
+    ok = (a and b and len(a["all"]) == HEAT_GX * HEAT_GY and sum(a["all"]) == p[0]["pos_t"] and sum(b["all"]) == p[1]["pos_t"]
+          and cell(a["all"]) == cell(b["all"]) and cell(a["all"]) % HEAT_GX < HEAT_GX // 2 and cell(a["all"]) // HEAT_GX > HEAT_GY // 2)
+    return check("heat_grid", ok, (cell(a["all"]) if a else None, cell(b["all"]) if b else None, p[0]["pos_t"]))
+
+
 def main():
     res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, won_carry, won_lost,
-                         take_on, save, block, back_pass, touched_in, own_goal)]
+                         take_on, save, block, back_pass, touched_in, own_goal, heat_grid)]
     ok, tr = tracer()
     res += [ok, inference(tr)]
     print("ALL PASS" if all(res) else "FAILED")

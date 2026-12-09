@@ -284,14 +284,22 @@ def rankings(size):
 
 def player_metrics(pid, size=None):
     """How a player plays (the Game's player page): its match metrics per 90 s of play at one size (its largest rated size by
-    default), each with its percentile among that size's players (elo/metrics.py card). None: no traced matches yet."""
+    default), each with its percentile among that size's players (elo/metrics.py card), and where it stands ("heat":
+    elo/metrics.py heat, None before its pickups have a position grid). None: no traced matches yet."""
     from elo import metrics, roster
     ros = roster.get()
     eid = "player:" + pid
     if eid not in ros.entries:
         return None
     size = size if size in (1, 2, 3, 4, 5) else metrics.main_size(ros, eid)
-    return metrics.card(size, eid, ros=ros)
+    c = metrics.card(size, eid, ros=ros)
+    if c is not None:
+        try:
+            c["heat"] = metrics.heat(size, eid, ros=ros)
+        except Exception as e:                               # an older database: the page works without the heatmap
+            print("game: heatmap unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
+            c["heat"] = None
+    return c
 
 
 def _page_row(x):

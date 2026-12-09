@@ -3,7 +3,7 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/overview       this machine's state, the running experiment (progress, ETA), queue, every run with its latest evaluation, its Elo (lab/ladder.py)
                       and what it changes against its control; the imitation trainings (out_il/); machine health. Runs listed in
                       exp/hidden_runs.json carry "hidden" (the reason): the Runs table leaves them out unless "Show hidden" is ticked
-  /api/run/<name>     one run: spec and settings, training curve, PPO health, reward terms, every evaluation, heatmaps
+  /api/run/<name>     one run: spec and settings, training curve, PPO health, reward terms, every evaluation, its player (how it plays, where it stands)
   /api/health         this machine's health log (temperature, thermal pressure, load, memory) of the last hours
   /api/live           server-sent events: the live demo match of this machine's current run (relayed from UDP 127.0.0.1:7310, sent by lab/live.py)
   /results.md         the tracker's table as text
@@ -52,16 +52,6 @@ def rj(path, default=None):
 def ns(**kw):
     import argparse
     return argparse.Namespace(**kw)
-
-
-def heatmaps(path):
-    out = []
-    if path and os.path.exists(path):
-        for line in open(path, errors="replace"):
-            p = line.split()
-            if len(p) > 5 and p[0] == "HEAT":
-                out.append({"slot": p[1], "role": p[2], "w": int(p[3]), "h": int(p[4]), "v": [int(x) for x in p[5:]]})
-    return out
 
 
 def elo_table(size=5):
@@ -361,29 +351,22 @@ def run_detail(run):
             e = lab.eval_row(r)
             e.update({"league_all": r["league"], "greedy_all": r.get("greedy", {}), "h2h_full": r.get("h2h", {})})
             evals.append(e)
-    last_full = next((r for r in reversed(rows) if r["run"] == run and r["kind"] == "full"), None)
     ref_name = (st.get("verdict") or {}).get("reference") or st.get("baseline_run")
     ref = [lab.eval_row(r) for r in rows if ref_name and r["run"] == ref_name]
-    sc = next((r for r in reversed(rows) if r["run"] == run and r.get("scout")), None)
-    ref_sc = next((r for r in reversed(rows) if r["run"] == "team:RL Team 4" and r.get("scout")), None)
-    return {"run": run, "tag": tag, "row": lab.run_row(run, rows), "status": st,
-            "scout": {**sc["scout"], "update": sc["update"], "kind": sc["kind"]} if sc else None,
-            "scout_ref": {"name": "RL Team 4", **ref_sc["scout"]} if ref_sc and run != "team:RL Team 4" else None, "config": rj(os.path.join(LOGS, tag + "_config.json"), {}),
+    return {"run": run, "tag": tag, "row": lab.run_row(run, rows), "status": st, "config": rj(os.path.join(LOGS, tag + "_config.json"), {}),
             "training": lab.thin(lab.training(tag), 500), "ppo": lab.thin(lab.latest_segment(lab.jl(os.path.join(LOGS, tag + "_ppo.jsonl"))), 400),
             "terms": lab.thin(lab.latest_segment([{"upd": t["upd"], **t["terms"]} for t in lab.jl(os.path.join(LOGS, tag + "_terms.jsonl"))]), 300),
             "evals": evals, "reference": {"name": ref_name, "evals": ref}, "estimates": ladder.estimates(run=run, matches=True),
             "start_elo": start_elo(st, run),
-            "behaviour_refs": behaviour_refs(run, rows, names, k=10),
-            "style_me": style_scalars(sc["scout"]) if sc else {},
-            "heat": heatmaps(os.path.join(ROOT, last_full["file"])) if last_full and last_full.get("file") else [],
             "minimal": tracker.MINIMAL, "defaults": tracker.DEFAULTS, "setup": training_setup(rj(os.path.join(LOGS, tag + "_config.json"), {}), st, lab.run_row(run, rows)),
             "play": run_play(run, (st.get("spec") or {}).get("size", 5))}
 
 
 def run_play(run, size=5):
-    """The run page's Play tab: how the run's player plays (elo/metrics.py card, with every player's values of the size for the
-    density strips), the five strongest players of the size with enough traced matches, as marks, and its metric Elo (elo/metrics.py
-    predicted: the Elo predicted from its play, the metrics that push it most, the fit). None: no player yet."""
+    """The run page's Player tab: how the run's player plays (elo/metrics.py card, with every player's values of the size for the
+    density strips), the five strongest players of the size with enough traced matches, as marks, its metric Elo (elo/metrics.py
+    predicted: the Elo predicted from its play, the metrics that push it most, the fit) and where it stands (elo/metrics.py heat:
+    one heatmap from its pickups). None: no player yet."""
     try:
         from elo import api as elo_api, metrics, roster
         ros = roster.get()
@@ -410,7 +393,12 @@ def run_play(run, size=5):
                       "elo": rat.get("elo"), "lo": rat.get("lo"), "hi": rat.get("hi"), "placed": rat.get("placed")}
         except Exception as e:
             metric = {"error": "%s: %s" % (type(e).__name__, e)}
-        return {"player": eid, "name": ros.entries[eid].name, "size": size, "card": c, "top": top, "metric": metric}
+        try:
+            heat = metrics.heat(size, eid, ros=ros)
+        except Exception as e:
+            heat = {"error": "%s: %s" % (type(e).__name__, e)}
+        return {"player": eid, "game_id": eid.split(":", 1)[-1], "name": ros.entries[eid].name, "size": size, "card": c, "top": top,
+                "metric": metric, "heat": heat}
     except Exception as e:                                  # no ratings database here, or an older one
         return {"error": "%s: %s" % (type(e).__name__, e)}
 
@@ -422,40 +410,6 @@ def play_table(size=5):
     return {"size": size, "version": p["version"], "min_matches": p["min_matches"], "metrics": p["metrics"],
             "ref": {k: {x: v[x] for x in ("med", "q1", "q3", "n")} for k, v in p["ref"].items()},
             "players": {i: {"matches": x["matches"], "v": {k: m.get("v") for k, m in x["m"].items()}} for i, x in p["players"].items()}}
-
-
-def style_scalars(sc):
-    """The numbers of a scouting summary the Behaviour tab compares: its scalar fields, plus per match xG for / against, xG per shot
-    and ball recoveries (from the stored shot and recovery lists)."""
-    if not sc:
-        return {}
-    out = {k: v for k, v in sc.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
-    m = max(sc.get("matches") or 0, 1)
-    shots, against = sc.get("shots") or [], sc.get("shots_against") or []
-    out["xg_match"] = round(sum(x[2] for x in shots) / m, 3)
-    out["xga_match"] = round(sum(x[2] for x in against) / m, 3)
-    out["xg_per_shot"] = round(sum(x[2] for x in shots) / len(shots), 3) if shots else None
-    out["recoveries_match"] = round(len(sc.get("recoveries") or []) / m, 2)
-    return out
-
-
-def behaviour_refs(run, rows, names, k=6):
-    """The strongest teams with measured behaviour, to compare a run's behaviour with: every run / reference team / imported net
-    whose ladder entry is placed (RL Team 4 and 5, jit8, the best checkpoint of each run), its newest record with behaviour (a full
-    evaluation, else a scouting one), the k highest rated. [{name, elo, update, kind, protocol, behaviour}]"""
-    table, out = elo_table(), []
-    for n in names:
-        if n == run:
-            continue
-        rec = next((r for r in reversed(rows) if r["run"] == n and r.get("behaviour") and r["kind"] == "full"), None) or \
-            next((r for r in reversed(rows) if r["run"] == n and r.get("behaviour")), None)
-        e = elo_of(n, table, tracker.run_status(n)) if rec else None
-        if e and e.get("placed"):
-            sc = next((r for r in reversed(rows) if r["run"] == n and r.get("scout")), None)
-            out.append({"name": n, "elo": e["elo"], "update": rec["update"], "kind": rec["kind"], "protocol": rec.get("protocol"), "behaviour": rec["behaviour"],
-                        "style": style_scalars(sc["scout"]) if sc else {}})
-    out.sort(key=lambda r: -r["elo"])
-    return out[:k]
 
 
 def start_elo(st, run=None):
