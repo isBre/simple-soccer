@@ -579,3 +579,39 @@ Stop update (training points at the stop, start); 600-update diagnostics without
   - A lever wins when its two seeds' mean is above `s3g_base*` by more than the seed spread, and neither seed is below.
   - Before comparing, tighten the 3v3 ratings (`python3 -m elo round --size 3 --kind pickup`).
   - Then combine the winners and select over generations (three seeds each, continuing from the best player).
+
+### Review 2026-12-10 00:20: 3v3 sweep, seed-7 half; the estimates are too noisy to judge 3v3 runs (user: "let's make the best 3v3 model ... simplify a bit the task")
+3v3 player Elo (95%), read 2026-12-10 00:10 (new players with 144-166 games, ±190; they lean high). All from `best:s3_pk5`
+(Haile Bui, 1971, 184 games), slots-pickup recipe, 1500 updates, seed 7.
+
+| run | change | Elo [95%] (games) | agf / aga | best checkpoint (estimate) |
+|---|---|---|---|---|
+| `s3g_base` | none | **2076** [1888-2265] (152), first at 3v3 | 1.40 / 0.56 | u200 (2101) |
+| `s3_b512` | rollout 512 | 1993 [1810-2175] (166) | 1.26 / 0.64 | u600 (2172) |
+| `s3g_lr15` | lr 1.5e-5, 3000 updates | 1894 [1703-2085] (144) | 1.17 / 0.57 | u2600 (2161) |
+| `s3g_pk1` | `pickup` 1.0 | regressed u534 | | |
+| `s3g_pk0` | `pickup` 0 | regressed u1058 (training points up, 2.24 -> 2.44) | | |
+| `s3g_sp0` | `w_space` 0 | regressed u350 | | |
+| `s3g_sh0` | `shaping` 0 | diverged u208 (training points 1.35, start 1.94) | | |
+| `s3_vw200` | `critic full`, 200-update warm-up | diverged u358 (150 updates after the actor started) | | |
+
+- **No change beats the recipe.**
+  - Dropping the ball shaping breaks the run: it diverged on training points, which is not estimate noise.
+  - The other parts of the recipe cannot be shown to be removable on one seed.
+  - `s3g_base` is first, but its kept checkpoint is u200, close to the start: one more generation adds little.
+- **The full critic is closed at 3v3**: a 200-update warm-up only delays the break.
+- **The estimated Elo cannot judge a 3v3 run.**
+  - At ±190 (144 games per estimate) neighbouring checkpoints swing by up to 500: `s3g_base` went 2101 -> 1572 -> 1840.
+  - The same start net was estimated between 1837 and 2078 in six runs.
+  - So the regression stop (two estimates more than 2 se below the start's) fires whenever the start's estimate came out
+    high: `s3g_pk1`, `s3g_pk0` and `s3g_sp0` were stopped by noise as much as by the change.
+  - The "best checkpoint" is mostly the luckiest estimate.
+  - The training-point trends are flat for `s3g_base` (1.7-2.05) and up for `s3g_pk0` (team play against rule teams).
+- **Changed for the seed-11 half**: `est_ci` 100 (about 525 games per estimate, ±100) every 250 updates (`fast_every` 250), at a
+  similar estimate cost per run.
+  - `s3g_sh0_s11` is dropped (a real break).
+  - `s3g_base_s23` was added as a third control seed.
+  - The order is `s3g_base_s11` (running, old ruler), `s3g_lr15_s11`, `s3g_b512_s11`, `s3g_base_s23`, `s3g_pk1_s11`, `s3g_sp0_s11`,
+    `s3g_pk0_s11`.
+- To read: once the queue empties, the ratings refine (they only play while the machine is idle); then compare the players at
+  ±100 or better. If `est_ci` 100 makes the estimates track the ratings, keep it for every 3v3 run.

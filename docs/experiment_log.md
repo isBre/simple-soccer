@@ -30,7 +30,7 @@ new era (a rating rebuild, an engine bump) starts a new log file and a row in `e
 |---|---|---|---|
 | 5v5 | Dusan Ziegler (`crit_ent0_s11`, 416 games), Priya Gueye (`crit_league_s11`), Johan Engel (`klconst_now`) | 2250 / 2235 / 2223 [±100-190] | Bastian Jensen 1809 |
 | 4v4 | Abena Camara (`s3_pk3`, a 3v3 run) | 1929 [1823-2035] | Lars Holm 1774 |
-| 3v3 | Haile Bui (`s3_pk5`, 156 games), Olga Aydin (`s3_pk4`) | 1969 [1782-2157] / 1954 | Lars Holm 1788 |
+| 3v3 | Hector Keita (`s3g_base`, 152 games), Haile Bui (`s3_pk5`), Olga Aydin (`s3_pk4`) | 2076 [1888-2265] / 1971 / 1953 | Lars Holm 1792 |
 | 2v2 | Santi Wiklund (`s2_pk4_s11`, 120 games), Joaquina Molina (`s2_pk3`) | 2125 [1947-2304] / 2108 | Albin Nordqvist 1719 |
 | 1v1 | Zeki Chukwu (`s1_lr`) | 2477 [2306-2647] | Samuel Okoro 1856 |
 
@@ -73,16 +73,11 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running.** 3v3 only, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task"): a sweep
-from `best:s3_pk5` on two seeds (`local/exp/pending_e3/b3v3_a`, about 10 h). It tests:
-- `pickup` 1.0 / 0;
-- `shaping` 0 and `w_space` 0;
-- lr 1.5e-5 for 3000 updates;
-- rollout 512;
-- the full critic with a 200-update warm-up;
-- the baseline `s3g_base*`.
+**Running.** 3v3 only, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
+- The sweep's seed-7 half is done: no lever beats the recipe, `shaping` 0 breaks it, and the estimates at ±200 are too noisy to
+  judge (2026-12-10 00:20).
+- The seed-11 half runs with sharper estimates (`est_ci` 100 every 250 updates): `lr15`, `b512`, `base_s23`, `pk1`, `sp0`, `pk0`.
+- The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
+  updates (estimates 1494 -> 1620).
 
-The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
-updates (estimates 1494 -> 1620).
-
-See the entries of 2026-12-09 16:40 and 20:05 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 in [log/04_engine3.md](notebook/log/04_engine3.md).
