@@ -458,3 +458,67 @@ Player Elo at the run's size (95%), metric Elo, agf / aga, read 2026-12-09 08:00
   - `crit_ent0*` against the `crit_k05` seeds.
   - `free_ent0_box` with `tools/box_presence.py`.
   - The small runs against their starts.
+
+### Review 2026-12-09 16:40: batch 13, why the free net breaks, batches 14 / 15 (user: "based on previous run you must find other experiment training")
+Player Elo at the run's size (95%), metric Elo, agf / aga, read 2026-12-09 15:05 (the batch-13 players have 100-440 games; new
+players lean high, read again). Crit = `critic full`, constant jit8 pull 0.05, 1200 updates; free = crit without the pull, 600
+updates (batch 14).
+
+| run | change | control | Elo [95%] (games) | metric Elo | agf / aga |
+|---|---|---|---|---|---|
+| `free_ent0` / `_s11` / `free_ent0_box` | free, `ent` 0 (`_box`: + `w_box` 0.2) | `free_min` | diverged u108 / u106 / u104 | | |
+| `crit_ent0` | crit, `ent` 0 | `crit_k05` (2198, 1270 g) | 2119 [1938-2300] (442) | 2168 | 0.85 / 0.61 |
+| `crit_ent0_s11` | crit, `ent` 0 | `crit_k05_s11` (2166) | **2250** [2062-2437] (416), first at 5v5 | 2124 | 0.90 / 0.56 |
+| `s2_pk4` / `_s11` (2v2) | from `best:s2_pk3` | `s2_pk3` (2108) | 2037 [1869-2205] / 2125 [1947-2304] (98 / 120) | 1948 / 2113 | |
+| `s3_pk5` / `_s11` (3v3) | from `best:s3_pk4` | `s3_pk4` (1954) | 1969 [1782-2157] / 1900 [1702-2099] (156 / 144) | 1912 / 1841 | 1.19 / 0.53 |
+| `s4_pk3` (4v4) | from `best:s3_pk3` | `s3_pk3` (1929 at 4v4) | 1847 [1655-2038] (240) | | |
+| batch 14 phase A | | | stop update (training points at the stop, start) | | |
+| `free_rules` | free, 3 rule workers, no self-play | `free_min` (u106) | diverged u104 (1.67, 2.91) | | |
+| `free_self` | free, 1 rule + 2 self-play workers | `free_min` | diverged u128 (1.78, 2.66) | | |
+| `free_shuf` | free, advantages shuffled (`adv_shuffle` 1: no signal) | `free_min` | diverged **u246** (1.74, 2.85); estimate u100 -418 | | |
+| `free_lr1e5` | free, lr 1e-5 | `free_min` | diverged u170 (1.99, 2.94); holds 2.95 to u100 | | |
+| `free_ep1` | free, 1 epoch (15 Adam steps per update) | `free_min` | diverged u136 (1.97, 2.88) | | |
+| `free_g99` | free, gamma 0.99 | `free_min` | diverged u114 (2.02, 2.93) | | |
+| `free_b512` | free, rollout 512 | `free_min` | diverged u74 (2.00, 2.90) | | |
+| `s3_crit` (3v3) | `s3_pk5` recipe + `critic full`, `vf_warmup` 30 | `s3_pk5` | diverged u112 (1.25, 1.92) | | |
+| `s2_crit` (2v2) | `s2_pk3` recipe + `critic full` | `s2_pk3` | diverged u116 (0.98, 2.09); estimate u100 -836 | | |
+
+- **The entropy bonus is not why the free net breaks**: with `ent` 0 all three free runs diverged at u104-108 and the move
+  entropy still climbed (0.81 -> 1.09). Under the pull `ent` 0 is level with `ent` 0.003 (`crit_ent0*` 2119 / 2250 against
+  2198 / 2166, inside the intervals).
+- **Nothing in the PPO step holds the free 5v5 net**: the opponents (`free_rules` / `free_self`), a 5x smaller lr, 4x fewer Adam
+  steps, a shorter horizon and a 2x batch all break between u74 and u170. The smaller steps only delay the start; once the
+  training points begin to fall they fall as fast as in `free_min` (`free_lr1e5` 2.84 -> 0.83 in u120-u220).
+- **The real advantages break it about twice as fast as noise**: with the advantages shuffled the net drifts and breaks at u246,
+  with the real ones at u106. What the free net learns from its own advantages makes it worse.
+- **The centralised critic breaks the small sizes** that climb without it: `s3_crit` and `s2_crit` diverged at u112 / u116 from
+  the nets their recipe improves (or holds) with the start's own critic. Under the jit8 pull at 5v5 the same critic gives the best
+  nets. Suspect: the full critic reads the clock and the score, but the whistle is bootstrapped (`bootstrap_end` 1, decided
+  2026-12-05 because the net sees no clock), so the critic is trained to value play past the end of a match it can see is over.
+  The old free runs on the local critic broke later (`minimal` u242, 2026-11-16, engine 2), about where `free_shuf` breaks.
+- **Small sizes stopped stacking**: 2v2 and 3v3 one more generation land level with their starts; the 4v4 run from `s3_pk3` is
+  below its start's 4v4 rating.
+- Findings changed: "The teacher anchor" (entropy refuted; phase A), "The critic" (it breaks the small sizes, suspect the
+  whistle), "Generations and length" (stacking stopped at 2v2 / 3v3), "Small sizes" (`s4_pk3`). `revisit.md`: entropy and
+  `w_box` without the pull closed; the slots 5v5 stage queued; the whistle with the full critic added.
+- Queued, **batch 14** phase B (`local/exp/pending_e3/batch14`, after phase A, ~10 h): `crit_k02` (running), `s5_pk` (slots 3v3
+  net `s3_pk3` trained at 5v5, no pull), `s3_crit_s11`, `crit_k01`, `s5_kl` (`s5_pk` + 0.05 jit8 pull), `s2_crit_s11`,
+  `crit_k02_s11`, `s5_pk_b` (from `s3_pk5`).
+- Queued, **batch 15** (`local/exp/pending_e3/batch15`): four diagnostics right after `crit_k02` (~30 min if they break), then
+  six runs at the back:
+  1. `s3_term`: `s3_crit` with the whistle terminal (`bootstrap_end` 0).
+  2. `free_vloc`: `free_min` on the local critic (no `critic full`).
+  3. `free_term`: `free_min` with the whistle terminal.
+  4. `s2_term`: `s2_crit` with the whistle terminal.
+  5. `crit_k005`: a constant 0.005 pull.
+  6. `crit_fade01`: a pull fading from 0.05 to a 0.01 floor (jit8 twice: 0.04 fading + 0.01 constant).
+  7. `s3_b512`: 3v3 from `best:s3_pk5`, rollout 512.
+  8. `s1_lr3`: 1v1 from `best:s1_lr`, lr 2e-4.
+  9. `s4_pk4`: 4v4 from `best:s3_pk5`.
+  10. `s2_b512`: 2v2 from `best:s2_pk3`, rollout 512.
+- To read:
+  - `s3_term` / `s2_term` hold where `s3_crit` / `s2_crit` broke -> the whistle bootstrap is what spoils the full critic: then
+    try `bootstrap_end` 0 with the crit recipe at 5v5 (under the pull) and free.
+  - `free_vloc` against `free_min` (u106) and `free_shuf` (u246): does the full critic speed the 5v5 collapse?
+  - `crit_k02` / `_s11`, `crit_k01`, `crit_k005`, `crit_fade01` against the `crit_k05` seeds: where the pull's floor is.
+  - `s5_pk` / `s5_pk_b` / `s5_kl` at 5v5 against the team-46 nets; the small runs against their starts.

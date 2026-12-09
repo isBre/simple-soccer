@@ -28,8 +28,16 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 
   The dense rewards are not the cause: `free_goals` (goals and the time cost only) diverged at u138, `free_min` at u106 (2026-12-09).
   In both the move entropy climbs from 0.80 to 1.2 from about u40 while the anchored `crit_k05` stays at 0.80-0.90, and the
-  explained variance is 0.95-0.98: the critic is fine, the policy spreads. **Likely** cause: the entropy bonus (`ent` 0.003), the
-  one steady push left once the pull is gone, since the normalised advantages average out. **Open**: batch 13 (`free_ent0*`, `crit_ent0*`).
+  explained variance is 0.95-0.98.
+  - The entropy bonus is not the cause: with `ent` 0 the free runs still diverge at u104-108 and the entropy still climbs
+    (`free_ent0*`, 2026-12-09). **Refuted**. Under the pull `ent` 0 is level (`crit_ent0` 2119 / `_s11` 2250).
+  - Nothing in the PPO step holds it (batch 14, 600 updates, 2026-12-09). These all diverge at u74-170: rule opponents only
+    (`free_rules`), mostly self-play (`free_self`), lr 1e-5, 1 epoch, gamma 0.99, rollout 512. A smaller step only delays the start;
+    the fall is then as fast. **Established**.
+  - With the advantages shuffled (`adv_shuffle` 1, no signal) it breaks later, at u246: the net's own advantages push it down
+    about twice as fast as noise. **Established** (one seed, a large gap).
+  - **Open**: is the centralised critic's whistle the cause (see "The critic")? Batch 15: `free_vloc` (local critic),
+    `free_term` (whistle terminal).
 - A fade that reaches 0 exactly at the end of the run is safe (`b256_long`, `crit_marathon`). **Established**.
 - A constant pull (0.15 or 0.05) gives no Elo over a fading one, concedes fewer goals and has no late decline. **Likely** (11-24, 12-06).
 - The anchored nets end near the teacher's level. **Established**.
@@ -55,6 +63,12 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 - The centralised critic (`critic full` + `vf_warmup` 30) holds most of the 5v5 top ten: `crit_k05` seeds 2189 / 2227 / 2200,
   `top_critic` 2255, `crit_marathon` 2258, against `e3_anchor` 2077 / 2135. Still inside the intervals. **Likely** worth +50-100
   (12-06, 12-07).
+- Without the pull it breaks the small sizes: the slots-pickup recipe with `critic full` diverged at u112 at 3v3 (`s3_crit`) and
+  u116 at 2v2 (`s2_crit`, estimate -836), from nets the same recipe holds with the start's critic (2026-12-09). **Likely**
+  (one seed each; `_s11` queued).
+  - Suspect: the full critic reads the clock and the score, but the whistle is bootstrapped (`bootstrap_end` 1, chosen
+    because the net sees no clock), so it learns to value play past an end it can see. **Open**: batch 15 `s3_term`, `s2_term`
+    (`bootstrap_end` 0).
 
 ## Net width and inputs
 - Width 256 gives no gain, tested twice: -39 (11-26), then 2098 / 2103 against 2040 / 2205 at 128 (12-07). **Refuted**.
@@ -84,9 +98,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - `gen2*` ended below its start on every seed (11-26).
   - `gen3_cm` / `_s11` / `_s23` scored 2176 / 2216 / 2145 against their start `crit_marathon` at 2228-2258 (12-08, 12-09).
 - At 1v1 `s1_pk3` (2245) is below its start `s1_pk2` (2411), and `s1_pk3_s11` stopped as regressed (12-09): 1v1 has stopped stacking.
-- At 2v2 and 3v3 continuing the leader stacks (12-08, 12-09). **Likely**.
-  - 2v2: `s2_pk_s11` 1882 -> `s2_pk2` 1983 -> `s2_pk3` 2117.
-  - 3v3: `s3_pk` 1862 -> `s3_pk3` 1905; `s3_pk_s11` 1888 -> `s3_pk4` 1967.
+- At 2v2 and 3v3 continuing the leader stacked for two or three generations, then stopped (12-08, 12-09). **Established**.
+  - 2v2: `s2_pk_s11` 1882 -> `s2_pk2` 1983 -> `s2_pk3` 2108; then `s2_pk4` 2037 / `_s11` 2125.
+  - 3v3: `s3_pk` 1862 -> `s3_pk3` 1905; `s3_pk_s11` 1888 -> `s3_pk4` 1954; then `s3_pk5` 1969 / `_s11` 1900.
 - Length adds nothing: 3000 updates equal 300 (11-26), and 2000 equal 1200 (`crit_marathon`). **Established**.
 
 ## Rewards (details in [rewards.md](../rewards.md))
@@ -123,7 +137,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 - With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand" in [experiment_log.md](../experiment_log.md)).
 - A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
 - A slots net trained at 3v3 also leads 4v4 (`s3_pk3`, 1926), while training the old 4v4 leader at 4v4 lowered it (`s4_pk` 1821
-  from Lotta Wolff 1884, 12-09). **Open**: `s4_pk3` (4v4 from the 3v3 net).
+  from Lotta Wolff 1884, 12-09). Training the 3v3 net at 4v4 lowered it as well (`s4_pk3` 1847 against its start's 4v4 1929,
+  2026-12-09). **Likely**: 4v4 training does not help. **Open**: `s4_pk4` (from `s3_pk5`), and a 5v5 stage for the slots nets
+  (`s5_pk`, `s5_pk_b`, `s5_kl`), batches 14 / 15.
 
 ## Speed and machine
 - Estimates on the performance cores (12-04) and training on all cores under the thermal guard (12-06) bring a 5v5 update to about
