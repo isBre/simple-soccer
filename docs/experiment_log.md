@@ -73,10 +73,16 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running.** Batches 14 and 15 (`local/exp/pending_e3/batch14`, `batch15`, from 2026-12-09 16:40, about 18 h):
-- diagnostics: the whistle (`*_term`) and the local critic (`free_vloc`) broke too; `free_pk` (the small sizes' situations on the 5v5 net) and `s3_vw200` (a longer critic warm-up) next;
-- the pull's floor: `crit_k02` / `_s11`, `crit_k01`, `crit_k005`, `crit_fade01` (0.05 fading to a 0.01 floor);
-- slots nets trained at 5v5: `s5_pk`, `s5_pk_b` (no pull), `s5_kl` (pull 0.05);
-- small sizes: `s3_crit_s11`, `s2_crit_s11`, `s3_b512`, `s2_b512`, `s1_lr3`, `s4_pk4`.
+**Running.** 3v3 only, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task"): a sweep
+from `best:s3_pk5` on two seeds (`local/exp/pending_e3/b3v3_a`, about 10 h). It tests:
+- `pickup` 1.0 / 0;
+- `shaping` 0 and `w_space` 0;
+- lr 1.5e-5 for 3000 updates;
+- rollout 512;
+- the full critic with a 200-update warm-up;
+- the baseline `s3g_base*`.
 
-See the entry of 2026-12-09 16:40 in [log/04_engine3.md](notebook/log/04_engine3.md).
+The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
+updates (estimates 1494 -> 1620).
+
+See the entries of 2026-12-09 16:40 and 20:05 in [log/04_engine3.md](notebook/log/04_engine3.md).

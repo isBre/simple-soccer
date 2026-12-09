@@ -547,3 +547,35 @@ Stop update (training points at the stop, start); 600-update diagnostics without
   2. `s3_vw200`: `s3_crit` with a 200-update critic warm-up (the fresh full critic fitted before the actor moves).
 - To read: `s5_pk` and `free_pk` hold -> the situations hold a free net at 5v5; free 5v5 runs with them, then without the pull at
   1200 updates. `s3_vw200` holds -> the full critic only needs a longer warm-up (then the crit recipe with `vf_warmup` 200).
+
+### Note 2026-12-09 20:05: 3v3 first, the queue cleared to one size (user: "let's take a step back, let's try to fix the 3v3 first, let's make the best 3v3 model, the queue runs you can suppress, the idea is to simplify a bit the task")
+- **Finished before the switch**: `s5_pk` (the slots-pickup recipe at 5v5 from `best:s3_pk3`, no pull) did **not** break.
+  - Its estimates went 1494 (start) -> 1620 at u1400-1500 (±190).
+  - It is the first free net to hold 1500 updates at 5v5.
+  - So the size is not what breaks the free team-46 net; its training situations or its net are. To rate, then revisit.
+- **Parked** (`local/exp/parked/`, requeue with `queue add`):
+  - `free_pk`;
+  - `crit_k01`, `crit_k02_s11`, `crit_k005`, `crit_fade01` (the pull's floor);
+  - `s5_kl`, `s5_pk_b`;
+  - `s2_crit_s11`, `s2_b512`, `s1_lr3`, `s4_pk4`, `s3_crit_s11`.
+- **Queued, 3v3 only** (`local/exp/pending_e3/b3v3_a`, about 10 h).
+  - Every run starts from `best:s3_pk5`, on the slots-pickup recipe:
+    - lr 3e-5;
+    - `w_space` 0.012, `shaping` 0.5, `space_ball` 0;
+    - `pickup` 0.5;
+    - 1500 updates.
+  - Each run changes one thing, on seeds 7 and 11. Control `s3_pk5`, the comparison `s3g_base*`.
+  - The runs, in order:
+    1. `s3_vw200`: the full critic with a 200-update warm-up.
+    2. `s3_b512` / `s3g_b512_s11`: rollout 512.
+    3. `s3g_base`: the recipe again.
+    4. `s3g_pk1`: `pickup` 1.0, only the rating's situation.
+    5. `s3g_pk0`: `pickup` 0, team play against rule teams only.
+    6. `s3g_sh0`: `shaping` 0.
+    7. `s3g_sp0`: `w_space` 0. Note that `selfplay`'s own default is 0.006, so the 0 is explicit.
+    8. `s3g_lr15`: lr 1.5e-5 for 3000 updates.
+    9. Then the same runs on seed 11.
+- To read:
+  - A lever wins when its two seeds' mean is above `s3g_base*` by more than the seed spread, and neither seed is below.
+  - Before comparing, tighten the 3v3 ratings (`python3 -m elo round --size 3 --kind pickup`).
+  - Then combine the winners and select over generations (three seeds each, continuing from the best player).
