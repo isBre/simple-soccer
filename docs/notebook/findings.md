@@ -36,8 +36,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     the fall is then as fast. **Established**.
   - With the advantages shuffled (`adv_shuffle` 1, no signal) it breaks later, at u246: the net's own advantages push it down
     about twice as fast as noise. **Established** (one seed, a large gap).
-  - **Open**: is the centralised critic's whistle the cause (see "The critic")? Batch 15: `free_vloc` (local critic),
-    `free_term` (whistle terminal).
+  - The whistle is not the cause (`free_term` u114), and the start's own fitted local critic does not hold it either
+    (`free_vloc` u146, explained variance 0.93 from u1) (2026-12-09). **Refuted**.
+  - **Open**: the small nets' training situations (pickup 0.5, `shaping` 0.5, `w_space`): `s5_pk`, `free_pk` (batch 16).
 - A fade that reaches 0 exactly at the end of the run is safe (`b256_long`, `crit_marathon`). **Established**.
 - A constant pull (0.15 or 0.05) gives no Elo over a fading one, concedes fewer goals and has no late decline. **Likely** (11-24, 12-06).
 - The anchored nets end near the teacher's level. **Established**.
@@ -66,9 +67,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 - Without the pull it breaks the small sizes: the slots-pickup recipe with `critic full` diverged at u112 at 3v3 (`s3_crit`) and
   u116 at 2v2 (`s2_crit`, estimate -836), from nets the same recipe holds with the start's critic (2026-12-09). **Likely**
   (one seed each; `_s11` queued).
-  - Suspect: the full critic reads the clock and the score, but the whistle is bootstrapped (`bootstrap_end` 1, chosen
-    because the net sees no clock), so it learns to value play past an end it can see. **Open**: batch 15 `s3_term`, `s2_term`
-    (`bootstrap_end` 0).
+  - Not the whistle: with it terminal (`bootstrap_end` 0) they break too (`s3_term` u100, `s2_term` u142, 2026-12-09). **Refuted**.
+  - The small runs that hold start on the start's own fitted critic (explained variance ~0.9 from u10); the full critic starts
+    fresh with 30 warm-up updates. **Open**: `s3_vw200` (a 200-update warm-up, batch 16).
 
 ## Net width and inputs
 - Width 256 gives no gain, tested twice: -39 (11-26), then 2098 / 2103 against 2040 / 2205 at 128 (12-07). **Refuted**.

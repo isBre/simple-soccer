@@ -62,8 +62,8 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - The anchored nets sit near the teacher's level. Without the anchor the net breaks at u75-170 whatever else changes: rewards,
   entropy bonus, opponents, lr, epochs, batch, gamma (batches 12-14).
 - With the advantages shuffled the free net breaks later (u246), so its own advantages make it worse.
-- The centralised critic also breaks the small sizes. The suspect being tested is the whistle: it is bootstrapped although that
-  critic sees the clock (batch 15, `*_term`).
+- The centralised critic also breaks the small sizes (not because of the whistle, batch 15); the small nets that hold start on a
+  fitted critic of their own.
 - The small sizes have stopped stacking too.
 
 **How noisy the numbers are.**
@@ -74,7 +74,7 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
 **Running.** Batches 14 and 15 (`local/exp/pending_e3/batch14`, `batch15`, from 2026-12-09 16:40, about 18 h):
-- the whistle diagnostics `s3_term`, `free_vloc`, `free_term`, `s2_term` (each ~7 min if it breaks);
+- diagnostics: the whistle (`*_term`) and the local critic (`free_vloc`) broke too; `free_pk` (the small sizes' situations on the 5v5 net) and `s3_vw200` (a longer critic warm-up) next;
 - the pull's floor: `crit_k02` / `_s11`, `crit_k01`, `crit_k005`, `crit_fade01` (0.05 fading to a 0.01 floor);
 - slots nets trained at 5v5: `s5_pk`, `s5_pk_b` (no pull), `s5_kl` (pull 0.05);
 - small sizes: `s3_crit_s11`, `s2_crit_s11`, `s3_b512`, `s2_b512`, `s1_lr3`, `s4_pk4`.

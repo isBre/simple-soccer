@@ -522,3 +522,28 @@ updates (batch 14).
   - `free_vloc` against `free_min` (u106) and `free_shuf` (u246): does the full critic speed the 5v5 collapse?
   - `crit_k02` / `_s11`, `crit_k01`, `crit_k005`, `crit_fade01` against the `crit_k05` seeds: where the pull's floor is.
   - `s5_pk` / `s5_pk_b` / `s5_kl` at 5v5 against the team-46 nets; the small runs against their starts.
+
+### Review 2026-12-09 19:00: the whistle is not it; a fitted critic holds the small nets, not the 5v5 one; batch 16 (user: "based on previous run you must find other experiment training")
+Stop update (training points at the stop, start); 600-update diagnostics without the pull.
+
+| run | change | control | result |
+|---|---|---|---|
+| `crit_k02` | crit, constant pull 0.02 | `crit_k05` | done, best u600 (estimate 2223 ± 195; estimates 1962-2223, level with the start); player to read |
+| `s3_term` (3v3) | `s3_crit` + whistle terminal (`bootstrap_end` 0) | `s3_pk5` | diverged u100 (1.32, 1.91) |
+| `s2_term` (2v2) | `s2_crit` + whistle terminal | `s2_pk3` | diverged u142 (0.77, 1.86); estimate u100 -650 |
+| `free_term` | free + whistle terminal | `free_min` (u106) | diverged u114 (1.72, 2.92) |
+| `free_vloc` | free on the start's own local critic (not `critic full`) | `free_min` | diverged u146 (1.79, 2.92) |
+
+- **The whistle bootstrap is not the cause**: with the whistle terminal the full critic still breaks 2v2 / 3v3 and the free 5v5 net.
+- **A fitted critic holds the small nets, not the 5v5 one.** The small runs that hold start on the start net's own critic,
+  already fitted (`load_padded` keeps a critic whose input fits: explained variance 0.88-0.93 from u10). They hold or climb
+  for 1500 updates: `s3_pk5` estimates 1897 -> 2132, `s1_lr` 2094 -> 2526. With a fresh `critic full` and 30 warm-up updates
+  the same recipe breaks by u100-140. At 5v5 `free_vloc` also started on a fitted critic (0.93 from u1) and still broke at u146,
+  a little later than the fresh full critic (u106).
+- What still separates the 5v5 team net from the small slots nets is the training situations: pickups 0.5, `shaping` 0.5,
+  `w_space`, `space_ball` 0. `s5_pk` (the slots recipe at 5v5, running) tests it on a slots net.
+- Queued, **batch 16** (`local/exp/pending_e3/batch16`), right after `s5_pk`:
+  1. `free_pk`: `free_vloc` with the small sizes' training situations (pickup 0.5, `shaping` 0.5, `w_space` 0.012, `space_ball` 0).
+  2. `s3_vw200`: `s3_crit` with a 200-update critic warm-up (the fresh full critic fitted before the actor moves).
+- To read: `s5_pk` and `free_pk` hold -> the situations hold a free net at 5v5; free 5v5 runs with them, then without the pull at
+  1200 updates. `s3_vw200` holds -> the full critic only needs a longer warm-up (then the crit recipe with `vf_warmup` 200).
