@@ -26,7 +26,10 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - `human_ppo_free` and the human anchors (12-02);
   - `crit_box_free`, which diverged at u610 just after its pull reached 0, with `kl_teacher` 0.33 -> 1.6 (12-08).
 
-  Every one of these runs kept the dense minimal rewards. Whether goals alone hold is **open** (batch 12: `free_min` vs `free_goals`).
+  The dense rewards are not the cause: `free_goals` (goals and the time cost only) diverged at u138, `free_min` at u106 (2026-12-09).
+  In both the move entropy climbs from 0.80 to 1.2 from about u40 while the anchored `crit_k05` stays at 0.80-0.90, and the
+  explained variance is 0.95-0.98: the critic is fine, the policy spreads. **Likely** cause: the entropy bonus (`ent` 0.003), the
+  one steady push left once the pull is gone, since the normalised advantages average out. **Open**: batch 13 (`free_ent0*`, `crit_ent0*`).
 - A fade that reaches 0 exactly at the end of the run is safe (`b256_long`, `crit_marathon`). **Established**.
 - A constant pull (0.15 or 0.05) gives no Elo over a fading one, concedes fewer goals and has no late decline. **Likely** (11-24, 12-06).
 - The anchored nets end near the teacher's level. **Established**.
@@ -43,7 +46,8 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - 1.5e-4 with the critic gave 1993 / 2143 against 2189 / 2227 (12-08).
 - PPO steps are tiny: at 5v5 KL 0.0013 per update with a clip fraction of about 1%; at 1v1 about 0.0001 (12-07).
 - Rollout 256 beats 128 (+36, seed sd 32 -> 10), and 512 gives +40 with sd 5 (11-24, rollout-128 line, no critic). **Established
-  there; open with the critic** (batch 12: `crit_b512*`).
+  there.** With the critic, 512 adds nothing: `crit_b512` 2183, `crit_b512_s11` 2132 against `crit_k05` 2212 / 2168 (2026-12-09).
+  **Refuted** with the critic.
 - At 1v1 a higher lr helps: 6e-5 (`s1_pk2`, 2382) and 2e-4 (`s1_lr`, 2399) against 3e-5 (`s1_pk`, 2031). At 3v3, 6e-5 diverged
   (`s3_pk2`); at 2v2, 1.5e-4 gave no gain. **Likely**.
 
@@ -73,14 +77,16 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - puzzles;
   - replays.
 - Training points against the rule teams are 2.94 of 3, so the rule games teach little.
-- A league of today's critic nets is **open** (batch 12: `crit_league*`).
+- A league of today's critic nets (`league` 8) gives no gain either: `crit_league` 2048, `crit_league_s11` 2219 against `crit_k05` 2212 / 2168 (2026-12-09). **Refuted**.
 
 ## Generations and length
 - Restarting the recipe from the best net does not stack. **Established** at 5v5.
   - `gen2*` ended below its start on every seed (11-26).
-  - `gen3_cm` scored 2176 against its start `crit_marathon` at 2258 (12-08).
-- At 1v1 `s1_pk3` (2157, settling) is below its start `s1_pk2` (2382).
-- At 2v2 it did stack once: `s2_pk2` 1928 from `s2_pk_s11` 1785.
+  - `gen3_cm` / `_s11` / `_s23` scored 2176 / 2216 / 2145 against their start `crit_marathon` at 2228-2258 (12-08, 12-09).
+- At 1v1 `s1_pk3` (2245) is below its start `s1_pk2` (2411), and `s1_pk3_s11` stopped as regressed (12-09): 1v1 has stopped stacking.
+- At 2v2 and 3v3 continuing the leader stacks (12-08, 12-09). **Likely**.
+  - 2v2: `s2_pk_s11` 1882 -> `s2_pk2` 1983 -> `s2_pk3` 2117.
+  - 3v3: `s3_pk` 1862 -> `s3_pk3` 1905; `s3_pk_s11` 1888 -> `s3_pk4` 1967.
 - Length adds nothing: 3000 updates equal 300 (11-26), and 2000 equal 1200 (`crit_marathon`). **Established**.
 
 ## Rewards (details in [rewards.md](../rewards.md))
@@ -116,6 +122,8 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 ## Small sizes
 - With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand" in [experiment_log.md](../experiment_log.md)).
 - A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
+- A slots net trained at 3v3 also leads 4v4 (`s3_pk3`, 1926), while training the old 4v4 leader at 4v4 lowered it (`s4_pk` 1821
+  from Lotta Wolff 1884, 12-09). **Open**: `s4_pk3` (4v4 from the 3v3 net).
 
 ## Speed and machine
 - Estimates on the performance cores (12-04) and training on all cores under the thermal guard (12-06) bring a 5v5 update to about

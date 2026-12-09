@@ -22,22 +22,20 @@ of `findings.md` and `revisit.md` it changes (with the entry's date), and move r
 new era (a rating rebuild, an engine bump) starts a new log file and a row in `eras.md`.
 
 ## Where we stand
-*(2026-12-08 11:00; rewritten at every review)*
+*(2026-12-09 08:05; rewritten at every review)*
 
 **Best players.** Player Elo in random pickup sides at the size, this machine's ratings, engine 3.
 
 | size | top net (run) | Elo [95%] | best rule player |
 |---|---|---|---|
-| 5v5 | Aroha Testa (`crit_boxx_s11`) | 2275 [2079-2472] | about 1790 |
-| 5v5 | Driss Shala (`crit_marathon`) | 2258 [2122-2394] | |
-| 5v5 | Szymon Svoboda (`top_critic`) | 2255 [2116-2393] | |
-| 4v4 | Lotta Wolff (`spc3_s7_4v4`, before engine 3) | 1919 | Ruben Achterberg 1821 |
-| 3v3 | Rocio Kavanagh (`s3_pk_s11`) | 1842 [1646-2039] | Lars Holm 1840 |
-| 2v2 | Thanos Neumann (`s2_pk2`) | 1928 [1750-2106] | Albin Nordqvist 1745 |
-| 1v1 | Zeki Chukwu (`s1_lr`) | 2399 [2218-2581] | Samuel Okoro 1888 |
-| 1v1 | Ainhoa Duarte (`s1_pk2`) | 2382 | |
+| 5v5 | Szymon Svoboda (`top_critic`), Aroha Testa (`crit_boxx_s11`), Driss Shala (`crit_marathon`) | 2230 / 2230 / 2228 [±110-125] | Bastian Jensen 1811 |
+| 4v4 | Abena Camara (`s3_pk3`, a 3v3 run) | 1926 [1819-2032] | Lars Holm 1778 |
+| 3v3 | Olga Aydin (`s3_pk4`) | 1967 [1858-2076] | Lars Holm 1791 |
+| 2v2 | Joaquina Molina (`s2_pk3`) | 2117 [1996-2237] | Lars Holm 1723 |
+| 1v1 | Zeki Chukwu (`s1_lr`) | 2479 [2302-2655] | Samuel Okoro 1859 |
 
-At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of ±110-200.
+At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of ±110-200. Below 5v5 every size's leader is a
+slots net 100-600 above the best rule player, and continuing the leader at its size keeps adding (2v2 +134, 3v3 +80).
 
 **Best recipes.**
 - **5v5, "crit"**:
@@ -60,8 +58,9 @@ At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of
 - Since 2026-12-06 every strong-line 5v5 run has ended between 2050 and 2280.
 - No change has moved the 5v5 line beyond seed noise: reward terms, width, inputs, opponents, learning rate, teacher, length or a
   second generation.
-- The anchored nets sit near the teacher's level, and without the anchor the net breaks.
-- At 1v1-3v3 the nets passed the rule players in the last two days.
+- The anchored nets sit near the teacher's level, and without the anchor the net breaks, whatever the rewards (`free_goals`,
+  2026-12-08). The likely cause, being tested: the entropy bonus pushes the free net towards random moves (move entropy 0.80 -> 1.2).
+- Below 5v5 the nets lead every size and still climb.
 
 **How noisy the numbers are.**
 - A new 5v5 player's Elo carries ±150-200 at 400-800 games, and its first rating leans high. The kept checkpoint is the highest
@@ -70,10 +69,9 @@ At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running.** Batch 12 runs until about 22:30 (`local/exp/pending_e3/batch12`):
-- free training: `free_min`, `free_goals`;
-- rollout 512: `crit_b512*`;
-- a league of today's nets: `crit_league*`;
-- small sizes: `s4_pk`, `s2_pk3`, `s3_pk4`.
+**Running.** Batch 13 (`local/exp/pending_e3/batch13`, from 2026-12-09 08:00, about 8 h):
+- the entropy test: `free_ent0`, `free_ent0_s11` (no pull, `ent` 0), `crit_ent0`, `crit_ent0_s11` (the crit recipe with `ent` 0),
+  `free_ent0_box` (no pull, `ent` 0, `w_box` 0.2);
+- small sizes: `s2_pk4` / `_s11`, `s3_pk5` / `_s11`, `s4_pk3` (4v4 from the 3v3 net that leads 4v4).
 
-See the entry of 2026-12-08 11:00 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entry of 2026-12-09 08:05 in [log/04_engine3.md](notebook/log/04_engine3.md).

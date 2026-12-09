@@ -401,3 +401,60 @@ Player Elo at the run's size (95%), metric Elo, agf / aga. "Crit" means `critic 
     `free_min` breaks, the dense rewards break the free net, and `w_box` without the pull becomes testable.
   - `crit_b512*` and `crit_league*` against the `crit_k05` seeds.
   - The small runs against their starts.
+
+### Review 2026-12-09 08:05: batch 12, the free net breaks on entropy, batch 13 (user: "new trainings")
+Player Elo at the run's size (95%), metric Elo, agf / aga, read 2026-12-09 08:00 (the batch-12 players have 270-1060 games). Crit =
+`critic full`, constant jit8 pull 0.05, 1200 updates; controls `crit_k05` / `_s11` / `_s23` now 2212 / 2168 / 2180.
+
+| run | change | control | Elo [95%] (games) | metric Elo | agf / aga |
+|---|---|---|---|---|---|
+| `free_min` | crit, no pull | `crit_k05` | diverged u106 | | |
+| `free_goals` | no pull, goals and time cost only | `free_min` | diverged u138 | | |
+| `crit_b512` / `_s11` | rollout 512, 600 updates | `crit_k05` / `_s11` | 2183 [2063-2302] / 2132 (1062 / 978) | 2127 / 2125 | 0.88 / 0.56, 0.87 / 0.59 |
+| `crit_league` / `_s11` | `league` 8 | `crit_k05` / `_s11` | 2048 [1922-2174] / 2219 (946 / 938) | 2083 / 2181 | 0.85 / 0.61, 0.90 / 0.56 |
+| `gen3_cm_s11` / `_s23` | crit from `best:crit_marathon` | `crit_k05_s11` / `_s23` | 2216 / 2145 | 2136 / 2175 | |
+| `s2_pk3` (2v2) | from `best:s2_pk2` (1983) | `s2_pk2` | **2117** [1996-2237] (268), first | 2096 | 1.96 / 0.42 |
+| `s3_pk3` (3v3) | from `best:s3_pk` (1862), 2000 upd | `s3_pk` | 1905 (484); also first at 4v4 (1926) | 1904 | 1.16 / 0.56 |
+| `s3_pk4` (3v3) | from `best:s3_pk_s11` (1888) | `s3_pk_s11` | **1967** [1858-2076] (472), first | 1879 | 1.22 / 0.53 |
+| `s4_pk` (4v4) | from `best:spc3_s7_4v4` (1884) | `spc3_s7_4v4` | 1821 (830) | 1814 | 0.88 / 0.54 |
+| `s1_pk3_s11` (1v1) | from `best:s1_pk2` | `s1_pk2` | regressed u514 | | |
+
+- **The free net breaks without the dense rewards too.**
+  - `free_goals` breaks like `free_min` (training points 2.94 -> 1.75 by u140).
+  - So the 2026-11-17 reading ("a loss problem, not a reward term") holds, and the reward set is cleared.
+  - Both runs' PPO logs show the same thing: from about u40 the move entropy climbs 0.80 -> 1.1-1.2 and the kick entropy drifts,
+    while `crit_k05` (the same start and seed, with the pull) holds 0.80-0.90.
+  - KL per update (0.001-0.002), clip fraction (~1%) and explained variance (0.95-0.98) look the same in all three runs.
+  - With the advantages normalised and mostly noise, the entropy bonus (`ent` 0.003) is the one steady push left once the pull is
+    gone; the jit8 pull was also holding the entropy down.
+  - Batch 13 tests it (`free_ent0*`, `crit_ent0*`).
+- **Rollout 512 and a league of today's nets add nothing** at 5v5 (means 2158 and 2134 against 2190): both closed in `revisit.md`.
+  A third generation lands at its start's level or below on all three seeds (`gen3_cm*` 2145-2216).
+- **Small sizes keep climbing when the leader is continued**: 2v2 +134 (`s2_pk3`, 2117), 3v3 +79 (`s3_pk4`, 1967).
+  - The 3v3 net `s3_pk3` is first at 4v4 too, above the 4v4 runs.
+  - `s4_pk`, trained at 4v4 from the old 4v4 leader, went down. 1v1 stopped stacking (`s1_pk3` below its start, `s1_pk3_s11`
+    regressed).
+- Findings changed: "The teacher anchor" (the dense rewards are cleared; entropy is the likely cause), "PPO step size" (rollout
+  512 refuted with the critic), "Opponents" (league refuted), "Generations" (three seeds), "Small sizes" (stacking at 2v2 / 3v3,
+  3v3 nets at 4v4). `revisit.md`: rollout 512 and the league closed; free training and `w_box` without the pull moved to batch 13.
+- The runner had stopped when the queue ran out (2026-12-08 20:50); it was started again with batch 13.
+- **Batch 13** (`local/exp/pending_e3/batch13`, from 08:00, about 8 h):
+  1. `free_ent0`: crit with no pull and `ent` 0. Does it hold now? Pair `free_min`.
+  2. `s2_pk4`: 2v2 from `best:s2_pk3`.
+  3. `crit_ent0`: `crit_k05` with `ent` 0. Does the bonus cost strength under the pull?
+  4. `s3_pk5`: 3v3 from `best:s3_pk4`.
+  5. `free_ent0_box`: `free_ent0` + `w_box` 0.2, the tap-in term without the pull that drowned it. It breaks early, cheaply, if
+     `free_ent0` does.
+  6. `s4_pk3`: 4v4 from `best:s3_pk3`.
+  7. `free_ent0_s11`.
+  8. `s2_pk4_s11`.
+  9. `crit_ent0_s11`.
+  10. `s3_pk5_s11`.
+
+  The small runs use the slots-pickup recipe at lr 3e-5 for 1500 updates.
+- To read:
+  - `free_ent0*`: stop reason, move entropy and training points over the run. If they hold to u1200, rate them against
+    `crit_k05`; a free net that holds is the first one that can leave jit8's level.
+  - `crit_ent0*` against the `crit_k05` seeds.
+  - `free_ent0_box` with `tools/box_presence.py`.
+  - The small runs against their starts.
