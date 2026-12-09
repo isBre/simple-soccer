@@ -20,7 +20,8 @@ Server -> page:
                     "c": every player's call as an index of "intents", in the order of "p"; the game draws them on the pitch,
                     web/game/render.js drawCalls)
   {"k": "r", "result": {...}}   once, after the final whistle ("humans": [{team, mode, played: [uids]}, ...] per person; a ranked
-                                match: "ranked": your Elo before / after, web/backend/ranked.py finish)
+                                match: "ranked": your Elo before / after, web/backend/ranked.py finish; the match is traced and what you did is
+                                stored after it, ranked.store_trace)
   {"k": "e", "error": "..."}    the match could not start
 
 Ranked: a setup with "ranked": <id> plays the stored setup of that pending ranked match (web/backend/ranked.py), only the page's
@@ -130,6 +131,7 @@ def run(ws):
             try:
                 from web.backend import ranked as rk
                 rk.finish(ranked["id"], list(ranked["match"].scores), quit=True)
+                rk.store_trace(ranked["id"], ranked.get("trace"))
             except Exception as e:
                 print("ranked: could not store the quit (%s: %s)" % (type(e).__name__, e), flush=True)
         if rec and not rec[0].saved:
@@ -165,7 +167,8 @@ def _run(ws, rec, ranked):
         ws.close()
         return
     if first["setup"].get("ranked") is not None:
-        ranked.update(id=first["setup"]["ranked"], match=m)
+        from web.backend import ranked as rk
+        ranked.update(id=first["setup"]["ranked"], match=m, trace=rk.tracer(m))   # what you do in it (soccer/metrics)
     if recorder.wanted(first["setup"], g):
         rec.append(recorder.Recorder(g, {**first["setup"], "puzzle": first.get("puzzle")}, min_rows=30 if puzzle else recorder.MIN_ROWS))
     ws.send({**meta(g), "rec": bool(rec)})
@@ -229,6 +232,12 @@ def _run(ws, rec, ranked):
                 m.step()
                 if rec:
                     rec[0].after_step(st)
+                if ranked.get("trace") is not None:
+                    try:
+                        ranked["trace"].after(st)
+                    except Exception as e:                  # noqa: BLE001  the match goes on without its metrics
+                        print("ranked: tracing stopped (%s: %s)" % (type(e).__name__, e), flush=True)
+                        ranked["trace"] = None
                 if puzzle and goal_end is None and m.state == GOAL:
                     goal_end = m.tick + PUZZLE_GOAL_TICKS
             events = m.events[n_ev:]
@@ -242,7 +251,9 @@ def _run(ws, rec, ranked):
             if ranked.get("id") is not None:
                 try:
                     from web.backend import ranked as rk
-                    result["ranked"] = rk.finish(ranked.pop("id"), list(m.scores))
+                    rid = ranked.pop("id")
+                    result["ranked"] = rk.finish(rid, list(m.scores))
+                    rk.store_trace(rid, ranked.pop("trace", None))
                 except Exception as e:
                     print("ranked: could not store the result (%s: %s)" % (type(e).__name__, e), flush=True)
             if rec:

@@ -3,7 +3,7 @@
 // every tick over a WebSocket, this page draws it and sends the keyboard (or a controller, game/pad.js) back. Local multiplayer:
 // the quick match shows who plays where (game/seats.js: a chip per keyboard, controller and phone); each device then moves its own
 // person. A phone on the same network becomes a controller by scanning the QR code on the quick match (game/phone.js, web/phones.py).
-// Routes: #/game · #/game/quick · #/game/ranked (your own Elo, game/ranked.js) · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /size/<size>]
+// Routes: #/game · #/game/quick · #/game/ranked (your own Elo, game/ranked.js) · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /you[/<size>] | /size/<size>]
 //         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
 //         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
 //         · #/game/coach[/new] (Become a Coach) · #/game/options[/graphics | /match | /controls] · #/game/match · #/game/report
@@ -25,7 +25,7 @@ import { padStep } from "./game/pad.js";   // Xbox / standard controller: polled
 import { puzzlePage } from "./game/puzzle.js";
 import { rankedPage } from "./game/ranked.js";
 import { builder } from "./game/builder.js";
-import { playerPage, playersList } from "./game/players.js";
+import { playerPage, playersList, youPage } from "./game/players.js";
 import { teamSelect } from "./game/quick.js";
 import { drawMatch, onGoal } from "./game/render.js";
 import { report } from "./game/report.js";
@@ -53,6 +53,7 @@ async function show(parts) {
   if (a === "teams" && b === "ranking") return teamRanking(Number(parts[2]));
   if (a === "teams") return teams(b ? decodeURIComponent(b) : "");
   if (a === "players" && b === "size") return playersList(Number(parts[2]));
+  if (a === "players" && b === "you") return youPage(Number(parts[2]));
   if (a === "players") return b ? playerPage(decodeURIComponent(b)) : playersList();
   if (a === "build") return builder(b ? decodeURIComponent(b) : "", parts[2] === "copy");
   if (a === "rankings") return playersList(Number(b));

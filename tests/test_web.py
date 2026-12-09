@@ -6,7 +6,8 @@
   team select a mixed team fields the players who can play the size; a team of 5v5 nets is refused at 3v3
   ranked     /api/game/ranked: a 2v2 draw (you on one spot, two sides of made-up teams) is kept until played; a page's changed setup
              is ignored (the server plays the stored one); a quit before the clock runs leaves it pending; played to the end, the
-             server stores the result and your Elo of that size; the next draw is a new one
+             server stores the result and your Elo of that size, traces the match and stores what you did (/api/game/you: your
+             card with 1 match and its heatmap); the next draw is a new one
   live       a match played over the WebSocket (/ws/match, at 8x speed) ends with the same result as the same setup simulated
              in one go (web/backend/api.py play): the live path and the simulation are the same match
   calls      every frame of it carries every player's call ("c", indexes of meta "intents", drawn at the sides by the game): the
@@ -231,15 +232,25 @@ def main():
         still = post(port, "/api/game/ranked", {"size": 2})
         ranked_res = ranked_play(port, still["setup"])
         st1 = json.loads(get(port, "/api/game/ranked")[1])
+        you = None                                         # what you did: traced while played, analysed in the background
+        for _ in range(60):
+            you = json.loads(get(port, "/api/game/you?size=2")[1])
+            if you.get("card"):
+                break
+            time.sleep(0.5)
+        yc = you.get("card") or {}
         again = post(port, "/api/game/ranked", {"size": 2})
         results.append(check("ranked", all(st0["sizes"][str(n)]["games"] == 0 for n in range(1, 6)) and d1["id"] == d2["id"] == still["id"]
                              and len(mine) == 2 and sum(1 for p in mine if p.get("you")) == 1
                              and [t["name"] for t in meta["teams"]] == [x["info"]["name"] for x in d1["preview"]] and len(meta["humans"]) == 1
                              and ranked_res and ranked_res.get("ranked") and ranked_res["ranked"]["status"] == "played"
-                             and st1["sizes"]["2"]["games"] == 1 and st1["last_size"] == 2 and again["id"] != d1["id"],
-                             "draw %d kept until played; %s; your 2v2 Elo after it %s ± %s" % (
+                             and st1["sizes"]["2"]["games"] == 1 and st1["last_size"] == 2 and again["id"] != d1["id"]
+                             and yc.get("matches") == 1 and yc.get("id") == "you" and not yc.get("shown") and you["sizes"]["2"]["traced"] == 1
+                             and len(yc.get("key_stats", ())) == 10 and (yc.get("heat") or {}).get("matches") == 1,
+                             "draw %d kept until played; %s; your 2v2 Elo after it %s ± %s; your metrics: %s touches, %s min of play" % (
                                  d1["id"], ranked_res and "%d-%d" % (ranked_res["ranked"]["gf"], ranked_res["ranked"]["ga"]),
-                                 st1["sizes"]["2"]["elo"], st1["sizes"]["2"]["pm"])))
+                                 st1["sizes"]["2"]["elo"], st1["sizes"]["2"]["pm"],
+                                 next((m["v"] for m in yc.get("metrics", ()) if m["key"] == "touches"), None), yc.get("minutes"))))
 
         setup = {"home": "cobalt", "away": "rl_team_4", "pitch": "arena", "size": 5, "duration": 40.0, "seed": 21, "control": "none",
                  "allow_draw": False}

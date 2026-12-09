@@ -909,6 +909,15 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .rnk-tags i.rnk-new { background: var(--g-good); color: var(--g-bg); }
 .rnk-pe { font-variant-numeric: tabular-nums; text-align: right; }
 .rnk-pe small { color: var(--g-muted); }
+.rnk-place { font-size: 44px; }
+.rnk-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rnk-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; font-size: 14px; }
+.rnk-list li.you { background: color-mix(in srgb, var(--g-accent) 18%, transparent); font-weight: 700; }
+.rnk-at { color: var(--g-muted); font-variant-numeric: tabular-nums; }
+.rnk-list li.you .rnk-at { color: var(--g-accent); }
+.rnk-play .pl-chips { margin-bottom: 8px; }
+.rnk-style { margin: 0 0 10px; }
+.rnk-stand .g-caption, .rnk-play .g-caption { margin: 8px 0 0; }
 @media (max-width: 860px) {
   .rnk-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rnk-size span, .rnk-size em { white-space: normal; }

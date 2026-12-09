@@ -27,6 +27,7 @@
   GET  /api/game/ranked           your own Elo per size (Ranked, web/backend/ranked.py status): rating, matches to go, history
   POST /api/game/ranked           {"size"} -> the ranked match to play (the pending draw of that size, else a new one near your Elo):
                                   {"setup", "preview"}; the server records its result itself (web/backend/session.py)
+  GET  /api/game/you[?size=N]     your player page (ranked.you): your rating per size and how you play in your ranked matches
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   GET  /api/game/player_metrics?id=P[&size=N]   how a player plays: its match metrics per 90 s with percentiles (elo/metrics.py)
   GET  /api/game/lan              {"ip": this machine's LAN IPv4 (127.0.0.1 without a network), "port": the server's port (from the
@@ -341,6 +342,10 @@ def handle(method, path, body, query=None, headers=None):
         if method == "GET" and path == "/api/game/ranked":
             from web.backend import ranked
             return 200, ranked.status()
+        if method == "GET" and path.startswith("/api/game/you"):
+            from web.backend import ranked
+            q = query or {}
+            return 200, ranked.you(int(q["size"]) if str(q.get("size", "")).isdigit() else None)
         if method == "POST" and path == "/api/game/ranked":
             from web.backend import ranked
             size = int((body or {}).get("size", 1))

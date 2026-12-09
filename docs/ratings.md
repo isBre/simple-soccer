@@ -122,6 +122,14 @@ Before your first match you are at the prior, 1500.
 - **No reroll.** A drawn match waits until it is played, so you cannot reroll bad teammates.
 - **Quitting.** Leaving once the clock has run is a loss. Leaving before that keeps the same draw for next time.
 - **How long it takes.** You are 1/N of a side, so ±200 takes about 14 matches at 1v1, 57 at 2v2, 120 at 3v3 and 330 at 5v5.
+- **How you play** (since 2026-12-09). Every ranked match is traced while it is played (`soccer/metrics`, the same analysis as
+  the ratings' pickups) and your seat's numbers are stored in `local/data.db` `rmetrics`; matches played before that are
+  analysed from their recordings (`python3 -m web.backend.ranked backfill`; the Game does it by itself the first time your page
+  is opened). Your page (`#/game/players/you`) shows them like a player's: per 90 s of play, with percentiles against the
+  players of that size (you never enter their reference), tags and the players you play like from 15 ranked matches (a ranked
+  match lasts twice a pickup), and one heatmap.
+- **In the standings.** The Players table of a size has a row for you at your Elo (the places below yours move down by one
+  while you are in it); the Ranked page shows your place with the players nearest it.
 
 ## When results stop counting
 

@@ -97,14 +97,17 @@ def _pct(vals, v):
     return 100.0 * below / len(vals)
 
 
-def annotate(players, min_matches=1):
+def annotate(players, min_matches=1, outside=(), only=None):
     """{id: {"tags": [{id, label, score, evidence: [{key, label, v, pct}]}], "like": [{id, name, d}], "text", "enough"}} for every
     player of `players` ({id: {"name", "matches", "m": {key: {"v"}}}}, one size); the reference is the players with at least
-    min_matches matches."""
-    ref = {i: p for i, p in players.items() if p.get("matches", 0) >= min_matches}
+    min_matches matches. `outside`: ids scored against that reference without joining it (the person of the Ranked page, whatever
+    its number of matches; the caller decides when to show it); `only`: the ids to return (default: every player)."""
+    outside = set(outside)
+    ref = {i: p for i, p in players.items() if p.get("matches", 0) >= min_matches and i not in outside}
+    scored = {**ref, **{i: players[i] for i in outside if i in players}}
     keys = {k for _, _, fs in TAGS for k, _ in fs} | set(LIKE_KEYS) | {k for b in BEATS for k, _, _ in b}
     vals = {k: sorted(v for v in (_val(p, k) for p in ref.values()) if v is not None) for k in keys}
-    pct = {i: {k: _pct(vals[k], v) for k in keys if vals[k] and (v := _val(p, k)) is not None} for i, p in ref.items()}
+    pct = {i: {k: _pct(vals[k], v) for k in keys if vals[k] and (v := _val(p, k)) is not None} for i, p in scored.items()}
     # standardized profiles for "plays like"
     stats = {}
     for k in LIKE_KEYS:
@@ -114,10 +117,12 @@ def annotate(players, min_matches=1):
             sd = math.sqrt(sum((x - mu) ** 2 for x in xs) / (len(xs) - 1))
             if sd > 1e-9:
                 stats[k] = (mu, sd)
-    z = {i: {k: (_val(p, k) - mu) / sd for k, (mu, sd) in stats.items() if _val(p, k) is not None} for i, p in ref.items()}
+    z = {i: {k: (_val(p, k) - mu) / sd for k, (mu, sd) in stats.items() if _val(p, k) is not None} for i, p in scored.items()}
     out = {}
     for i, p in players.items():
-        if i not in ref:
+        if only is not None and i not in only:
+            continue
+        if i not in scored:
             out[i] = {"tags": [], "like": [], "text": "", "enough": False}
             continue
         mine = pct[i]

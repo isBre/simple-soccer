@@ -10,6 +10,8 @@ the ratings; the sides are random, so a profile averages over many teammates and
   backfill(size, per_player)   python3 -m elo metrics: replays until every player has per_player traced matches (heat=True,
                         --heat: until it has that many position grids)
   heat(size, eid)       where a player stands: its position grids (table pheat) summed into one heatmap, its side attacking right
+  outside_card(size, rows), heat_of(grids)   the same card and heatmap for someone outside the ratings, from analysed rows (the
+                        person of the Game's Ranked page, web/backend/ranked.py you): percentiles against the size's players
   predicted(size)       the metric Elo: every player's Elo predicted from its profile (ridge fit per size, ± a bootstrap over its
                         own matches, the 3 metrics that push it most), with the fit's leave-one-out check; shown next to the Elo,
                         never instead of it (docs/match_metrics.md "Metric Elo")
@@ -146,13 +148,7 @@ def profiles(size, conn=None, ros=None):
             q = lambda f: vals[min(len(vals) - 1, int(f * (len(vals) - 1) + 0.5))]  # noqa: E731
             ref[k] = {"med": q(0.5), "q1": q(0.25), "q3": q(0.75), "n": len(vals), "values": [round(v, 3) for v in vals]}
         for p in players.values():
-            p["pct"] = {}
-            for k in ref:
-                v = p["m"].get(k, {}).get("v")
-                if v is not None:
-                    vals = ref[k]["values"]
-                    below = sum(1 for x in vals if x < v) + 0.5 * sum(1 for x in vals if x == v)
-                    p["pct"][k] = round(100.0 * below / len(vals))
+            p["pct"] = _pcts(p, ref)
         from soccer.metrics import style
         for eid, st in style.annotate(players, MIN_MATCHES).items():
             players[eid]["style"] = st
@@ -184,6 +180,60 @@ def card(size, eid, conn=None, ros=None, values=False):
     p = profile(size, eid, conn, ros)
     if p is None:
         return None
+    return _card(p, size, p["matches"] >= p["min_matches"], values)
+
+
+def _pcts(p, ref):
+    """{key: percentile 0..100} of a profile among the reference's values."""
+    out = {}
+    for k in ref:
+        v = p["m"].get(k, {}).get("v")
+        if v is not None:
+            vals = ref[k]["values"]
+            below = sum(1 for x in vals if x < v) + 0.5 * sum(1 for x in vals if x == v)
+            out[k] = round(100.0 * below / len(vals))
+    return out
+
+
+def sums_of(rows):
+    """The per-player sums `_sums` reads from pmetrics, from analysed rows instead: rows = [(play ticks, {column: value})] (one per
+    match, soccer/metrics/analyze.py players)."""
+    cols = db.metric_columns()
+    d = {"n": 0, "t": 0.0, "tt": 0.0}
+    acc = {c: [0.0, 0.0, 0.0] for c in cols}
+    for t, r in rows:
+        t = float(t or 0)
+        d["n"] += 1
+        d["t"] += t
+        d["tt"] += t * t
+        for c in cols:
+            x = float(r.get(c) or 0)
+            a = acc[c]
+            a[0] += x
+            a[1] += x * x
+            a[2] += x * t
+    d.update({c: tuple(a) for c, a in acc.items()})
+    return d
+
+
+def outside_card(size, rows, eid="you", name="You", kind="person", min_matches=None, conn=None, ros=None, values=False):
+    """A card (the shape of `card`) for someone outside the ratings, from analysed rows ([(play ticks, row)], sums_of): the
+    person of the Ranked page. Its percentiles and style are against the size's reference (the players with MIN_MATCHES traced
+    pickups), which it never joins; "shown" from min_matches of its matches (default MIN_MATCHES). None without rows."""
+    if not rows:
+        return None
+    from types import SimpleNamespace
+    from soccer.metrics import style
+    P = profiles(size, conn, ros)
+    p = _profile(SimpleNamespace(id=eid, name=name, sub=kind), sums_of(rows))
+    p["pct"] = _pcts(p, P["ref"])
+    p["style"] = style.annotate({**P["players"], eid: p}, MIN_MATCHES, outside=(eid,), only=(eid,)).get(eid)
+    p.update(size=size, version=P["version"], min_matches=MIN_MATCHES if min_matches is None else min_matches, ref=P["ref"],
+             metrics=P["metrics"])
+    return _card(p, size, p["matches"] >= p["min_matches"], values)
+
+
+def _card(p, size, shown, values=False):
     rows, groups = [], {}
     for m in p["metrics"]:
         k = m["key"]
@@ -198,8 +248,30 @@ def card(size, eid, conn=None, ros=None, values=False):
             groups.setdefault(m["group"], []).append(row["dir_pct"])
         rows.append(row)
     return {"id": p["id"], "name": p["name"], "kind": p["kind"], "size": size, "version": p["version"], "matches": p["matches"],
-            "minutes": p["minutes"], "shown": p["matches"] >= p["min_matches"], "min_matches": p["min_matches"], "metrics": rows,
+            "minutes": p["minutes"], "shown": shown, "min_matches": p["min_matches"], "metrics": rows,
             "key_stats": list(KEY_STATS), "groups": {g: round(sum(v) / len(v)) for g, v in groups.items()}, "style": p.get("style")}
+
+
+def heat_of(grids):
+    """Position grids ({"all", "in", "out"}: play ticks per cell, one per match) summed into one heatmap as shares of the play time:
+    {"gx", "gy", "matches", "all", "in", "out"}, or None without a grid."""
+    from soccer.metrics.analyze import HEAT_GX, HEAT_GY
+    tot = {part: [0.0] * (HEAT_GX * HEAT_GY) for part in ("all", "in", "out")}
+    n = 0
+    for g in grids:
+        if not g or len(g.get("all", ())) != HEAT_GX * HEAT_GY:
+            continue
+        for part, acc in tot.items():
+            for i, x in enumerate(g.get(part) or ()):
+                acc[i] += x
+        n += 1
+    if not n:
+        return None
+    out = {"gx": HEAT_GX, "gy": HEAT_GY, "matches": n}
+    for part, acc in tot.items():
+        t = sum(acc)
+        out[part] = [round(x / t, 4) if t else 0.0 for x in acc]
+    return out
 
 
 def heat(size, eid, conn=None, ros=None):
@@ -207,7 +279,6 @@ def heat(size, eid, conn=None, ros=None):
     pheat grids (soccer/metrics/analyze.py HEAT_GX x HEAT_GY, its side attacking right), as shares of its play time per cell:
     {"gx", "gy", "matches", "all", "in", "out"} (None without a grid: pickups traced before the grid was kept have none until
     `python3 -m elo metrics --heat` replays them)."""
-    from soccer.metrics.analyze import HEAT_GX, HEAT_GY
     ros = ros or roster.get()
     e = ros.entries.get(eid)
     if e is None:
@@ -215,24 +286,8 @@ def heat(size, eid, conn=None, ros=None):
     own = conn is None
     conn = conn or db.connect()
     try:
-        tot = {part: [0.0] * (HEAT_GX * HEAT_GY) for part in ("all", "in", "out")}
-        n = 0
-        for (g,) in conn.execute("SELECT grid FROM pheat WHERE size = ? AND version = ? AND player = ? AND sha = ?",
-                                 (size, _version(), e.pid, e.sha)):
-            g = json.loads(g)
-            if len(g.get("all", ())) != HEAT_GX * HEAT_GY:
-                continue
-            for part, acc in tot.items():
-                for i, x in enumerate(g.get(part) or ()):
-                    acc[i] += x
-            n += 1
-        if not n:
-            return None
-        out = {"gx": HEAT_GX, "gy": HEAT_GY, "matches": n}
-        for part, acc in tot.items():
-            t = sum(acc)
-            out[part] = [round(x / t, 4) if t else 0.0 for x in acc]
-        return out
+        return heat_of(json.loads(g) for (g,) in conn.execute(
+            "SELECT grid FROM pheat WHERE size = ? AND version = ? AND player = ? AND sha = ?", (size, _version(), e.pid, e.sha)))
     finally:
         if own:
             conn.close()

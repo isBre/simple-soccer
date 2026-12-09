@@ -9,6 +9,9 @@
   ranked       the user's ranked matches (the Game's Ranked page, elo/ranked.py): the size, the drawn sides (player ids and
                their brain shas, comma-joined), the person's side and spot, the score, `status` pending (drawn, not played
                yet: at most one per size) | played | quit (left after the kickoff: a loss), the engine, the Elo before / after
+  rmetrics     what the person did in each ranked match (soccer/metrics, the same numbers the ratings' pickups store for every
+               player in local/elo.db pmetrics): the analysed row of the seat "you" as JSON, its position grid, the play ticks,
+               the metrics version, and where it came from (live: traced while played; recording: analysed from its recording)
 
   python3 lab/lab.py data status          what is in it
   python3 lab/lab.py data sync            indexes the recordings folder again (new files in, removed files out)
@@ -33,6 +36,8 @@ CREATE TABLE IF NOT EXISTS ranked (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT 
   side INTEGER, slot INTEGER, mates TEXT, mates_sha TEXT, opps TEXT, opps_sha TEXT, gf INTEGER, ga INTEGER, seed INTEGER,
   engine INTEGER, elo_before REAL, elo_after REAL, pm_after REAL, played_at TEXT, setup TEXT);
 CREATE INDEX IF NOT EXISTS ranked_size ON ranked(size, status);
+CREATE TABLE IF NOT EXISTS rmetrics (ranked INTEGER NOT NULL, version INTEGER NOT NULL, size INTEGER NOT NULL, play_ticks INTEGER,
+  row TEXT NOT NULL, heat TEXT, source TEXT, t TEXT, PRIMARY KEY (ranked, version));
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 _lock = threading.Lock()
@@ -260,6 +265,37 @@ def ranked_elo_after(rid, elo, pm, conn=None):
     return _with(conn, f)
 
 
+def rmetrics_add(rid, version, size, play_ticks, row, heat=None, source="live", conn=None):
+    """Stores (or replaces) what the person did in ranked match `rid`: `row` its analysed numbers (soccer/metrics/analyze.py, one
+    player), `heat` its position grid."""
+    def f(c):
+        with _lock, c:
+            c.execute("INSERT OR REPLACE INTO rmetrics VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                      (int(rid), int(version), int(size), int(play_ticks), json.dumps(row, separators=(",", ":")),
+                       None if heat is None else json.dumps(heat, separators=(",", ":")), source, time.strftime("%Y-%m-%dT%H:%M:%S")))
+    return _with(conn, f)
+
+
+def rmetrics_rows(size, version, conn=None):
+    """[{"ranked", "play_ticks", "row", "heat", "source"}] of the played (or quit) ranked matches of a size, oldest first."""
+    def f(c):
+        q = ("SELECT m.ranked, m.play_ticks, m.row, m.heat, m.source FROM rmetrics m JOIN ranked r ON r.id = m.ranked "
+             "WHERE m.size = ? AND m.version = ? AND r.status IN ('played', 'quit') ORDER BY m.ranked")
+        return [{"ranked": r[0], "play_ticks": r[1], "row": json.loads(r[2]), "heat": json.loads(r[3]) if r[3] else None,
+                 "source": r[4]} for r in c.execute(q, (int(size), int(version)))]
+    return _with(conn, f)
+
+
+def rmetrics_missing(version, conn=None):
+    """[(ranked id, recording file)]: played (or quit) ranked matches without metrics of this version that have a recording."""
+    def f(c):
+        q = ("SELECT r.id, rec.file FROM ranked r JOIN recordings rec ON json_extract(rec.meta, '$.setup.ranked') = r.id "
+             "WHERE r.status IN ('played', 'quit') AND NOT EXISTS (SELECT 1 FROM rmetrics m WHERE m.ranked = r.id AND m.version = ?) "
+             "ORDER BY r.id")
+        return [(r[0], r[1]) for r in c.execute(q, (int(version),))]
+    return _with(conn, f)
+
+
 def status():
     path = default_path()
     if not os.path.exists(path):
@@ -270,6 +306,7 @@ def status():
                          "FROM recordings").fetchone()
         kinds = {k: n for k, n in conn.execute("SELECT kind, COUNT(*) FROM labels GROUP BY kind")}
         ranked = {"%dv%d %s" % (n, n, st): k for n, st, k in conn.execute("SELECT size, status, COUNT(*) FROM ranked GROUP BY size, status")}
-        return {"db": path, "exists": True, "recordings": dict(r), "labels": kinds, "ranked": ranked}
+        traced = {"%dv%d" % (n, n): k for n, k in conn.execute("SELECT size, COUNT(*) FROM rmetrics GROUP BY size")}
+        return {"db": path, "exists": True, "recordings": dict(r), "labels": kinds, "ranked": ranked, "ranked_metrics": traced}
     finally:
         conn.close()

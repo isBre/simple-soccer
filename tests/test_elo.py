@@ -390,6 +390,29 @@ def test_play_metrics():
     check("metrics: a player's heatmap sums its current file's grids into shares of its time", h1 and h1["matches"] == 2
           and abs(h1["all"][0] - 1) < 1e-9 and abs(sum(h1["all"]) - 1) < 1e-9 and sum(h1["in"]) == 0 and h2 is None,
           "%s matches" % (h1 or {}).get("matches"))
+    # someone outside the ratings (the Ranked page's person, web/backend/ranked.py you): the same numbers from analysed rows, with
+    # percentiles against the players, never joining their reference
+    same = metrics.outside_card(1, [(5400, {"goals": 1, "passes_ok": 3, "pos_t": 5400, "depth_s": 2700}),
+                                    (2700, {"goals": 1, "passes_ok": 1.5, "pos_t": 2700, "depth_s": 1350})], conn=conn, ros=FakeRoster(ents))
+    srows = {m["key"]: m for m in (same or {}).get("metrics", [])}
+    check("metrics: an outside card from p1's own rows has p1's numbers", same and same["matches"] == 2 and same["id"] == "you"
+          and abs(srows["goals"]["v"] - p1["m"]["goals"]["v"]) < 1e-6 and abs(srows["goals"]["ci"] - p1["m"]["goals"]["ci"]) < 1e-6
+          and abs(srows["depth"]["v"] - 0.5) < 1e-6, "goals %s" % srows.get("goals", {}).get("v"))
+    old_min = metrics.MIN_MATCHES
+    metrics.MIN_MATCHES = 1                                         # p1 and p2 become the reference
+    metrics._cache.clear()
+    try:
+        you = metrics.outside_card(1, [(5400, {"goals": 3, "saves": 0, "pos_t": 5400, "depth_s": 0})], min_matches=1, conn=conn, ros=FakeRoster(ents))
+        ref = metrics.profiles(1, conn, FakeRoster(ents))["ref"]
+    finally:
+        metrics.MIN_MATCHES = old_min
+        metrics._cache.clear()
+    yrows = {m["key"]: m for m in (you or {}).get("metrics", [])}
+    check("metrics: an outside card is scored against the players and never joins them", you and you["shown"]
+          and yrows["goals"]["pct"] == 100 and ref["goals"]["n"] == 2 and "you" not in metrics.profiles(1, conn, FakeRoster(ents))["players"]
+          and (you.get("style") or {}).get("enough"), "goals top %s%%, reference of %d" % (yrows.get("goals", {}).get("pct"), ref["goals"]["n"]))
+    hh = metrics.heat_of([{"all": [2] + [0] * (metrics_cells() - 1), "in": [0] * metrics_cells(), "out": [2] + [0] * (metrics_cells() - 1)}, None])
+    check("metrics: heat_of sums grids into shares and skips a missing one", hh and hh["matches"] == 1 and hh["all"][0] == 1.0, "")
 
 
 def test_metric_elo():

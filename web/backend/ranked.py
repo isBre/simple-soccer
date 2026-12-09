@@ -5,12 +5,19 @@
                     {"setup": a whole match setup for /ws/match, "preview": both sides, every player with Elo, kind, new}
   setup_of(rid)     the stored setup of a pending match (web/backend/session.py plays that one, never the page's copy)
   finish(rid, ...)  the match is over (played, or quit after the kickoff = a loss): stores it, returns your Elo before / after
+  tracer(m), store_trace(rid, tracer)   what you did in the match (soccer/metrics): traced while it is played, analysed after
+                    the whistle in the background, your seat's row stored in local/data.db rmetrics
+  backfill()        the same from the recordings of ranked matches that have no row yet (python3 -m web.backend.ranked backfill)
+  you(size)         your player page (the Game's #/game/players/you): your rating per size and how you play, the card of a
+                    rated player (elo/metrics.py outside_card) with percentiles against that size's players
 
 A ranked match is a pickup like the rated ones (elo.PITCH, draws allowed, no varied kickoffs), rk.SECONDS long, with you on one seat
 of a random side.
 Nothing here writes local/elo.db: the bots' ratings never see your matches."""
 import json
+import os
 import random
+import threading
 import time
 
 import elo
@@ -20,6 +27,9 @@ from web.backend import api
 
 YOU = "you"
 YOU_NAME = "You"
+# your percentiles and style are shown from this many traced ranked matches: a ranked match lasts twice a rated pickup, so about
+# the play time of the MIN_MATCHES pickups a rated player needs (elo/metrics.py)
+YOU_MIN_MATCHES = 15
 
 
 def _round(x):
@@ -154,3 +164,105 @@ def finish(rid, scores, quit=False):
     return {"status": status_, "size": size, "gf": int(gf), "ga": int(ga), "before": b, "after": round(after["elo"]),
             "pm": round(1.96 * after["se"]), "delta": None if b is None else round(after["elo"]) - b,
             "games": after["games"], "to_go": after["to_go"]}
+
+
+# ---------------------------------------------------------------- what you did (soccer/metrics)
+def tracer(m):
+    """A Tracer on a ranked match (soccer/metrics/trace.py): call its after(state_before) after every step. None if it cannot be
+    made (the match is played the same without it)."""
+    try:
+        from soccer.metrics.trace import Tracer
+        return Tracer(m)
+    except Exception as e:                                  # noqa: BLE001
+        print("ranked: no metrics for this match (%s: %s)" % (type(e).__name__, e), flush=True)
+        return None
+
+
+def _keep(rid, r, source):
+    """Stores your seat's row of an analysed match (soccer/metrics/analyze.py analyze) for ranked match rid; False without it."""
+    from elo import db
+    row = datadb.ranked_get(rid)
+    me = next((p for p in r.get("players", ()) if p.get("id") == YOU), None)
+    if row is None or me is None:
+        return False
+    nums = {c: me.get(c, 0) for c in db.metric_columns()}
+    datadb.rmetrics_add(rid, r["version"], row["size"], r["play_ticks"], nums, me.get("heat"), source)
+    return True
+
+
+def _analyse_trace(rid, tr):
+    try:
+        from soccer.metrics.analyze import analyze
+        _keep(rid, analyze(tr.finish()), "live")
+    except Exception as e:                                  # noqa: BLE001  a metrics bug never costs a result
+        print("ranked: match metrics failed (%s: %s)" % (type(e).__name__, e), flush=True)
+
+
+def store_trace(rid, tr):
+    """After the whistle (or a quit): analyses the traced match in the background and stores what you did."""
+    if rid is not None and tr is not None:
+        threading.Thread(target=_analyse_trace, args=(rid, tr), daemon=True, name="ranked-metrics").start()
+
+
+_fill_lock = threading.Lock()
+_filled = set()                   # metrics versions this process already filled from the recordings
+
+
+def backfill(log=None):
+    """Analyses the recordings of played (or quit) ranked matches that have no metrics of the current version yet (the matches
+    before live tracing, or one whose analysis failed); returns how many it stored."""
+    from soccer.metrics.analyze import analyze
+    from soccer.metrics.defs import METRICS_VERSION
+    from soccer.metrics.trace import from_recording
+    from soccer.paths import recordings_dir
+    done = 0
+    for rid, f in datadb.rmetrics_missing(METRICS_VERSION):
+        path = f if os.path.isabs(f) else os.path.join(recordings_dir(), f)
+        try:
+            done += bool(_keep(rid, analyze(from_recording(path)), "recording"))
+        except Exception as e:                              # noqa: BLE001  a missing or broken recording: that match stays out
+            if log:
+                log("ranked %d: %s (%s: %s)" % (rid, f, type(e).__name__, e))
+    return done
+
+
+def _fill_once():
+    from soccer.metrics.defs import METRICS_VERSION
+    with _fill_lock:
+        if METRICS_VERSION in _filled:
+            return
+        _filled.add(METRICS_VERSION)
+        try:
+            backfill()
+        except Exception as e:                              # noqa: BLE001
+            print("ranked: could not analyse the recordings (%s: %s)" % (type(e).__name__, e), flush=True)
+
+
+def you(size=None):
+    """Your player page: {"size", "sizes": {n: your rating (status) + "traced": matches with metrics}, "card": the card of a rated
+    player (elo/metrics.py card) for that size with "heat", or None without traced matches}. Size: the one asked, else the size
+    with the most traced matches, else the last one played."""
+    from elo import metrics
+    from soccer.metrics.defs import METRICS_VERSION
+    _fill_once()
+    st = status()
+    rows = {n: datadb.rmetrics_rows(n, METRICS_VERSION) for n in elo.SIZES}
+    sizes = {str(n): {**st["sizes"][str(n)], "traced": len(rows[n])} for n in elo.SIZES}
+    if size not in elo.SIZES:
+        most = max(elo.SIZES, key=lambda n: (len(rows[n]), sizes[str(n)]["games"]))
+        size = most if rows[most] or sizes[str(most)]["games"] else (st["last_size"] or 5)
+    mine = rows[size]
+    card = metrics.outside_card(size, [(x["play_ticks"], x["row"]) for x in mine], eid=YOU, name=YOU_NAME,
+                                min_matches=YOU_MIN_MATCHES) if mine else None
+    if card is not None:
+        card["heat"] = metrics.heat_of(x["heat"] for x in mine)
+    return {"size": size, "sizes": sizes, "card": card, "min_matches": YOU_MIN_MATCHES}
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["backfill"]:
+        n = backfill(log=print)
+        print("ranked: stored the metrics of %d match%s from their recordings" % (n, "" if n == 1 else "es"))
+    else:
+        print("usage: python3 -m web.backend.ranked backfill")

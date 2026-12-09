@@ -139,6 +139,12 @@ heatmap next to the style numbers), the Ranking page's **Play** view (sortable p
 (the same key stats and groups as the Player tab behind pill tabs, the same heatmap under "How it plays").
 `python3 -m elo metrics --status`: traced matches per size.
 
+**You** (the Game's Ranked page, since 2026-12-09): your ranked matches are traced while played (`web/backend/session.py`, a
+Tracer next to the recorder) and your seat's row is stored in `local/data.db` `rmetrics` (JSON, with its grid; older matches
+come from their recordings, `python3 -m web.backend.ranked backfill`). `elo/metrics.py outside_card(size, rows)` makes the card
+of a player from those rows (`sums_of`: the same sums as `_sums`), with percentiles and style against the size's reference,
+which you never join; `heat_of` sums your grids. Served by `/api/game/you` (`web/backend/ranked.py you`) for your player page.
+
 ## Metric Elo: the Elo predicted from how a player plays
 
 The **metric Elo** (`elo/metrics.py predicted(size)`, since 2026-12-06) is a player's Elo predicted from its profile. It is shown
