@@ -379,7 +379,7 @@ body.live-fs .live-main { height: 100%; border-radius: 0; }
 .pp-tag { padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 12px; white-space: nowrap; }
 .pp-tag.sm { padding: 0 7px; font-size: 10.5px; margin-left: 4px; vertical-align: 1px; }
 .pp-game { white-space: nowrap; font-weight: 600; }
-.pp-push { margin: 0; }
+.pp-push { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; line-height: 1.6; }
 .pp-where { margin-bottom: 0; align-items: start; }
 .pr-cols { columns: 2 360px; column-gap: 40px; }
 .pr-group { break-inside: avoid; margin-bottom: 14px; }
