@@ -612,6 +612,8 @@ def main():
                 keep = f_obs[:, M_COL] > 0.5
                 f_obs, f_a, f_lp, f_adv, f_ret = (y[keep] for y in (f_obs, f_a, f_lp, f_adv, f_ret))
             f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
+            if args.adv_shuffle:                                    # diagnostic: advantages carry no signal (no-signal control)
+                f_adv = f_adv[torch.randperm(f_adv.numel())]
             n = f_obs.shape[0]
             t1 = time.time()
             torch.set_num_threads(args.learn_threads)

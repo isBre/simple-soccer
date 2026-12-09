@@ -158,6 +158,8 @@ not end the game: the episode's last reward gets `gamma * V(last state)` added (
 `w_win` / `w_draw` the whistle pays a result and stays a real end (only the cap is a cut-off). `_train.jsonl` logs `cut`, the share
 of episodes the step cap cut. `--clip_split 1` (off by default) clips the actor's and the critic's gradients separately, each to
 0.5 (one clip over both otherwise); `_ppo.jsonl` always logs both norms (`gradnorm_actor`, `gradnorm_critic`).
+`--adv_shuffle 1` (diagnostic only, off by default) randomly permutes the normalised advantages of each update, so the policy
+step carries no signal: a no-signal control for runs that drift (e.g. the free 5v5 net, 2026-12-09).
 
 Every option, with its help text:
 

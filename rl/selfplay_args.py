@@ -111,6 +111,7 @@ def parser():
     ap.add_argument("--lam", type=float, default=0.95, help="GAE lambda: bias / variance trade-off of the advantages")
     ap.add_argument("--bootstrap_end", type=int, default=1, help="1 (default since 2026-12-05): an episode cut off by the final whistle or the step cap is valued on (reward + gamma * V of its last state): the net sees no clock, so for it the match does not end there; 0: a terminal state (runs before 2026-12-05). Off for the final whistle when --w_win / --w_draw pay a result")
     ap.add_argument("--clip_split", type=int, default=0, help="1: clip the actor's and the critic's gradients separately (each to 0.5), so large value errors do not shrink the policy step; 0: one clip over both (as before)")
+    ap.add_argument("--adv_shuffle", type=int, default=0, help="diagnostic only (2026-12-09): 1 = randomly permute the normalised advantages across the samples of each update, so the policy step carries no signal (a no-signal control for the free 5v5 net); 0 = off")
     ap.add_argument("--ent", type=float, default=0.003, help="entropy bonus: keeps the moves random enough to explore")
     ap.add_argument("--ent_call", type=float, default=None, help="entropy bonus of the call head alone (default: --ent); 0 lets the calls settle on what helps instead of staying random")
     ap.add_argument("--seed", type=int, default=7, help="random seed of the training (matches, sampling, net init)")
