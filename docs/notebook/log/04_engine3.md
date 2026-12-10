@@ -749,3 +749,34 @@ Kick entropy at u100 of the 1v0 stage (`ppo.ent_kick`), and player Elo at each s
   3. `nc3_lr2`
   4. `nocall_e7` (`ent` 0.01 on the good seed: does the fix cost it anything?)
   5. `nc3_g2_s11`
+
+### Review 2026-12-10 20:40: a second seed reaches the top of 3v3; the kick can recover in 1v1 (`nocall_e23`, `nc3_e11_lr2`)
+3v3 player Elo (95%), read 2026-12-10 20:38:
+
+| player | run | Elo [95%] | games | agf / aga |
+|---|---|---|---|---|
+| Emeka Villa | `nc3_g2` (seed 7, second 3v3 generation) | 2979 [2799-3160] | 398 | 2.30 / 0.18 |
+| Fabricio Balogun | `nocall_3v3` (seed 7) | 2864 [2706-3021] | 566 | 2.18 / 0.23 |
+| Ziv Adamski | `nocall_2v2` (seed 7, a 2v2 net) | 2587 [2402-2771] | 300 | 1.41 / 0.26 |
+| Nacho Valentini | `nocall_e23_3v3` (seed 23, `ent` 0.01) | 2476 [2294-2658] | 276 | 1.82 / 0.37 |
+| Itai Aubert | `nocall_e11_2v2` (seed 11, `ent` 0.01, a 2v2 net) | 2394 [2146-2643] | 128 | 1.41 / 0.42 |
+| Paula Ellis | `nc3_e11_lr2` (seed 11's 3v3 stage at lr 2e-5) | 2361 [2166-2557] | 216 | 1.62 / 0.40 |
+| Kunle Djokic | `nocall_e23_2v2` (a 2v2 net) | 2343 [2094-2592] | 118 | 1.44 / 0.35 |
+| (best slots net, `s3a_lr6`) | | about 2010-2060 | | |
+
+- **Seed 23 with `ent` 0.01 made a 3v3 player at 2476**, about 450 above the slots nets; seed 7 still leads by about 400.
+  Every no-call seed that learned to shoot beats every slots net at 3v3.
+- **`ent` 0.01 did not stop the collapse on seed 23**: its kick entropy was 0.006 at u100 of the 1v0 stage (its 1v0 net 1418).
+  - But the kick recovered by u600 (0.114).
+  - In the 1v1 stage (`ent` 0.01, pickups) its estimates climbed steadily from 1414 to 2442.
+  - `nocall_s11` (`ent` 0.003) never recovered in its 1v1 stage. So the larger bonus seems to let a collapsed kick reopen
+    rather than prevent the collapse. **Likely**, on two seeds.
+- **The 3v3 stage at lr 2e-5 did not help seed 11**: `nc3_e11_lr2` (2361) is level with its 2v2 start (2394 at 3v3).
+  - At lr 5e-5 that stage had regressed. Seed 23's 3v3 stage (lr 5e-5) peaked at u600, then stopped on a plateau at u1710;
+    it is +130 over its 2v2 net, inside the intervals.
+  - Only seed 7's 3v3 stage clearly added Elo (+280 over its 2v2 net).
+- `nc3_g2` has settled to 2979 at 398 games, level with `nocall_3v3` (2864).
+- The placed Elos of these nets are 500-700 below their training estimates (e.g. `nocall_e23_3v3` 3217 estimated against 2476
+  placed). The estimates are pickups until ±100 when the run trains, and the pool has since grown with the no-call nets
+  themselves. Read only the placed players.
+- Still queued: `nocall_e31` (running), `nc3_lr2`, `nocall_e7`, `nc3_g2_s11`.

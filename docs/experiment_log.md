@@ -30,7 +30,7 @@ new era (a rating rebuild, an engine bump) starts a new log file and a row in `e
 |---|---|---|---|
 | 5v5 | Dusan Ziegler (`crit_ent0_s11`, 416 games), Priya Gueye (`crit_league_s11`), Johan Engel (`klconst_now`) | 2250 / 2235 / 2223 [±100-190] | Bastian Jensen 1809 |
 | 4v4 | Abena Camara (`s3_pk3`, a 3v3 run) | 1929 [1823-2035] | Lars Holm 1774 |
-| 3v3 | Fabricio Balogun (`nocall_3v3`, no calls, from scratch) | 2955 [2760-3149] (504 games) | Yusuf Demir 1773 |
+| 3v3 | Emeka Villa (`nc3_g2`), Fabricio Balogun (`nocall_3v3`): no calls, from scratch | 2979 [2799-3160] / 2864 [2706-3021] | Yusuf Demir 1773 |
 | 2v2 | Ziv Adamski (`nocall_2v2`, no calls, from scratch) | 2848 [2669-3027] (510 games) | Albin Nordqvist 1719 |
 | 1v1 | Wojciech Nikolic (`nocall_1v1`, no calls, from scratch), Zeki Chukwu (`s1_lr`) | 2574 [2376-2773] / 2472 | Samuel Okoro 1856 |
 
@@ -89,4 +89,4 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 / 20:40 in [log/04_engine3.md](notebook/log/04_engine3.md).

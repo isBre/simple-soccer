@@ -143,10 +143,10 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     a real finisher, and its metric Elo agrees.
   - **Established** on one seed.
   - At the default `ent` 0.003 the kick head collapses within 100 updates of the 1v0 stage on 2 of 3 seeds (s11, s23), and
-    the net never learns to shoot. `ent` 0.01 in the 1v0 / 1v1 stages kept seed 11's kick open; its lineage reached 1v1 2245 /
-    2v2 2214. **Likely**; more seeds in `nocall_c`.
-  - The 3v3 stage at lr 5e-5 peaks early (seed 7 best u600) or regresses (seed 11, u920). **Open**: lr 2e-5 (`nc3_lr2`,
-    `nc3_e11_lr2`).
+    the net never learns to shoot. `ent` 0.01 in the 1v0 / 1v1 stages kept seed 11's kick open, and let seed 23's collapsed kick reopen by u600; seed 23's
+    lineage reached 3v3 2476, seed 11's 2361-2394 (seed 7: 2864-2979, slots nets about 2010). **Likely**; more seeds in `nocall_c`.
+  - The 3v3 stage at lr 5e-5 peaks early (seed 7 best u600) or regresses (seed 11, u920). lr 2e-5 did not help seed 11 (`nc3_e11_lr2` level with its 2v2
+    net). **Open**: `nc3_lr2` on seed 7.
 - With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand" in [experiment_log.md](../experiment_log.md)).
 - A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
 - A slots net trained at 3v3 also leads 4v4 (`s3_pk3`, 1926), while training the old 4v4 leader at 4v4 lowered it (`s4_pk` 1821
