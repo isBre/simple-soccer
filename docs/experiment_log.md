@@ -34,8 +34,9 @@ new era (a rating rebuild, an engine bump) starts a new log file and a row in `e
 | 2v2 | Ziv Adamski (`nocall_2v2`, no calls, from scratch) | 2848 [2669-3027] (510 games) | Albin Nordqvist 1719 |
 | 1v1 | Wojciech Nikolic (`nocall_1v1`, no calls, from scratch), Zeki Chukwu (`s1_lr`) | 2574 [2376-2773] / 2472 | Samuel Okoro 1856 |
 
-At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of ±100-200. Below 5v5 every size's leader is a
-slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 / 4v4 now lands level with its start (batch 13).
+At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of ±100-200. At 1v1-3v3 the leaders are now
+no-call nets trained from scratch (2026-12-10), 700-1200 above the best rule player and 100-940 above the slots nets; the slots
+line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net on top: no no-call net has trained there yet.
 
 **Best recipes.**
 - **Small sizes, "no-call curriculum"** (2026-12-10, user):
