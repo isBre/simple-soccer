@@ -28,11 +28,6 @@ pitches = {
     "arena": dict(id="arena", name="Arena (5v5, large)", sizes=[4, 5], half_w=640, half_h=300, goal_half=115,
                   net_depth=55, out_x=700, out_y=355, center_r=120, post_r=10, box_depth=165, box_half=190,
                   stripes=12, colors=dict(pitch="58874a", outer="3f6034", line="e2f2d9")),
-    "big_pillars": dict(id="big_pillars", name="Big with Pillars (5v5)", sizes=[4, 5], half_w=520, half_h=240,
-                        goal_half=90, net_depth=45, out_x=575, out_y=285, center_r=100, post_r=9,
-                        box_depth=130, box_half=150, stripes=10,
-                        obstacles=[[0, -135, 18], [0, 135, 18], [-250, 0, 14], [250, 0, 14]],
-                        colors=dict(pitch="6a7f55", outer="4d5e3e", line="dcefd2")),
 }
 for k, v in pitches.items():
     dump(os.path.join(ROOT, "pitches", k + ".json"), v)

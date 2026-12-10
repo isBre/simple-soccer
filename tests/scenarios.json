@@ -94,15 +94,6 @@
    "seed": 13
   },
   {
-   "name": "rules_5v5_pillars",
-   "home": "fern",
-   "away": "ember",
-   "pitch": "big_pillars",
-   "size": 5,
-   "duration": 60,
-   "seed": 14
-  },
-  {
    "name": "rules_3v3_classic",
    "home": "granite",
    "away": "lime",
