@@ -828,3 +828,34 @@ while one is on the ball (the `w_open` condition).
   3. `nsp_role`: `w_back` 0.01 and `w_open` 0.01 with the old spacing.
   4. `nsp_sa5`: `w_space` 0.05, `space_always`.
 - Judge each by its Elo and by `tools/spread.py` together. The user's aim is the shape; how much Elo it costs is the question.
+
+### Review 2026-12-10 23:55: `space_always` 1 could not see the swarm; replaced by 2 (`nsp_sa`)
+| player | run | Elo [95%] | nearest teammate | teammate < 100 px | 2+ at the ball | open | gf / ga (spread) |
+|---|---|---|---|---|---|---|---|
+| Mate Moran | `nsp_sa_3v3` | 2581 ±198 (240 games) | 64 px | 83% | 59% | 10% | 3.62 / 0.00 |
+| Fabricio Balogun | `nocall_3v3` (control) | 2864 | 67 | 81% | 57% | 13% | 4.31 / 0.06 |
+| Vlad Porter (3v3 spread) | `nsp_sa_2v2` | 2500 ±193 at 2v2 | 61 | 84% | 60% | 8% | 3.56 / 0.06 |
+
+At 2v2, `tools/spread.py --size 2`: Ziv Adamski (`nocall_2v2`) 116 px, 69%, 42%; Wojciech Nikolic (`nocall_1v1`) 112 px.
+
+- **`nsp_sa` changed nothing in the shape.**
+  - The `space` term was about -0.0095 per decision in its 3v3 stage, larger than `goals` (+0.0064), and flat over the whole
+    stage: the net never reduced it.
+  - Its 2v2 stage logged no `space` term at all.
+- **Cause, a design flaw in `space_always` 1**:
+  - It counted only pairs of learner seats, and left out the player nearest the ball, also as a partner. So crowding the
+    carrier, which is the swarm the user means, cost nothing.
+  - In 2v2 no pair is left at all.
+  - In pickups (half the matches: the learner alone among rule teammates) the penalty never fires.
+  - The old `w_space` has the same gaps: learner pairs only, and with `space_ball` 0 the carrier is left out as a partner.
+- **`space_always` 2** (f3e8b30): every teammate on the pitch is a partner (pickup rule players, the player on the ball);
+  only our player nearest the ball does not pay.
+  - Random play, 4000 decisions, `w_space` 0.025: 2v2 -0.74 (version 1: 0); 3v3 -3.19 (version 1: -1.84).
+- `nsp_all` was stopped in its 2v2 stage; it and `nsp_sa5` are parked (both on version 1). Queued first:
+  1. `nsp_sb` (`w_space` 0.02, `space_always` 2)
+  2. `nsp_sb_all` (the same with `w_back` 0.01 and `w_open` 0.01)
+  3. `nsp_role` (the roles alone, old spacing)
+  4. `nsp_sb4` (0.04)
+  5. then `nc3_lr2`, `nocall_e7`, `nc3_g2_s11`
+- `nocall_e31` (`ent` 0.01, seed 31) finished. Its 3v3 player is Fabio Orsini, 2215 ±198 (216 games), so 1 of 3 `ent` seeds
+  is below the others. Not read further yet.
