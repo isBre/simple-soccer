@@ -661,7 +661,7 @@ players now have 600-700 games, ±90). All runs from `best:s3_pk5`, 1500 updates
   - `s3a_lr6` (a 0.05 pull to the start net, lr 6e-5) trains as expected: `kl_teacher` 0.01-0.02, training points ~2.0.
 - **Queued first: two no-call curricula from scratch** (`local/exp/pending_e3/nocall`: `nocall`, seed 7, and `nocall_s11`,
   seed 11):
-  - obs `me+ball+ball_rel+goals+mates+opps+flags+clock+score`: every block but `calls`, 74 inputs, plays every size;
+  - obs `me+ball+ball_rel+goals+mates+opps+flags+clock+score`: every block but `calls`, 68 inputs, plays every size;
   - act `dirs9+kick`: 10 outputs, no call head;
   - no teacher, no imitation.
 - The stages follow `cur2` (2026-11-27), with today's small-size recipe from 1v1 (`pickup` 0.5, `w_space` 0.012, `space_ball` 0)
