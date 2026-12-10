@@ -137,6 +137,11 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - `w_box` at 0.03-0.2 does not change it under the jit8 pull.
 
 ## Small sizes
+- **Every net swarms at 3v3** (2026-12-10, `tools/spread.py`).
+  - Copies stay within about 70 px of each other (rule players 250-330), two are at the ball more than half the time (8-29%),
+    and one is open for a pass 10-20% of the time (30-49%).
+  - The swarm scores more than any rule side. The user dislikes it ("they group and push the ball in a small area").
+  - **Established.** **Open**: whether `space_always` / `w_back` change it, and at what Elo (`nsp`).
 - **No-call nets from scratch lead 1v1-3v3 by a wide margin** (2026-12-10).
   - Setup: obs without `calls`, act `dirs9+kick`, the curriculum 1v0 -> 3v3 with today's small-size recipe.
   - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is

@@ -82,11 +82,11 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running.** 3v3 first, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
+**Running.** `nsp` first (user 2026-12-10 22:00: the nets swarm; one should wait for a pass, one stay back): spacing in both phases and a cover reward on the no-call 2v2/3v3 stages. Then 3v3 first, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
 - The no-call nets from scratch (user, 2026-12-10 08:30) jumped far above every slots net: 3v3 2955 against 2013.
 - `nocall_b` / `nocall_c` (to about 2026-12-11 03:00): `ent` 0.01 against the kick collapse on seeds 23, 31 and 7, and the 3v3
   stage at lr 2e-5 (the 5e-5 stage peaks early or regresses). One more 3v3 generation at 5e-5 (`nc3_g2`) stayed level.
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 / 20:40 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 / 20:40 / 22:30 in [log/04_engine3.md](notebook/log/04_engine3.md).

@@ -780,3 +780,51 @@ Kick entropy at u100 of the 1v0 stage (`ppo.ent_kick`), and player Elo at each s
   placed). The estimates are pickups until ±100 when the run trains, and the pool has since grown with the no-call nets
   themselves. Read only the placed players.
 - Still queued: `nocall_e31` (running), `nc3_lr2`, `nocall_e7`, `nc3_g2_s11`.
+
+### Note 2026-12-10 22:30: the user on the 3v3 nets' play; spacing in both phases and a cover reward (`nsp`)
+The user, playing 3v3 against the no-call nets:
+- "i hate when they group and just try to push the ball in a small area ... is connected to the thing that they do not spread
+  out".
+- "ideally one should wait for a pass and the other stay a bit back in the attack phase".
+
+**Measured** with `tools/spread.py` (new): 3 copies of a player against the 19 all-rule teams in turn, 16 matches of 90 s, only
+while the ball is in play. `back` is the `w_back` condition while the side has the ball; `open` is a teammate open for a pass
+while one is on the ball (the `w_open` condition).
+
+| player | kind | nearest teammate | teammate < 100 px | 2+ near the ball | ball in a corner | back | open | gf / ga |
+|---|---|---|---|---|---|---|---|---|
+| Fabricio Balogun | no-call net | 67 px | 81% | 57% | 17% | 39% | 13% | 4.31 / 0.06 |
+| Emeka Villa | no-call net | 66 | 82% | 57% | 13% | 40% | 10% | 4.31 / 0.06 |
+| Nacho Valentini | no-call net (seed 23) | 63 | 83% | 58% | 12% | 39% | 14% | 4.19 / 0.06 |
+| Kaito Figueiredo | slots net | 73 | 79% | 54% | 19% | 41% | 15% | 2.38 / 0.25 |
+| Liridon Nair | slots net | 74 | 78% | 44% | 19% | 47% | 19% | 2.19 / 0.31 |
+| Yusuf Demir | best 3v3 rule player | 326 | 5% | 8% | 6% | 29% | 49% | 1.88 / 0.19 |
+| Samuel Okoro | rule player | 250 | 24% | 29% | 9% | 30% | 30% | 0.81 / 0.88 |
+
+- **Every net swarms**, with calls or without: copies within about 70 px of each other 80% of the time, two of them at the ball
+  more than half the time, and someone open for a pass only 10-20% of the time against 49% for Yusuf Demir.
+- The swarm wins: the no-call nets score 4.3 per 90 s against the rule teams, Yusuf Demir 1.9. So Elo alone will not pull the
+  nets out of it; the style has to come from the rewards.
+- The user's 8 recorded matches agree: a teammate within 100 px 85-99% of the time for the no-call nets. With Fabricio
+  Balogun on the pitch, 4+ of the 6 players were near the ball 63% of the time and the ball sat in a corner 35%.
+
+**Why the existing spacing did not prevent it**:
+- `w_space` counts only while our team has the ball. In a scrum possession flips every second (one of the user's matches:
+  184 passes, 33 completed, 109 recoveries a side).
+- `w_open` (0.003) pays a teammate open for a pass only when a learner is the carrier.
+- The spacing runs of 2026-11-29 to 12-07 all trained under the pull to a bunching start net.
+
+**New** (code 7aa065c):
+- `space_always` 1: `w_space` in both phases; with `space_ball` 0 only our player nearest the ball is left out.
+- `w_back`: the user's cover. While we have the ball, our rearmost player other than the one nearest the ball earns it when
+  150-500 px behind the ball (3+ a side).
+- `"regress": false` in a spec turns off the regression stop, so a run may trade Elo for the shape.
+
+**Queued first**, `nsp` (`local/exp/pending_e3/nsp`, about 6 h; runner restarted at 22:08 to load the `regress` key):
+- Each run is the 2v2 and 3v3 stages of `nocall` from `best:nocall_1v1` (seed 7, before any teammates), so `nocall_2v2` /
+  `nocall_3v3` are the controls.
+  1. `nsp_sa`: `w_space` 0.025, `space_always`.
+  2. `nsp_all`: the same plus `w_back` 0.01 and `w_open` 0.01.
+  3. `nsp_role`: `w_back` 0.01 and `w_open` 0.01 with the old spacing.
+  4. `nsp_sa5`: `w_space` 0.05, `space_always`.
+- Judge each by its Elo and by `tools/spread.py` together. The user's aim is the shape; how much Elo it costs is the question.
