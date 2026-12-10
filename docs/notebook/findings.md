@@ -141,14 +141,15 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   from Lotta Wolff 1884, 12-09). Training the 3v3 net at 4v4 lowered it as well (`s4_pk3` 1847 against its start's 4v4 1929,
   2026-12-09). **Likely**: 4v4 training does not help. **Open**: `s4_pk4` (from `s3_pk5`), and a 5v5 stage for the slots nets
   (`s5_pk`, `s5_pk_b`, `s5_kl`), batches 14 / 15.
-- **3v3 sweep from `s3_pk5`** (2026-12-10, seed 7):
-  - `shaping` 0 breaks the run (diverged u208). **Likely** needed.
-  - `pickup` 1.0 / 0 and `w_space` 0 were stopped as regressed, but by noisy estimates. **Open**: seed 11 with `est_ci` 100.
-  - Rollout 512 (1993) and lr 1.5e-5 for 3000 updates (1894) are below the baseline's generation (`s3g_base` 2076), all ±190.
-    **Open**.
+- **3v3 sweep from `s3_pk5`** (2026-12-10, two seeds, ratings at ±90): no lever moves 3v3 past its start (2015); the best new
+  players are level (1998-2034) and their seed twins 100-200 lower. **Established**: the 3v3 recipe has converged at ~2015.
+  - `shaping` 0 breaks the run (u208); `pickup` 1.0 regressed on both seeds. **Established**: keep both.
+  - `pickup` 0, `w_space` 0, rollout 512, lr 1.5e-5 for 3000 updates: level or below. **Refuted** as gains.
+  - With estimates at ±100 the continued checkpoints sit ~100 below the start: more PPO from the leader drifts it down.
+    **Likely**. Batch `b3v3_b` tests noise (`s3d_shuf`), a self-anchor (`s3a_*`) and rollout 1024 (`s3b_*`).
   - The full critic with a 200-update warm-up still breaks (`s3_vw200` u358). **Established**: no full critic at 3v3.
 - At 3v3 the estimated Elo at ±200 (144 games) swings ±250 between neighbouring checkpoints and fires the regression stop on noise
-  (2026-12-10). **Established**. `est_ci` 100 every 250 updates is being tried.
+  (2026-12-10). **Established**. Use `est_ci` 100 every 250 updates for 3v3 runs (about 525 games, ±100).
 
 ## Speed and machine
 - Estimates on the performance cores (12-04) and training on all cores under the thermal guard (12-06) bring a 5v5 update to about

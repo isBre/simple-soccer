@@ -615,3 +615,39 @@ Stop update (training points at the stop, start); 600-update diagnostics without
     `s3g_pk0_s11`.
 - To read: once the queue empties, the ratings refine (they only play while the machine is idle); then compare the players at
   ±100 or better. If `est_ci` 100 makes the estimates track the ratings, keep it for every 3v3 run.
+
+### Review 2026-12-10 04:30: 3v3 sweep complete, ratings tightened: the 3v3 plateau is ~2015 (user: "let's make the best 3v3 model")
+3v3 player Elo (95%) after 500 extra rounds of 3v3 pickups (8000 matches, `python3 -m elo round --size 3 --kind pickup`; the new
+players now have 600-700 games, ±90). All runs from `best:s3_pk5`, 1500 updates; seed-11 / 23 runs with `est_ci` 100 every 250.
+
+| run | change | Elo [95%] (games) | agf / aga |
+|---|---|---|---|
+| `s3_pk5` (start) | | 2015 [1925-2106] (674) | 1.30 / 0.60 |
+| `s3g_base` / `_s11` / `_s23` | none | 2011 (628) / diverged u1500 / 1827 (604) | 1.27 / 0.57, 1.16 / 0.66 |
+| `s3_b512` / `s3g_b512_s11` | rollout 512 | **2034** [1941-2126] (678) / 1894 (628) | 1.30 / 0.54, 1.16 / 0.65 |
+| `s3g_lr15` / `_s11` | lr 1.5e-5, 3000 updates | 2000 (636) / regressed u590 | 1.28 / 0.57 |
+| `s3g_sp0` / `_s11` | `w_space` 0 | regressed u350 / 1998 (660) | 1.23 / 0.58 |
+| `s3g_pk0` / `_s11` | `pickup` 0 | regressed u1058 / 1897 (612) | 1.14 / 0.63 |
+| `s3g_pk1` / `_s11` | `pickup` 1.0 | regressed u534 / regressed u570 (-320 at u500, ±100) | |
+| `s3g_sh0` | `shaping` 0 | diverged u208 | |
+
+- **No lever moves 3v3 past its start.**
+  - The best new players are level with `s3_pk5` (1998-2034 against 2015).
+  - Their seed twins land 100-200 lower.
+  - The first ratings leaned high (`s3g_base` 2076 at 152 games -> 2011 at 628).
+- **With sharper estimates (±100) the drift is visible.**
+  - The start net estimates ~2005 (1928-2076 over seven runs).
+  - The continued checkpoints mostly sit at 1850-1930; `s3g_base_s11` even diverged at u1500.
+  - More PPO from the leader slowly makes it worse, like the free 5v5 net but slower.
+- `pickup` 1.0 is clearly worse on both seeds (training only as one seat among placed players). `shaping` 0 breaks the run.
+  `pickup` 0 and `w_space` 0 are level or below. The recipe stays as it is.
+- Queued, **`b3v3_b`** (`local/exp/pending_e3/b3v3_b`, from `best:s3_pk5`, `est_ci` 100), about 4 h:
+  1. `s3d_shuf`: advantages shuffled (no signal). Does the net drift down as fast as `s3g_base*`?
+  2. `s3a_lr6` / `_s11`: a constant 0.05 pull to the start net itself, lr 6e-5.
+  3. `s3b_1024` / `_s11`: rollout 1024, 400 updates.
+  4. `s3a_lr3`: the self-anchor at lr 3e-5.
+- To read:
+  - `s3d_shuf` drifts like the base -> the PPO signal at this level is nil, and the gains have to come from somewhere other
+    than more of the same updates.
+  - The self-anchor holds or climbs at lr 6e-5 -> anchored exploration from the leader.
+  - Rollout 1024 ends above its start -> less gradient noise is the lever.

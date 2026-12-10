@@ -30,7 +30,7 @@ new era (a rating rebuild, an engine bump) starts a new log file and a row in `e
 |---|---|---|---|
 | 5v5 | Dusan Ziegler (`crit_ent0_s11`, 416 games), Priya Gueye (`crit_league_s11`), Johan Engel (`klconst_now`) | 2250 / 2235 / 2223 [±100-190] | Bastian Jensen 1809 |
 | 4v4 | Abena Camara (`s3_pk3`, a 3v3 run) | 1929 [1823-2035] | Lars Holm 1774 |
-| 3v3 | Hector Keita (`s3g_base`, 152 games), Haile Bui (`s3_pk5`), Olga Aydin (`s3_pk4`) | 2076 [1888-2265] / 1971 / 1953 | Lars Holm 1792 |
+| 3v3 | Kaito Figueiredo (`s3_b512`), Haile Bui (`s3_pk5`), Hector Keita (`s3g_base`), 600-700 games | 2034 [1941-2126] / 2015 / 2011 | Yusuf Demir 1773 |
 | 2v2 | Santi Wiklund (`s2_pk4_s11`, 120 games), Joaquina Molina (`s2_pk3`) | 2125 [1947-2304] / 2108 | Albin Nordqvist 1719 |
 | 1v1 | Zeki Chukwu (`s1_lr`) | 2477 [2306-2647] | Samuel Okoro 1856 |
 
@@ -74,10 +74,11 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
 **Running.** 3v3 only, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
-- The sweep's seed-7 half is done: no lever beats the recipe, `shaping` 0 breaks it, and the estimates at ±200 are too noisy to
-  judge (2026-12-10 00:20).
-- The seed-11 half runs with sharper estimates (`est_ci` 100 every 250 updates): `lr15`, `b512`, `base_s23`, `pk1`, `sp0`, `pk0`.
+- The sweep from `s3_pk5` (`b3v3_a`, two seeds, ratings tightened to ±90) found no lever: the best new players are level with
+  the start (~2015).
+- With sharper estimates (`est_ci` 100), more PPO from the leader drifts it down by about 100.
+- `b3v3_b` (about 4 h) tests why: shuffled advantages, a self-anchor (pull to the start net, lr 3e-5 / 6e-5) and rollout 1024.
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 in [log/04_engine3.md](notebook/log/04_engine3.md).
