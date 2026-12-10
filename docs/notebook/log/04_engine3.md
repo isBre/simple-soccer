@@ -718,3 +718,34 @@ from scratch, curriculum 1v0 -> 1v1 -> 2v2 -> 3v3.
   - How many seeds succeed with and without `ent` 0.01.
   - Whether `nc3_g2*` climbs past 2955.
   - Re-read the no-call players' ratings as they settle: they are far above the pool, so their intervals stay wide (±200).
+
+### Review 2026-12-10 16:25: without an entropy boost the kick collapses on 2 of 3 seeds; `ent` 0.01 prevents it (`nocall_b`)
+Kick entropy at u100 of the 1v0 stage (`ppo.ent_kick`), and player Elo at each stage's size (few games, ±150-200):
+
+| run | `ent` in 1v0/1v1 | kick entropy u100 | 1v0 (at 1v1) | 1v1 | 2v2 | 3v3 |
+|---|---|---|---|---|---|---|
+| `nocall` (seed 7) | 0.003 | 0.31 | 2082 | 2574 | 2848 | 2955 |
+| `nocall_s11` | 0.003 | 0.004 | 1429 | 1362 | 1338 | 1456 |
+| `nocall_s23` | 0.003 | 0.003 | 1375 | stopped | | |
+| `nocall_e11` (seed 11) | 0.01 | 0.35 | 1921 | 2245 | 2214 | regressed, no player |
+
+- **The kick collapse is the usual outcome at the default entropy**: 2 of 3 seeds fixed their kick head on one choice within 100
+  updates of the empty-pitch stage and never shot. `ent` 0.01 kept seed 11's kick open (0.35, falling to 0.08 by u600) and its
+  1v1 estimates rose to 2505. **Likely** (one seed each way); `nocall_e23`, `nocall_e31` and `nocall_e7` test it.
+  - `nocall_s23` was stopped at the start of its 1v1 stage; its 2v2 / 3v3 stages are parked.
+- `nocall_e11`'s lineage is below seed 7's (1v1 2245 against 2574, 2v2 2214 against 2848), on few games so far.
+- **Its 3v3 stage (lr 5e-5) regressed**: estimates rose to 3282 at u200, then fell about 250 below the start by u600 / u800, and the
+  regression stop fired at u920. A regressed run keeps no checkpoint, so it made no player.
+  - Seed 7's 3v3 stage also peaked early (best u600, plateau at u1714), so lr 5e-5 may be too high at 3v3.
+  - `nc3_e11_lr2` and `nc3_lr2` repeat the 3v3 stage at lr 2e-5 from seed 11's and seed 7's 2v2 nets.
+- **`nc3_g2`** (one more 3v3 generation from `nocall_3v3`, lr 5e-5): Emeka Villa 3031 ±197 (360 games), level with its start's
+  2955. Its best checkpoint was u200 and the estimates stayed flat. A second 3v3 generation on seed 7 adds nothing at this lr;
+  `nc3_g2_s11` is moved to the end of the queue.
+- Note on scales: during training the 3v3 estimates of these nets read 3300-3500, several hundred above their placed Elo. Far
+  above the pool both are extrapolations; compare only the placed players, and only after they settle.
+- Queued, **`nocall_c`** (`local/exp/pending_e3/nocall_c`; after `nocall_e23`; about 9 h in all):
+  1. `nc3_e11_lr2`
+  2. `nocall_e31` (`ent` 0.01, seed 31)
+  3. `nc3_lr2`
+  4. `nocall_e7` (`ent` 0.01 on the good seed: does the fix cost it anything?)
+  5. `nc3_g2_s11`

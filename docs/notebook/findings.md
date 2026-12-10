@@ -142,8 +142,11 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is
     a real finisher, and its metric Elo agrees.
   - **Established** on one seed.
-  - Seed 11 failed: the kick head collapsed in the first 100 updates of 1v0. **Open**: how often it fails, and whether `ent`
-    0.01 early prevents it (`nocall_b`).
+  - At the default `ent` 0.003 the kick head collapses within 100 updates of the 1v0 stage on 2 of 3 seeds (s11, s23), and
+    the net never learns to shoot. `ent` 0.01 in the 1v0 / 1v1 stages kept seed 11's kick open; its lineage reached 1v1 2245 /
+    2v2 2214. **Likely**; more seeds in `nocall_c`.
+  - The 3v3 stage at lr 5e-5 peaks early (seed 7 best u600) or regresses (seed 11, u920). **Open**: lr 2e-5 (`nc3_lr2`,
+    `nc3_e11_lr2`).
 - With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand" in [experiment_log.md](../experiment_log.md)).
 - A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
 - A slots net trained at 3v3 also leads 4v4 (`s3_pk3`, 1926), while training the old 4v4 leader at 4v4 lowered it (`s4_pk` 1821

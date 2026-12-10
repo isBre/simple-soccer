@@ -46,7 +46,7 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
   - from 1v1: `pickup` 0.5, `w_space` 0.012, `space_ball` 0;
   - `est_ci` 100 every 200 updates, `plateau` 5 after 600 updates.
 
-  Seed 7 made the leaders of 1v1-3v3 in 2 h. Seed 11 failed in the 1v0 stage (the kick head collapsed), so check the 1v0 stage.
+  Seed 7 made the leaders of 1v1-3v3 in 2 h. At this `ent` (0.003) the kick head collapses in the 1v0 stage on 2 of 3 seeds: use `ent` 0.01 in the 1v0 and 1v1 stages (`nocall_c`), and check `ppo.ent_kick` at u100.
 - **5v5, "crit"**:
   - start `out_5v5/ckpt/x_anchor_bigbatch_best.pt`;
   - obs `team` (46 inputs, net 46-128-128-10);
@@ -84,9 +84,9 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 
 **Running.** 3v3 first, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
 - The no-call nets from scratch (user, 2026-12-10 08:30) jumped far above every slots net: 3v3 2955 against 2013.
-- `nocall_b` (about 8 h): one more 3v3 generation from `nocall_3v3` (two seeds), the curriculum on seed 23, and `ent` 0.01 in
-  the first two stages against the kick collapse (seeds 11, 23).
+- `nocall_b` / `nocall_c` (to about 2026-12-11 03:00): `ent` 0.01 against the kick collapse on seeds 23, 31 and 7, and the 3v3
+  stage at lr 2e-5 (the 5e-5 stage peaks early or regresses). One more 3v3 generation at 5e-5 (`nc3_g2`) stayed level.
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 in [log/04_engine3.md](notebook/log/04_engine3.md).
