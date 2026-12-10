@@ -651,3 +651,31 @@ players now have 600-700 games, ±90). All runs from `best:s3_pk5`, 1500 updates
     than more of the same updates.
   - The self-anchor holds or climbs at lr 6e-5 -> anchored exploration from the leader.
   - Rollout 1024 ends above its start -> less gradient noise is the lever.
+
+### Note 2026-12-10 08:40: no-call nets from scratch to 3v3 (user: "can we go back to 'not communicating' option? so obs -> no communication and action -> no communication and train these which should take less time; no need to imitate, start from scratch")
+- **`b3v3_b` so far**:
+  - The runner had exited at 04:01 when its queue ran out, so the batch queued at 04:29 only started at 08:05.
+  - `s3d_shuf` (3v3 from `s3_pk5`, advantages shuffled) **diverged at u132**, much faster than the real updates. The base
+    drifts only about 100 down over 1500 updates. At 3v3 the PPO signal is real and holds the net against the noise drift,
+    the opposite of 5v5, where shuffled advantages broke later than real ones.
+  - `s3a_lr6` (a 0.05 pull to the start net, lr 6e-5) trains as expected: `kl_teacher` 0.01-0.02, training points ~2.0.
+- **Queued first: two no-call curricula from scratch** (`local/exp/pending_e3/nocall`: `nocall`, seed 7, and `nocall_s11`,
+  seed 11):
+  - obs `me+ball+ball_rel+goals+mates+opps+flags+clock+score`: every block but `calls`, 74 inputs, plays every size;
+  - act `dirs9+kick`: 10 outputs, no call head;
+  - no teacher, no imitation.
+- The stages follow `cur2` (2026-11-27), with today's small-size recipe from 1v1 (`pickup` 0.5, `w_space` 0.012, `space_ball` 0)
+  and sharper estimates (`est_ci` 100 every 200 updates, `plateau` 5 after `min_updates` 600):
+
+  | stage | updates | lr | `shaping` |
+  |---|---|---|---|
+  | 1v0 | 600 | 3e-4 | 1.0 |
+  | 1v1 | 1500 | 3e-4 | 1.0 |
+  | 2v2 | 1500 | 1e-4 | 0.5 |
+  | 3v3 | 2000 | 5e-5 | 0.5 |
+
+  About 2 h per curriculum. The rest of `b3v3_b` (`s3b_1024` / `_s11`, `s3a_lr6_s11`, `s3a_lr3`) follows.
+- To read: each stage's player against its size's leaders.
+  - The slots leaders: 1v1 `s1_lr` 2477, 2v2 `s2_pk3` ~2110, 3v3 `s3_pk5` 2015.
+  - The old from-scratch curriculum, with calls: `cur2_1v1` 1967, `cur2_2v2b` 1575, `cur2_3v3b` 1511.
+  - Did dropping the calls make a from-scratch net learn faster or end higher?

@@ -73,12 +73,13 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running.** 3v3 only, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
-- The sweep from `s3_pk5` (`b3v3_a`, two seeds, ratings tightened to ±90) found no lever: the best new players are level with
-  the start (~2015).
-- With sharper estimates (`est_ci` 100), more PPO from the leader drifts it down by about 100.
-- `b3v3_b` (about 4 h) tests why: shuffled advantages, a self-anchor (pull to the start net, lr 3e-5 / 6e-5) and rollout 1024.
+**Running.** 3v3 first, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
+- First, by the user's request (2026-12-10 08:30): **no-call nets from scratch**. No calls in the observation or the action,
+  curriculum 1v0 -> 1v1 -> 2v2 -> 3v3 (`nocall`, `nocall_s11`), about 2 h each.
+- Then the rest of `b3v3_b`, the 3v3 leader continued under a self-anchor or with rollout 1024.
+- So far: no lever moved 3v3 past `s3_pk5` (~2015). More PPO from it drifts it down by about 100, and shuffled advantages break
+  it at u132, so at 3v3 the training signal is real but only just holds the net.
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 in [log/04_engine3.md](notebook/log/04_engine3.md).
