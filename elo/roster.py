@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 
 from soccer.game import data as sd
 from soccer.game.teams import Team
@@ -24,7 +25,8 @@ from soccer.game.teams import Team
 from . import ROOT, SIZES
 
 _lock = threading.Lock()
-_cache = {"sig": None, "roster": None}
+_cache = {"sig": None, "roster": None, "checked": 0.0, "db": None}
+SWEEP_S = 1.0          # the file sweep that decides whether the roster changed runs at most this often (a request asks hundreds of times)
 
 
 def file_sha(*paths):
@@ -139,13 +141,20 @@ def _signature():
 
 
 def get(force=False):
-    """The roster, rebuilt when a file it depends on changed (a cheap stat sweep decides: hashing every net takes a while)."""
+    """The roster, rebuilt when a file it depends on changed (a stat sweep decides: hashing every net takes a while). The sweep
+    (~6 ms) runs at most every SWEEP_S seconds, and at once after the game data was reloaded in this process (a team built or
+    deleted in the game: soccer/game/data.py reload) or with force."""
     with _lock:
+        now = time.monotonic()
+        if (not force and _cache["roster"] is not None and now - _cache["checked"] < SWEEP_S
+                and _cache["db"] is sd.database()):
+            return _cache["roster"]
         sig = _signature()
         if force or _cache["sig"] != sig:
             if _cache["sig"] is not None:
                 sd.reload()                 # the game data changed on disk: read it again
             _cache["roster"], _cache["sig"] = _build(), sig
+        _cache["checked"], _cache["db"] = time.monotonic(), sd.database()
         return _cache["roster"]
 
 

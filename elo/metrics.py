@@ -28,7 +28,7 @@ import threading
 import time
 
 from soccer.metrics.style import RATIOS          # derived: key -> (numerator, denominator parts, scale): one source with style.py
-from . import ENGINE, SIZES, db, roster
+from . import ENGINE, SIZES, db, roster, stale
 
 PER90 = 90.0 * 60.0               # ticks in 90 s
 MIN_MATCHES = 30                  # a player is in the reference set of its size (and shown) from this many traced matches
@@ -133,6 +133,9 @@ def profiles(size, conn=None, ros=None):
             hit = _cache.get(key)
             if hit and hit[0] == ver and hit[1] is ros:
                 return hit[2]
+        if hit and own and stale.ok():                      # a server: the last profiles now, the current ones in the background
+            stale.refresh(("profiles", key), profiles, size)
+            return hit[2]
         sums = _sums(conn, size, version)
         players = {}
         for eid, e in ros.players_at(size).items():
@@ -587,6 +590,9 @@ def predicted(size, conn=None, ros=None, force=False):
             hit = _pred_cache.get(key)
             if hit and hit[2] is ros and not force and (hit[1] == ver or time.time() - hit[0] < REFIT_S):
                 return hit[3]
+        if hit and own and not force and stale.ok():        # a server: the last fit now, the current one in the background
+            stale.refresh(("predicted", key), predicted, size)
+            return hit[3]
         rat = api.ratings(size, conn, ros).rat
         cur = {e.pid: (eid, e.sha) for eid, e in ros.players_at(size).items()}
         elo = {eid: r["elo"] for eid, r in rat.items() if eid in ros.players_at(size) and r.get("placed")}

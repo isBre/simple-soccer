@@ -10,8 +10,8 @@ web/game.css, web/draw.js, web/sound.js (every sound, synthesised), web/music.js
 Routes: everything of web/lab_routes.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
 /ws/match (a live match over a WebSocket, web/backend/session.py), and the phone controller (web/phones.py): /controller?room=R (the
 page a phone opens: web/controller.html, .js, .css), /ws/pad?room=R (a phone) and /ws/pad-host?room=R (the host Game page). The game needs numpy (net teams); without it the Lab still works.
-Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db), and
-it keeps itself up to date: when the checkout gets a new commit that changes Python code, it restarts itself on it as soon as no
+Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db), keeps
+the ratings tables computed ahead (elo/stale.py: a page gets the last ones at once while the current ones are computed), and it keeps itself up to date: when the checkout gets a new commit that changes Python code, it restarts itself on it as soon as no
 Game match or phone controller is connected (pages, scripts and docs are read from disk on every request and need no restart).
 No login: use it on a trusted network only."""
 import argparse
@@ -158,6 +158,26 @@ def _refine():
         print("elo: no background ratings (%s)" % e, flush=True)
 
 
+def _warm():
+    """The ratings tables, metric Elo fits and play profiles of every size, computed once at start and from then on served at once
+    and refreshed in the background (elo/stale.py): a page never waits seconds for them (they took 1-28 s per request)."""
+    try:
+        from elo import metrics, stale
+        from lab import ladder
+    except ImportError as e:                       # no numpy: no ratings to warm
+        print("warm: %s" % e, flush=True)
+        return
+    stale.enable()
+    t = time.time()
+    for size in (5, 4, 3, 2, 1):
+        for fn in (ladder.rows_cached, metrics.profiles):
+            try:
+                stale.fresh(fn, size)
+            except Exception as e:                 # no ratings database yet, an older one: the pages show what they can
+                print("warm: %s %d: %s: %s" % (fn.__name__, size, type(e).__name__, e), flush=True)
+    print("warm: ratings tables ready in %.0f s" % (time.time() - t), flush=True)
+
+
 def _head(root):
     try:
         return subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=20).stdout.strip() or None
@@ -213,6 +233,7 @@ def main():
         threading.Thread(target=lab_routes.health_sampler, daemon=True).start()
         threading.Thread(target=lab_routes.follow_live, daemon=True).start()
         threading.Thread(target=_refine, daemon=True).start()
+        threading.Thread(target=_warm, daemon=True, name="warm").start()
         if not a.no_reload:
             threading.Thread(target=_follow_code, daemon=True).start()
     server = ThreadingHTTPServer((a.host, a.port), Handler)

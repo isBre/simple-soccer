@@ -26,7 +26,7 @@ import zlib
 
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
-from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, ranked, roster as elo_roster
+from elo import BASE, DURATION, K, MAX_TICKS, PLACEMENT, PROTOCOL as ELO_PROTOCOL, api as elo_api, model, play, ranked, roster as elo_roster, stale
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -76,11 +76,20 @@ _rows_cache = {}                 # size -> (time, rows)
 
 
 def rows_cached(size=SIZE, ttl=60.0):
-    """rows(size), computed again at most every `ttl` seconds (the dashboard and the /api/v1 endpoints ask on every request)."""
+    """rows(size), computed again at most every `ttl` seconds (the dashboard and the /api/v1 endpoints ask on every request; in
+    the web server, elo/stale.py: the last rows at once while the current ones are computed in the background)."""
     t, r = _rows_cache.get(size, (0.0, None))
     if r is None or time.time() - t > ttl:
-        r = rows(size)
-        _rows_cache[size] = (time.time(), r)
+        if r is not None and stale.ok():
+            stale.refresh(("rows", size), _store_rows, size)
+            return r
+        r = _store_rows(size)
+    return r
+
+
+def _store_rows(size):
+    r = rows(size)
+    _rows_cache[size] = (time.time(), r)
     return r
 
 

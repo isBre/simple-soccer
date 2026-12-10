@@ -5,7 +5,7 @@ import random
 import threading
 import time
 
-from . import INIT_CI, LOCAL, PLAYER_CI, PROTOCOL, ROOT, SIZES, TEAM_SHARE, db, model, play, roster, schedule
+from . import INIT_CI, LOCAL, PLAYER_CI, PROTOCOL, ROOT, SIZES, TEAM_SHARE, db, model, play, roster, schedule, stale
 
 _lock = threading.Lock()
 _cache = {}                                         # (db path, size) -> (db version, roster, Ratings)
@@ -28,7 +28,8 @@ class Ratings:
 
 
 def ratings(size, conn=None, ros=None):
-    """The Ratings of a size, recomputed only when a result was added or a file changed."""
+    """The Ratings of a size, recomputed only when a result was added or a file changed (in a server, elo/stale.py: the last
+    Ratings at once while the current ones are computed in the background)."""
     own = conn is None
     conn = conn or db.connect()
     try:
@@ -39,6 +40,9 @@ def ratings(size, conn=None, ros=None):
             hit = _cache.get(key)
             if hit and hit[0] == ver and hit[1] is ros:
                 return hit[2]
+        if hit and own and stale.ok():
+            stale.refresh(("ratings", key), ratings, size)
+            return hit[2]
         r = Ratings(ros, size, model.valid_groups(ros, size, db.pairings(conn, size)),
                     model.valid_pickups(ros, size, db.pairings(conn, size, "pickups")))
         with _lock:
