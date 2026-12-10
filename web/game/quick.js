@@ -115,8 +115,7 @@ export function teamSelect() {
         <div class="ks-pick"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button><span class="ks-reel"></span><button type="button" class="ks-chev" data-d="1" aria-label="Next team" tabindex="-1">${CHEV(1)}</button></div>
         <div class="ks-name"></div><div class="ks-elo"></div><p class="ks-plays"></p></section>`).join('<div class="ks-vs"><div class="ks-vs-badge" aria-hidden="true"></div><button type="button" class="ks-swap" title="Swap the teams (S)" aria-label="Swap the teams">⇄</button></div>')}</div>
     <div class="ks-seats" id="ks-seats" aria-label="Who plays where"><div class="ks-lane" data-col="0"></div><div class="ks-lane mid" data-col="1"></div><div class="ks-lane" data-col="2"></div></div>
-    <div class="ks-more" id="ks-more" hidden></div>
-    <div class="ks-bar" id="ks-bar"><div class="ks-opts"></div><button type="button" class="ks-more-btn" id="ks-more-btn" aria-expanded="false">More</button><button type="button" class="ks-go" id="ks-go">Kick off</button></div></div>`);
+    <div class="ks-bar" id="ks-bar"><div class="ks-opts"></div><button type="button" class="ks-go" id="ks-go">Kick off</button></div></div>`);
   const sides = [...v.querySelectorAll(".ks-side")];
   const leagueOf = (t) => Math.max(0, L.findIndex((l) => l.id === t.league));
   const reel = (i, d) => drawReel($(".ks-reel", sides[i]), byLeague[leagueOf(st.team[i])], st.team[i], d, (off) => step(i, off));
@@ -172,7 +171,7 @@ export function teamSelect() {
     for (const b of v.querySelectorAll(".ks-lg-btn")) b.setAttribute("aria-expanded", "false");
   }
   v.addEventListener("click", closeMenus);
-  // the bar: players, minutes, recording; More: the pitch
+  // the bar: pitch, players, minutes, calls, recording
   const opts = $(".ks-opts", v);
   const size = seg("Players", SIZES.map((n) => `${n}v${n}`), prefIdx("size", Math.max(1, Math.min(5, P[pitchIdx].recommended)) - 1, 5), (i) => {
     prefs.size = i; savePrefs();
@@ -181,7 +180,17 @@ export function teamSelect() {
   });
   const mins = seg("Minutes", MINUTES.map(String), prefIdx("minutes", 2, MINUTES.length), (i) => { prefs.minutes = i; savePrefs(); });
   const rec = recToggle();
-  opts.append(size.el, mins.el, rec);
+  // the pitch: a list in the bar (its size and goal in each row); picking one also picks the size it is made for
+  const pitchDims = (p) => `${Math.round(p.half_w * 2)} × ${Math.round(p.half_h * 2)} · goal ${Math.round(p.goal_half * 2)}`;
+  const pitch = listPick(P.map((p) => ({ label: p.name, count: pitchDims(p) })), pitchIdx, (i) => {
+    pitchIdx = i; prefs.pitch = P[i].id; savePrefs();
+    const n = Math.max(1, Math.min(5, P[i].recommended)) - 1; size.set(n); prefs.size = n; savePrefs(); pitchInfo();
+  }, "Pitch");
+  const pitchBox = document.createElement("div"); pitchBox.className = "ks-seg ks-pitch";
+  pitchBox.innerHTML = '<span class="ks-seg-l">Pitch</span>'; pitchBox.append(pitch.el);
+  const pitchInfo = () => { $(".ks-lg-btn", pitch.el).title = pitchDims(P[pitchIdx]); };
+  pitchInfo();
+  opts.append(pitchBox, size.el, mins.el, callsToggle(), rec);
   // who plays where: a chip per device in the lane under each side (or in the middle: watching)
   const lineupNames = (t) => (st.team[t].lineup_for?.[String(SIZES[size.get()])] || []).map((id) => G.playerById[id]?.name || id);
   const seats = seatsModel({ names: lineupNames, size: () => SIZES[size.get()], control: ["single", "team", "none"][prefIdx("control", 0, 3)] });
@@ -220,16 +229,6 @@ export function teamSelect() {
   G.quickSeats = { seats, alive: () => v.isConnected };
   const onPads = () => { if (!v.isConnected) { window.removeEventListener("gamepadconnected", onPads); window.removeEventListener("gamepaddisconnected", onPads); return; } seats.refresh(); seatsPaint(); };
   window.addEventListener("gamepadconnected", onPads); window.addEventListener("gamepaddisconnected", onPads);
-  const pitch = seg("Pitch", P.map((p) => p.name), pitchIdx, (i) => {
-    pitchIdx = i; prefs.pitch = P[i].id; savePrefs();
-    const n = Math.max(1, Math.min(5, P[i].recommended)) - 1; size.set(n); prefs.size = n; savePrefs(); pitchInfo();
-  });
-  const info = document.createElement("span"); info.className = "ks-info";
-  const pitchInfo = () => { const p = P[pitchIdx]; info.textContent = `${Math.round(p.half_w * 2)} x ${Math.round(p.half_h * 2)}, goal ${Math.round(p.goal_half * 2)} wide`; };
-  $("#ks-more", v).append(pitch.el, info, callsToggle()); pitchInfo();
-  const moreBtn = $("#ks-more-btn", v);
-  moreBtn.addEventListener("mousedown", (e) => e.preventDefault());
-  moreBtn.onclick = () => { const m = $("#ks-more", v); m.hidden = !m.hidden; moreBtn.setAttribute("aria-expanded", String(!m.hidden)); moreBtn.classList.toggle("on", !m.hidden); };
   function sync() {
     sides.forEach((el, k) => {                                        // who plays which side: the P-numbers of its chips, else the AI
       const who = $(".ks-who", el), mine = seats.on(k);
@@ -263,7 +262,7 @@ export function teamSelect() {
   paint(0); paint(1); seatsPaint(); focusSide(0); sides[0].focus({ preventScroll: true });
   G.keyHandler = (e, down) => {
     if (!down) return;
-    const tag = document.activeElement?.tagName, inBar = document.activeElement?.closest?.(".ks-bar, .ks-more, .ks-links");   // the bar keeps its own keys
+    const tag = document.activeElement?.tagName, inBar = document.activeElement?.closest?.(".ks-bar, .ks-links");   // the bar keeps its own keys
     if (e.shiftKey && e.key.startsWith("Arrow")) {                      // the device's own chip (controllers: LT / RT, right stick)
       e.preventDefault();
       const d = devOfEvent(e);

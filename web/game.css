@@ -256,12 +256,10 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .ks-name { font-size: 44px; font-weight: 700; line-height: 1.1; text-align: center; margin-top: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ks-elo { font-size: 19px; font-weight: 600; color: var(--g-text); opacity: .85; font-variant-numeric: tabular-nums; }
 .ks-plays { margin: 8px 0 0; max-width: 480px; min-height: 3em; text-align: center; color: color-mix(in srgb, var(--g-text) 75%, transparent); font-size: 18px; line-height: 1.45; }
-.ks-bar, .ks-more, .ks-opts { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
-.ks-bar, .ks-more { padding: 12px 20px; }
+.ks-bar, .ks-opts { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.ks-bar { padding: 12px 20px; }
 .ks-bar { flex-wrap: nowrap; }
 .ks-opts { flex: 1; min-width: 0; }
-.ks-more { padding-bottom: 0; }
-.ks-more[hidden] { display: none; }
 .ks-seg { display: flex; align-items: center; gap: 7px; }
 .ks-seg[hidden] { display: none; }
 .ks-seg-l { font-size: 12.5px; color: var(--g-muted); }
@@ -269,7 +267,7 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .ks-seg-b button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--g-muted); height: 28px; padding: 0 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .ks-seg-b button:hover { color: var(--g-text); }
 .ks-seg-b button.on { background: var(--g-panel3); color: var(--g-text); }
-.ks-seg-b button:focus-visible, .ks-more-btn:focus-visible, .ks-go:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+.ks-seg-b button:focus-visible, .ks-go:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
 .ks-rec { font: inherit; font-size: 13px; border: 0; height: 32px; padding: 0 11px; border-radius: 8px; background: var(--g-panel); color: var(--g-muted); cursor: pointer;
   display: inline-flex; align-items: center; gap: 7px; }
 .ks-rec[hidden] { display: none; }
@@ -277,9 +275,11 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .ks-rec.on { color: var(--g-text); }
 .ks-rec.on i { background: var(--g-bad); opacity: 1; }
 .ks-rec:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
-.ks-info { font-size: 12.5px; color: var(--g-muted); }
-.ks-more-btn { font: inherit; font-size: 13px; border: 0; background: none; color: var(--g-muted); height: 32px; padding: 0 10px; border-radius: 6px; cursor: pointer; }
-.ks-more-btn:hover, .ks-more-btn.on { color: var(--g-text); background: var(--g-panel); }
+/* the pitch list in the bar: a compact pill like the bar's other controls; the list opens upwards (the bar is at the bottom) */
+.ks-pitch .ks-league { margin: 0; }
+.ks-pitch .ks-lg-btn { font-size: 13px; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--g-panel); color: var(--g-text); }
+.ks-pitch .ks-lg-btn:hover, .ks-pitch .ks-lg-btn[aria-expanded="true"] { background: var(--g-panel3); }
+.ks-pitch .ks-lg-menu { top: auto; bottom: calc(100% + 6px); left: 0; transform: none; max-height: 360px; }
 .ks-go { font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; border: 0; border-radius: 8px; height: 40px; padding: 0 30px; cursor: pointer; background: var(--g-accent); color: var(--g-bg); }
 a.ks-go { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
 .ks-go:hover { background: color-mix(in srgb, var(--g-accent) 85%, #fff); }
