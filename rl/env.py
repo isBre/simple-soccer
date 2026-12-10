@@ -546,6 +546,12 @@ class RLEnv:
             carrier = lt
         # with --space_ball 0 the spacing penalty leaves out only our player on the ball (the clump around it counts)
         on_ball = lt if self.space_ball <= 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0 else None
+        # space_always 2: every teammate on the pitch is a partner (rule players of a pickup, and our player nearest the ball: crowding
+        # the carrier counts); only that nearest player does not pay
+        space_mates, space_near = None, None
+        if self.space_always >= 2 and self.w_space > 0.0:
+            space_mates = [p for p in sim.team_lists[0] if p in sim.players]
+            space_near = min(space_mates, key=lambda b: abs(b.pos - bp)) if space_mates else None
         if self.space_always and self.space_ball <= 0.0 and self.w_space > 0.0 and self.agents:
             on_ball = min(self.agents, key=lambda b: abs(b.pos - bp))   # in both phases: our player nearest the ball may go to it
         # a target in front of goal while our team has the ball wide in the final third: of the learners other than the one nearest
@@ -594,7 +600,15 @@ class RLEnv:
                         r -= self.w_jitter
                         self._acc("jitter", -self.w_jitter / n_learn)
                     self.prev_dir[a.uid] = dnow
-            if self.w_space > 0.0 and (self.space_always or self._we_have_ball()) and a is not on_ball and da > self.space_ball:   # attacking (or always)
+            if space_mates is not None:
+                if a is not space_near:
+                    for b in space_mates:
+                        if b is not a:
+                            d = abs(a.pos - b.pos)
+                            if d < self.space_radius:
+                                r -= self.w_space * (1.0 - d / self.space_radius)
+                                self._acc("space", -self.w_space * (1.0 - d / self.space_radius) / n_learn)
+            elif self.w_space > 0.0 and (self.space_always or self._we_have_ball()) and a is not on_ball and da > self.space_ball:   # attacking (or always)
                 for j, b in enumerate(self.agents):
                     if j != i and b is not on_ball:
                         d = abs(a.pos - b.pos)
