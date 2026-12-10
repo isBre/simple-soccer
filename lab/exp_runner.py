@@ -12,7 +12,8 @@ in "args" (e.g. {"workers_rule": 2}). Per experiment the runner:
   3. stops early: `diverged` (training points vs the rule bots fall under 70% of their start value, for a run that starts at 1
      point per match or more; a spec with "diverge": false switches it off, e.g. to see whether a new size recovers from a dip)
      or `regressed`
-     (two estimated Elos in a row below the start net's by more than 2 standard errors of the difference),
+     (two estimated Elos in a row below the start net's by more than 2 standard errors of the difference; "regress": false switches
+     it off, for a run that may trade Elo for a style),
   4. otherwise runs a FULL evaluation (behaviour, scouting) of the last checkpoint and of the one with the highest estimated Elo,
      keeps the better of the two by estimated Elo as the run's best checkpoint (x_<run>_best), makes it the run's player
      (lab/players.py: a net player with a name of its own) and places it: pickups with it in every match until its Elo is within
@@ -316,7 +317,7 @@ def run_experiment(spec_path, viewer=False):
                     stop_reason = "cancelled"
                 elif plateau and no_gain >= plateau and upd >= min_updates:
                     stop_reason = "plateau"
-                elif bad_checks >= 2:
+                elif spec.get("regress", True) and bad_checks >= 2:
                     stop_reason = "regressed"
                 elif spec.get("diverge", True) and pts is not None and base_train and base_train >= DIVERGE_MIN and upd >= start_update + 60 \
                         and n >= 96 and pts < DIVERGE_FRACTION * base_train:

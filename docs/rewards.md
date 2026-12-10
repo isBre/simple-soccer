@@ -36,7 +36,8 @@ Not rewards but loss terms and settings that proved essential:
 ## 1b. Being tested now
 | Term | Weight | What it does | Evidence |
 |---|---|---|---|
-| (nothing at the moment) | | | the communication and spacing runs of 2026-11-29 moved to section 2 |
+| `w_space` + **`space_always` 1** (with `space_ball` 0) | 0.025 / 0.05 | the spacing penalty in both phases, not only while we have the ball; only our player nearest the ball is left out | the user, 2026-12-10, playing 3v3: the no-call nets swarm the ball and push it into corners. In the user's 8 recorded 3v3 matches the no-call nets had a teammate within 100 px 85-99% of the time (nearest teammate 36-63 px), the slots nets 60-73% (82-105 px), rule players 0-37% (156-527 px). Earlier spacing runs were under the pull to a bunching start net; these start from `nocall_1v1` (no teammates yet). `nsp_*` |
+| **`w_back`** (new) | 0.01 | while we have the ball, our rearmost player other than the one nearest the ball earns it 150-500 px behind the ball (3+ a side) | the user, 2026-12-10: "one should wait for a pass and the other stay a bit back in the attack phase". With `w_open` 0.01 (the one waiting for a pass, from 0.003). `nsp_role`, `nsp_all` |
 
 ## 2. Unsure (never tested alone on a stable line, or tested only inside a mix)
 Parked in `local/exp/parked/`; `xga` was retested first (2026-11-21, `anchor_xga`: worse, see section 3). The test belongs on the anchored line (start `kickstart` u600, KL on), one term per run against `anchor_ctrl`-style controls.

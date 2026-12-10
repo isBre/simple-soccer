@@ -137,6 +137,7 @@ A spec is one JSON file. Keep your drafts anywhere (for example `~/specs/`). `qu
 | `min_updates` | 0 | ... but never before this update |
 | `keep` | `best` | which checkpoint becomes the run's player: `best` (highest estimated Elo) or `last` |
 | `diverge` | `true` | `false` turns off the `diverged` stop (section 5) |
+| `regress` | `true` | `false` turns off the `regressed` stop (section 5): for a run that may trade Elo for a style |
 | `stages` | | a curriculum: one run per stage (template C) |
 
 **The minimal reward set** (`lab/tracker.py` `MINIMAL`; what every term means and what is known to help:
