@@ -30,14 +30,22 @@ new era (a rating rebuild, an engine bump) starts a new log file and a row in `e
 |---|---|---|---|
 | 5v5 | Dusan Ziegler (`crit_ent0_s11`, 416 games), Priya Gueye (`crit_league_s11`), Johan Engel (`klconst_now`) | 2250 / 2235 / 2223 [±100-190] | Bastian Jensen 1809 |
 | 4v4 | Abena Camara (`s3_pk3`, a 3v3 run) | 1929 [1823-2035] | Lars Holm 1774 |
-| 3v3 | Kaito Figueiredo (`s3_b512`), Haile Bui (`s3_pk5`), Hector Keita (`s3g_base`), 600-700 games | 2034 [1941-2126] / 2015 / 2011 | Yusuf Demir 1773 |
-| 2v2 | Santi Wiklund (`s2_pk4_s11`, 120 games), Joaquina Molina (`s2_pk3`) | 2125 [1947-2304] / 2108 | Albin Nordqvist 1719 |
-| 1v1 | Zeki Chukwu (`s1_lr`) | 2477 [2306-2647] | Samuel Okoro 1856 |
+| 3v3 | Fabricio Balogun (`nocall_3v3`, no calls, from scratch) | 2955 [2760-3149] (504 games) | Yusuf Demir 1773 |
+| 2v2 | Ziv Adamski (`nocall_2v2`, no calls, from scratch) | 2848 [2669-3027] (510 games) | Albin Nordqvist 1719 |
+| 1v1 | Wojciech Nikolic (`nocall_1v1`, no calls, from scratch), Zeki Chukwu (`s1_lr`) | 2574 [2376-2773] / 2472 | Samuel Okoro 1856 |
 
 At 5v5 the 15 best nets lie within about 60 Elo of each other, with intervals of ±100-200. Below 5v5 every size's leader is a
 slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 / 4v4 now lands level with its start (batch 13).
 
 **Best recipes.**
+- **Small sizes, "no-call curriculum"** (2026-12-10, user):
+  - obs `me+ball+ball_rel+goals+mates+opps+flags+clock+score` (68 inputs, every size), act `dirs9+kick`, from scratch;
+  - stages 1v0 (600 updates, lr 3e-4, `shaping` 1.0) -> 1v1 (1500, lr 3e-4, `shaping` 1.0) -> 2v2 (1500, lr 1e-4, `shaping` 0.5)
+    -> 3v3 (2000, lr 5e-5, `shaping` 0.5);
+  - from 1v1: `pickup` 0.5, `w_space` 0.012, `space_ball` 0;
+  - `est_ci` 100 every 200 updates, `plateau` 5 after 600 updates.
+
+  Seed 7 made the leaders of 1v1-3v3 in 2 h. Seed 11 failed in the 1v0 stage (the kick head collapsed), so check the 1v0 stage.
 - **5v5, "crit"**:
   - start `out_5v5/ckpt/x_anchor_bigbatch_best.pt`;
   - obs `team` (46 inputs, net 46-128-128-10);
@@ -74,12 +82,10 @@ slots net 100-600 above the best rule player; one more generation at 2v2 / 3v3 /
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
 **Running.** 3v3 first, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
-- First, by the user's request (2026-12-10 08:30): **no-call nets from scratch**. No calls in the observation or the action,
-  curriculum 1v0 -> 1v1 -> 2v2 -> 3v3 (`nocall`, `nocall_s11`), about 2 h each.
-- Then the rest of `b3v3_b`, the 3v3 leader continued under a self-anchor or with rollout 1024.
-- So far: no lever moved 3v3 past `s3_pk5` (~2015). More PPO from it drifts it down by about 100, and shuffled advantages break
-  it at u132, so at 3v3 the training signal is real but only just holds the net.
+- The no-call nets from scratch (user, 2026-12-10 08:30) jumped far above every slots net: 3v3 2955 against 2013.
+- `nocall_b` (about 8 h): one more 3v3 generation from `nocall_3v3` (two seeds), the curriculum on seed 23, and `ent` 0.01 in
+  the first two stages against the kick collapse (seeds 11, 23).
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 in [log/04_engine3.md](notebook/log/04_engine3.md).

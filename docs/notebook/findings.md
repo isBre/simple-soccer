@@ -122,6 +122,8 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 
 ## Calls
 - Calls lose their randomness but gain no meaning.
+- Nets without calls in or out, trained from scratch, are far stronger at 1v1-3v3 than every slots net with calls (2026-12-10,
+  `nocall`). Calls cost nothing to drop. **Likely**; the other differences are the start (scratch) and the recipe.
 - Imitating the rule players' calls gives them some meaning while it trains, but the passer stops using it (11-29, 11-30).
 - **Open, parked**.
 
@@ -135,6 +137,13 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - `w_box` at 0.03-0.2 does not change it under the jit8 pull.
 
 ## Small sizes
+- **No-call nets from scratch lead 1v1-3v3 by a wide margin** (2026-12-10).
+  - Setup: obs without `calls`, act `dirs9+kick`, the curriculum 1v0 -> 3v3 with today's small-size recipe.
+  - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is
+    a real finisher, and its metric Elo agrees.
+  - **Established** on one seed.
+  - Seed 11 failed: the kick head collapsed in the first 100 updates of 1v0. **Open**: how often it fails, and whether `ent`
+    0.01 early prevents it (`nocall_b`).
 - With the slots-pickup recipe the nets lead every size from 1v1 to 4v4 (see "Where we stand" in [experiment_log.md](../experiment_log.md)).
 - A small run takes 0.2-0.4 h, and pickups work at every size (12-06 to 12-08). **Established**.
 - A slots net trained at 3v3 also leads 4v4 (`s3_pk3`, 1926), while training the old 4v4 leader at 4v4 lowered it (`s4_pk` 1821

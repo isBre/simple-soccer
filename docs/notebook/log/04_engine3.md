@@ -679,3 +679,42 @@ players now have 600-700 games, ±90). All runs from `best:s3_pk5`, 1500 updates
   - The slots leaders: 1v1 `s1_lr` 2477, 2v2 `s2_pk3` ~2110, 3v3 `s3_pk5` 2015.
   - The old from-scratch curriculum, with calls: `cur2_1v1` 1967, `cur2_2v2b` 1575, `cur2_3v3b` 1511.
   - Did dropping the calls make a from-scratch net learn faster or end higher?
+
+### Review 2026-12-10 13:40: no-call nets from scratch jump far above every small-size leader (user: "can we go back to 'not communicating' option? ... start from scratch")
+Player Elo (95%) at each stage's size, read 2026-12-10 13:30. obs = every block but `calls` (68 inputs), act `dirs9+kick`,
+from scratch, curriculum 1v0 -> 1v1 -> 2v2 -> 3v3.
+
+| stage | `nocall` (seed 7) | `nocall_s11` | slots leader | old curriculum with calls (`cur2`) |
+|---|---|---|---|---|
+| 1v0 (rated at 1v1) | 2082 (72) | 1429 (24) | | 1143 |
+| 1v1 | **2574** [2376-2773] (408), agf 6.60 / aga 0.04 | 1362 (24) | `s1_lr` 2472 | 1967 |
+| 2v2 | **2848** [2669-3027] (510), 3.72 / 0.15 | 1338 (96) | `s2_pk4_s11` 2182 | 1575 |
+| 3v3 | **2955** [2760-3149] (504), 2.36 / 0.21 | 1456 (192) | `s3_b512` 2013, `s3_pk5` 2012 | 1511 |
+
+- **Seed 7 is far above every slots net**: +100 at 1v1, about +650 at 2v2 and about +940 at 3v3, with intervals far apart.
+  - The whole curriculum took 2 h: 1v0 3 min, 1v1 18 min, 2v2 37 min, 3v3 58 min (stopped on a plateau at u1714, best u600).
+  - The 1v1 and 2v2 stages' nets also lead 3v3 and 2v2 (`nocall_2v2` 2699 at 3v3, `nocall_1v1` 2604 at 3v3, 2688 at 2v2).
+- **It is real play, not an exploit**: `nocall_3v3`'s profile over 497 traced matches is a finisher who hugs a touchline,
+  shoots at every chance (3.7 shots, 1.46 goals per 90 s) and cuts out passes. Its metric Elo 2959 [2893-3037] agrees with the Elo.
+- **Seed 11 failed in the first stage.**
+  - Its kick head collapsed by u100: kick entropy 0.004 against 0.31 for seed 7, while its moves stayed near random (move
+    entropy ~1.6).
+  - It never learned to shoot (1v1 estimates ~1350 throughout), and the later stages could not repair it.
+  - So the curriculum is high-variance: a good 1v0 stage is the gate.
+- Why it is so much stronger is **open**. The no-call observation and head are simpler (68 inputs, 10 outputs against slots'
+  76 / 15), the training is from scratch rather than from the 11-30 curriculum lineage, and the recipe is today's (pickups,
+  spacing, engine 3). `cur2` with calls ended at 1511 at 3v3 on engine 2.
+- `b3v3_b`, the slots 3v3 leader continued:
+  - `s3a_lr6` (self-anchor, lr 6e-5) made Liridon Nair, 2059 ±195 at 144 games.
+  - The rest was parked or cancelled, now 900 below the no-call nets: `s3b_1024` / `_s11`, `s3a_lr6_s11`, `s3a_lr3` in
+    `local/exp/parked/`.
+- Queued, **`nocall_b`** (`local/exp/pending_e3/nocall_b`, about 8 h):
+  1. `nc3_g2`: one more 3v3 generation from `best:nocall_3v3`, seed 7.
+  2. `nocall_e11`: seed 11 again with `ent` 0.01 in the 1v0 and 1v1 stages, against the kick collapse.
+  3. `nocall_s23`: the seed-7 recipe on seed 23, to see how often it succeeds.
+  4. `nc3_g2_s11`: the 3v3 generation on seed 11.
+  5. `nocall_e23`: seed 23 with `ent` 0.01; pair `nocall_s23`.
+- To read:
+  - How many seeds succeed with and without `ent` 0.01.
+  - Whether `nc3_g2*` climbs past 2955.
+  - Re-read the no-call players' ratings as they settle: they are far above the pool, so their intervals stay wide (±200).
