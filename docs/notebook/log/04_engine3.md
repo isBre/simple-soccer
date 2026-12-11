@@ -859,3 +859,37 @@ At 2v2, `tools/spread.py --size 2`: Ziv Adamski (`nocall_2v2`) 116 px, 69%, 42%;
   5. then `nc3_lr2`, `nocall_e7`, `nc3_g2_s11`
 - `nocall_e31` (`ent` 0.01, seed 31) finished. Its 3v3 player is Fabio Orsini, 2215 ±198 (216 games), so 1 of 3 `ent` seeds
   is below the others. Not read further yet.
+
+### Review 2026-12-11 02:20: a spacing penalty that leaves the player at the ball out pays a race to the ball (`nsp_sb`, `nsp_x*`, `nsp_unit`)
+- **`nsp_sb`** (`space_always` 2, `w_space` 0.02):
+  - 2v2 Alvaro Flanagan 2547: 100 px to the nearest teammate (`nocall_2v2` 116).
+  - 3v3 Radek Yoshida 2503: 62 px, 2+ at the ball 66% (control 57%).
+  - The `space` term stayed flat at -0.0055 per decision for 1400 updates.
+- **`nsp_sb_all_2v2`** (the same plus `w_back` / `w_open` 0.01): Fermin Virtanen 2460, 116 px. No change.
+- **Larger weights, 2v2, 600 updates**:
+  - `nsp_x08` (0.08): space -0.023 -> -0.029 over training; Zawadi Magalhaes 2308, 99 px.
+  - `nsp_x20` (0.2): space flat at -0.065 (10 times `goals`); Poppy McLeod 1914; at 3v3, 2+ at the ball 94%.
+  - **The stronger the penalty, the more they crowded.**
+- **Checks**:
+  - The penalty goes to the right player: in a hand-placed state the player next to the carrier pays, the carrier does not.
+  - Actions reach the right seat (env and trainer), and rewards and advantages are per seat.
+  - The observation holds the teammate's x and y.
+- **Measured in match mode** (2v2 against `academy`, 8000 decisions, penalty `w_space` 0.2 with `space_always` 2):
+  - start net `nocall_1v1`: -0.043 per decision, teammates 128 px apart, gf 10;
+  - `nsp_x20`: -0.065, 66 px, gf 5;
+  - `nsp_x08`: -0.042, 132 px.
+  - So training moved the policy the wrong way.
+- **Why**: under `space_always` 2 the player nearest the ball does not pay, so the quickest way out of the penalty is to become
+  that player, and both race to the ball.
+  - The old `w_space` has the same hole: players within `space_ball` 70 px of the ball are left out, and with `space_ball` 0 the
+    carrier is.
+  - This likely explains why no spacing term ever spread the nets (2026-11-29 to 12-10), and part of the swarm the user sees.
+  - **Likely**; the runs below test it.
+- `nsp_unit` (2v2, no opponent, only the penalty) also crowded more (-0.030 -> -0.041 measured), but that test was flawed:
+  without an opponent a goal gives +10 and ends the episode, so rushing to score is right whatever the penalty.
+- **`space_always` 3** (5ff14c1): no exemption; every player pays for every teammate within 140 px.
+- `nsp_sb_all_3v3` was stopped, and `nsp_sb4` parked. Queued first:
+  1. `nsp_y04` / `nsp_y10` (2v2 diagnostics, 0.04 / 0.1: does the penalty fall now?)
+  2. `nsp_sc` (0.03, 2v2 -> 3v3)
+  3. `nsp_sc_all` (with `w_back` / `w_open` 0.01)
+  4. then `nsp_role`, `nc3_lr2`, `nocall_e7`, `nc3_g2_s11`

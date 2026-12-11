@@ -141,7 +141,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - Copies stay within about 70 px of each other (rule players 250-330), two are at the ball more than half the time (8-29%),
     and one is open for a pass 10-20% of the time (30-49%).
   - The swarm scores more than any rule side. The user dislikes it ("they group and push the ball in a small area").
-  - **Established.** **Open**: whether `space_always` / `w_back` change it, and at what Elo (`nsp`).
+  - **Established.** A spacing penalty that leaves the player at the ball out (`space_ball`, `space_always` 2) pays a race to
+    the ball and made the swarm worse (`nsp_x20`, 2026-12-11). **Likely.** **Open**: `space_always` 3, with no exemption
+    (`nsp_y*`, `nsp_sc*`).
 - **No-call nets from scratch lead 1v1-3v3 by a wide margin** (2026-12-10).
   - Setup: obs without `calls`, act `dirs9+kick`, the curriculum 1v0 -> 3v3 with today's small-size recipe.
   - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is
