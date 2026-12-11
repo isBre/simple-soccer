@@ -154,6 +154,8 @@ REWARD_INFO = {
     "w_wall": ("Positioning", "at the wall", "player", "every decision"),
     "w_corner": ("Positioning", "ball in a corner", "player", "every decision"),
     "w_box": ("Positioning", "target in front of goal", "player", "every decision, while we have the ball wide in the final third"),
+    "w_space_d": ("Positioning", "moving apart", "player", "every decision: the change in distance to the nearest teammate, capped at the spacing radius"),
+    "w_space_act": ("Positioning", "steering away from a crowding teammate", "player", "every decision a teammate is within the spacing radius (not the player nearest the ball): + moving away, - moving towards"),
     "w_goal": ("Result", "goal reward scale", "team", "each goal (10 for, -10 against) times this; 1 = normal"),
     "w_back": ("Positioning", "cover behind the attack", "player", "every decision, while we have the ball: the rearmost of our players other than the one nearest the ball, 150-500 px behind it"),
     "w_keeper": ("Positioning", "keeper strays", "player", "every decision"),

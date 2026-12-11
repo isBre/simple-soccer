@@ -139,6 +139,8 @@ def parser():
     ap.add_argument("--w_jitter", type=float, default=0.0, help="penalty per sharp change of direction (twitching)")
     ap.add_argument("--w_keeper", type=float, default=0.0, help="penalty for the keeper-line player when further than --keeper_free px from its own goal")
     ap.add_argument("--shaping", type=float, default=1.0, help="weight of the ball shaping (ball towards the goal, teammate towards the ball); 0 = off")
+    ap.add_argument("--w_space_d", type=float, default=0.0, help="reward per decision for the change in distance to the nearest teammate (any kind on the pitch), capped at --space_radius, as a share of it: immediate credit for moving apart (2026-12-11: the spacing penalty alone was never learned in teams of 2+)")
+    ap.add_argument("--w_space_act", type=float, default=0.0, help="per decision, for a player other than our one nearest the ball with a teammate within --space_radius: + for moving away from that teammate, - for moving towards it (the cosine, times 1 - d / radius): credit on the action itself")
     ap.add_argument("--w_goal", type=float, default=1.0, help="scale of the goal reward in matches (10 per goal for, -10 against); 0 for a diagnostic run that learns only from the other terms")
     ap.add_argument("--w_back", type=float, default=0.0, help="reward per decision for staying back as cover while our team has the ball: of our players other than the one nearest the ball, the rearmost, if it is --back_min to --back_max px behind the ball (needs 3+ players a side; user, 2026-12-10)")
     ap.add_argument("--back_min", type=float, default=150.0)

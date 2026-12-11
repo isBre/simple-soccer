@@ -67,7 +67,7 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
                 w_space=0.0, space_radius=140.0, space_ball=70.0, space_always=0.0, w_space_off=0.0, space_off_ball=300.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
-                w_box=0.0, box_wide=160.0, box_reach=300.0, w_back=0.0, back_min=150.0, back_max=500.0, w_goal=1.0,
+                w_box=0.0, box_wide=160.0, box_reach=300.0, w_back=0.0, back_min=150.0, back_max=500.0, w_goal=1.0, w_space_d=0.0, w_space_act=0.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
                 varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
@@ -311,6 +311,7 @@ class RLEnv:
         self.prev_ps = {}
         self.kick_key, self.kick_calls = None, {}
         self.prev_dir = {}
+        self.prev_mate_d = {}
         self.wall_streak = {}
         self.prev_def = {}
         self.prev_opp_xg = self._team_xg(1)
@@ -533,7 +534,7 @@ class RLEnv:
         credit = self.match_mode and self.pass_individual
         if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
-                and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0:
+                and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0 and self.w_space_d == 0.0 and self.w_space_act == 0.0:
             return out
         bp = sim.ball.pos
         pd = sim.pitch
@@ -551,6 +552,8 @@ class RLEnv:
         # player to race to it (being nearest, or within space_ball, frees it of the penalty): under w_space 0.2 with 2 the nets
         # crowded more (2026-12-11, nsp_x20: teammates 128 -> 66 px apart)
         space_mates, space_near = None, None
+        space_team = [p for p in sim.team_lists[0] if p in sim.players] if self.w_space_act > 0.0 else []
+        space_team_near = min(space_team, key=lambda b: abs(b.pos - bp)) if space_team else None
         if self.space_always >= 2 and self.w_space > 0.0:
             space_mates = [p for p in sim.team_lists[0] if p in sim.players]
             space_near = min(space_mates, key=lambda b: abs(b.pos - bp)) if space_mates and self.space_always < 3 else None
@@ -638,6 +641,27 @@ class RLEnv:
             if self.w_corner > 0.0 and ball_in_corner and lt is not None and lt.team == 0:
                 r -= self.w_corner                                    # our team pushed the ball into a corner
                 self._acc("corner", -self.w_corner / n_learn)
+            if self.w_space_act > 0.0 and space_team and a is not space_team_near:   # steering away from a crowding teammate:
+                near_m = min((p for p in space_team if p is not a), key=lambda p: abs(a.pos - p.pos), default=None)   # credit on the
+                if near_m is not None:                                # action itself (positions follow momentum, so the spacing penalty
+                    d = abs(a.pos - near_m.pos)                       # alone was never learned in teams of 2+, 2026-12-11)
+                    mv = a.input_dir
+                    if d < self.space_radius and abs(mv) > 0.1 and d > 1e-6:
+                        away = (a.pos - near_m.pos) / d
+                        u = mv / abs(mv)
+                        g = self.w_space_act * (u.real * away.real + u.imag * away.imag) * (1.0 - d / self.space_radius)
+                        r += g
+                        self._acc("space_act", g / n_learn)
+            if self.w_space_d > 0.0:                                  # the step's change in distance to the nearest teammate (any kind),
+                mates_d = [abs(a.pos - p.pos) for p in sim.team_lists[0] if p is not a and p in sim.players]   # capped at the radius:
+                if mates_d:                                           # immediate credit for moving apart (2026-12-11: the penalty alone
+                    dn = min(min(mates_d), self.space_radius) / self.space_radius                     # was never learned)
+                    dp = self.prev_mate_d.get(a.uid)
+                    if dp is not None:
+                        g = self.w_space_d * (dn - dp)
+                        r += g
+                        self._acc("space_d", g / n_learn)
+                    self.prev_mate_d[a.uid] = dn
             if a is back_agent:                                       # staying back as cover while we attack
                 r += self.w_back
                 self._acc("back", self.w_back / n_learn)
