@@ -945,3 +945,45 @@ decisions, penalty measured at 0.2 for every net):
   - If the `space` term falls there, the goals swamp it, and the fix is in how the advantage is formed (e.g. the individual
     terms on their own advantage), not in the weight.
 - `nsp_np10`, `nsp_np05_all` and `nsp_np0` stay queued behind them.
+
+### Review 2026-12-11 05:45: why no spacing term is learned in teams, and a term that is (`nsp_g0*`, direct trainer runs)
+Direct trainer runs. Each is `rl/selfplay.py` on 2v2 from `nocall_1v1`, 4 + 4 workers of 8 matches, rollout 128, no goal
+reward (`w_goal` 0, new) and no shaping unless said; tags `dbg_*`, terms in `logs/dbg_*_terms.jsonl`.
+
+| term | weight, lr, updates | per-decision term: early -> end | learned? |
+|---|---|---|---|
+| `w_space` `space_always` 3 (runner, `nsp_g0` / `nsp_g0pk`) | 0.1, 1e-4, 400 | -0.057 -> -0.056 / -0.063 -> -0.058 | no |
+| `w_space` 3, joint / split gradient clip | 0.2, 1e-4, 120 | -0.12 -> -0.13 / -0.13 -> -0.13 | no |
+| `w_space` 3, `ent` 0.03 / 0.1 | 0.2, 1e-4, 200 | -0.12 -> -0.12 / -0.12 -> -0.08 (entropy 2.4: random) | no |
+| `w_space_d` (the step's change in distance) | 2.0 with `w_space` 0.2 | space -0.11 -> -0.12 | no |
+| `w_jitter` (action only), 1v1 / 2v2 | 1.0, 1e-4, 100 | -0.020 -> -0.0065 / -0.037 -> -0.0065 | **yes** |
+| `w_space_act` (new) alone | 0.5, 1e-4, 150 | -0.117 -> -0.120 | no |
+| `w_space_act` alone | 0.5, **3e-4**, 300 | -0.134 -> **-0.079** | **slowly** |
+
+(The first update of a run starts all matches at kickoff, spread out; read from about update 10.)
+
+- **Not a bug.**
+  - The penalty goes to the right seat.
+  - Each observation row describes its own player.
+  - Actions reach the right seat, in env and trainer.
+  - The per-seat GAE and the pickup seat marking are right.
+  - The penalty is easy to avoid: if the player farther from the ball stands still, it falls from -0.82 to -0.02 per decision
+    at 0.2 (hand-made rule, match mode).
+- **Why it is not learned**:
+  - A 1v1 ball-chaser, with its teammate at the ball, moves toward that teammate 97.5% of its decisions (9363 of 9600),
+    away 2.4%, still 0.02%.
+  - Positions follow momentum, so one decision barely changes the distance. The payoff of moving apart comes many steps
+    later, mixed with the teammate's moves and the scrum.
+  - An action-only term (`w_jitter`) is learned at 2v2 in 100 updates.
+  - Moving away also needs the net to read its teammate's place from inputs that were always empty in 1v1.
+- **`w_space_act`** (436555c): for a player other than our one nearest the ball, with a teammate within 140 px, + the cosine
+  of its move away from that teammate, times 1 - d / 140 (− when moving towards). It is a bonus, so it does not pay a race to
+  the ball. It is learned, but slowly, and only at the higher lr.
+- Parked, being penalty-only: `nsp_np05_all`, `nsp_np0`, `nsp_role`. `nsp_np10_3v3` finishes.
+- **Queued first, `nsa_*`**: from `nocall_1v1`, a 2v2 stage of 1500 updates at lr 3e-4, then 3v3 for 1500 at lr 1e-4, no
+  plateau stop, pickups 0.5:
+  1. `nsa_3` (`w_space_act` 0.3)
+  2. `nsa_6` (0.6)
+  3. `nsa_3r` (0.3 with `w_back` / `w_open` 0.01)
+  4. `nsa_0` (the control: the same stages without it)
+  - Judge by Elo and `tools/spread.py`.

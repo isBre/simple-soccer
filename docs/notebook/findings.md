@@ -144,8 +144,10 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - **Established.** A spacing penalty that leaves the player at the ball out (`space_ball`, `space_always` 2) pays a race to
     the ball and made the swarm worse (`nsp_x20`, 2026-12-11). **Likely.** With no exemption (`space_always` 3), with or without pickups,
     no weight up to 0.1 moved the spread either (`nsp_y*`, `nsp_z_nopk`, `nsp_np05`; the 03:10 pickup reading was a 3-match
-    sample). In teams of 2+ no spacing penalty has been learned, while the single-player kick penalty was. **Open**: does the
-    goal reward swamp it (`nsp_g0*`, no goal reward)?
+    sample). In teams of 2+ no spacing penalty has been learned, while the single-player kick penalty was. Not the goal reward
+    either: with no goal reward it is not learned (`nsp_g0*`). Not a bug; an action-only term is learned at 2v2. The 1v1
+    chaser walks into its teammate 97% of the time, and positions follow momentum, so the credit of one move is tiny.
+    **Likely.** `w_space_act` (credit on the move) is learned slowly at lr 3e-4. **Open**: does it spread the 3v3 nets (`nsa_*`)?
 - **No-call nets from scratch lead 1v1-3v3 by a wide margin** (2026-12-10).
   - Setup: obs without `calls`, act `dirs9+kick`, the curriculum 1v0 -> 3v3 with today's small-size recipe.
   - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is
