@@ -893,3 +893,32 @@ At 2v2, `tools/spread.py --size 2`: Ziv Adamski (`nocall_2v2`) 116 px, 69%, 42%;
   2. `nsp_sc` (0.03, 2v2 -> 3v3)
   3. `nsp_sc_all` (with `w_back` / `w_open` 0.01)
   4. then `nsp_role`, `nc3_lr2`, `nocall_e7`, `nc3_g2_s11`
+
+### Review 2026-12-11 03:10: pickups teach the net to chase; without them it learns to spread (`nsp_y*`, `nsp_z_nopk`)
+2v2, start `nocall_1v1`, 600 updates, `space_always` 3 (no exemption). Measured in match mode against `academy` (8000
+decisions, penalty measured at 0.2 for every net):
+
+| run | `w_space` | pickups | `space` term in training | teammates apart | measured penalty | Elo (2v2) |
+|---|---|---|---|---|---|---|
+| start (`nocall_1v1`) | | | | 128 px | -0.085 | |
+| `nsp_y04` | 0.04 | 0.5 | -0.012 -> -0.026 | 112 px | -0.098 | 2372 |
+| `nsp_y10` | 0.1 | 0.5 | -0.030 -> -0.060 | 116 px | -0.094 | 2452 |
+| **`nsp_z_nopk`** | 0.1 | **0** | -0.026 -> -0.056 -> -0.050 | **154 px** | **-0.072** | 2322 |
+
+- **No exemption alone is not enough**: with pickups the nets crowd as much as without any penalty (`nocall_2v2` 116 px).
+- **Without pickups the same penalty is learned**: teammates 128 -> 154 px apart, and the measured penalty falls.
+- The individual terms are learnable in themselves: the kick penalty fell to 0 in the 1v0 stage, and the attribution, the
+  seat marking of pickups (`learner_col`, `net_uids`) and the advantages are per seat.
+- **Reading**:
+  - In a pickup the net plays alone among rule teammates who keep their places; chasing the ball is its best play there,
+    and it pays the penalty only when a rule teammate comes near.
+  - The policy is shared, so the chaser carries over to a team of copies, and they all chase.
+  - The ratings are pickups too, so they reward the chaser. A net that spreads may rate lower in pickups and still make a
+    better team of its own; judge by Elo and by `tools/spread.py` (gf / ga of a side of copies against the rule teams).
+  - **Likely**; the runs below test it at 3v3.
+- `nsp_sc` (pickups 0.5) was stopped; `nsp_sc_all` is parked. Queued first, each the 2v2 and 3v3 stages from `nocall_1v1`
+  with no pickups and `space_always` 3:
+  1. `nsp_np05` (`w_space` 0.05)
+  2. `nsp_np10` (0.1)
+  3. `nsp_np05_all` (0.05 with `w_back` / `w_open` 0.01)
+  4. `nsp_np0` (0.012: what dropping pickups alone does)
