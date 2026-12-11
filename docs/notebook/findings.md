@@ -142,10 +142,10 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     and one is open for a pass 10-20% of the time (30-49%).
   - The swarm scores more than any rule side. The user dislikes it ("they group and push the ball in a small area").
   - **Established.** A spacing penalty that leaves the player at the ball out (`space_ball`, `space_always` 2) pays a race to
-    the ball and made the swarm worse (`nsp_x20`, 2026-12-11). **Likely.** No exemption (`space_always` 3) is not enough with pickups:
-    in a pickup the net, alone among rule teammates who keep their places, learns to chase, and the shared policy makes a team
-    of copies all chase. Without pickups the same penalty spreads them (2v2 128 -> 154 px, `nsp_z_nopk`). **Likely.**
-    **Open**: 3v3, Elo and team strength (`nsp_np*`).
+    the ball and made the swarm worse (`nsp_x20`, 2026-12-11). **Likely.** With no exemption (`space_always` 3), with or without pickups,
+    no weight up to 0.1 moved the spread either (`nsp_y*`, `nsp_z_nopk`, `nsp_np05`; the 03:10 pickup reading was a 3-match
+    sample). In teams of 2+ no spacing penalty has been learned, while the single-player kick penalty was. **Open**: does the
+    goal reward swamp it (`nsp_g0*`, no goal reward)?
 - **No-call nets from scratch lead 1v1-3v3 by a wide margin** (2026-12-10).
   - Setup: obs without `calls`, act `dirs9+kick`, the curriculum 1v0 -> 3v3 with today's small-size recipe.
   - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is

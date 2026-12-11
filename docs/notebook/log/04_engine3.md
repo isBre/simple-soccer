@@ -922,3 +922,26 @@ decisions, penalty measured at 0.2 for every net):
   2. `nsp_np10` (0.1)
   3. `nsp_np05_all` (0.05 with `w_back` / `w_open` 0.01)
   4. `nsp_np0` (0.012: what dropping pickups alone does)
+
+### Correction 2026-12-11 04:35: the pickup reading of 03:10 does not hold (`nsp_np05`, spread of `nsp_z_nopk`)
+- On `tools/spread.py` (16 matches against the rule teams) the no-pickup 2v2 net is no wider than the pickup ones:
+  - Noemi Zawadzki (`nsp_z_nopk`): 112 px, 2+ at the ball 40%;
+  - Duc Albrecht (`nsp_y10`): 107 px, 46%.
+- The 154 px of 03:10 was a sample of about 3 matches against one team, of another checkpoint (u600, not the best u400): too
+  small to read.
+- **`nsp_np05`** (no pickups, `w_space` 0.05, `space_always` 3, 2v2 -> 3v3):
+  - 2v2 Ronan Lambert 2445: 119 px, 43%.
+  - 3v3 Doyun Arslan **2019** ±199 (192 games): 67 px, 2+ at the ball 57%, the same as `nocall_3v3`.
+  - Its `space` term doubled in the first 200 updates and stayed (2v2 -0.013 -> -0.027, 3v3 -0.026 -> -0.05).
+- **So**: in teams of 2 or more, no spacing penalty has moved the spread, whatever the version, weight or pickups. The
+  single-player kick penalty was learned (1v0: -0.0027 -> 0).
+  - In every run the `space` term rises in the first 100-200 updates: the 2v2 / 3v3 game itself pulls teammates together
+    (pressing in pairs wins).
+  - **Hypothesis**: the goal reward (10 per goal, spread over hundreds of decisions by `gamma` 0.997) swamps the per-step
+    difference that one move makes to the penalty.
+- **New** `w_goal` (da7f631): the scale of the goal reward in matches.
+  - Queued first: `nsp_g0` / `nsp_g0pk`, 2v2 against the rule teams, no goal reward, no shaping, only `w_space` 0.1
+    (`space_always` 3), without / with pickups, 400 updates.
+  - If the `space` term falls there, the goals swamp it, and the fix is in how the advantage is formed (e.g. the individual
+    terms on their own advantage), not in the weight.
+- `nsp_np10`, `nsp_np05_all` and `nsp_np0` stay queued behind them.
