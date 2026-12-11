@@ -547,11 +547,13 @@ class RLEnv:
         # with --space_ball 0 the spacing penalty leaves out only our player on the ball (the clump around it counts)
         on_ball = lt if self.space_ball <= 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0 else None
         # space_always 2: every teammate on the pitch is a partner (rule players of a pickup, and our player nearest the ball: crowding
-        # the carrier counts); only that nearest player does not pay
+        # the carrier counts); only that nearest player does not pay. 3: nobody is left out. Any exemption tied to the ball pays a
+        # player to race to it (being nearest, or within space_ball, frees it of the penalty): under w_space 0.2 with 2 the nets
+        # crowded more (2026-12-11, nsp_x20: teammates 128 -> 66 px apart)
         space_mates, space_near = None, None
         if self.space_always >= 2 and self.w_space > 0.0:
             space_mates = [p for p in sim.team_lists[0] if p in sim.players]
-            space_near = min(space_mates, key=lambda b: abs(b.pos - bp)) if space_mates else None
+            space_near = min(space_mates, key=lambda b: abs(b.pos - bp)) if space_mates and self.space_always < 3 else None
         if self.space_always and self.space_ball <= 0.0 and self.w_space > 0.0 and self.agents:
             on_ball = min(self.agents, key=lambda b: abs(b.pos - bp))   # in both phases: our player nearest the ball may go to it
         # a target in front of goal while our team has the ball wide in the final third: of the learners other than the one nearest
