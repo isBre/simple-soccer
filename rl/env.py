@@ -641,7 +641,7 @@ class RLEnv:
             if self.w_corner > 0.0 and ball_in_corner and lt is not None and lt.team == 0:
                 r -= self.w_corner                                    # our team pushed the ball into a corner
                 self._acc("corner", -self.w_corner / n_learn)
-            if self.w_space_act > 0.0 and space_team and a is not space_team_near:   # steering away from a crowding teammate:
+            if self.w_space_act > 0.0 and space_team:   # every player, the one nearest the ball too (exempting it paid a race to the ball)   # steering away from a crowding teammate:
                 near_m = min((p for p in space_team if p is not a), key=lambda p: abs(a.pos - p.pos), default=None)   # credit on the
                 if near_m is not None:                                # action itself (positions follow momentum, so the spacing penalty
                     d = abs(a.pos - near_m.pos)                       # alone was never learned in teams of 2+, 2026-12-11)
@@ -649,7 +649,7 @@ class RLEnv:
                     if d < self.space_radius and abs(mv) > 0.1 and d > 1e-6:
                         away = (a.pos - near_m.pos) / d
                         u = mv / abs(mv)
-                        g = self.w_space_act * (u.real * away.real + u.imag * away.imag) * (1.0 - d / self.space_radius)
+                        g = self.w_space_act * min(0.0, u.real * away.real + u.imag * away.imag) * (1.0 - d / self.space_radius)   # a cost only: as a bonus it was farmed by hovering close and stepping away (nsa_*, 2026-12-11)
                         r += g
                         self._acc("space_act", g / n_learn)
             if self.w_space_d > 0.0:                                  # the step's change in distance to the nearest teammate (any kind),

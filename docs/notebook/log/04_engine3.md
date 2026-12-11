@@ -987,3 +987,30 @@ reward (`w_goal` 0, new) and no shaping unless said; tags `dbg_*`, terms in `log
   3. `nsa_3r` (0.3 with `w_back` / `w_open` 0.01)
   4. `nsa_0` (the control: the same stages without it)
   - Judge by Elo and `tools/spread.py`.
+
+### Review 2026-12-11 08:45: `nsa_*`, the steering bonus was farmed; now a cost on every player
+- **`nsa_3_2v2`, `nsa_6_2v2`, `nsa_3r_2v2` all diverged** (stopped at u200-u300; at u200 `nsa_3` was estimated 564 below
+  its start, z -8, GF 1.26). Their 3v3 stages were refused (no best checkpoint). The control `nsa_0` (same stages, no term)
+  did not: Stig Barker 2401 ± 191 at 2v2, Haruto Andreou 2284 ± 199 at 3v3 (`nsp_np10_3v3`: Lauri Meszaros 2247 ± 189).
+- **Why: the bonus could be farmed.** It paid only within 140 px of a teammate, so the best policy is to hover close and
+  keep stepping away. `tools/spread.py` at 2v2, 16 matches (crowd = both within 120 px of the ball):
+
+| net | teammate distance px | crowd | GF |
+|---|---|---|---|
+| `nsa_3_2v2` u100 / u200 (bonus 0.3) | 81 / 86 | 0.73 / 0.77 | 2.4 / 2.6 |
+| Stig Barker (`nsa_0_2v2`, control) | 109 | 0.47 | 3.9 |
+| Wojciech Nikolic (`nocall_1v1`, the start) | 112 | 0.45 | 4.2 |
+
+- **Direct trainer checks** (2v2 from `nocall_1v1`, lr 3e-4, shaping 0.5, goals on, 300 updates, `w_space_act` 0.1,
+  two measurement seeds each):
+
+| variant | teammate px | crowd | term early -> end |
+|---|---|---|---|
+| control (no term) | 101 / 93 | 0.52 / 0.48 | - |
+| cost only, the player nearest the ball exempt | 101 / 104 | 0.69 / 0.66 | -0.024 -> -0.024 |
+| cost only, every player (**now the definition**) | 112 / 99 | 0.44 / 0.47 | -0.027 -> -0.025 |
+
+  The exemption paid a race to the ball (becoming the nearest player removes the cost). Charging every player has no
+  loophole, but in 300 updates it does not spread them beyond noise.
+- `w_space_act` is now a cost only (the negative part of the cosine), on every player. Queued `nsb_1` (0.1) and `nsb_3`
+  (0.3): the `nsa_*` stages (2v2 1500 updates at lr 3e-4, then 3v3 1500 at 1e-4), compared with `nsa_0`.
