@@ -1014,3 +1014,33 @@ reward (`w_goal` 0, new) and no shaping unless said; tags `dbg_*`, terms in `log
   loophole, but in 300 updates it does not spread them beyond noise.
 - `w_space_act` is now a cost only (the negative part of the cosine), on every player. Queued `nsb_1` (0.1) and `nsb_3`
   (0.3): the `nsa_*` stages (2v2 1500 updates at lr 3e-4, then 3v3 1500 at 1e-4), compared with `nsa_0`.
+
+### Review 2026-12-12 01:15: training a strong net makes it worse; the regression stop throws the early gains away (batch `nsc`)
+From the leaders at lr 5e-5, pickups 0.5: estimated Elo against the start, every 200 updates.
+
+| run | start (rated) | estimates vs start | stop | player |
+|---|---|---|---|---|
+| `nsc_00` (control, gen 3) | Emeka Villa 3v3 | -163 -88 -276 -200 | regressed u948 | none |
+| `nsc_02` (`w_space_act` 0.02) | Emeka Villa | -103 -325 -133 -232 -196 | regressed u1120 | none |
+| `nsc_05` (0.05) | Emeka Villa | -10 -213 -92 -141 -157 -349 -462 | regressed u1500 | none |
+| `nc3_g2_s23` (the Emeka recipe, seed 23) | Fabricio Balogun | -123 ... -169, all below | regressed u1500 | none |
+| `nsc_role` (`w_back` / `w_open` 0.005) | Emeka Villa | | done | Leonor Stan 2306 at 3v3 (2516 at 5v5) |
+| `nc5_a` 4v4 then 5v5 | Emeka Villa | 4v4 done (Kelechi Schreiber 2346); 5v5 -49 -179 -323 -374 | regressed u886 | none at 5v5 |
+| `nc5_b` 5v5 | Alvaro Flanagan | -62 **+264** +11 -170 -73 -115 -200 -168 -107 -165 | done | **Unai Kahale 2617 ± 196, the top net at 5v5** |
+| `nc5_c` 5v5 | Emeka Villa | +19 -26 -162 -370 -209 -508 -290 | regressed u1480 | none |
+| `nc5_d` 5v5 | Ziv Adamski | **+184** -7 -270 -86 +37 -325 -283 | regressed u1478 | none |
+| `nc2_g2` / `nc1_g2` | Ziv / Wojciech | | done | Bogdan Szabo 2276 at 2v2 / Giorgos Georgescu 2033 at 1v1 (both below their starts) |
+| `nocall_s41` (scratch, seed 41) | - | | done | 1477 / 1530 / 1677 / 1534 (1v0-3v3): far below seed 7 |
+
+- **More training of a leader makes it worse** at every size: estimates fall from u200 and do not come back above the start
+  within 1500-2000 updates. The runs that went to their end (`nsc_05`, `nc3_g2_s23`, `nc5_b`) kept falling or stayed
+  below. The only gains are at u200-u400. Estimates are ±100-120 at 3v3, ±200 at 5v5, so -100 alone is noise.
+- **The regression stop keeps nothing**: a `regressed` or `diverged` run gets no best checkpoint and no player
+  (`lab/exp_runner.py`: only `budget` and `plateau` runs pick one). So `nc5_d`'s u200 (+184) was lost as a player. Its
+  checkpoints are still on disk.
+- Seeds: the curriculum's lead is mostly seed 7 (`nocall_s41` ends 1534 at 3v3; 11, 23, 31 also far lower).
+- **Queued, batch `nsd`, regression stop off**, so the best estimated checkpoint is kept:
+  - `nc3_long`: Emeka Villa, 4000 updates, no stop of any kind. The user's question: does a falling run come back?
+  - lr 1e-5 (`nc3_lr1`, `nc2_lr1`, `nc1_lr1`) and no pickups (`nc3_pk0`, `nc3_lr1_pk0`).
+  - Short 5v5 runs of 800 updates: `nc5_b2` (from Unai Kahale, lr 2e-5), `nc5_b_s11`, `nc5_d2`, `nc5_f` (from Leonor Stan).
+  - The buffer: `nocall_s53` from scratch.
