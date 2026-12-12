@@ -54,7 +54,7 @@ from soccer.ai.nets.obs import (LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, _Fram
                                 layout_dim, parse_blocks)
 from soccer.core import rating
 from soccer.core.act import Act
-from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING
+from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING, TICK
 from soccer.core.rng import RandomNumberGenerator
 from soccer.core.vec import normalized
 from soccer.core.view import View
@@ -82,7 +82,8 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 ball_speed=0.0, match_mode=False, duration=90.0, selfplay=0.0, shaping=1.0, opp_external=False,
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
-                w_space=0.0, space_radius=140.0, space_ball=70.0, space_always=0.0, w_space_off=0.0, space_off_ball=300.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0,
+                w_space=0.0, space_radius=140.0, space_ball=70.0, space_always=0.0, w_space_off=0.0, space_off_ball=300.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0, corner_any=0.0, corner_ramp=0.0, corner_cap=4.0,
+                w_chase=0.0, chase_radius=350.0, w_cover=0.0, cover_dist=220.0,
                 w_box=0.0, box_wide=160.0, box_reach=300.0, w_back=0.0, back_min=150.0, back_max=500.0, w_goal=1.0, w_space_d=0.0, w_space_act=0.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
@@ -127,6 +128,7 @@ class RLEnv:
         self.coop_used = self.xg_used = self.def_used = 0.0
         self.kick_key, self.kick_calls = None, {}   # the last pass kick (passer uid, tick) and its teammates' calls then (w_call_pass)
         self.prev_ps, self.prev_def, self.prev_dir, self.wall_streak = {}, {}, {}, {}
+        self.corner_dwell = 0        # decisions in a row the ball has been in a corner zone (w_corner with corner_ramp)
         self.prev_pass = [0, 0, 0, 0, 0.0]
         self.prev_opp_xg = 0.0
         self.term_sums = {}
@@ -343,6 +345,7 @@ class RLEnv:
         self.prev_dir = {}
         self.prev_mate_d = {}
         self.wall_streak = {}
+        self.corner_dwell = 0
         self.prev_def = {}
         self.prev_opp_xg = self._team_xg(1)
         for a in self.agents:
@@ -699,15 +702,45 @@ class RLEnv:
         credit = (self.match_mode or self.short == "drill") and self.pass_individual   # a drill counts like a match
         if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
-                and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0 and self.w_space_d == 0.0 and self.w_space_act == 0.0:
+                and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0 and self.w_space_d == 0.0 and self.w_space_act == 0.0 \
+                and self.w_chase == 0.0 and self.w_cover == 0.0:
             return out
         bp = sim.ball.pos
         pd = sim.pitch
         ball_in_corner = abs(bp.real) > pd.half_w - self.corner_zone and abs(bp.imag) > pd.half_h - self.corner_zone
         n_learn = float(len(self.agents))
+        playing = sim.state == PLAYING
         # the carrier: the learner agent that last touched the ball and is next to it
         carrier = None
         lt = sim.last_touch
+        # the ball in a corner (user, 2026-11-18; the ramp 2026-12-12: "the more the ball stays in the corner the harder the
+        # penalty, it helps no one"): flat while our team put it there; corner_any 1 whoever did; corner_ramp S seconds makes it
+        # grow with the time the ball has stayed in the corner zone in a row, 1x -> corner_cap x
+        corner_pen = 0.0
+        if self.w_corner > 0.0:
+            self.corner_dwell = self.corner_dwell + 1 if ball_in_corner else 0
+            if ball_in_corner and (self.corner_any or (lt is not None and lt.team == 0)):
+                mult = 1.0
+                if self.corner_ramp > 0.0:
+                    mult = min(1.0 + (self.corner_dwell - 1) * REPEAT * TICK / self.corner_ramp, self.corner_cap)
+                corner_pen = self.w_corner * mult
+        # our players on the pitch (pickup rule teammates too): who is closer to the ball (w_chase), who covers (w_cover)
+        team0 = [p for p in sim.team_lists[0] if p in sim.players] if (self.w_chase > 0.0 or self.w_cover > 0.0) and playing else []
+        # one cover while the opponents have the ball (user, 2026-12-12: "reward someone going to defend if no one is defending,
+        # to a place reachable from the ball"; narrows the 2026-11-16 decision): of our players other than the one nearest the
+        # ball, if one is goal-side (the w_goalside test) the goal-side one nearest the cover spot earns w_cover; if none is, the
+        # one nearest the spot earns w_cover x the cosine of its move towards it. The spot: cover_dist px from the ball on the
+        # line to our goal (never past it). Only one player is paid, only in this phase
+        cover_agent, cover_spot, cover_on = None, 0j, False
+        if self.w_cover > 0.0 and len(team0) >= 2 and self._opp_has_ball():
+            own_goal = complex(-pd.half_w * sim.attack_dir(0), 0.0)
+            near = min(team0, key=lambda b: abs(b.pos - bp))
+            others = [b for b in team0 if b is not near]
+            dball = abs(bp - own_goal)
+            cover_spot = bp + (own_goal - bp) * min(self.cover_dist / dball, 1.0) if dball > 1e-6 else own_goal
+            gs = [b for b in others if abs(b.pos - own_goal) < dball and _seg_dist(b.pos, bp, own_goal) < self.goalside_lane]
+            cover_on = bool(gs)
+            cover_agent = min(gs or others, key=lambda b: abs(b.pos - cover_spot))
         if self.w_open > 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0:
             carrier = lt
         # with --space_ball 0 the spacing penalty leaves out only our player on the ball (the clump around it counts)
@@ -803,9 +836,32 @@ class RLEnv:
                 if streak >= 2:
                     r -= self.w_wall
                     self._acc("wall", -self.w_wall / n_learn)
-            if self.w_corner > 0.0 and ball_in_corner and lt is not None and lt.team == 0:
-                r -= self.w_corner                                    # our team pushed the ball into a corner
-                self._acc("corner", -self.w_corner / n_learn)
+            if corner_pen > 0.0:                                      # the ball in a corner (growing with its stay: corner_ramp)
+                r -= corner_pen
+                self._acc("corner", -corner_pen / n_learn)
+            if team0 and self.w_chase > 0.0 and da < self.chase_radius and da > 1e-6:   # the swarm (user, 2026-12-12: "the more
+                k = sum(1 for p in team0 if p is not a and abs(p.pos - bp) < da)       # players go towards the ball the more
+                mv = a.input_dir                                                       # penalise them"): a move towards the
+                if k and abs(mv) > 0.1:                                                # ball while k teammates are closer to it
+                    to = (bp - a.pos) / da                                             # costs x min(k, 3); the nearest never
+                    u = mv / abs(mv)                                                   # pays, and racing to become it is a costly
+                    c = u.real * to.real + u.imag * to.imag                            # move itself (credit on the action, as
+                    if c > 0.0:                                                        # w_space_act)
+                        g = self.w_chase * c * min(k, 3)
+                        r -= g
+                        self._acc("chase", -g / n_learn)
+            if a is cover_agent:                                      # the one cover while the opponents have the ball
+                if cover_on:
+                    g = self.w_cover
+                else:
+                    dv, mv = cover_spot - a.pos, a.input_dir
+                    g = 0.0
+                    if abs(dv) > 1e-6 and abs(mv) > 0.1:
+                        c = (mv.real * dv.real + mv.imag * dv.imag) / (abs(mv) * abs(dv))
+                        g = self.w_cover * max(c, 0.0)
+                if g > 0.0:
+                    r += g
+                    self._acc("cover", g / n_learn)
             if self.w_space_act > 0.0 and space_team:   # every player, the one nearest the ball too (exempting it paid a race to the ball)   # steering away from a crowding teammate:
                 near_m = min((p for p in space_team if p is not a), key=lambda p: abs(a.pos - p.pos), default=None)   # credit on the
                 if near_m is not None:                                # action itself (positions follow momentum, so the spacing penalty

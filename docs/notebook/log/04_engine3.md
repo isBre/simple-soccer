@@ -1159,3 +1159,22 @@ Side by side under load (pure and compiled at once, all four compiled modules); 
   update around 1.6-2x (the trainer's inference and the learning step stay). A real run's `sim` / `learn` in
   `logs/*_train.jsonl` will tell, once this is merged and built in the main checkout.
 
+### Note 2026-12-12 15:00: the swarm, the ball in corners, nobody covering: three terms (user: "when i play is very boring, no agent is cooperating, passing or defending everyone is going for the ball")
+The user asked for four rewards; what existed and what is new (docs/rewards.md 1b, `rl/env.py _individual`, tests/test_env.py `coop_terms`):
+
+| idea | before | now |
+|---|---|---|
+| the longer the ball stays in a corner, the harder the penalty | `w_corner`, flat, only when our team put it there | `corner_any` 1 (whoever did), `corner_ramp` S s (x (1 + s / S), at most `corner_cap`) |
+| the more players go to the ball, the more penalty | missing | `w_chase`: a move towards the ball x the teammates closer to it (at most 3); the nearest never pays |
+| the closer together, the more penalty | `w_space` + `space_always` 3 sums over every teammate within 140 px; `w_space_act` on the move | nothing new: no positional spacing term was learned in teams; `nsb_1/3` (w_space_act 0.1 / 0.3) diverged at 2v2, so their 3v3 stages never started |
+| reward the one who goes to defend when nobody does | `w_goalside` pays every player goal-side (harmful in the full mix); excluded by the 2026-11-16 decision | `w_cover`: one player, the decision narrowed by the user's request (decisions.md) |
+
+- `w_chase` and `w_cover` put the credit on the move (the cosine of the move direction), the only kind of team-positioning credit
+  learned so far (`w_space_act`); `w_cover` pays flat once one player is goal-side, so stepping out and back gains nothing.
+- Weights sized against the 3v3 recipe (`w_space` 0.012 is ~0.006 per decision near a teammate, ~16 per match a player): a
+  swarming 2nd chaser at `w_chase` 0.005 pays ~0.004-0.008 per decision; `w_cover` 0.005 ~5 per match; corner 0.005, up to 4x.
+- Queued (one term per run, start `best:nc3_g2`, the `nc3_*` recipe at lr 3e-5, 800 updates, regression stop off, seeds 7 and 11):
+  `cw_ctl` (no new term), `cw_chase` (0.005), `cw_chase_hi` (0.015, seed 7 only), `cw_cover` (0.005), `cw_corner` (0.005, any, ramp 3 s).
+- To read: squad and player Elo with goals against `cw_ctl`; `tools/spread.py` (nearest teammate, two at the ball, open for a
+  pass), the scout's `ball_corner_pct` and `goal_guarded_pct`; the size of each term on the run page (`reward_terms_tail`).
+

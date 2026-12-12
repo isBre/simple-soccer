@@ -120,6 +120,79 @@ def box_target():
     return ok
 
 
+def coop_terms():
+    """--w_corner with corner_any / corner_ramp, --w_chase and --w_cover, by hand (user, 2026-12-12: the swarm, the ball stuck in
+    corners, nobody covering). Corner: the penalty grows with the ball's stay (1 + s / ramp, capped) and resets when it leaves; with
+    corner_any 0 a ball the opponents put there costs nothing. Chase: moving towards the ball pays w x the teammates closer to it
+    (the nearest pays nothing, moving away nothing). Cover: with the opponents on the ball and nobody goal-side the player nearest
+    the cover spot earns w x the cosine of its move to it; once one is goal-side only that one earns w; nothing while we have it."""
+    from rl.env import RLEnv, REPEAT
+    from soccer.core.public import PLAYING, TICK
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 5, "n_active": 5, "with_keeper": True, "opp": "aurora", "match_mode": True, "duration": 30.0,
+                 "obs": "team", "w_corner": 0.1, "corner_any": 1, "corner_ramp": 1.0, "corner_cap": 4.0, "seed": 5})
+    e.reset()
+    sim, ad, pd = e.sim, e.sim.attack_dir(0), e.sim.pitch
+    sim.state = PLAYING
+    for k, a in enumerate(e.agents):                               # everybody well away from the corner and the walls
+        a.pos = complex(-ad * 200.0 + 60.0 * k, -100.0)
+    corner = complex(ad * (pd.half_w - 40.0), pd.half_h - 40.0)
+    pen = lambda: -round(e._individual()[0], 6)
+    sim.ball.pos, sim.last_touch = corner, sim.team_lists[1][0]
+    seq = [pen() for _ in range(31)]
+    sim.ball.pos = 0j
+    out = pen()
+    sim.ball.pos = corner
+    back = pen()
+    e.corner_any = 0.0
+    theirs = pen()
+    want30 = round(0.1 * (1.0 + 30 * REPEAT * TICK / 1.0), 6)
+    ok_c = seq[0] == 0.1 and seq[-1] == want30 and all(x < y for x, y in zip(seq, seq[1:])) and out == 0.0 and back == 0.1 and theirs == 0.0
+    print("%-24s %s  first %s, after 1 s %s (want %s), out %s, back %s, theirs with corner_any 0 %s" % (
+        "corner_ramp", "OK  " if ok_c else "FAIL", seq[0], seq[-1], want30, out, back, theirs))
+
+    e.w_corner, e.w_chase, e.chase_radius = 0.0, 0.05, 350.0
+    ball = complex(ad * 100.0, 0.0)
+    sim.ball.pos, sim.last_touch = ball, sim.team_lists[1][0]
+    a0, a1, a2, a3, a4 = e.agents
+    a0.pos, a1.pos, a2.pos = ball + complex(0, 50), ball + complex(0, -100), ball + complex(-150, 0)
+    a3.pos, a4.pos = ball + complex(0, 500), ball + complex(-ad * 600, -250)   # beyond the radius
+    for a in e.agents:
+        a.input_dir = (ball - a.pos) / abs(ball - a.pos)              # everybody runs at the ball
+    r = e._individual()
+    chase = [round(-x, 6) for x in r]
+    a1.input_dir = -a1.input_dir                                       # the second one turns away
+    away = round(-e._individual()[1], 6)
+    ok_ch = chase == [0.0, 0.05, 0.1, 0.0, 0.0] and away == 0.0
+    print("%-24s %s  costs by distance rank %s (want [0, .05, .1, 0, 0]), turning away %s" % ("chase", "OK  " if ok_ch else "FAIL", chase, away))
+
+    e.w_chase, e.w_cover, e.cover_dist = 0.0, 0.02, 220.0
+    own_goal = complex(-ad * pd.half_w, 0.0)
+    ball = 0j
+    sim.ball.pos, sim.last_touch = ball, sim.team_lists[1][0]
+    spot = ball + (own_goal - ball) * (220.0 / abs(own_goal - ball))
+    a0.pos = ball + complex(ad * 30.0, 0.0)                             # nearest the ball
+    a1.pos = ball + complex(ad * 60.0, 160.0)                           # nearest the spot, not goal-side
+    a2.pos, a3.pos, a4.pos = complex(ad * 300.0, -200.0), complex(ad * 400.0, 100.0), complex(ad * 250.0, 260.0)
+    for a in e.agents:
+        a.input_dir = 0j
+    a1.input_dir = (spot - a1.pos) / abs(spot - a1.pos)
+    r = e._individual()
+    run_to = [round(x, 6) for x in r]
+    a1.input_dir = complex(0.0, 1.0) * (spot - a1.pos) / abs(spot - a1.pos)   # across: no credit
+    across = round(e._individual()[1], 6)
+    a2.pos = ball + complex(-ad * 400.0, 20.0)                          # now one covers
+    a1.input_dir = (spot - a1.pos) / abs(spot - a1.pos)
+    r = e._individual()
+    covered = [round(x, 6) for x in r]
+    sim.last_touch = a0                                                 # our ball: nothing
+    ours = [round(x, 6) for x in e._individual()]
+    ok_cv = run_to == [0.0, 0.02, 0.0, 0.0, 0.0] and across == 0.0 and covered == [0.0, 0.0, 0.02, 0.0, 0.0] and ours == [0.0] * 5
+    print("%-24s %s  running to the spot %s, across %s, one goal-side %s, our ball %s" % (
+        "cover", "OK  " if ok_cv else "FAIL", run_to, across, covered, ours))
+    return ok_c and ok_ch and ok_cv
+
+
 def drills_scripted():
     """The drills and opp_n, played by hand: a shot into an empty goal is conceded (-10); a body in its lane stops it (the
     engine's block, + w_block); a pass then a goal pays +10 + w_team_goal; opp_n 2 leaves the first two in attacking order."""
@@ -212,6 +285,7 @@ def main():
     if not args:
         ok_all &= gae_and_truncation()
         ok_all &= box_target()
+        ok_all &= coop_terms()
         ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))
     return 0 if ok_all else 1

@@ -155,7 +155,9 @@ REWARD_INFO = {
     "w_space_off": ("Positioning", "crowding off the ball", "player", "every decision, while we do not have the ball"),
     "w_far": ("Positioning", "far from the ball", "player", "every decision"),
     "w_wall": ("Positioning", "at the wall", "player", "every decision"),
-    "w_corner": ("Positioning", "ball in a corner", "player", "every decision"),
+    "w_corner": ("Positioning", "ball in a corner", "player", "every decision the ball is in a corner (ours put it there, or anyone with corner_any 1), growing with its stay with corner_ramp"),
+    "w_chase": ("Positioning", "the swarm: chasing a ball a teammate is nearer", "player", "every decision within the radius of the ball: - moving towards it, x the teammates closer to it (at most 3); the nearest never pays"),
+    "w_cover": ("Defence", "one cover between the ball and our goal", "player", "every decision the opponents have the ball: one player other than the nearest, goal-side, or moving to the cover spot when nobody is"),
     "w_box": ("Positioning", "target in front of goal", "player", "every decision, while we have the ball wide in the final third"),
     "w_space_d": ("Positioning", "moving apart", "player", "every decision: the change in distance to the nearest teammate, capped at the spacing radius"),
     "w_space_act": ("Positioning", "steering away from a crowding teammate", "player", "every decision a teammate is within the spacing radius (not the player nearest the ball): - moving towards (a cost only)"),
@@ -171,6 +173,8 @@ REWARD_INFO = {
 # the options that tune one term (shown on its row) or a whole group (shown on the group's row): option -> label
 TERM_PARAMS = {"w_space": {"space_radius": "radius px", "space_ball": "ball zone px (0 = only the carrier)", "space_always": "1 = also while defending (learner pairs), 2 = always, every teammate, 3 = the same with no exemption"}, "w_space_off": {"space_off_ball": "from the ball px"}, "w_box": {"box_wide": "ball out wide px", "box_reach": "reach px"}, "w_back": {"back_min": "behind the ball from px", "back_max": "to px"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
                "w_compact": {"compact_len": "length px", "compact_wid": "width px"}, "w_keeper": {"keeper_free": "free zone px"},
+               "w_corner": {"corner_zone": "zone px", "corner_any": "1 = whoever put it there", "corner_ramp": "ramp s (0 = flat)", "corner_cap": "most x"},
+               "w_chase": {"chase_radius": "radius px"}, "w_cover": {"cover_dist": "spot px from the ball", "goalside_lane": "goal-side lane px"},
                "w_xg": {"xg_cap": "cap / match"}, "w_tackle": {"def_cap": "cap / match"}}
 GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Cooperation": {"coop_cap": "cap / match"}}
 TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),

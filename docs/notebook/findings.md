@@ -147,7 +147,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     sample). In teams of 2+ no spacing penalty has been learned, while the single-player kick penalty was. Not the goal reward
     either: with no goal reward it is not learned (`nsp_g0*`). Not a bug; an action-only term is learned at 2v2. The 1v1
     chaser walks into its teammate 97% of the time, and positions follow momentum, so the credit of one move is tiny.
-    **Likely.** `w_space_act` (credit on the move) is learned slowly at lr 3e-4. As a bonus it was farmed (`nsa_*` diverged, crowded more); now a cost on every player. **Open**: does it spread the 3v3 nets (`nsb_*`)?
+    **Likely.** `w_space_act` (credit on the move) is learned slowly at lr 3e-4. As a bonus it was farmed (`nsa_*` diverged, crowded more); now a cost on every player. At 0.1 / 0.3 it diverged at 2v2 (`nsb_1/3`), so it was not tried at 3v3.
+    **Open**: does a cost on chasing a ball a teammate is nearer (`w_chase`), one paid cover (`w_cover`) or a corner penalty that
+    grows with the ball's stay (`corner_ramp`) spread the 3v3 nets (`cw_*`, 2026-12-12)?
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
   - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
     1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).

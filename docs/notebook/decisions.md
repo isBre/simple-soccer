@@ -100,7 +100,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   xG for/against, win/draw bonus, tackles, goal-side, opponent-in-our-half, compactness.
 - **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: [rewards.md](../rewards.md).
 - **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
-  solution, e.g. high pressing without a keeper (2026-11-16).
+  solution, e.g. high pressing without a keeper (2026-11-16). **Narrowed** (user, 2026-12-12, playing: "nobody is defending ...
+  reward if someone is going to defend if no one is defending and it goes in a place that is reachable from the ball"): `w_cover`
+  pays one player, never the one nearest the ball, for being goal-side (or moving to a spot 220 px from the ball towards our goal)
+  while the opponents have the ball. Still excluded: goal-line cover, a keeper position, terms that pay every player for a position.
 - **Communication is rewarded** (user, 2026-11-29: "we should reward the communication"; replaces Phase D's "calls carry no
   reward"). The curriculum nets bunched (teammates 81 px apart vs about 405 px for the rule players) and their calls stayed
   near random (call entropy 1.55 of 1.61). New options, all off by default: `w_call_pass` (passer and receiver of a completed pass
