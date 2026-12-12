@@ -5,7 +5,7 @@ import random
 import threading
 import time
 
-from . import INIT_CI, LOCAL, PLAYER_CI, PROTOCOL, ROOT, SIZES, TEAM_SHARE, db, model, play, roster, schedule, stale
+from . import INIT_CI, LOCAL, PLACEMENT, PLAYER_CI, PROTOCOL, ROOT, SIZES, SQUAD_GAMES, TEAM_SHARE, db, model, play, roster, schedule, stale
 
 _lock = threading.Lock()
 _cache = {}                                         # (db path, size) -> (db version, roster, Ratings)
@@ -67,11 +67,39 @@ def row(e, r, g):
             "agf": gl.get("gf"), "aga": gl.get("ga"), "agf_se": gl.get("gf_se"), "aga_se": gl.get("ga_se")}
 
 
+def squad_of(r, pid):
+    """A player's squad at this size (r: Ratings): {id, name, elo, se, lo, hi, games, placed, agf, aga} on the TEAM scale, or None
+    (no squad, or it cannot play the size)."""
+    sid = r.ros.squad_of(pid)
+    x = r.rat.get(sid) if sid else None
+    if x is None:
+        return None
+    g = r.goals.get(sid) or {}
+    return {"id": sid, "name": r.ros.entries[sid].name, "elo": x["elo"], "se": x["se"], "lo": x["lo"], "hi": x["hi"],
+            "games": x["games"], "placed": x["games"] >= SQUAD_GAMES, "agf": g.get("gf"), "aga": g.get("ga")}
+
+
+SQUAD_KEYS = ("squad_id", "squad_elo", "squad_se", "squad_lo", "squad_hi", "squad_games", "squad_placed", "squad_agf", "squad_aga")
+
+
+def squad_keys(sq):
+    """squad_of's answer as the flat SQUAD_KEYS of a table row (all None without a squad)."""
+    sq = sq or {}
+    return {k: sq.get(k[6:]) for k in SQUAD_KEYS}
+
+
 def table(size, conn=None):
     """Every rated entry of a size as rows sorted by Elo, ranked within its kind (players among players, teams among teams:
-    the two ratings are separate scales)."""
+    the two ratings are separate scales). A player's row carries its squad (SQUAD_KEYS, squad_of: on the team scale, never
+    compared with its Elo); a team's row names the player it is the squad of (`squad_of`)."""
     r = ratings(size, conn)
     rows = [row(e, r.rat[i], r.goals.get(i)) for i, e in r.ros.at(size).items()]
+    of = {t: p for p, t in r.ros.squads.items()}
+    for x in rows:
+        if x["entry"] == "player":
+            x.update(squad_keys(squad_of(r, x["id"])))
+        else:
+            x["squad_of"] = of.get(x["id"])
     rows.sort(key=lambda x: (-x["elo"], x["id"]))
     seen = {}
     for x in rows:
@@ -193,13 +221,13 @@ def _need(kind):
     return (lambda s: 2 * s) if kind == "pickup" else 2
 
 
-def pickup_jobs(ros, rat, size, k, rng, focus=None, pool=None):
+def pickup_jobs(ros, rat, size, k, rng, focus=None, pool=None, level=None):
     """k pickup jobs for elo.play: sides of player entries (focus: a player entry id, or a descriptor dict of a checkpoint that
-    is no player, in every match)."""
+    is no player, in every match; level: the Elo the others are drawn near, schedule.pickup_batch)."""
     ids = list(ros.players_at(size))
     fid = focus["id"] if isinstance(focus, dict) else focus
     jobs = []
-    for A, B in schedule.pickup_batch(ids, rat, size, k, rng, focus=fid, pool=pool):
+    for A, B in schedule.pickup_batch(ids, rat, size, k, rng, focus=fid, pool=pool, level=level):
         def side(sid, members):
             ps = [focus if isinstance(focus, dict) and m == fid else roster.desc(ros.entries[m].players[0]) for m in members]
             return roster.side_spec(sid, ps)
@@ -229,10 +257,11 @@ def play_pickups(conn, ros, jobs, workers):
     return rows
 
 
-def play_round(pairs=8, workers=3, size=None, seed=None, conn=None, kind=None, focus=None):
-    """One round of one size: `pairs` jobs of two matches each. kind: "pickup" (random sides of players: player Elo) or "team"
+def play_round(pairs=8, workers=3, size=None, seed=None, conn=None, kind=None, focus=None, level=None):
+    """One round of one size: `pairs` jobs of two matches each. kind: "pickup" (sides of players drawn near a level, random
+    split: player Elo; level: the Elo they are drawn near, default the focus's rating, schedule.pickup_batch) or "team"
     (placement and the most informative team pairs: team Elo); chosen if not given (a team still being placed first, else
-    TEAM_SHARE of the rounds are team rounds). focus: a player entry id in every pickup. Returns {size, kind, matches, seconds, pairs}."""
+    TEAM_SHARE of the rounds are team rounds; while a team is still being placed, at least half). focus: a player entry id in every pickup. Returns {size, kind, matches, seconds, pairs}."""
     own = conn is None
     conn = conn or db.connect()
     try:
@@ -242,14 +271,15 @@ def play_round(pairs=8, workers=3, size=None, seed=None, conn=None, kind=None, f
         if kind is None:
             teams = _summary(conn, ros, "team")
             todo = [s for s in SIZES if teams[s][0] >= 2 and teams[s][1] > 0 and (size is None or s == size)]
-            kind = "team" if todo or rng.random() < TEAM_SHARE else "pickup"
+            # a team still being placed takes every other round (with ~1000 squads to place, always would stop the pickups)
+            kind = "team" if (todo and rng.random() < 0.5) or rng.random() < TEAM_SHARE else "pickup"
         if size is None:
             size = schedule.pick_size(SIZES, _summary(conn, ros, kind), _need(kind))
             if size is None:
                 return {"size": None, "kind": kind, "matches": 0, "seconds": 0.0, "pairs": []}
         r = ratings(size, conn, ros)
         if kind == "pickup":
-            jobs = pickup_jobs(ros, r.rat, size, pairs, rng, focus=focus)
+            jobs = pickup_jobs(ros, r.rat, size, pairs, rng, focus=focus, level=level)
             recs = play_pickups(conn, ros, jobs, workers) if jobs else []
             ps = [(j[4], j[5]) for j in jobs]
         else:
@@ -312,6 +342,22 @@ def place(pid, size, ci=PLAYER_CI, max_matches=800, pairs=12, workers=3, log=Non
             conn.close()
 
 
+def _place_level(r, pid, size, games=48):
+    """The Elo a player being placed is matched near: its run's latest estimate during training (elo/ranked.py) for its first
+    `games` games (a new player's own rating starts at the prior), then its rating so far."""
+    x = r.rat[pid]
+    if x["games"] < games:
+        try:
+            from .ranked import _run_estimates
+            run = (r.ros.entries[pid].players[0].origin or {}).get("run")
+            est = _run_estimates(size).get(run) if run else None
+            if est is not None:
+                return est
+        except Exception:                                    # noqa: BLE001  a level is only a preference
+            pass
+    return x["elo"]
+
+
 def _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn):
     played = 0
     while played < max_matches:
@@ -320,7 +366,7 @@ def _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn):
             return played
         if 1.96 * r.rat[pid]["se"] <= ci:
             break
-        out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn)
+        out = play_round(pairs, workers, size=size, kind="pickup", focus=pid, conn=conn, level=_place_level(r, pid, size))
         if not out["matches"]:
             break
         played += out["matches"]
@@ -328,6 +374,47 @@ def _place_rounds(pid, size, ci, max_matches, pairs, workers, log, conn):
             v = ratings(size, conn).rat[pid]
             log("placing %s at %dv%d: %d matches, %.0f ± %.0f" % (pid, size, size, played, v["elo"], 1.96 * v["se"]))
     return played
+
+
+def place_team(tid, size, games=None, pairs=12, workers=3, log=None, conn=None):
+    """Placement of one team (a run's new squad): team matches of `size` against placed teams until it has `games` games
+    (default SQUAD_GAMES; each pair is two matches, sides swapped). Its first PLACEMENT games are against opponents spread over
+    the ranking (a random quantile each), then near its rating (elo/ranked.py near_weights). Returns its rating row."""
+    from .ranked import near_weights
+    games = games or SQUAD_GAMES
+    own = conn is None
+    conn = conn or db.connect()
+    try:
+        rng = random.Random()
+        with play.shared_pool(workers):
+            while True:
+                r = ratings(size, conn)
+                if tid not in r.rat or r.rat[tid]["games"] >= games:
+                    break
+                me = r.rat[tid]
+                others = sorted((i for i in r.ros.teams_at(size) if i != tid and r.rat[i]["games"] >= PLACEMENT),
+                                key=lambda i: r.rat[i]["elo"])
+                if not others:
+                    break
+                k = max(1, min(pairs, (games - me["games"] + 1) // 2))
+                if me["games"] < PLACEMENT:
+                    opp = [others[min(len(others) - 1, int(rng.random() * len(others)))] for _ in range(k)]
+                else:
+                    keep, _ = near_weights([(i, r.rat[i]["elo"]) for i in others], me["elo"], schedule.NEAR_SIGMA)
+                    w = {i: nw for i, nw in keep}
+                    opp = schedule.weighted_sample(list(w), w, min(k, len(w)), rng) if w else others[:k]
+                jobs = [(r.ros.entries[tid].spec(), r.ros.entries[o].spec(), size, rng.randrange(1, 1 << 31)) for o in opp]
+                recs = play.play(jobs, workers)
+                if not recs:
+                    break
+                db.add_results(conn, recs)
+                if log:
+                    v = ratings(size, conn).rat[tid]
+                    log("placing %s at %dv%d: %d games, %.0f ± %.0f" % (tid, size, size, v["games"], v["elo"], 1.96 * v["se"]))
+        return ratings(size, conn).rat.get(tid)
+    finally:
+        if own:
+            conn.close()
 
 
 def refine(pairs=4, workers=2, max_load=None, log=None):

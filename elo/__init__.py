@@ -1,11 +1,11 @@
 """Ratings: Elo for every player and every team, per team size (1v1 ... 5v5), from matches played on this machine. Two
-ratings that never mix: a player's Elo comes only from pickup matches (random players in random sides), a team's only from
+ratings that never mix: a player's Elo comes only from pickup matches (players drawn near a level, random sides), a team's only from
 its own team-vs-team matches.
 
   db.py        the local SQLite database (local/elo.db, never pushed): team results, pickup results, rating snapshots
   roster.py    who is rated: players and teams, with the files their results depend on
   model.py     the fits: player Elo from pickups, team Elo from team matches, a pinned scale each, a Poisson goals model
-  schedule.py  which matches to play next (pickups: random sides, uncertain players first; teams: placement, then informative)
+  schedule.py  which matches to play next (pickups: near a level, uncertain players first, random sides; teams: placement, then informative)
   play.py      plays a batch of matches on a pool of niced workers
   api.py       cached ratings and the ranking tables the game and the Lab show
   ranked.py    a person's own Elo (the Game's Ranked page): the near-Elo draw, the fit against the players' ratings held fixed
@@ -28,7 +28,8 @@ PLACEMENT = 6                     # games before a team counts as placed
 PLAYER_CI = 200.0                 # a player counts as placed once its 95% interval is within this (Elo, ±)
 INIT_CI = 150.0                   # `init` plays until every player is within this (--full: FULL_CI)
 FULL_CI = 100.0
-TEAM_SHARE = 0.2                  # share of the background rounds that are team rounds (the rest are pickups)
+TEAM_SHARE = 0.4                  # share of the background rounds that are team rounds (the rest are pickups; 0.2 before the squads)
+SQUAD_GAMES = 30                  # team games a run's new squad plays when it is placed (elo.api.place_team; init's team_games): ±~140
 
 # Bump when the behaviour of the game changes on purpose (the same moment the golden tests in tests/golden/ are re-recorded):
 # results played with another ENGINE no longer count (they stay in the database).
@@ -39,5 +40,7 @@ BASE = 1500.0                     # the average rule-based player of a size is p
 PRIOR_SD = 400.0                  # Elo: prior of a strength (keeps a player or a team with few games finite)
 K = 400.0 / math.log(10.0)        # Elo points per unit of the logistic scale
 GOAL_PRIOR_SD = 1.0               # attack / defence strengths ~ N(0, 1) on the log scale
-RATING = 2                        # the rating model: 2 = player Elo from pickups, team Elo of its own (1: five copies, team = players + bonus)
+RATING = 3                        # the rating model: 3 (2026-12-12) = player Elo from near-level pickups, team Elo of its own, every
+                                  # player also as a squad of copies on the team scale (2: random pickups; 1: five copies, team = players + bonus)
+DRAW = 2                          # the pickup draw that counts: 2 = players near a level (schedule.pickup_batch); 1 = random (before RATING 3)
 PROTOCOL = "arena/d%d/engine%d/rating%d" % (DURATION, ENGINE, RATING)

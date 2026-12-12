@@ -27,7 +27,8 @@ function runHead(d, name) {
         ${notes("run:" + name, text, 2)}</div>
       <dl class="facts">${facts}</dl></div>`;
 }
-// the run's Elo: its player's rating (the best checkpoint as a player, in random pickup sides) once placed, the estimates of its
+// the run's Elo: its player's rating (the best checkpoint as a player, in pickups near its level) and its squad's (copies of it, the
+// team scale) once placed, the estimates of its
 // checkpoints during training, the start net
 function runElo(d) {
   const row = (state.ov?.runs || []).find((r) => r.name === d.run) || {}, e = row.elo, es = d.estimates || [], est = es[es.length - 1];
@@ -39,6 +40,7 @@ function runSummary(d) {
   const goalSub = (v) => `per match vs the average rated team${v != null ? " · ±" + f(1.96 * v) : ""}${g?.est ? " · estimate" : ""}`;
   const kp = `<div class="kpis">
     ${kpi(e && e.player_name ? `Player Elo <span class="muted">${esc(e.player_name)}</span>` : "Player Elo", e ? eloText(e.elo, (e.hi - e.lo) / 2) : "–", e ? (e.placed ? `#${e.rank} of the players · ${e.games} pickups · ${e.w}–${e.d}–${e.l}` : `placing: ${e.games} pickups`) : "no player yet (its best checkpoint becomes one when it finishes)")}
+    ${kpi(`Squad Elo <span class="muted" title="a team of copies of its player, from its own team matches against curated teams and other squads: the team scale, never compared with the player Elo">team scale</span>`, e && e.squad_elo != null && e.squad_games ? eloText(e.squad_elo, (e.squad_hi - e.squad_lo) / 2) : "–", e && e.squad_elo != null && e.squad_games ? `${e.squad_games} team games${e.squad_placed ? "" : " · placing"}${e.squad_agf != null ? ` · GF ${f(e.squad_agf)} GA ${f(e.squad_aga)}` : ""}` : "comes when its player is placed")}
     ${kpi(`Metric Elo <span class="muted" title="its Elo predicted from how it plays (elo/metrics.py): supports reading the Elo, never replaces it">from its play</span>`, e && e.elo_m != null ? eloText(e.elo_m, (e.elo_m_hi - e.elo_m_lo) / 2) : "–", e && e.elo_m != null ? `<a href="#/run/${encodeURIComponent(d.run)}/play">why →</a> · ± its own traced matches` : "comes with 30 traced pickups")}
     ${kpi(`Estimated Elo <span class="muted">${est ? "u" + est.update : ""}</span>`, est ? eloText(est.elo, 1.96 * est.se, true) : "–", est ? `${est.games} games · ${est.w}–${est.d}–${est.l}` : "comes with every check")}
     ${kpi("vs start net", dStart != null ? sgn(dStart, 0) : "–", se ? `${esc(se.name)} ${se.estimate ? "~" : ""}${f(se.elo, 0)}${se.estimate ? " (estimate u0)" : ""}` : "start net not rated", tone(dStart))}
@@ -82,9 +84,10 @@ function runEvaluation(d) {
   const rowsE = pg.rows.map((x) => `<tr class="${x === pick ? "focus" : ""}"><td>u${x.update}${x.update === 0 ? ' <span class="muted small">start net</span>' : ""}</td><td class="r">${eloText(x.elo, 1.96 * x.se)}</td>
     <td class="r">${f(x.gf)}</td><td class="r">${f(x.ga)}</td><td class="r ${tone(x.gf - x.ga)}">${sgn(x.gf - x.ga)}</td><td class="r nowrap">${x.w}–${x.d}–${x.l}</td><td class="r muted small">${f(x.raw_gf)} – ${f(x.raw_ga)}</td><td class="r">${x.games}</td></tr>`).join("");
   const ladderRow = e ? `<tr class="lad"><td><b>rated</b> <span class="muted small">${esc(e.player_name || "its player")}</span></td><td class="r">${eloText(e.elo, (e.hi - e.lo) / 2)}</td><td class="r">${f(e.agf)}</td><td class="r">${f(e.aga)}</td><td class="r ${tone(e.agf - e.aga)}">${sgn(e.agf - e.aga)}</td><td class="r nowrap">${e.w}–${e.d}–${e.l}</td><td class="r muted small">${f(e.gf / e.games)} – ${f(e.ga / e.games)}</td><td class="r">${e.games}${e.placed ? "" : ' <span class="muted small">placing</span>'}</td></tr>` : "";
+  const squadRow = e && e.squad_elo != null && e.squad_games ? `<tr class="lad"><td><b>squad</b> <span class="muted small">copies of it · team scale</span></td><td class="r">${eloText(e.squad_elo, (e.squad_hi - e.squad_lo) / 2)}</td><td class="r">${f(e.squad_agf)}</td><td class="r">${f(e.squad_aga)}</td><td class="r ${tone(e.squad_agf - e.squad_aga)}">${e.squad_agf != null ? sgn(e.squad_agf - e.squad_aga) : "–"}</td><td></td><td></td><td class="r">${e.squad_games}${e.squad_placed ? "" : ' <span class="muted small">placing</span>'}</td></tr>` : "";
   const startRow = se && se.games && !se.estimate ? `<tr class="dim"><td>start net <span class="muted small">${esc(se.name)}</span></td><td class="r">${eloText(se.elo, (se.hi - se.lo) / 2)}</td><td class="r">${f(se.agf)}</td><td class="r">${f(se.aga)}</td><td class="r">${se.agf != null ? sgn(se.agf - se.aga) : "–"}</td><td></td><td></td><td class="r">${se.games}</td></tr>` : "";
-  const table = `<section class="card flush s7">${cardHead("Player Elo and goals", '<span class="muted small">in random pickup sides · goals per 90 s match of a side with average players · raw = as played</span>')}<table><thead><tr><th>Checkpoint</th><th class="r">Elo</th><th class="r">GF</th><th class="r">GA</th><th class="r">GD</th><th class="r">W–D–L</th><th class="r">raw GF – GA</th><th class="r">Games</th></tr></thead>
-    <tbody>${ladderRow}${rowsE || (ladderRow ? "" : '<tr><td colspan="8" class="muted">No estimate yet: one comes with every check (every fast_every updates, 100 by default).</td></tr>')}${startRow}</tbody></table>${pg.html}</section>`;
+  const table = `<section class="card flush s7">${cardHead("Player Elo, squad Elo and goals", '<span class="muted small">player: in pickups near its level · squad: copies of it, team scale · goals per 90 s match against average opposition · raw = as played</span>')}<table><thead><tr><th>Checkpoint</th><th class="r">Elo</th><th class="r">GF</th><th class="r">GA</th><th class="r">GD</th><th class="r">W–D–L</th><th class="r">raw GF – GA</th><th class="r">Games</th></tr></thead>
+    <tbody>${ladderRow}${squadRow}${rowsE || (ladderRow ? "" : '<tr><td colspan="8" class="muted">No estimate yet: one comes with every check (every fast_every updates, 100 by default).</td></tr>')}${startRow}</tbody></table>${pg.html}</section>`;
   const sel = es.length ? `<select data-estpick="${esc(d.run)}">${es.map((x) => `<option value="${x.update}" ${x === pick ? "selected" : ""}>u${x.update}</option>`).join("")}</select>` : "";
   const ms = (pick?.matches || []).slice().sort((a, b) => b.opp_elo - a.opp_elo || a.side - b.side), pm = pager("estm:" + d.run, ms, 12);
   const matches = pick ? `<section class="card flush s5">${cardHead(`Matches of the estimate ${sel}`, `<span class="muted small">${pick.games} games${pick.seconds ? " · took " + dur(pick.seconds) : ""}</span>`)}<table class="mini"><thead><tr><th>${pick.matches?.[0]?.mates ? "With · against" : "Opponent"}</th><th class="r">Their Elo</th><th class="r">Score</th><th class="r">Side</th></tr></thead><tbody>${pm.rows.map((m) => `<tr><td>${m.mates ? `<span class="muted small">${esc(m.mates.map((x) => name[x] || x).join(" + ") || "alone")} ·</span> ` : ""}${esc(name[m.opp] || m.opp)}</td><td class="r">${m.opp_elo}</td><td class="r ${tone(m.gf - m.ga)}"><b>${m.gf}–${m.ga}</b></td><td class="r muted small">${m.side ? "away" : "home"}</td></tr>`).join("")}</tbody></table>${pm.html}
@@ -226,14 +229,15 @@ function wherePlays(p, c, byKey, styleRows) {
     <div class="grid pp-where"><div class="s6">${pitchHtml}</div><div class="s6"><h3 class="pr-gh"><span>Style</span><span>no better side</span></h3>${styleRows}
       <p class="muted small">Its tags come from these and the rows above: top fifth of the players on their numbers.</p></div></div></section>`;
 }
-// the KPI row: its Elo (it judges the run), its metric Elo (elo/metrics.py predicted: the Elo predicted from how it plays, muted,
+// the KPI row: its Elo and its squad's (they judge the run), its metric Elo (elo/metrics.py predicted: the Elo predicted from how it plays, muted,
 // never alone), their difference and the sample; under it the three metrics that move the metric Elo most from the median player
 function metricCard(p, c) {
   const m = p.metric || {}, fit = m.fit, has = !m.error && fit && m.elo_m != null;
   const why = m.error ? `Metric Elo: ${esc(m.error)}` : !fit ? `No metric Elo at ${c.size}v${c.size}: ${esc(m.reason || "no fit yet")}.` : m.elo_m == null ? "Metric Elo: from 30 traced pickups." : "";
   const push = (m.push || []).map((x) => `<span class="chip" title="${esc(x.label)}: ${f(x.v, 2)} per 90 s (or average) against the median player's ${f(x.med, 2)}"><b class="${tone(x.elo)}">${sgn(x.elo, 0)}</b> ${esc(x.label)}</span>`).join(" ");
   return `<div class="kpis">
-    ${kpi("Player Elo", m.elo != null ? eloText(m.elo, (m.hi - m.lo) / 2) : "–", m.placed ? "pickups · it judges the run" : "placing")}
+    ${kpi("Player Elo", m.elo != null ? eloText(m.elo, (m.hi - m.lo) / 2) : "–", m.placed ? "pickups near its level · judges the run with the squad Elo" : "placing")}
+    ${kpi("Squad Elo", m.squad_elo != null && m.squad_games ? eloText(m.squad_elo, (m.squad_hi - m.squad_lo) / 2) : "–", m.squad_elo != null ? `copies of it · team scale · ${m.squad_games} team games` : "copies of it · team scale")}
     ${kpi("Metric Elo", has ? `<span class="muted">${eloText(m.elo_m, (m.elo_m_hi - m.elo_m_lo) / 2)}</span>` : "–", has ? `<span title="a ridge fit of the Elo of every player with ${fit.min_matches}+ traced pickups at ${c.size}v${c.size} on its metrics per 90 s; leave-one-out over ${fit.players} players, split-half reliability ${f(fit.split_half, 2)}">from its play · R² ${f(fit.r2_loo, 2)} · ±${f(fit.rmse_loo, 0)} rmse</span>` : "from its play")}
     ${kpi("Elo − metric Elo", has && m.elo != null ? sgn(m.elo - m.elo_m, 0) : "–", "+ : it wins more than its play says")}
     ${kpi("Sample", `${c.matches}`, `traced pickups · ${f(c.minutes, 0)} min · metrics v${c.version}`)}</div>

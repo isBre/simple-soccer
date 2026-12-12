@@ -1,8 +1,9 @@
 """The local database (SQLite, WAL mode: the web server, the training runner and the background rounds can write at once).
 
   results   one row per team match: size, the two teams (ids and file versions), the side the first one played, goals, seed, engine
-  pickups   one row per pickup match (random players in random sides): the same columns, a side being the comma-joined ids of its
-            players (a, b) and their file versions (a_sha, b_sha) in the same order
+  pickups   one row per pickup match (players drawn near a level, random sides): the same columns, a side being the comma-joined
+            ids of its players (a, b) and their file versions (a_sha, b_sha) in the same order, and the draw they were played
+            with (draw: 1 = random players, before 2026-12-12; 2 = near a level, DRAW); only pickups of the current DRAW count
   history   a snapshot of the ratings of one size after a round (the Ranking page's chart), thinned as it ages
   pmetrics  what each player did in a pickup (soccer/metrics: goals, xG, passes, take-ons, saves ...): one row per player and
             pickup row, with the player's file version (sha) and the METRICS_VERSION it was computed with (elo/metrics.py)
@@ -18,7 +19,7 @@ import socket
 import sqlite3
 import time
 
-from . import ENGINE, LOCAL
+from . import DRAW, ENGINE, LOCAL
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS results (
@@ -80,6 +81,8 @@ def connect(path=None):
         for stmt in SCHEMA.split(";"):
             if stmt.strip():
                 conn.execute(stmt)
+        if "draw" not in {r[1] for r in conn.execute("PRAGMA table_info(pickups)")}:   # the pickups before it: random players
+            conn.execute("ALTER TABLE pickups ADD COLUMN draw INTEGER NOT NULL DEFAULT 1")
         have = {r[1] for r in conn.execute("PRAGMA table_info(pmetrics)")}
         for c in metric_columns():                                   # a metric added to the analyzer: a new column
             if c not in have:
@@ -98,12 +101,20 @@ TABLES = ("results", "pickups")
 
 
 def add_results(conn, rows, table="results"):
-    """rows: dicts with size, a, b, a_sha, b_sha, a_side, ga, gb, seed (and optionally stalled, t). table: results | pickups.
-    Returns the ids of the new rows, in order."""
+    """rows: dicts with size, a, b, a_sha, b_sha, a_side, ga, gb, seed (and optionally stalled, t; a pickup: draw, default
+    DRAW). table: results | pickups. Returns the ids of the new rows, in order."""
     assert table in TABLES
     ids = []
     with conn:
         for r in rows:
+            if table == "pickups":
+                cur = conn.execute(
+                    "INSERT INTO pickups (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine, machine, stalled, draw) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (r.get("t") or now(), r["size"], r["a"], r["b"], r["a_sha"], r["b_sha"], r["a_side"], r["ga"], r["gb"], r["seed"],
+                     r.get("engine", ENGINE), r.get("machine") or machine(), 1 if r.get("stalled") else 0, r.get("draw", DRAW)))
+                ids.append(cur.lastrowid)
+                continue
             cur = conn.execute(
                 "INSERT INTO " + table + " (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine, machine, stalled) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -111,6 +122,11 @@ def add_results(conn, rows, table="results"):
                  r.get("engine", ENGINE), r.get("machine") or machine(), 1 if r.get("stalled") else 0))
             ids.append(cur.lastrowid)
     return ids
+
+
+def _current(table):
+    """The SQL condition of the results that count: this engine (and, for pickups, this draw)."""
+    return "engine = ?" + (" AND draw = %d" % DRAW if table == "pickups" else "")
 
 
 def metric_columns():
@@ -159,15 +175,16 @@ def pairings(conn, size, table="results"):
     cur = conn.execute(
         "SELECT a, b, a_sha, b_sha, COUNT(*) AS n, SUM(CASE WHEN ga > gb THEN 1.0 WHEN ga = gb THEN 0.5 ELSE 0.0 END) AS score, "
         "SUM(ga > gb) AS w, SUM(ga = gb) AS d, SUM(ga) AS ga, SUM(gb) AS gb "
-        "FROM " + table + " WHERE size = ? AND engine = ? GROUP BY a, b, a_sha, b_sha", (size, ENGINE))
+        "FROM " + table + " WHERE size = ? AND " + _current(table) + " GROUP BY a, b, a_sha, b_sha", (size, ENGINE))
     return [dict(r) for r in cur]
 
 
 def counts(conn, table="results"):
-    """{size: (matches of this engine, matches of other engines)}"""
+    """{size: (matches that count, matches that do not: another engine, or a pickup of an older draw)}"""
     assert table in TABLES
     out = {}
-    for r in conn.execute("SELECT size, SUM(engine = ?) AS cur, SUM(engine != ?) AS old FROM " + table + " GROUP BY size", (ENGINE, ENGINE)):
+    cur = _current(table)
+    for r in conn.execute("SELECT size, SUM(%s) AS cur, SUM(NOT (%s)) AS old FROM %s GROUP BY size" % (cur, cur, table), (ENGINE, ENGINE)):
         out[r["size"]] = (int(r["cur"] or 0), int(r["old"] or 0))
     return out
 
@@ -175,13 +192,14 @@ def counts(conn, table="results"):
 def recent(conn, size, n=30, table="results"):
     assert table in TABLES
     return [dict(r) for r in conn.execute(
-        "SELECT t, a, b, a_sha, b_sha, ga, gb FROM " + table + " WHERE size = ? AND engine = ? ORDER BY id DESC LIMIT ?", (size, ENGINE, n))][::-1]
+        "SELECT t, a, b, a_sha, b_sha, ga, gb FROM " + table + " WHERE size = ? AND " + _current(table) + " ORDER BY id DESC LIMIT ?",
+        (size, ENGINE, n))][::-1]
 
 
 def last_time(conn, size=None):
     best = None
     for t in TABLES:
-        q, args = "SELECT MAX(t) FROM " + t + " WHERE engine = ?", [ENGINE]
+        q, args = "SELECT MAX(t) FROM " + t + " WHERE " + _current(t), [ENGINE]
         if size:
             q, args = q + " AND size = ?", args + [size]
         v = conn.execute(q, args).fetchone()[0]

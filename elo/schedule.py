@@ -1,8 +1,11 @@
 """Which matches to play next, per size. Every job plays two matches (sides swapped, same seed).
 
 Pickups (player Elo): `pickup_batch` draws 2N distinct players for every match, weighted by how uncertain their rating still is
-(se squared: a new player is in most matches of the next rounds, a settled one now and then), and splits them into two random
-sides. A `focus` player (just placed after its run, or a checkpoint being estimated) is in every match.
+(se squared: a new player is in most matches of the next rounds, a settled one now and then) times how near their Elo is to the
+match's level (a Gaussian of NEAR_SIGMA, the cut and minimum of elo/ranked.py near_weights; since 2026-12-12, the user: a close
+match tells more than a lopsided one), and splits them into two random sides. The level is the focus's (a player being placed,
+a checkpoint being estimated: it is in every match), else an anchor drawn by se squared. RANDOM_SHARE of the matches ignore the
+level, so the strong and the weak stay linked to the pin (the average rule player) and the scale does not drift apart.
 
 Teams (team Elo): `choose_pairs`
   placement   a team with fewer than PLACEMENT games is paired first, with opponents spread over the ranking (a random
@@ -11,6 +14,9 @@ Teams (team Elo): `choose_pairs`
 A team plays in at most two pairs of a round."""
 from . import PLACEMENT
 
+NEAR_SIGMA = 150.0    # Elo: how near the level the players of a pickup are drawn
+RANDOM_SHARE = 0.2    # share of pickups drawn without a level (the old draw: se squared only)
+
 
 def weighted_sample(ids, weight, k, rng):
     """k distinct ids drawn with probability proportional to weight (Efraimidis-Spirakis)."""
@@ -18,17 +24,35 @@ def weighted_sample(ids, weight, k, rng):
     return [i for _, i in keys[:k]]
 
 
-def pickup_batch(ids, rat, size, k, rng, focus=None, pool=None):
-    """k pickups [(side A ids, side B ids)] of `size` from the players `ids` (rat: {id: {se}}). focus: an id in every match
-    (it need not be in ids). pool: draw the others only from these (default ids)."""
+def pickup_batch(ids, rat, size, k, rng, focus=None, pool=None, level=None, sigma=NEAR_SIGMA, random_share=RANDOM_SHARE):
+    """k pickups [(side A ids, side B ids)] of `size` from the players `ids` (rat: {id: {se, elo}}). focus: an id in every match
+    (it need not be in ids). pool: draw the others only from these (default ids). level: the Elo the others are drawn near
+    (default: the focus's rating if it has one; without a focus, an anchor drawn by se squared). Without an elo for every
+    player of the pool (or with no level for a focus) the draw is by se squared only."""
+    from .ranked import near_weights
     pool = [i for i in (pool or ids) if i != focus]
     weight = {i: max(rat[i]["se"] if i in rat else 400.0, 20.0) ** 2 for i in pool}
     need = 2 * size - (1 if focus else 0)
     if len(pool) < need:
         return []
+    elo = {i: rat[i]["elo"] for i in pool if i in rat and rat[i].get("elo") is not None}
+    near_on = sigma and len(elo) == len(pool)
+    if focus and level is None and near_on and focus in rat and rat[focus].get("elo") is not None:
+        level = rat[focus]["elo"]
     out = []
     for _ in range(k):
-        chosen = weighted_sample(pool, weight, need, rng) + ([focus] if focus else [])
+        chosen = None
+        if near_on and (level is not None or not focus) and rng.random() >= random_share:
+            anchor = None if focus else weighted_sample(pool, weight, 1, rng)[0]
+            lv = level if focus else elo[anchor]
+            keep, _ = near_weights([(i, elo[i]) for i in pool if i != anchor], lv, sigma)
+            w = {i: weight[i] * nw for i, nw in keep}
+            n = need - (0 if focus else 1)
+            if len(w) >= n:
+                chosen = weighted_sample(list(w), w, n, rng) + ([anchor] if anchor else [])
+        if chosen is None:
+            chosen = weighted_sample(pool, weight, need, rng)
+        chosen = chosen + ([focus] if focus else [])
         rng.shuffle(chosen)
         out.append((chosen[:size], chosen[size:]))
     return out

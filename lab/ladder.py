@@ -4,14 +4,14 @@ local/elo.db, the rounds) live in elo/; this module keeps what the Lab, the runn
   rows()           the ratings of a size by entry id (also under "net:<stem>" for a player's net: x_<run>_best is the run's player)
   ranking()        the Ranking page's table (lab/dashboard.py /api/ranking, lab.py ranking)
   estimate()       the estimated Elo of a checkpoint during training, on the player-Elo scale: it plays pickups of the size it
-                   trains (it is in every match, the others are placed players) until its 95% interval is within ±EST_CI, and
+                   trains (it is in every match, the others are placed players drawn near its level) until its 95% interval is within ±EST_CI, and
                    only its own rating and goal strengths are fitted, everyone else's held fixed (not stored in the ratings):
                    one line in exp/elo_estimates.jsonl (with its size)
   estimates()      the stored estimates
   round            python3 lab/ladder.py round [--size 5] [--kind pickup|team] [--pairs 8] [--workers 3]: rounds of the ratings
 
 Entries: player:<id> (every player, rule-based or a net; every finished run is a net player, lab/players.py), rated from pickups
-(random sides); team:<id> (every team), rated from its own team matches. Estimates before 2026-11-27 were made against the old team
+(drawn near a level, random sides); team:<id> (every team), rated from its own team matches. Estimates before 2026-11-27 were made against the old team
 ladder, those before 2026-11-29 as five copies against the ratings of that time: other scales.
 
   python3 lab/ladder.py roster | round | ratings | estimate --model M --tag T --update U [--ci 200] [--size 5]"""
@@ -131,7 +131,8 @@ est_matches = ranked.est_matches             # about how many pickups pin one pl
 
 def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3, seed=None, path=ESTIMATES, size=SIZE):
     """Estimated Elo of a checkpoint during training, on the scale of player Elo: it plays pickups of `size` (random sides; it is
-    in every match, the 2N-1 others drawn evenly from the placed players) until its 95% interval is within ±ci or max_matches
+    in every match, the 2N-1 others drawn from the placed players near its level: the run's last estimate for the first batch,
+    then its fit so far; elo/schedule.py pickup_batch, a share of them at random) until its 95% interval is within ±ci or max_matches
     are played, and only its own rating is fitted, everyone else's held at their current ratings (nothing is stored in the
     ratings). A player is a fifth of a 5v5 side, so this takes hundreds of matches at 5v5 (est_matches) and few at 1v1 or 2v2."""
     t0 = time.time()
@@ -142,12 +143,15 @@ def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3,
         raise SystemExit("the %dv%d ratings have too few placed players for pickups: python3 -m elo init" % (size, size))
     me = checkpoint_desc(model_path)
     rng = random.Random(seed if seed is not None else zlib.crc32(("%s@%s" % (tag, update)).encode()))   # hash() differs per process
-    even = {i: {"se": 1.0} for i in placed}
+    even = {i: {"se": 1.0, "elo": r.rat[i]["elo"]} for i in placed}     # equal uncertainty: drawn by nearness only
+    from rl.opponents import run_estimates
+    prev = run_estimates(tag, size)
+    level = prev[-1] if prev else None                    # none yet: the first batch is drawn evenly
     games, log_matches, out = [], [], None
     with play.shared_pool(workers):                  # one pool of workers for every batch
         while len(games) < max_matches:
             k = max(1, min(EST_BATCH, (max_matches - len(games) + 1) // 2))
-            jobs = elo_api.pickup_jobs(ros, even, size, k, rng, focus=me, pool=placed)
+            jobs = elo_api.pickup_jobs(ros, even, size, k, rng, focus=me, pool=placed, level=level)
             recs = play.play([j[:4] for j in jobs], workers)
             for q, j in enumerate(jobs):
                 A, B = j[4], j[5]
@@ -162,6 +166,7 @@ def estimate(model_path, tag, update, ci=EST_CI, max_matches=EST_MAX, workers=3,
                                         "mates_elo": round(sum(r.rat[m]["elo"] for m in mates) / len(mates)) if mates else None,
                                         "gf": gf, "ga": ga, "side": side, "seed": x["seed"]})
             out = _summarise(games, r, size)
+            level = out["elo"]
             if 1.96 * out["se"] <= ci:
                 break
     out = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "protocol": "estimate/pickup/%dv%d/%s" % (size, size, ELO_PROTOCOL), "tag": tag,
@@ -209,12 +214,22 @@ def estimate_matches(run, path=ESTIMATES):
 
 def place(run, size=SIZE, ci=PLACE_CI, max_matches=PLACE_MAX, workers=3):
     """A finished run: promote() its best checkpoint to its player, then pickups of `size` with it in every match until its 95%
-    interval is within ±ci (elo.api.place). {"player": promote's answer, elo, se, games} (no elo if it cannot play the size)."""
+    interval is within ±ci (elo.api.place), then its squad (N copies of it, the team scale) at every size it can play: team
+    matches until SQUAD_GAMES games (elo.api.place_team). {"player": promote's answer, elo, se, games, squad: {size: {elo, se,
+    games}}} (no elo if it cannot play the size)."""
     from lab import players
     pr = players.promote(run)
-    elo_roster.get(force=True)
+    ros = elo_roster.get(force=True)
     v = elo_api.place("player:" + pr["id"], size, ci, max_matches, workers=workers) or {}
-    return {"player": pr, "elo": v.get("elo"), "se": v.get("se"), "games": v.get("games")}
+    squad = {}
+    sid = ros.squad_of(pr["id"])
+    if sid:
+        sizes = ros.entries[sid].sizes()
+        for s in sorted(sizes, key=lambda n: (n != size, n)):           # the run's own size first
+            t = elo_api.place_team(sid, s, workers=workers) or {}
+            if t.get("elo") is not None:
+                squad[s] = {"elo": t["elo"], "se": t["se"], "games": t["games"]}
+    return {"player": pr, "elo": v.get("elo"), "se": v.get("se"), "games": v.get("games"), "squad": squad}
 
 
 def foreground():
@@ -303,8 +318,10 @@ def main():
             print("round %d: %s %d matches in %.0f s" % (k + 1, "%dv%d" % (r["size"], r["size"]) if r["size"] else "-", r["matches"], r["seconds"]), flush=True)
     elif a.cmd == "place":
         r = place(a.run, a.size, a.ci, a.max_matches, a.workers)
+        sq = r["squad"].get(a.size)
         print(("%(action)s %(name)s (%(id)s): " % r["player"]) + ("%.0f ± %.0f at %dv%d after %d games" % (r["elo"], 1.96 * r["se"], a.size, a.size, r["games"])
-                                                               if r.get("elo") is not None else "not rated at %dv%d" % (a.size, a.size)))
+                                                               if r.get("elo") is not None else "not rated at %dv%d" % (a.size, a.size))
+              + ("; squad %.0f ± %.0f (team scale, %d games)" % (sq["elo"], 1.96 * sq["se"], sq["games"]) if sq else "; no squad"))
     elif a.cmd == "estimate":
         if a.fg:
             foreground()

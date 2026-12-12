@@ -65,7 +65,8 @@ def elo_table(size=5):
 
 
 def elo_of(name, rows, st=None):
-    """The rating of a run (lab/ladder.py run_entry: its player's Elo in random pickup sides, or its team's)."""
+    """The rating of a run (lab/ladder.py run_entry: its player's Elo in pickups near its level and its squad's on the team
+    scale, or its team's)."""
     try:
         r = ladder.run_entry(name, rows, st)
     except Exception:
@@ -73,7 +74,8 @@ def elo_of(name, rows, st=None):
     if not r:
         return None
     out = {k: r.get(k) for k in ("id", "elo", "se", "lo", "hi", "rank", "games", "placed", "w", "d", "l", "gf", "ga", "agf", "aga", "agf_se", "aga_se", "stored",
-                                    "elo_m", "elo_m_lo", "elo_m_hi")}
+                                    "elo_m", "elo_m_lo", "elo_m_hi", "squad_elo", "squad_se", "squad_lo", "squad_hi", "squad_games",
+                                    "squad_placed", "squad_agf", "squad_aga")}
     pid = r.get("via") or r.get("id")
     if pid and pid.startswith("player:"):
         out.update({"player": pid, "player_name": r.get("name")})
@@ -399,7 +401,8 @@ def run_play(run, size=5):
             me = (pred.get("players") or {}).get(eid)
             rat = elo_api.ratings(size, ros=ros).rat.get(eid) or {}
             metric = {**(me or {}), "fit": metrics.fit_header(pred), "reason": pred.get("reason"),
-                      "elo": rat.get("elo"), "lo": rat.get("lo"), "hi": rat.get("hi"), "placed": rat.get("placed")}
+                      "elo": rat.get("elo"), "lo": rat.get("lo"), "hi": rat.get("hi"), "placed": rat.get("placed"),
+                      **elo_api.squad_keys(elo_api.squad_of(elo_api.ratings(size, ros=ros), eid))}
         except Exception as e:
             metric = {"error": "%s: %s" % (type(e).__name__, e)}
         try:

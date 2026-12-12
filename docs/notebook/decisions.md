@@ -4,7 +4,17 @@ Part of the lab notebook: start at [experiment_log.md](../experiment_log.md). Th
 without asking. Wording that a later decision replaced is listed under "Superseded" at the end.
 
 ## Judging runs
-- **Every run is a player; a run is judged by its player's Elo in random teams** (user, 2026-11-29; replaces the five-copies rating of
+- **Three ratings per player; a run is judged by its squad Elo and its player Elo** (user, 2026-12-12; replaces "judged by its
+  player's Elo in random teams" of 2026-11-29 and 2026-11-21 below): random pickups rewarded a net that carries weak teammates
+  alone (a strong 3v3 net is worth ~230 less among equals, log 2026-12-12), the opposite of the teamwork the nets should learn.
+  Every player now has (1) its **player Elo**, from pickups whose players are drawn near its level (`elo/schedule.py
+  pickup_batch`, 20% of the pickups still random; the pickups of the old random draw stop counting, `elo.RATING` 3, `DRAW` 2),
+  (2) its **squad Elo**, the team Elo of a team of N copies of it (`team:squad_<id>`, `elo/roster.py`; a curated or built team
+  of copies is the squad), rated from team matches against the curated teams and every other player's squad (the pool the user
+  asked for: ~440 teams at 5v5 instead of 34), on the team scale (pinned to the curated all-rule teams), and (3) its **metric
+  Elo** (descriptive, below). A run is judged by both its squad Elo (do copies of the net play well together: what self-play
+  trains) and its player Elo, each with its goals; the two are separate scales and are never compared with each other.
+- **Every run is a player; a run is judged by its player's Elo in random teams** (superseded 2026-12-12, above) (user, 2026-11-29; replaces the five-copies rating of
   2026-11-27 below): the best checkpoint of every finished run becomes a net player with a name of its own (`lab/players.py`,
   `origin.run`; `lab.py players sync` did the backfill), so the Runs page and the Players list are one thing. **Player Elo and team
   Elo are separate ratings**: a player's Elo comes only from pickup matches (random players in random sides; a side's expected

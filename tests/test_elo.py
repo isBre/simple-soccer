@@ -11,6 +11,9 @@
   metrics     pmetrics rows give per-90 rates and intervals over the current file and metrics version only (elo/metrics.py)
   metric elo  the ridge fit of Elo on the per-90 profile recovers a made-up linear rule (leave-one-out R², the push, a
               bootstrap interval around the truth, split-half agreement); a size with too few players gets no fit
+  squads      every player's squad (a team of copies, team scale): a curated team of copies wins over the made one, a
+              squad never enters the team scale's pin, a player row carries its squad's rating
+  draw        pickups of the old random draw (draw 1) stop counting, team results keep counting
   schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
               without games is paired first
   ranked      a person's Elo (elo/ranked.py): the near-Elo draw (the far ones left out, never fewer than PICKUP_MIN; the same
@@ -475,6 +478,53 @@ def test_metric_elo():
           and m["player:p1"][1].tolist() == [5400.0, 5400.0], str(m["player:p1"][0][:, ix["recoveries"]].tolist()))
 
 
+def test_squads():
+    """Squads (elo/roster.py): the map from a player to its squad, the pin of the team scale, the squad in a player's row."""
+    from types import SimpleNamespace as NS
+    from elo import api, roster
+    pa, pb = NS(id="a", origin={}), NS(id="b", origin={})
+
+    def ent(eid, kind, sub, players):
+        e = roster.Entry(eid, kind, eid, "x", None, "s", sub)
+        e.players = players
+        return e
+    ents = [ent("player:a", "player", "rules", [pa]), ent("player:b", "player", "net", [pb]),
+            ent("team:squad_a", "team", "squad", [pa] * 5), ent("team:squad_b", "team", "squad", [pb] * 5),
+            ent("team:rl_b", "team", "net", [pb] * 5), ent("team:mix", "team", "mixed", [pa, pb, pa, pb, pa])]
+    ros = roster.Roster({e.id: e for e in ents})
+    check("squads: a player's squad is its team of copies", ros.squad_of("player:a") == "team:squad_a" and ros.squad_of("a") == "team:squad_a",
+          ros.squad_of("a"))
+    check("squads: a curated team of copies is the squad, not the made one", ros.squad_of("player:b") == "team:rl_b", ros.squad_of("b"))
+    check("squads: a mixed team is nobody's squad", "team:mix" not in ros.squads.values())
+    strength, tents = teams_world()
+    sq = {"team:squad_p%d" % i: 1900.0 + 50.0 * i for i in range(6)}             # strong squads: they must not move the pin
+    froster = FakeRoster(tents + [FakeEntry(i, "squad", kind="team") for i in sq])
+    rat = model.fit_teams(froster, N, model.valid_groups(froster, N, made_up_teams({**strength, **sq}, 6000)))
+    mean = sum(rat[i]["elo"] for i in strength) / len(strength)
+    check("squads: the curated rule teams stay pinned at 1500 with squads in the pool", abs(mean - BASE) < 1e-6, "%.3f" % mean)
+    err = max(abs((rat[i]["elo"] - mean) - (v - sum(strength.values()) / len(strength))) for i, v in sq.items())
+    check("squads: a squad's strength is recovered on the team scale", err < 120, "max error %.0f Elo" % err)
+    r = NS(ros=ros, rat={"team:squad_a": {"elo": 1700.0, "se": 50.0, "lo": 1602.0, "hi": 1798.0, "games": 40}}, goals={})
+    x = api.squad_of(r, "player:a")
+    check("squads: a player row's squad carries its team-scale rating", x and x["elo"] == 1700.0 and x["placed"] and x["id"] == "team:squad_a", x)
+    check("squads: no rating, no squad", api.squad_of(r, "player:b") is None)
+
+
+def test_draw():
+    """Pickups carry the draw they were played with: only the current DRAW counts (elo.RATING 3), team results always."""
+    from elo import DRAW
+    conn = db.connect(os.path.join(tempfile.mkdtemp(prefix="elo_test_"), "elo.db"))
+    row = {"size": 1, "a": "p1", "b": "p2", "a_sha": "s1", "b_sha": "s2", "a_side": 0, "ga": 1, "gb": 0, "seed": 1}
+    db.add_results(conn, [dict(row, draw=1), dict(row, draw=1), dict(row, draw=1)], table="pickups")
+    db.add_results(conn, [row, dict(row, ga=0)], table="pickups")
+    db.add_results(conn, [dict(row, a="t1", b="t2", a_sha="x", b_sha="y")])
+    pk = db.pairings(conn, 1, "pickups")
+    check("draw: only pickups of the current draw count", sum(g["n"] for g in pk) == 2, "%d counted (DRAW %d)" % (sum(g["n"] for g in pk), DRAW))
+    check("draw: the older draw's pickups are counted as not counting", db.counts(conn, "pickups")[1] == (2, 3), db.counts(conn, "pickups"))
+    check("draw: team results still count", sum(g["n"] for g in db.pairings(conn, 1)) == 1)
+    check("draw: the recent pickups are the counted ones", len(db.recent(conn, 1, table="pickups")) == 2)
+
+
 def test_schedule():
     strength, ents = players_world()
     rat = {e.id: {"se": 60.0} for e in ents}
@@ -486,6 +536,17 @@ def test_schedule():
     check("schedule: an uncertain player is drawn more", seen > 0.6 * len(batch), "in %d of %d pickups" % (seen, len(batch)))
     foc = schedule.pickup_batch(ids, rat, N, 50, random.Random(2), focus="ckpt:new")
     check("schedule: a focus player is in every pickup", all("ckpt:new" in A + B and len(set(A + B)) == 2 * N for A, B in foc), "")
+    wide = {"p%03d" % i: {"se": 60.0, "elo": 1000.0 + 20.0 * i} for i in range(100)}    # 1000 .. 2980
+    far = lambda batch, lv: sum(1 for A, B in batch for m in A + B if m in wide and abs(wide[m]["elo"] - lv) > 2.5 * schedule.NEAR_SIGMA)
+    near = schedule.pickup_batch(list(wide), wide, N, 400, random.Random(3), focus="ckpt:x", level=2500.0)
+    share = far(near, 2500.0) / (400 * (2 * N - 1))
+    check("schedule: with a level most players are drawn near it, a share at random", 0.05 < share < 0.2,
+          "%.2f of the players beyond 2.5 sigma (random draws: ~0.6; RANDOM_SHARE %.1f)" % (share, schedule.RANDOM_SHARE))
+    check("schedule: the focus is in every near pickup", all("ckpt:x" in A + B and len(set(A + B)) == 2 * N for A, B in near), "")
+    bg = schedule.pickup_batch(list(wide), wide, N, 400, random.Random(4))
+    spread = sorted(max(wide[m]["elo"] for m in A + B) - min(wide[m]["elo"] for m in A + B) for A, B in bg)
+    check("schedule: background pickups are drawn near an anchor", spread[len(spread) // 2] < 900,
+          "median Elo range of a pickup %.0f (random draws: ~1600)" % spread[len(spread) // 2])
     ts, tents = teams_world()
     groups = made_up_teams(ts, 3000)
     ros = FakeRoster(tents)
@@ -573,5 +634,7 @@ if __name__ == "__main__":
     test_play_metrics()
     test_metric_elo()
     test_schedule()
+    test_squads()
+    test_draw()
     print("ALL PASS" if not FAILS else "FAILED: " + ", ".join(FAILS))
     sys.exit(1 if FAILS else 0)

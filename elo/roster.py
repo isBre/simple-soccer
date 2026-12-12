@@ -5,6 +5,10 @@ never mix (elo/model.py):
                 rated from pickup matches only: it takes the pitch in random sides with random other players, never as copies
   team:<id>     a team (curated, mixed, one player five times, or built in the game): one rating of its own, from team-vs-team
                 matches only
+  team:squad_<player id>   every player's squad (since 2026-12-12): the player as a team of copies of itself (N at NvN), rated
+                on the team scale like any team (its `sub` is "squad", so it never enters the team scale's pin). A player that
+                already has a team of copies of itself (curated or built in the game) has that team as its squad, not a second one
+                (Roster.squads)
 
 Every entry knows the sizes it can play and the version of what its results depend on (`sha`): a player's is its brain
 (`brain_sha`: its kind, a rule-based player's algorithm and settings with its skill, a net's model file), never its name, its
@@ -66,7 +70,7 @@ class Entry:
 
     def __init__(self, eid, kind, name, league, team, sha, sub, model=None):
         self.id, self.kind, self.name, self.league, self.team, self.sha = eid, kind, name, league, team, sha
-        self.sub = sub                      # "rules" | "net" | "mixed" (what drives it)
+        self.sub = sub                      # "rules" | "net" | "mixed" (what drives it) | "squad" (a player's squad of copies)
         self.model = model                  # a net player's model path from the project root
         self.unit = kind == "player"
         self.players = []                   # PlayerDef of the line-up (a player: itself)
@@ -107,7 +111,17 @@ class Roster:
             run = e.unit and e.players and (e.players[0].origin or {}).get("run")
             if run:
                 self.by_run[run] = e.id
+        self.squads = {}                    # {player entry id: its squad's team entry id}
+        for e in entries.values():
+            if not e.unit and e.players and len({p.id for p in e.players}) == 1:
+                pe = "player:" + e.players[0].id
+                if pe in entries and (pe not in self.squads or e.sub != "squad"):    # a curated / built team of copies wins
+                    self.squads[pe] = e.id
         self._at = {}
+
+    def squad_of(self, player_id):
+        """The team entry id of a player's squad (player_id: "player:<id>" or "<id>"), or None."""
+        return self.squads.get(player_id if player_id.startswith("player:") else "player:" + player_id)
 
     def at(self, size):
         """The entries (players and teams) that can play this size."""
@@ -185,6 +199,15 @@ def _build():
         e = Entry(eid, "team", t.name, t.league, t, _sha_of(units_sha[i] for i in ids),   # the line-up's player brains in order
                   "mixed" if len(kinds) > 1 else kinds.pop())
         e.players = list(t.players)
+        entries[eid] = e
+    mono = {e.players[0].id for e in entries.values() if not e.unit and len({p.id for p in e.players}) == 1}
+    for pid, sha in units_sha.items():                                  # every player's squad of copies (team scale)
+        if pid in mono:
+            continue                                                    # it has a team of copies already: that is its squad
+        p = db.players[pid]
+        eid = "team:squad_" + pid
+        e = Entry(eid, "team", p.name + " (squad)", p.league, _solo_team(eid, p.name, [p] * 5), _sha_of([sha] * 5), "squad")
+        e.players = [p] * 5
         entries[eid] = e
     return Roster(entries)
 

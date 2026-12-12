@@ -3,10 +3,14 @@
 Every player and every team has an Elo rating **per team size** (1v1 to 5v5), measured from matches played **on this machine**.
 They are **two separate ratings** that never mix:
 
-- **Player Elo** comes only from **pickup matches**: random players in random sides. A player's rating says how much it helps
+- **Player Elo** comes only from **pickup matches**: players drawn near one level, split into random sides. A player's rating says how much it helps
   whatever side it plays in.
 - **Team Elo** comes only from a team's **own matches against other teams**. It is not the average of its players: a team is a
   line-up that plays together, and its rating moves only when it plays.
+- **Squad Elo** (since 2026-12-12) is the team Elo of a player's **squad**: a team of N copies of it at NvN. Every player has one,
+  so the team pool is every curated team plus every player's squad (~440 teams at 5v5). It says how well copies of the player
+  play together, which is what self-play trains; it is on the team scale, never compared with the player Elo. A run is judged
+  by its squad Elo and its player Elo (docs/notebook/decisions.md).
 
 The results live in a local database (`local/elo.db`, git-ignored, never pushed); a fresh clone builds its ratings once and
 keeps refining them in the background. The code is `elo/`; `tests/test_elo.py` checks the model.
@@ -28,6 +32,7 @@ itself whenever the machine is idle (see Background).
 |---|---|---|
 | Player | `player:<id>` | every player of `data/players` (rule-based or a net), at every size it can play: pickups only |
 | Team | `team:<id>` | every team (curated, mixed, one player five times, built in the game), at every size it can play: team matches only |
+| Squad | `team:squad_<player id>` | every player as a team of copies of itself (N at NvN), at every size the player can play: team matches only (sub `squad`: not in the pin). A player that already has a curated or built team of copies has that team as its squad instead (`Roster.squads`) |
 
 **The Elo is the only strength.** Since 2026-12-05 nothing else in the game says how good a player or a team is: a rule-based
 player's `skill` is a hidden setting of its brain (its precision, `soccer/ai/rules/skill.py`), never shown and never used to rank,
@@ -38,7 +43,8 @@ elite, the held-out teams) were set once from the skill of that time and are kep
 
 **Every Lab run is a player.** When a run finishes, its best checkpoint becomes a net player with a name of its own
 (`lab/players.py`: `data/players/nets/<id>.json` with `origin.run`, the net copied to `models/`) and is placed right away (pickups
-with it in every match until ±200). `python3 lab/lab.py players` lists who is whose; `players sync --yes` gives every earlier run
+with it in every match until ±200), then its squad (`elo.api.place_team`: 30 team games, `SQUAD_GAMES`, at every size it plays;
+the first 6 against opponents spread over the ranking, then near its rating). `python3 lab/lab.py players` lists who is whose; `players sync --yes` gives every earlier run
 (and every net in `models/` without a player) its player. Nets that only understand 5v5 appear only in the 5v5 ratings.
 
 ## The model (`elo/model.py`)
@@ -85,10 +91,16 @@ day of idle time and keep sharpening. Teams are few (about 30 per size) and need
 
 ## Which matches are played (`elo/schedule.py`)
 
-- **Pickups** (most rounds): every match draws 2N distinct players of the size, weighted by how uncertain their rating still is
-  (se²: a new player is in most matches until it settles, a settled one now and then), and splits them into two random sides.
-  A **focus** player (a run's new player being placed, a checkpoint being estimated) is in every match.
-- **Team rounds** (a team still being placed first, else 20% of the rounds): placement first (a team with fewer than 6 games
+- **Pickups** (most rounds): every match draws 2N distinct players of the size and splits them into two random sides.
+  - The weight is how uncertain their rating still is (se²: a new player is in most matches until it settles, a settled one
+    now and then) times how near their Elo is to the match's level (a Gaussian of 150 Elo, at most 2.5σ away, at least the 24
+    nearest). Since 2026-12-12 (the user): a close match tells more than a lopsided one, so a rating settles in fewer matches.
+  - The level: a **focus** player (a run's new player being placed, a checkpoint being estimated) is in every match, and the
+    others are drawn near its level. A player being placed is matched by its run's last estimate for its first 48 games, then
+    by its rating so far. Without a focus, each match first draws an anchor by se², and the others near the anchor's Elo.
+  - 20% of the pickups ignore the level (`RANDOM_SHARE`), so the strong and the weak stay linked to the pin (the average rule
+    player) and the scale does not drift apart.
+- **Team rounds** (at least half the rounds while a team is still being placed, else 40% of the rounds, `TEAM_SHARE`; 20% before the squads): placement first (a team with fewer than 6 games
   meets opponents spread over the ranking), then the most informative pairs (close ratings, uncertain ratings, pairs that rarely
   met).
 - **The size** that needs it most: the one with the most provisional entries, else the least settled one.
@@ -96,8 +108,9 @@ day of idle time and keep sharpening. Teams are few (about 30 per size) and need
 
 ## Estimated Elo during training (`lab/ladder.py estimate`)
 
-Every check of a training run plays the checkpoint in pickups of the run's size (it is in every match, the other 2N−1 players are
-drawn evenly from the placed players) until its 95% interval is within ±200 (`est_ci`, at most 800 matches): about 360 matches at
+Every check of a training run plays the checkpoint in pickups of the run's size until its 95% interval is within ±200. The
+checkpoint is in every match; the other 2N−1 players are drawn from the placed players near its level (since 2026-12-12; before,
+evenly): the run's last estimate for the first batch (none yet: evenly), then its fit so far, 20% at random (`est_ci`, at most 800 matches): about 360 matches at
 5v5, 60 at 2v2. Only its own rating and goal strengths are fitted, everyone else's held fixed; nothing is stored in the ratings.
 It is on the scale of player Elo: the run's final number is its player's Elo after placement.
 
@@ -144,6 +157,10 @@ Before your first match you are at the prior, 1500.
 - **The game changes:** `elo.ENGINE` is bumped together with a re-recording of the golden tests (`tests/golden/`) for an
   intended change of behaviour; results of another engine stop counting. Engine 3 (2026-12-05, docs/notebook/log/04_engine3.md): after
   the bump every rating starts again from the matches of the new engine, so `python3 -m elo init` (a few hours) refills them.
+- **The rating model changed on 2026-12-12** (`elo.RATING` 3): pickups are drawn near a level (`DRAW` 2, a `draw` column of
+  the pickups table); the pickups of the random draw (draw 1) no longer count for player Elo (they stay in the database: the
+  match metrics still read them), team matches keep counting, and every player has a squad. No archive: `python3 -m elo init`
+  refilled the player ratings.
 - **The rating model changed on 2026-11-29** (`elo.RATING` 2): matches of a player as five copies of itself no longer count (they
   stay in the database); the older team-vs-team matches still count for the teams.
 - **Starting over** is a decision of the user: `python3 -m elo archive --yes` (or `python3 lab/lab.py ladder archive --yes`)

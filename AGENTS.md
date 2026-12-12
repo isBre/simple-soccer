@@ -29,7 +29,8 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md). The user's own Elo (the Game's
   Ranked page, `elo/ranked.py`, docs/ratings.md "Your Elo") is fitted against the players' ratings held fixed and stored in
   `local/data.db`; it never feeds the players' ratings that judge runs.
-- `docs/ratings.md`: **the ratings**: Elo per player (from random pickup sides) and per team (from its own matches), two separate
+- `docs/ratings.md`: **the ratings**: Elo per player (from pickup sides drawn near its level), per team (from its own matches)
+  and per player's squad (a team of copies of it, on the team scale), two separate
   scales, per size (1v1 to 5v5), in a local database (`local/elo.db`) (`python3 -m elo init` once after cloning, a few hours; the
   web app refines in the background).
 - `docs/match_metrics.md`: **how a player plays**: goals, assists, xG / xA, passes, take-ons, saves, interceptions per player,
@@ -114,17 +115,21 @@ other checkpoint and every `.train_state` goes, so an intermediate checkpoint of
 places it at the run's size (`elo/`). There is no better / worse verdict.
 
 ## Judge correctly
-1. **A run is judged by its player's Elo, goals scored and goals conceded** (decided 2026-11-21; since 2026-11-29 every run is a
-   player): every finished run's best checkpoint is a net player (`lab/players.py`, `lab.py players`), and the run is judged by
-   that player's rating in this machine's ratings (`elo/`, `docs/ratings.md`) at the run's size: its **Elo in random pickup sides**
-   (random players, random sides) and its opponent-adjusted goals (`agf` / `aga`: per 90 s match of a side of it and average
-   players against a side of average players). `lab.py runs` shows each run's `player`. Points against the rule bots saturate
-   near 3 and cannot rank good nets; there is no better / worse verdict. A new player is placed after the run (pickups with it
-   in every match until ±200) and keeps settling as more rounds are played: read it again later before concluding.
-2. **Player Elo and team Elo are separate scales**: a player's from pickups only, a team's from its own team matches only (never
-   the average of its players); never compare one with the other. Each is pinned (the average rule-based player, the average
-   all-rule team, of a size is 1500) and the intervals are relative to it. Two ratings differ when their 95% intervals do not
-   overlap. Raw goals per match are not comparable between entries: strong entries meet strong opponents.
+1. **A run is judged by its player's squad Elo and player Elo, with their goals** (decided 2026-12-12, `docs/notebook/decisions.md`;
+   before, the player Elo in random pickups alone): every finished run's best checkpoint is a net player (`lab/players.py`,
+   `lab.py players`) with three ratings at the run's size (`elo/`, `docs/ratings.md`): its **player Elo** (pickups with players
+   drawn near its level, random sides), its **squad Elo** (`squad_elo`: a team of N copies of it, `team:squad_<id>`, from team
+   matches against the curated teams and every other player's squad: the team scale) and its metric Elo (point 6, describes only).
+   Read the squad Elo first (it is what self-play trains: copies playing together) and the player Elo next to it (it still plays
+   well with others of its level), each with its opponent-adjusted goals (`agf` / `aga`, `squad_agf` / `squad_aga`). Points
+   against the rule bots saturate near 3 and cannot rank good nets; there is no better / worse verdict. A new player is placed
+   after the run (pickups with it in every match until ±200, then its squad: 30 team games at every size it plays) and keeps
+   settling as more rounds are played: read it again later before concluding.
+2. **Player Elo and team Elo are separate scales** (a squad Elo is a team Elo): a player's from pickups only, a team's from its own
+   team matches only (never the average of its players); never compare one with the other. Each is pinned (the average rule-based
+   player, the average curated all-rule team, of a size is 1500; squads never move the pin) and the intervals are relative to
+   it. Two ratings differ when their 95% intervals do not overlap. Raw goals per match are not comparable between entries:
+   strong entries meet strong opponents. Player Elo before 2026-12-12 came from random pickups: another scale (`eras.md`).
 3. Ratings are **per machine**: the database is local (`local/elo.db`, never pushed; a fresh clone starts empty). Compare runs
    rated in this database; a number from another database is close but not the same. Results stop counting when a player's brain they depend on changes (`elo/roster.py brain_sha`: kind, algorithm, settings with skill, a net's model; not its name or description) or `elo.ENGINE`
    moves on (bumped with every intended behaviour change, together with the golden tests).
