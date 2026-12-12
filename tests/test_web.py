@@ -407,6 +407,10 @@ def main():
             and all(lst[i]["elo"] >= lst[i + 1]["elo"] for lst in lists for i in range(len(lst) - 1)) \
             and len(gr["players"]) >= 20 and gr["teams"] and _rated_first(gr["players"]) and _rated_first(gr["teams"]) \
             and rated and os.path.exists(os.path.join(local_dir, "elo.db"))
+        pg = json.loads(get(port, "/api/ranking/progress")[1])
+        c3 = [c for c in pg.get("cells", []) if c["size"] == 3]
+        ok = ok and {c["kind"] for c in c3} >= {"pickup", "team"} and all(0 <= c["placed"] <= c["entries"] and c["seconds"] >= 0 for c in pg["cells"]) \
+            and pg.get("last", {}).get("size") == 3
         results.append(check("ranking", ok, "3v3: %d entries (%s), %d matches, game page %d players / %d teams, %d teams / players rated in the catalog" % (
             len(rows), ", ".join(sorted(kinds)), rk.get("matches", 0), len(gr["players"]), len(gr["teams"]), len(rated))))
 

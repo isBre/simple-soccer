@@ -161,6 +161,8 @@ class Handler(BaseHTTPRequestHandler):
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
                 size = int(q.get("size", 5)) if str(q.get("size", 5)).isdigit() and 1 <= int(q.get("size", 5)) <= 5 else 5
                 return self.send(json.dumps(d.ladder.ranking(size), default=float).encode(), "application/json")
+            if path == "/api/ranking/progress":                  # the Ranking page's progress card (elo/progress.py)
+                return self.send(json.dumps(d.ladder.progress(), default=float).encode(), "application/json")
             if path == "/api/metrics":                            # the Ranking page's Play view (elo/metrics.py)
                 from urllib.parse import parse_qsl
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}

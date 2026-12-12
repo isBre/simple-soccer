@@ -630,6 +630,38 @@ def test_ranked():
     check("ranked: no match, the prior (and how many matches to go)", ranked.rating([], N, r)["games"] == 0 and ranked.rating([], N, r)["to_go"] > 0)
 
 
+def test_progress():
+    """elo/progress.py: the pickups a set of players still needs (interval ~ 1 / sqrt(games), seats by se squared) and the pace
+    from stored matches (idle gaps left out)."""
+    from elo import progress
+    z = 1.96
+    rat = {"p%d" % i: {"games": 10, "se": 400 / z} for i in range(30)}          # every player at ±400 after 10 games
+    n, capped = progress.pickups_needed(rat, list(rat), 3, ci=200)
+    want = 30 * (10 * (400 / 200) ** 2 - 10) / 6                                # 30 more games each, 6 seats a pickup
+    check("progress: pickups to bring equal players to ±200", not capped and abs(n - want) / want < 0.1, "%d pickups, about %d" % (n, want))
+    done = {"p%d" % i: {"games": 40, "se": 150 / z} for i in range(30)}
+    check("progress: nothing left when every player is within", progress.pickups_needed(done, list(done), 3, ci=200) == (0, False))
+    mixed = {**{k: v for k, v in list(done.items())[:25]}, **{k: v for k, v in list(rat.items())[25:]}}
+    n2, _ = progress.pickups_needed(mixed, list(mixed), 3, ci=200)
+    check("progress: the last few players cost more than their share (seats go to placed ones too)", n2 > 5 * 30 / 6, "%d pickups for 5 players" % n2)
+    conn = db.connect(os.path.join(tempfile.mkdtemp(prefix="elo_test_"), "elo.db"))
+    import datetime as dt
+    t0 = dt.datetime.now() - dt.timedelta(minutes=30)
+    rows = []
+    for k in range(12):                                                         # 4 matches every 2 s, then a 10 min pause
+        t = t0 + dt.timedelta(seconds=2 * k + (600 if k >= 6 else 0))
+        rows += [{"size": 2, "a": "x", "b": "y", "a_sha": "s", "b_sha": "s", "a_side": 0, "ga": 1, "gb": 0, "seed": k * 4 + j,
+                  "t": t.strftime("%Y-%m-%dT%H:%M:%S")} for j in range(4)]
+    with conn:
+        for r in rows:
+            conn.execute("INSERT INTO pickups (t, size, a, b, a_sha, b_sha, a_side, ga, gb, seed, engine) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                         (r["t"], r["size"], r["a"], r["b"], r["a_sha"], r["b_sha"], r["a_side"], r["ga"], r["gb"], r["seed"]))
+    pc = progress.pace(conn)
+    got = pc.get(("pickup", 2))
+    check("progress: pace from stored pickups, idle gaps left out", got and abs(got[0] - 0.5) < 1e-9 and got[1] == 40, repr(got))
+    check("progress: the latest match", progress.last_match(conn)[1:] == ("pickup", 2))
+
+
 if __name__ == "__main__":
     test_ranked()
     test_players()
@@ -646,5 +678,6 @@ if __name__ == "__main__":
     test_schedule()
     test_squads()
     test_draw()
+    test_progress()
     print("ALL PASS" if not FAILS else "FAILED: " + ", ".join(FAILS))
     sys.exit(1 if FAILS else 0)

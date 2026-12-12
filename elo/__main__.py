@@ -98,6 +98,20 @@ def main(argv=None):
                 half = sorted(1.96 * r.rat[i]["se"] for i in ids)
                 print("%dv%d %-7s %6d matches counted (%d stale), %3d entries, %3d unplaced, median ±%.0f" % (
                     s, s, what, n, total - n, len(ids), unplaced, half[len(half) // 2] if half else 0))
+        from . import progress
+        p = progress.progress(conn, ros)
+        names = {"pickup": "players", "squad": "squads", "team": "teams"}
+        print("still to place (players to ±%.0f, squads %d games, teams %d), at the pace of the latest matches here:" % (
+            p["player_ci"], p["squad_games"], p["placement"]))
+        for c in p["cells"]:
+            if c["left"]:
+                print("  %dv%d %-7s %4d of %4d left, %6d matches%s, ~%.0f min (%.3f s a match%s)" % (
+                    c["size"], c["size"], names[c["kind"]], c["left"], c["entries"], c["matches"], "+" if c["capped"] else "",
+                    c["seconds"] / 60, c["pace"], "" if c["paced"] else ", its size's pickup pace"))
+        run = progress.setups()
+        print("about %.1f h of matches left; playing: %s; background rounds: %s" % (
+            p["seconds"] / 3600, ", ".join("elo init (pid %d, %s workers, %.0f min)" % (x["pid"], "%.0f" % x["workers"] if x["workers"] else "default", x["seconds"] / 60) for x in run) or "no setup",
+            api.busy() or "on"))
     elif a.cmd == "roster":
         ros = roster.get()
         for i, e in sorted(ros.entries.items()):

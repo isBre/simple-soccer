@@ -89,6 +89,21 @@ A 5v5 pickup rates 10 players at once and a 1v1 pickup 2, so at ±150 the setup 
 14k over the smaller sizes together; this machine plays about 65k matches a day in the background, so the ratings settle within a
 day of idle time and keep sharpening. Teams are few (about 30 per size) and need only a few hundred matches each round of `init`.
 
+### How long until they settle (`elo/progress.py`)
+
+The Lab's Ranking page opens with a **Ratings progress** card, and `python3 -m elo status` ends with the same numbers: per size
+and scale, how many entries are placed (a player within ±200, `PLAYER_CI`; a squad after 30 games, `SQUAD_GAMES`; a team after
+6, `PLACEMENT`), the matches the rest still need and the time they take. The matches: a player's interval shrinks like games^-b, b fitted over the
+size's players (0.5 for independent games; 0.38 at 1v1 to 0.48 at 5v5 measured 2026-12-12, slower than the table above), and a pickup seats players in proportion to se² (`schedule.pickup_batch`), so the
+pickups still needed are simulated in steps until every player is within ±200. The last players cost more than their share,
+because seats keep going to players already placed. Squads and teams need (games short) / 2 matches. The time: those matches
+times the seconds per match of the latest matches here (their active time over their number, the pauses between rounds included,
+idle gaps over 2 min left out). With
+none of a kind lately, that size's pickup pace stands in (shown grey). So the time is only as good as the pace: an `init` with 6
+workers plays about three times as fast as the background rounds with 2. The card also says who is playing (a running `elo init`,
+with its workers, or the background rounds and why they wait) and marks the cell being played now. When nothing plays the squads
+and teams (an `init` with `team_games=0`, and the background rounds off), it says so in amber.
+
 ## Which matches are played (`elo/schedule.py`)
 
 - **Pickups** (most rounds): every match draws 2N distinct players of the size and splits them into two random sides.
@@ -199,7 +214,8 @@ python3 -m elo round --pairs 8 --rounds 5 --kind pickup
 python3 -m elo metrics --size 5
 ```
 
-`roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal, `metrics` replays
+`status` lists the matches and entries per size, then what is still to place and the time it takes at the latest pace (the
+Ranking page's progress card). `roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal, `metrics` replays
 stored pickups until every player has 150 traced matches (`--status`: how many there are; new pickups are traced anyway). The game shows the
 player ranking on its Players page (`#/game/players/size/<size>`), the team ranking on Teams (`#/game/teams/ranking/<size>`) and every team's and player's Elo per size; the Lab's
 **Ranking** page shows the players (with the run each Lab net came from) and the teams of a size (`python3 lab/lab.py ranking --size 5`).

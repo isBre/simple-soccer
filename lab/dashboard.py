@@ -17,6 +17,7 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/moments/clip?kind=&mode=random|borderline&source=any|replay|human   one clip of an event to judge
   /api/moments/label  POST {clip, kind, verdict, in_default, note}: stores the user's judgement in local/data.db (labels)
   /api/ranking        the Elo ranking (lab/ladder.py ranking(): every team of every league, rating history, recent matches)
+  /api/ranking/progress  how far the ratings are from settled per size and scale, and the time the rest takes at the latest pace (elo/progress.py)
   /api/live/opponents GET the opponents the Live page can play (rule teams, RL Team 4/5, older checkpoints) and the chosen one
   /api/live/mode      POST {"mode": "match"|"puzzle"}: puzzle = random layout of all players and the ball, 60 s, over at the first goal
   /api/live/opponent  POST {"id": ...}: with the mode and the Moments labels, the only writes of this server: which opponent the live demo match plays next

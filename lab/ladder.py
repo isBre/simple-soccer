@@ -114,6 +114,32 @@ def ranking(size=SIZE):
     return r
 
 
+_progress = {"t": 0.0, "v": None}
+PROGRESS_TTL = 20.0                # seconds a progress answer is served before it is computed again
+
+
+def _progress_now():
+    from elo import progress as elo_progress
+    v = elo_progress.progress()
+    v["setups"] = elo_progress.setups()
+    v["background"] = elo_api.busy() or "on"           # why the background rounds wait ("off", "runner", "thermal pause"), or on
+    v["computed"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    _progress.update(t=time.time(), v=v)
+    return v
+
+
+def progress():
+    """The Ranking page's progress card: elo/progress.py progress() (per size and scale: placed, matches left, time at the latest
+    pace), the ratings setups running (elo init) and the background rounds' state. In the server the last answer is served at
+    once and refreshed in the background (elo/stale.py); at most every PROGRESS_TTL seconds."""
+    if _progress["v"] is not None and time.time() - _progress["t"] < PROGRESS_TTL:
+        return _progress["v"]
+    if _progress["v"] is not None and stale.ok():
+        stale.refresh(("progress",), _progress_now)
+        return _progress["v"]
+    return _progress_now()
+
+
 def _summarise(games, r, size):
     """The estimate from pickups the checkpoint played with everyone else's ratings held fixed (elo/ranked.py summarise)."""
     return ranked.summarise(games, r, size)

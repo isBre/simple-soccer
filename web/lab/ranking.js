@@ -10,7 +10,7 @@ const LEAGUES = [["all", "All leagues"], ["rules", "Rule based"], ["rl", "Reinfo
 const LEAGUE_COLOR = { rules: "--c5", rl: "--c1", il: "--c2", mixed: "--c3", mine: "--c4" };
 const LEAGUE_SHORT = { rules: "Rules", rl: "RL", il: "IL", mixed: "Mixed", mine: "Mine" };
 const WHAT = [["player", "Players", "Player"], ["team", "Teams", "Team"]];
-const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false, sort: { key: "rank", dir: 1 }, view: "ratings", group: "Attack", play: null, playT: 0 };
+const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false, sort: { key: "rank", dir: 1 }, view: "ratings", group: "Attack", play: null, playT: 0, prog: null, progT: 0 };
 const PLAY_GROUPS_RK = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
 // the sortable columns: the value a row is sorted by (null sorts last either way) and the first direction of a click (1 up, -1 down)
 const RK_SORT = {
@@ -39,6 +39,48 @@ function loadRanking(force) {
   pending._rk = true;
   getJSON("/api/ranking?size=" + rk.size).then((d) => { rk.data = d; rk.t = Date.now(); render(); })
     .catch(() => { rk.data = { error: true }; rk.t = Date.now(); render(); }).finally(() => { delete pending._rk; });
+}
+function loadProgress(force) {
+  if (pending._rkg || (!force && rk.prog && Date.now() - rk.progT < POLL_MS)) return;
+  pending._rkg = true;
+  getJSON("/api/ranking/progress").then((d) => { rk.prog = d; rk.progT = Date.now(); render(); })
+    .catch(() => { rk.prog = { error: true }; rk.progT = Date.now(); render(); }).finally(() => { delete pending._rkg; });
+}
+// the progress card: per scale (rows) and size (columns) how many entries are placed and the time the rest takes at the pace of
+// the latest matches (elo/progress.py); the cell being played now is marked, the page's size column tinted
+const RP_KINDS = [["pickup", "Players", (p) => `to ±${f(p.player_ci, 0)}`, "pickups"], ["squad", "Squads", (p) => `${p.squad_games} games`, "squad matches"], ["team", "Teams", (p) => `${p.placement} games`, "team matches"]];
+function progressCard() {
+  loadProgress();
+  const p = rk.prog;
+  if (!p) return '<section class="card s12 rp"><div class="empty">Working out what the ratings still need…</div></section>';
+  if (p.error) return '<section class="card s12 rp"><div class="empty">The ratings progress could not be computed (see the web app\'s log).</div></section>';
+  const cell = (k, s) => p.cells.find((c) => c.kind === k && c.size === s);
+  const left = p.cells.reduce((a, c) => a + c.left, 0);
+  const lastT = p.last ? parseT(p.last.t) : null, live = lastT && Date.now() / 1000 - lastT < 180;
+  const setup = (p.setups || [])[0];
+  const bg = p.background === "on" ? "the background rounds (2 workers, while the machine is idle)" : p.background === "off" ? "nobody: the background rounds are switched off (local/refine_off)" : `nobody yet: the background rounds wait (${esc(p.background)})`;
+  const who = setup ? `elo init${setup.workers ? `, ${f(setup.workers, 0)} workers` : ""}, running ${dur(setup.seconds)}` : bg;
+  const teamsIdle = !(setup && setup.team_games !== 0) && p.background !== "on";      // nobody plays squads and teams now
+  const now = live ? `<b>${p.last.size}v${p.last.size} ${esc(RP_KINDS.find((x) => x[0] === p.last.kind)?.[3] || p.last.kind)}</b> now, by ${who}` : `nothing for ${p.last ? esc(ago(p.last.t)) : "ever"} · next: ${who}`;
+  if (!left) return `<section class="card s12 rp">${cardHead("Ratings progress", `<span class="muted small">${now}</span>`)}<p class="muted pad">Every player, squad and team of every size is placed; the background rounds keep narrowing the intervals.</p></section>`;
+  const sizes = [...new Set(p.cells.map((c) => c.size))].sort();
+  const td = (k, s) => {
+    const c = cell(k, s);
+    if (!c) return '<td class="muted">–</td>';
+    const share = c.entries ? c.placed / c.entries : 1, here = live && p.last.kind === k && p.last.size === s;
+    const tip = `${c.placed} of ${c.entries} placed; ${c.matches.toLocaleString()} ${RP_KINDS.find((x) => x[0] === k)[3]} still to play${c.capped ? " or more" : ""} at ${f(c.pace, 2)} s each${c.paced ? "" : " (this size's pickup pace: none of these were played lately)"}; median ${k === "pickup" ? "±" + f(c.median, 0) : f(c.median, 0) + " games"}`;
+    return `<td class="${s === rk.size ? "here" : ""}" title="${esc(tip)}"><div class="rp-n">${here ? '<i class="rp-live"></i>' : ""}<b>${c.placed.toLocaleString()}</b><span class="muted"> / ${c.entries.toLocaleString()}</span>${c.left ? `<span class="rp-t ${c.paced && !(k !== "pickup" && teamsIdle) ? "" : "muted"}">~${dur(c.seconds)}</span>` : '<span class="rp-t muted">✓ placed</span>'}</div>
+      <div class="progress"><i style="width:${(100 * share).toFixed(1)}%"></i></div></td>`;
+  };
+  const rows = RP_KINDS.filter(([k]) => p.cells.some((c) => c.kind === k)).map(([k, label, target]) => `<tr><th><b>${label}</b> <span class="muted small">${esc(target(p))}</span>${k !== "pickup" && teamsIdle && p.cells.some((c) => c.kind === k && c.left) ? '<br><span class="small warn-t">not being played</span>' : ""}</th>${sizes.map((s) => td(k, s)).join("")}</tr>`).join("");
+  const sqLeft = p.cells.filter((c) => c.kind !== "pickup").reduce((a, c) => a + c.left, 0);
+  const sqNote = !sqLeft || (setup && setup.team_games !== 0) ? "" : `${setup ? " The running init plays pickups only (team_games=0)." : ""} ${p.background === "off"
+    ? "<b>Squads and teams: nothing places them while the background rounds are switched off</b> (<span class=\"mono\">local/refine_off</span>); remove that file, or run <span class=\"mono\">python3 -m elo init</span> with team games, and they start."
+    : "Squads and teams are placed by the background rounds: 2 workers, only while the runner is down and the machine is idle, so expect them to take longer than shown."}`;
+  return `<section class="card s12 rp">${cardHead("Ratings progress", `<span class="muted small">${now}</span>`)}
+    <div class="rp-in"><div class="rp-sum">${kpi("Still to place", left.toLocaleString(), "entries, every size")}${kpi("Time left", "~" + dur(p.seconds), `players ~${dur(p.cells.filter((c) => c.kind === "pickup").reduce((a, c) => a + c.seconds, 0))} · squads ~${dur(p.cells.filter((c) => c.kind !== "pickup").reduce((a, c) => a + c.seconds, 0))}`)}</div>
+    <table class="rp-grid"><thead><tr><th></th>${sizes.map((s) => `<th class="${s === rk.size ? "here" : ""}">${s}v${s}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted small pad">Placed: a player once its 95% interval is within ±${f(p.player_ci, 0)}, a squad after ${p.squad_games} games, a team after ${p.placement}. The time is the matches still needed (a player's interval shrinks like 1/√games; pickups seat the uncertain players first) at the seconds per match of the latest matches here; grey: no such matches lately, this size's pickup pace stands in.${sqNote}</p></section>`;
 }
 const leagueChip = (lg) => `<span class="chip" title="${esc((LEAGUES.find((l) => l[0] === lg) || [lg, lg])[1])} league" style="border-color:${css(LEAGUE_COLOR[lg] || "--muted")};color:${css(LEAGUE_COLOR[lg] || "--muted")}">${esc(LEAGUE_SHORT[lg] || lg)}</span>`;
 const madeText = (iso) => iso ? `<span title="${esc(iso)}">${esc(new Date(iso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</span>` : '<span class="muted">–</span>';
@@ -102,7 +144,7 @@ function viewRanking() {
   const name = Object.fromEntries(d.rows.map((r) => [r.id, r.name]));
   const pr = pager("rkrecent", d.recent.slice().reverse(), 8);
   const rec = `<section class="card flush s5">${cardHead("Latest matches", '<span class="muted small">left side\'s goals first</span>')}<table class="mini"><tbody>${pr.rows.map((m) => `<tr><td class="muted small nowrap">${esc(ago(m.t))}</td><td class="r">${esc(name[m.a] || m.a)}</td><td class="r"><b>${m.ga}–${m.gb}</b></td><td>${esc(name[m.b] || m.b)}</td></tr>`).join("")}</tbody></table>${pr.html}</section>`;
-  return head(filters) + `<div class="grid">${playing ? playTable(rows, noun) : table}${hist}${rec}</div>`;
+  return head(filters) + `<div class="grid">${progressCard()}${playing ? playTable(rows, noun) : table}${hist}${rec}</div>`;
 }
 // the Play view: one row per player, the metrics of the chosen group per 90 s of play; green / red outside the middle half of the
 // players on the better / worse side; dim: fewer traced matches than the reference needs

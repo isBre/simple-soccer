@@ -262,6 +262,23 @@ pre { background: var(--panel-2); border-radius: 8px; padding: 10px; overflow-x:
 .tip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .spark { display: block; }
 .rkbar { display: block; }
+.rp .rp-in { display: grid; grid-template-columns: 200px 1fr; gap: var(--sp-4); align-items: start; padding: 4px 0 0; }
+.rp .rp-sum { display: grid; gap: var(--sp-2); }
+.rp .rp-sum .kpi { padding: 8px 12px; }
+.rp-grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.rp-grid th, .rp-grid td { padding: 6px 10px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
+.rp-grid thead th { font-size: var(--fs-cap); color: var(--muted); font-weight: 600; background: none; }
+.rp-grid tbody th { width: 150px; font-weight: 400; white-space: nowrap; }
+.rp-grid tr:last-child th, .rp-grid tr:last-child td { border-bottom: 0; }
+.rp-grid .here { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.rp-grid thead th.here { color: var(--accent); }
+.rp-grid .progress { height: 4px; margin: 5px 0 0; }
+.rp-n { display: flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-t { margin-left: auto; font-size: var(--fs-cap); }
+.rp-grid .warn-t { color: var(--warn); }
+.rp-live { width: 7px; height: 7px; border-radius: 99px; background: var(--accent); margin-right: 5px; align-self: center; animation: rp-pulse 1.6s ease-in-out infinite; }
+@keyframes rp-pulse { 50% { opacity: .35; } }
+@media (max-width: 1000px) { .rp .rp-in { grid-template-columns: 1fr; } .rp .rp-sum { grid-template-columns: 1fr 1fr; } }
 
 /* ---------- Now (web/lab/now.js): a dashboard that fills the window (the strip, then two rows sharing the rest) ---------- */
 .now { display: grid; grid-template-rows: auto minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-3); height: calc(100vh - var(--bar-h) - 1px - 2 * var(--sp-4)); min-height: 660px; }

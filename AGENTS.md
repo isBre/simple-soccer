@@ -67,7 +67,7 @@ python3 lab/lab.py ablation                # each finished run vs its reference,
 python3 lab/lab.py events --since 2026-11-16T20:00   # what happened (starts, resumes, stops, evaluations, reboots)
 python3 lab/lab.py ranking [--size 5]      # this machine's ratings of one size (elo/, docs/ratings.md): players and teams, Elo ± 95%, agf / aga
 python3 lab/lab.py players                 # every run is a player: who is whose, with its 5v5 Elo (players sync [--yes]: the backfill)
-python3 -m elo status                      # matches and entries per size, what is still unplaced (python3 -m elo init after cloning)
+python3 -m elo status                      # matches and entries per size, what is still unplaced and the time it needs (python3 -m elo init after cloning)
 python3 lab/lab.py estimates --run NAME    # estimated Elo, GF, GA of a run's checkpoints during training (u0 = the start net)
 python3 lab/lab.py metrics --run NAME      # how its player plays: goals, xG, passes, take-ons, saves ... per 90 s, percentiles, metric Elo (--size 5: every player)
 ```
