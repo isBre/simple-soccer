@@ -128,9 +128,9 @@ def selfplay_cmd(spec, tag, start, start_update, started=None):
         cmd += ["--workers_self", "0"]
     if "opp_n" in spec and "opp_n" not in args:                     # fewer opponents (5v1 .. 5v4)
         cmd += ["--opp_n", str(spec["opp_n"])]
-    if tracker.short_stage(spec):                                    # short of NvN: the estimated Elo in the real game, 5v5
-        cmd += [] if "est_size" in args else ["--est_size", "5"]
-        cmd += [] if "fast_every" in args else ["--fast_every", str(SHORT_EST_EVERY)]
+    if tracker.short_stage(spec):                                    # short of NvN: the estimated Elo in the real game, 5v5,
+        own = spec.get("args") or {}                                 # every SHORT_EST_EVERY updates (unless the spec sets them)
+        args = {**args, "est_size": own.get("est_size", 5), "fast_every": own.get("fast_every", SHORT_EST_EVERY)}
     for k, v in {**args, **rewards}.items():
         cmd += ["--" + k, str(v)]
     return cmd
