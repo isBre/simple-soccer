@@ -1190,3 +1190,23 @@ The user asked for four rewards; what existed and what is new (docs/rewards.md 1
   pitches. Nothing queued: a relative net starts from scratch. The test would be the `nocall` curriculum (1v0 -> 3v3) with
   `REL_LAYOUT` against the same with today's blocks, then with `pitches arena,big`.
 
+
+### Note 2026-12-13 00:50: queued, the relative observation on the no-call curriculum (user: "launch some trainings")
+- The test the note of 2026-12-12 15:40 names, batch `rel` (`local/exp/pending_e3/rel/`): the no-call curriculum (1v0 600 ->
+  1v1 1500 -> 2v2 1500 -> 3v3 2000, the `nocall_c` recipe: `ent` 0.01 in 1v0 / 1v1, `pickup` 0.5 from 1v1, `w_space` 0.012,
+  `plateau` 5 after 600), five curricula, 20 stages, about 7-8 h:
+
+| curriculum | obs | seed | pitches | compare with |
+|---|---|---|---|---|
+| `relctl_s7` | today's blocks (`me+ball+ball_rel+goals+mates+opps+flags+clock+score`, 68) | 7 | arena | - |
+| `rel_s7` | `REL_LAYOUT` (73, no absolute coordinate) | 7 | arena | `relctl_s7` |
+| `relpit_s7` | `REL_LAYOUT` | 7 | `arena,big` (one per episode) | `rel_s7` |
+| `relctl_s11` | today's blocks | 11 | arena | - |
+| `rel_s11` | `REL_LAYOUT` | 11 | arena | `relctl_s11` |
+
+- The pairs are in the specs' notes, not in `control` (a control must have started when a spec is queued).
+- Smoke-tested before the night: `REL_LAYOUT` with `pitches arena,big` trains at 1v0 and 2v2 (rule opponents, pickups) and
+  plays a traced rated pickup (`elo/play.py play_pair`). Estimates and ratings are on the arena only.
+- To read: per stage, squad and player Elo with goals, `rel_*` against `relctl_*` of the same seed (seed 7 made the leaders, 11
+  landed lower: seeds differ more than most changes); `relpit_s7` against `rel_s7`. Not yet reviewed from 2026-12-12: `drl7`,
+  `nc*`, `cw_*`.
