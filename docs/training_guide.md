@@ -126,7 +126,8 @@ A spec is one JSON file. Keep your drafts anywhere (for example `~/specs/`). `qu
 | `obs` | `team` | `team` (46 inputs), `rank` (56), `slots` (76) or blocks joined by `+` (section 2). **Must match the start net**; the validator doesn't check it |
 | `act` | `dirs9+kick` | the action heads (section 2): `dirs9+kick`, `stick+kick`, either with `+call`. `slots` runs call by default. The validator checks the start net has them |
 | `size` | 5 | players per side, 1-5; below 5 needs `"obs": "slots"` or a block layout |
-| `opp` | `rules` | `rules` (rule teams + self-play) or `none` (empty pitch, the 1v0 stage) |
+| `opp` | `rules` | `rules` (rule teams + self-play) or `none` (empty pitch, the Nv0 stages) |
+| `opp_n` | `size` | opponents on the pitch, 0..size (2026-12-12): fewer than `size` keeps the first in attacking order (FWD, MID, DEF, GK: 5v1 is a lone forward, 5v4 has no keeper); no self-play group, no pickups. A stage is named `5v2` |
 | `updates` | 300 | training length in PPO updates (1-20000) |
 | `lr` | 5e-5 | learning rate |
 | `rewards` | the minimal set | reward weights that override the minimal set (below) |
@@ -138,7 +139,7 @@ A spec is one JSON file. Keep your drafts anywhere (for example `~/specs/`). `qu
 | `keep` | `best` | which checkpoint becomes the run's player: `best` (highest estimated Elo) or `last` |
 | `diverge` | `true` | `false` turns off the `diverged` stop (section 5) |
 | `regress` | `true` | `false` turns off the `regressed` stop (section 5): for a run that may trade Elo for a style |
-| `stages` | | a curriculum: one run per stage (template C) |
+| `stages` | | a curriculum: one run per stage (templates C, E); a stage may have `opp_n` and a `tag` (`<name>_5v5_<tag>`: unique names when a size repeats) |
 
 **The minimal reward set** (`lab/tracker.py` `MINIMAL`; what every term means and what is known to help:
 [rewards.md](rewards.md)): `pass_individual 1, w_recv 0.1, w_open 0.003, w_key_pass 0.25, w_xa 2.5, coop_cap 8,
@@ -207,6 +208,46 @@ each starting from the previous stage's best checkpoint:
 
 A stage may override anything (`updates`, `plateau`, `keep`, its own `rewards` / `args`). A whole curriculum is many hours;
 the early stages are fast.
+
+**E. The drill curriculum** (user, 2026-12-12; block layout, no calls, from scratch): 1v0, 2v0 ... 5v0 on an empty pitch, mostly
+**drills** (below), then 5v1 ... 5v4 against fewer rule opponents (`opp_n`), then 5v5. The stages short of NvN (Nv0, 5v1 ... 5v4)
+are estimated at **5v5** every 200 updates (`est_size`, the trend in the real game), keep their **last** checkpoint, and have no
+regression, plateau or divergence stop; each is placed in the ratings of its own size (Nv0 at NvN). The first stage is a
+**warm-up without drills** (`"tag": "a"`, shaping 1, 300 updates, the old 1v0 recipe): from scratch with 80% drills (or shaping
+0.5) no 1v0 net learned to score within 400-800 updates, while a scorer keeps scoring under drills (2026-12-12). The spec as
+queued: `local/exp/pending_e3/drl/drl7.json`.
+
+```json
+{"name": "my_drl", "start": "scratch", "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score", "act": "dirs9+kick",
+ "lr": 3e-4, "regress": false,
+ "rewards": {"shaping": 0.5, "w_space": 0.05, "space_always": 3, "w_space_act": 0.02, "w_pass_ok": 0.3, "w_block": 3, "w_team_goal": 5},
+ "args": {"seed": 7, "drill": 0.8, "drill_s": 7},
+ "stages": [{"size": 1, "opp": "none", "tag": "a", "updates": 300, "rewards": {"shaping": 1.0}, "args": {"drill": 0}},
+            {"size": 1, "opp": "none", "updates": 600, "args": {"drill_mix": "shot:0.5,free:0.5"}},
+            {"size": 2, "opp": "none", "updates": 800}, {"size": 3, "opp": "none", "updates": 800},
+            {"size": 4, "opp": "none", "updates": 800}, {"size": 5, "opp": "none", "updates": 800},
+            {"size": 5, "opp_n": 1, "updates": 1000, "lr": 1e-4, "args": {"drill": 0.3}}, {"size": 5, "opp_n": 2, "updates": 1000, "lr": 1e-4, "args": {"drill": 0.3}},
+            {"size": 5, "opp_n": 3, "updates": 1000, "lr": 1e-4, "args": {"drill": 0.3}}, {"size": 5, "opp_n": 4, "updates": 1000, "lr": 1e-4, "args": {"drill": 0.3}},
+            {"size": 5, "updates": 2000, "lr": 1e-4, "args": {"drill": 0.15, "pickup": 0.5}}],
+ "notes": "Teamwork from drills before any opponent."}
+```
+
+**Drills** (`args`, 2026-12-12; all off by default): `drill` is the share of the rule-group episodes (on an empty pitch too) that
+are a drill: a short episode, over at a goal, at the drill's own end or after `drill_s` seconds (default 7: a pass beats dribbling
+the length of the pitch at the top speed of 144 px/s). The cut-off is a real end (not valued on), so slow play earns nothing. A
+drill counts goals and passes as a match does (`w_goal`, the pass terms), also on an empty pitch. `drill_mix` (default
+`shot:0.35,pass:0.45,free:0.2`) gives the kinds and their shares:
+
+| kind | layout | reward |
+|---|---|---|
+| `shot` (defend) | the ball flies from 250-600 px into our goal mouth at the speed of the engine's shots, registered as an opponent's shot on target; one of our players starts 40-140 px off its line between the ball and the goal, the others (and any opponents) in our half | -10 x `w_goal` for a goal; `w_block` (default 3) for a stop: our touch, counted as a block by the engine, and no goal within 2 s (then the drill ends); no shaping |
+| `pass` (attack) | our carrier with the ball far from goal (our half or midfield), one teammate free near their goal, the others anywhere; with 3 or more of ours, half the time the carrier is wide and the others spread out | +10 for a goal and `w_team_goal` (default 5) more when it came after a completed pass (an assist); `w_pass_ok` / the other pass terms per pass; the timeout pays nothing |
+| `free` | the puzzle layout (everybody and the ball at random) | +-10 per goal |
+
+A pass drill needs two of our players (at 1v0 its share goes to the others). The terms log (`logs/<tag>_terms.jsonl`) gets a
+`drills` entry per update: per kind the drills that ended (`n`) and the shares that ended in a goal for (`goal`), against
+(`conceded`), a stop (`shot` `stop`) or a goal after a pass (`pass` `team`), and their mean length (`s`, seconds). Crowding is
+penalised in drills as in matches (`w_space` with `space_always 3`, `w_space_act`).
 
 **D. Imitation, then PPO** (start from an imitation net, keep a pull towards it with a constant KL):
 

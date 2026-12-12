@@ -19,6 +19,9 @@ in "args" (e.g. {"workers_rule": 2}). Per experiment the runner:
      (lab/players.py: a net player with a name of its own) and places it: pickups with it in every match until its Elo is within
      ±200. There is no better / worse verdict: a run is judged by its player's Elo in random pickup sides, which keeps settling
      as more matches are played.
+Stages short of NvN (an empty pitch, "opp": "none", or fewer opponents, "opp_n" 1..size-1: the drill curriculum 1v0 .. 5v0, 5v1 ..
+5v4, docs/training_guide.md) get their estimated Elo at 5v5 every SHORT_EST_EVERY updates (the trend in the real game), have no
+regression, plateau or divergence stop, and keep their last checkpoint as their best (it leads to the next stage).
 Curricula (phase D): a spec may train another team size ("size" 1..5, "obs": "slots" or a block layout), on an empty pitch ("opp": "none", the 1v0
 stage), from a fresh net ("start": "scratch") or from an earlier run's best checkpoint ("start": "best:<run>"), and stop on a
 plateau ("plateau": K = stop once K estimated Elos in a row have not beaten the best one by PLATEAU_GAIN, after "min_updates").
@@ -60,6 +63,7 @@ MINIMAL, DEFAULTS = tracker.MINIMAL, tracker.DEFAULTS
 DIVERGE_FRACTION = 0.7          # training points vs the rule bots below this share of their starting value: stop
 DIVERGE_MIN = 1.0               # ... only for a run that starts at least this strong (points per match): near 0 the share is noise
 REGRESS_SE = 2.0                # estimated Elo below the start net's by more than this many standard errors, twice in a row: stop
+SHORT_EST_EVERY = 200           # updates between two estimated Elos of a stage short of NvN (played at 5v5)
 PLATEAU_GAIN = 25.0             # Elo: an estimate counts as progress only when it beats the best one so far by this much
 
 
@@ -122,6 +126,11 @@ def selfplay_cmd(spec, tag, start, start_update, started=None):
         cmd += ["--act", spec["act"]]
     if spec.get("opp") == "none" and "workers_self" not in args:
         cmd += ["--workers_self", "0"]
+    if "opp_n" in spec and "opp_n" not in args:                     # fewer opponents (5v1 .. 5v4)
+        cmd += ["--opp_n", str(spec["opp_n"])]
+    if tracker.short_stage(spec):                                    # short of NvN: the estimated Elo in the real game, 5v5
+        cmd += [] if "est_size" in args else ["--est_size", "5"]
+        cmd += [] if "fast_every" in args else ["--fast_every", str(SHORT_EST_EVERY)]
     for k, v in {**args, **rewards}.items():
         cmd += ["--" + k, str(v)]
     return cmd
@@ -217,13 +226,14 @@ def run_experiment(spec_path, viewer=False):
     rewards, args = tracker.effective(spec, st.get("started"))      # a resumed run keeps the defaults it started with
     first = tracker.start_model(spec)                               # None: a fresh net
     size, opp = int(spec.get("size", 5)), spec.get("opp", "rules")
+    short = tracker.short_stage(spec)                               # Nv0, 5v1 .. 5v4: estimated at 5v5, the last checkpoint kept
     if first and not os.path.exists(os.path.join(ROOT, first)):    # a curriculum stage whose previous stage left no best checkpoint
         log("refusing %s: its start %s does not exist" % (name, first))
         tracker.set_status(name, state="failed", stop_reason="no start", error="start %s not found" % first, spec=spec)
         shutil.move(spec_path, os.path.join(EXP, "failed", os.path.basename(spec_path)))
         return
     start_json = json_of(first) if first else None
-    fast_rules = int(args.get("fast_rules", 1) or 0) if size == 5 and opp == "rules" else 0
+    fast_rules = int(args.get("fast_rules", 1) or 0) if size == 5 and opp == "rules" and not short else 0
     base_name = (baseline(start_json) if fast_rules else "start:" + os.path.basename(start_json)[:-5]) if start_json else None
     base_fast = tracker.latest(base_name, "fast") if base_name else None
     plateau, min_updates = int(spec.get("plateau", 0) or 0), int(spec.get("min_updates", 0) or 0)
@@ -238,13 +248,14 @@ def run_experiment(spec_path, viewer=False):
         start = os.path.relpath(ckpt, ROOT)
     else:
         start, start_update = first, 0
-    elo_pairs = int(args.get("elo_pairs", 0) or 0) if opp == "rules" else 0
+    elo_pairs = int(args.get("elo_pairs", 0) or 0) if opp == "rules" or short else 0
+    est_size = int(args.get("est_size") or (5 if short else size))   # the size the estimated Elo plays
     est_ci = float(args.get("est_ci", 200) or 200)
     est_fg = int(args.get("est_fg", 1))
     from lab import ladder
     if elo_pairs and start_json and not any(e.get("update") == 0 for e in ladder.estimates(run=name)):
-        log("%s: estimated Elo of the start net at %dv%d" % (name, size, size))
-        elo_estimate(start_json, tag, 0, elo_pairs, size, est_ci, est_fg)
+        log("%s: estimated Elo of the start net at %dv%d" % (name, est_size, est_size))
+        elo_estimate(start_json, tag, 0, elo_pairs, est_size, est_ci, est_fg)
     commit, dirty = tracker.git_commit()
     tracker.set_status(name, state="running", spec=spec, baseline_run=base_name, started=st.get("started", int(time.time())), tag=tag,
                        target_updates=upd_end, effective_rewards=rewards, effective_args=args, seed=args.get("seed"), git_commit=commit,
@@ -315,11 +326,11 @@ def run_experiment(spec_path, viewer=False):
                                    recorded_est=sorted(done_est), train_s=round(train_s), no_gain=no_gain)
                 if os.path.exists(cancel_flag):
                     stop_reason = "cancelled"
-                elif plateau and no_gain >= plateau and upd >= min_updates:
+                elif plateau and not short and no_gain >= plateau and upd >= min_updates:
                     stop_reason = "plateau"
-                elif spec.get("regress", True) and bad_checks >= 2:
+                elif spec.get("regress", True) and not short and bad_checks >= 2:
                     stop_reason = "regressed"
-                elif spec.get("diverge", True) and pts is not None and base_train and base_train >= DIVERGE_MIN and upd >= start_update + 60 \
+                elif spec.get("diverge", True) and not short and pts is not None and base_train and base_train >= DIVERGE_MIN and upd >= start_update + 60 \
                         and n >= 96 and pts < DIVERGE_FRACTION * base_train:
                     stop_reason = "diverged"
                 if stop_reason != "budget":
@@ -347,18 +358,18 @@ def run_experiment(spec_path, viewer=False):
     final_update, final_ckpt = last_checkpoint(tag)
     full_evals = []
     finished = stop_reason in ("budget", "plateau")
-    if finished and final_ckpt and (size != 5 or opp != "rules"):   # a curriculum stage below 5v5: no full evaluation
+    if finished and final_ckpt and (size != 5 or opp != "rules" or short):   # a curriculum stage below 5v5: no full evaluation
         ests = {e["update"]: e for e in ladder.estimates(run=name) if e.get("update")}
         if elo_pairs and final_update not in ests:
-            rec = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, size, est_ci, est_fg)
+            rec = elo_estimate("out_5v5/ckpt/%s_u%d.json" % (tag, final_update), tag, final_update, elo_pairs, est_size, est_ci, est_fg)
             if rec:
                 ests[final_update] = rec
         have = [u for u in ests if os.path.exists(os.path.join(CKPT, "%s_u%d.json" % (tag, u)))]
-        keep_last = spec.get("keep") == "last"                         # e.g. spacing: the best-by-Elo pick is an early, unspread one
-        best_u = final_update if keep_last or not have else max(have, key=lambda u: ests[u]["elo"])
+        keep_last = spec.get("keep") == "last" or short                # e.g. spacing: the best-by-Elo pick is an early, unspread one;
+        best_u = final_update if keep_last or not have else max(have, key=lambda u: ests[u]["elo"])   # a short stage leads to the next
         keep_best(tag, best_u)
-        log("%s: best checkpoint u%d (%s)" % (name, best_u, "the last one (keep: last)" if keep_last else
-                                               "estimated Elo %.0f at %dv%d" % (ests[best_u]["elo"], size, size) if best_u in ests else "the last one"))
+        log("%s: best checkpoint u%d (%s)" % (name, best_u, "the last one (keep: last, or a stage short of NvN)" if keep_last else
+                                               "estimated Elo %.0f at %dv%d" % (ests[best_u]["elo"], est_size, est_size) if best_u in ests else "the last one"))
     elif finished and final_ckpt:
         cands = {final_update}
         rows = tracker.load_results()

@@ -161,6 +161,8 @@ REWARD_INFO = {
     "w_keeper": ("Positioning", "keeper strays", "player", "every decision"),
     "w_kick": ("Discipline", "kick discipline", "player", "every decision"),
     "w_jitter": ("Discipline", "twitching", "player", "per sharp change of direction"),
+    "w_block": ("Defence", "shot stopped (drill)", "team", "shot drill: our touch stops the launched shot, no goal within 2 s"),
+    "w_team_goal": ("Cooperation", "goal after a pass (drill)", "team", "pass drill: a goal after a completed pass (an assist), on top of the +10"),
     "shaping": ("Shaping", "ball shaping", "team", "every decision"),
 }
 # the options that tune one term (shown on its row) or a whole group (shown on the group's row): option -> label
@@ -171,19 +173,21 @@ GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Coopera
 TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
                    ("PPO", ("lr", "rollout", "minibatch", "epochs", "gamma", "lam", "ent")),
                    ("Net", ("hidden",)),
-                   ("Episodes and opponents", ("random_start", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
+                   ("Episodes and opponents", ("random_start", "opp_n", "drill", "drill_mix", "drill_s", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
                                                "snapshot_every", "resample_every")),
                    ("Teacher", ("teacher", "kl_coef", "kl_decay", "teacher2", "kl2_coef", "kl2_decay", "vf_warmup")),
-                   ("Checks", ("fast_every", "elo_pairs", "ckpt_every"))]
+                   ("Checks", ("fast_every", "elo_pairs", "est_size", "ckpt_every"))]
 
 
-def obs_blocks(mod, obs, size, opp_mode):
-    """The observation as a table: [{block, count, each, from, to, what, filled}] (filled: slots in use at this size, slots only)."""
+def obs_blocks(mod, obs, size, opp_mode, opp_n=-1):
+    """The observation as a table: [{block, count, each, from, to, what, filled}] (filled: slots in use at this size, slots only;
+    the opponents: none on an empty pitch, opp_n when it is 0..size-1)."""
     out, i = [], 0
     for block, count, each, what in (mod.obs_layout(obs) if hasattr(mod, "obs_layout") else mod.OBS_LAYOUT.get(obs, [])):
         row = {"block": block, "count": count, "each": each, "from": i, "to": i + count * each - 1, "what": what}
         if obs == "slots" and block in ("teammates", "opponents"):
-            row["filled"] = min(size - 1, 4) if block == "teammates" else (0 if opp_mode == "none" else min(size, 5))
+            row["filled"] = min(size - 1, 4) if block == "teammates" else (0 if opp_mode == "none" else
+                                                                          min(opp_n if 0 <= opp_n < size else size, 5))
         out.append(row)
         i += count * each
     return out
@@ -230,7 +234,7 @@ def training_setup(cfg, st, row):
     acts = [a for a in mod.parser()._actions if a.option_strings and a.dest != "help"]
     helps, defaults = {a.dest: (a.help or "").replace("%%", "%") for a in acts}, {a.dest: a.default for a in acts}
     spec = st.get("spec") or {}
-    top = {k: spec[k] for k in ("obs", "size") if k in spec}                       # a curriculum stage's spec names them itself
+    top = {k: spec[k] for k in ("obs", "size", "opp_n") if k in spec}              # a curriculum stage's spec names them itself
     if "opp" in spec:
         top["opp_mode"] = spec["opp"]
     v = {**defaults, **{k: val for k, (_, val) in settings(st, spec).items()}, **top, **cfg}
@@ -267,7 +271,8 @@ def training_setup(cfg, st, row):
     from soccer.core.public import AI_PERIOD, INTENTS, TICK
     about = mod.obs_desc(obs) if hasattr(mod, "obs_desc") else mod.OBS_DESC.get(obs, "")
     return {"obs": {"name": obs, "inputs": net[0] if net else dim_of(obs), "about": about, "size": size,
-                    "opp_mode": opp_mode, "hidden": net[1:-1], "blocks": obs_blocks(mod, obs, size, opp_mode), "scale": mod.OBS_SCALE},
+                    "opp_mode": opp_mode, "hidden": net[1:-1], "blocks": obs_blocks(mod, obs, size, opp_mode, int(-1 if v.get("opp_n") is None else v["opp_n"])),
+                    "scale": mod.OBS_SCALE},
             "actions": {"outputs": outputs, "moves": 2 if "stick" in act else 9, "kick": True,
                         "calls": list(INTENTS) if (outputs >= 15 or "call" in act) else [], "heads": action_heads(outputs, act),
                         "per_second": round(1.0 / (TICK * AI_PERIOD))},

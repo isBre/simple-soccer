@@ -120,6 +120,70 @@ def box_target():
     return ok
 
 
+def drills_scripted():
+    """The drills and opp_n, played by hand: a shot into an empty goal is conceded (-10); a body in its lane stops it (the
+    engine's block, + w_block); a pass then a goal pays +10 + w_team_goal; opp_n 2 leaves the first two in attacking order."""
+    from rl.env import LINE_ORDER, OUT_DRILL, RLEnv
+    obs = "me+ball+goals+mates+opps+flags"
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 1, "n_active": 1, "opp": "none", "obs": obs, "drill": 1.0, "drill_mix": "shot:1",
+                 "w_block": 3.0, "seed": 9})
+    shot = []
+    for lane in (False, True):
+        e.reset()
+        b, a = e.sim.ball, e.agents[0]
+        into = b.vel.real * e.sim.attack_dir(0) < 0.0             # towards our goal
+        if lane:
+            a.pos = b.pos + b.vel / abs(b.vel) * 120.0     # 120 px ahead of the ball, on its line
+            e.sim.reset_history()
+        for _ in range(300):
+            _, done, out, _ = e.step([0, 0])
+            if done:
+                break
+        shot.append((into, out == OUT_DRILL, round(e.ep_return, 2), e.sim.scores[1]))
+    ok_shot = shot[0][0] and shot[0][1] and abs(shot[0][2] + 10.0) < 0.1 and shot[0][3] == 1 and shot[1][1] and abs(shot[1][2] - 3.0) < 0.1 and shot[1][3] == 0 \
+        and e.drill_stats.get("shot_stop") == 1 and e.drill_stats.get("shot_conceded") == 1
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 2, "n_active": 2, "opp": "none", "obs": obs, "drill": 1.0, "drill_mix": "pass:1",
+                 "w_team_goal": 5.0, "shaping": 0.0, "seed": 9})
+    e.reset()
+    sim, ad = e.sim, e.sim.attack_dir(0)
+    ball, (p0, p1) = sim.ball, e.agents
+    gap = p0.radius + ball.radius + 2.0
+    p1.pos = complex(ad * 200.0, 0.0)                     # a pass from p0 to p1
+    p0.pos = complex(-ad * 100.0, 0.0)
+    ball.pos, ball.vel = p0.pos + complex(ad * gap, 0.0), 0j
+    sim.reset_history()
+    acts = lambda k0, k1: [0, k0, 0, k1]
+    e.step(acts(1, 0))
+    for _ in range(60):
+        e.step(acts(0, 0))
+        if p1.ps.passes_received:
+            break
+    passed = p1.ps.passes_received == 1 and p0.ps.passes_ok == 1
+    hw = sim.pitch.half_w                                # then p1 shoots into the empty goal from close
+    p1.pos, p1.vel = complex(ad * (hw - 80.0), 0.0), 0j
+    ball.pos, ball.vel = p1.pos + complex(ad * gap, 0.0), 0j
+    _, done, out, _ = e.step(acts(0, 1))
+    for _ in range(60):
+        if done:
+            break
+        _, done, out, _ = e.step(acts(0, 0))
+    ret_pass = e.ep_return
+    ok_pass = passed and done and out == OUT_DRILL and sim.scores[0] == 1 and e.drill_stats.get("pass_team") == 1 \
+        and abs(ret_pass - 15.0) < 0.2
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 5, "n_active": 5, "opp": "aurora", "match_mode": True, "obs": obs, "opp_n": 2, "seed": 9})
+    e.reset()
+    on = [p for p in e.sim.team_lists[1] if p in e.sim.players]
+    ranks = sorted(LINE_ORDER[p.line] for p in e.sim.team_lists[1])
+    ok_n = len(on) == 2 and sorted(LINE_ORDER[p.line] for p in on) == ranks[:2]
+    ok = ok_shot and ok_pass and ok_n
+    print("%-24s %s  shot (into goal, drill, return, conceded) %s; pass %s, return %.2f; opp_n 2 lines %s" % (
+        "drills_scripted", "OK  " if ok else "FAIL", shot, passed, ret_pass, [p.line for p in on]))
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     update = "--update" in sys.argv
@@ -148,6 +212,7 @@ def main():
     if not args:
         ok_all &= gae_and_truncation()
         ok_all &= box_target()
+        ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))
     return 0 if ok_all else 1
 

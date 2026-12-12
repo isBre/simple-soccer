@@ -148,6 +148,15 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     either: with no goal reward it is not learned (`nsp_g0*`). Not a bug; an action-only term is learned at 2v2. The 1v1
     chaser walks into its teammate 97% of the time, and positions follow momentum, so the credit of one move is tiny.
     **Likely.** `w_space_act` (credit on the move) is learned slowly at lr 3e-4. As a bonus it was farmed (`nsa_*` diverged, crowded more); now a cost on every player. **Open**: does it spread the 3v3 nets (`nsb_*`)?
+- **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
+  - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
+    1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).
+  - A shot drill is learned slowly: stops 1% -> 15% in 800 updates from scratch, 13% -> 17% in 250 from a scorer (a "step into
+    the line" script stops 35%). **Likely.**
+  - Pass drills at 3v0 from the solo scorer `nocall_1v0`: goals after a pass 20% -> 55% of pass drills in 300 updates, but 3v0
+    training without drills reaches 47% too; crowding (nearest teammate) 107 -> 123 px, the same as without drills (126).
+    So far the drills add little that 3v0 play does not. **Open**: does the whole curriculum spread the 5v5 net and change its
+    Elo (`drl7`)?
 - **No-call nets from scratch lead 1v1-3v3 by a wide margin** (2026-12-10).
   - Setup: obs without `calls`, act `dirs9+kick`, the curriculum 1v0 -> 3v3 with today's small-size recipe.
   - `nocall` reached 2574 / 2848 / 2955 at 1v1 / 2v2 / 3v3, against the slots leaders' 2472 / 2182 / 2013. Its 3v3 profile is

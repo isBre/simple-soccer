@@ -1,5 +1,5 @@
 {
- "_doc": "Training environments run by tests/test_env.py with seeded random actions and compared with tests/golden/env_<name>.json. Every reward term is switched on somewhere. pickup_alone: pickups (rl/selfplay.py --pickup), the net on one seat among drawn players, rule-based and nets.",
+ "_doc": "Training environments run by tests/test_env.py with seeded random actions and compared with tests/golden/env_<name>.json. Every reward term is switched on somewhere. pickup_alone: pickups (rl/selfplay.py --pickup), the net on one seat among drawn players, rule-based and nets. drill_*: drills (shot / pass / free) on an empty pitch with the match accounting; opp_n_2: two opponents of a rule team on the pitch, drills mixed in.",
  "scenarios": [
   {
    "name": "selfplay_default",
@@ -333,6 +333,68 @@
     "random_start": 0.3,
     "w_space_off": 0.05,
     "space_off_ball": 300.0
+   }
+  },
+  {
+   "name": "drill_shot_1v0",
+   "steps": 1500,
+   "cfg": {
+    "pitch": "arena",
+    "size": 1,
+    "n_active": 1,
+    "with_keeper": true,
+    "opp": "none",
+    "match_mode": false,
+    "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score",
+    "drill": 0.8,
+    "drill_mix": "shot:0.7,free:0.3",
+    "w_block": 3.0,
+    "shaping": 0.5
+   }
+  },
+  {
+   "name": "drill_pass_3v0",
+   "steps": 2000,
+   "cfg": {
+    "pitch": "arena",
+    "size": 3,
+    "n_active": 3,
+    "with_keeper": true,
+    "opp": "none",
+    "match_mode": false,
+    "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score",
+    "drill": 0.8,
+    "drill_mix": "shot:0.3,pass:0.5,free:0.2",
+    "drill_s": 7.0,
+    "w_block": 3.0,
+    "w_team_goal": 5.0,
+    "pass_individual": true,
+    "w_pass_ok": 0.3,
+    "w_space": 0.05,
+    "space_always": 3,
+    "w_space_act": 0.02,
+    "shaping": 0.5
+   }
+  },
+  {
+   "name": "opp_n_2",
+   "steps": 2000,
+   "cfg": {
+    "pitch": "arena",
+    "size": 5,
+    "n_active": 5,
+    "with_keeper": true,
+    "opp": "aurora,cobalt",
+    "match_mode": true,
+    "duration": 30.0,
+    "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score",
+    "opp_n": 2,
+    "drill": 0.3,
+    "w_block": 3.0,
+    "w_team_goal": 5.0,
+    "pass_individual": true,
+    "w_pass_ok": 0.3,
+    "random_start": 0.3
    }
   }
  ]

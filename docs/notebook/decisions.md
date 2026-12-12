@@ -124,6 +124,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   teams by stale tiers) and `--mix_seats` (that share of rule-group matches: the net plays 1..size-1 random seats of a random
   team, its own players the others, which train nothing but call and move as in a match). Pickups (`--pickup`, 2026-12-06): the
   pool stays near the net's level (user: "keep it near-level").
+- **The drill curriculum** (user, 2026-12-12): 1v0, 2v0, 3v0, 4v0, 5v0, then 5v1 ... 5v5, from scratch. The Nv0 stages are
+  mostly drills: defending shots launched at our goal (no opponent body), passing fast (short time limits so a pass beats
+  dribbling, and a bigger reward for a goal after a pass; not a hard "goal only after a pass" rule), scoring; crowding penalised
+  (`docs/training_guide.md` template E). Added on evidence (2026-12-12): a 300-update 1v0 warm-up without drills first.
 - **Small sizes in the queue** (user, 2026-12-06: "we should train some 1v1 2v2 and 3v3 sometimes as well"): every batch mixes
   small-size runs between the 5v5 runs.
 

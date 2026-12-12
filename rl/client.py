@@ -45,8 +45,11 @@ def _worker(conn, log_path):
                     obs.append(np.asarray(e.observe(), np.float32))
                 conn.send((np.stack(obs), np.stack(rew), done, outc, trunc, final))
             elif cmd == "T":
-                sums, steps, pick = {}, 0, [0, 0]
+                sums, steps, pick, drills = {}, 0, [0, 0], {}
                 for e in envs:
+                    for k, v in e.drill_stats.items():
+                        drills[k] = drills.get(k, 0) + v
+                    e.drill_stats = {}
                     for k, v in e.term_sums.items():
                         sums[k] = sums.get(k, 0.0) + v
                     steps += e.term_steps
@@ -54,7 +57,7 @@ def _worker(conn, log_path):
                     pick[0] += e.pickup_n
                     pick[1] += e.pickup_pts
                     e.pickup_n = e.pickup_pts = 0
-                conn.send({"terms": sums, "steps": steps, "pickup": pick})
+                conn.send({"terms": sums, "steps": steps, "pickup": pick, "drills": drills})
             elif cmd == "P":                           # a new pickup pool (the net's level moved): from the next episode on
                 for e in envs:
                     e.set_pickup(payload)
@@ -106,6 +109,7 @@ class VecEnv:
         self.A = self.D = None
         self.dtype = np.int8
         self.pickup = [0, 0]           # pickup matches finished and the learner side's points in them, since the last terms()
+        self.drills = {}               # drill episodes and outcomes (rl/env.py drill_stats), since the last terms()
 
     def configure(self, cfg, seed=1):
         for i, w in enumerate(self.workers):
@@ -125,6 +129,8 @@ class VecEnv:
             d = w.recv()
             steps += d["steps"]
             self.pickup = [x + y for x, y in zip(self.pickup, d.get("pickup", (0, 0)))]
+            for k, v in d.get("drills", {}).items():
+                self.drills[k] = self.drills.get(k, 0) + v
             for k, v in d["terms"].items():
                 sums[k] = sums.get(k, 0.0) + v
         return sums, steps
@@ -135,6 +141,12 @@ class VecEnv:
             w.send("P", pool)
         for w in self.workers:
             w.recv()
+
+    def take_drills(self):
+        """Drill counts (rl/env.py drill_stats: <kind>_n episodes, _goal, _conceded, shot_stop, pass_team, _steps) collected by
+        terms() since the last call; resets them."""
+        out, self.drills = self.drills, {}
+        return out
 
     def take_pickup(self):
         """(pickup matches, points) collected by terms() since the last call; resets them."""

@@ -39,13 +39,25 @@ def main():
                and tracker.start_model(st[0]) is None and tracker.start_model(st[2]) == "out_5v5/ckpt/x_zz_test_cur_1v1_best.pt"
                and tracker.expand({"name": "plain", "start": "x.pt"}) == [{"name": "plain", "start": "x.pt"}],
                " -> ".join(names))
+    drill = tracker.expand({"name": "zz_test_drl", "obs": "me+ball+goals+mates+opps+flags", "args": {"drill": 0.8},
+                            "stages": [{"size": 1, "opp": "none"}, {"size": 5, "opp_n": 2, "args": {"drill": 0.3}},
+                                       {"size": 5, "opp_n": 2, "tag": "b"}, {"size": 5, "opp_n": 5}, {"size": 5}]})
+    dn = [s["name"] for s in drill]
+    ok &= check("opp_n", dn == ["zz_test_drl_1v0", "zz_test_drl_5v2", "zz_test_drl_5v2_b", "zz_test_drl_5v5", "zz_test_drl_5v5"]
+                and drill[1]["opp_n"] == 2 and "tag" not in drill[2] and drill[2]["start"] == "best:zz_test_drl_5v2"
+                and drill[1]["args"] == {"drill": 0.3} and drill[0]["args"] == {"drill": 0.8} and drill[1]["stage"] == "5v2"
+                and [tracker.short_stage(s) for s in drill] == [True, True, True, False, False]
+                and not tracker.validate_spec(drill[1], ["zz_test_drl_1v0"]),
+                " -> ".join(dn))
     errs, earlier = [], []
     for s in st:
         errs += tracker.validate_spec(s, earlier)
         earlier.append(s["name"])
     bad = [tracker.validate_spec({"name": "zz_bad_a", "start": "scratch", "size": 3}),
            tracker.validate_spec({"name": "zz_bad_b", "start": "scratch", "obs": "slots", "size": 2, "opp": "keeper"}),
-           tracker.validate_spec({"name": "zz_bad_c", "start": "best:zz_never_ran", "obs": "slots", "size": 2})]
+           tracker.validate_spec({"name": "zz_bad_c", "start": "best:zz_never_ran", "obs": "slots", "size": 2}),
+           tracker.validate_spec({"name": "zz_bad_d", "start": "scratch", "obs": "slots", "size": 3, "opp_n": 4}),
+           tracker.validate_spec({"name": "zz_bad_e", "start": "scratch", "obs": "slots", "size": 3, "opp": "none", "opp_n": 2})]
     ok &= check("validation", not errs and all(bad), "stages valid together%s; refused: %s" % (
         " (" + "; ".join(errs) + ")" if errs else "", " | ".join(b[0] for b in bad if b)))
     ok &= setup_check()
@@ -73,8 +85,9 @@ def setup_check():
             bad.append("%s: kickoff flag not at %d" % (name, flags["from"]))
     small = {b["block"]: b.get("filled") for b in dashboard.obs_blocks(sa, "slots", 3, "rules")}
     empty = {b["block"]: b.get("filled") for b in dashboard.obs_blocks(sa, "slots", 1, "none")}
-    if (small["teammates"], small["opponents"], empty["teammates"], empty["opponents"]) != (2, 3, 0, 0):
-        bad.append("filled slots %s / %s" % (small, empty))
+    fewer = {b["block"]: b.get("filled") for b in dashboard.obs_blocks(sa, "slots", 5, "rules", 2)}
+    if (small["teammates"], small["opponents"], empty["teammates"], empty["opponents"], fewer["opponents"]) != (2, 3, 0, 0, 2):
+        bad.append("filled slots %s / %s / %s" % (small, empty, fewer))
     opts = {a.dest for a in sa.parser()._actions}
     missing = [k for k in opts if (k.startswith("w_") or k == "shaping") and k not in dashboard.REWARD_INFO]
     params = [k for d in list(dashboard.TERM_PARAMS.values()) + list(dashboard.GROUP_PARAMS.values()) for k in d if k not in opts]

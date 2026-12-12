@@ -1044,3 +1044,36 @@ From the leaders at lr 5e-5, pickups 0.5: estimated Elo against the start, every
   - lr 1e-5 (`nc3_lr1`, `nc2_lr1`, `nc1_lr1`) and no pickups (`nc3_pk0`, `nc3_lr1_pk0`).
   - Short 5v5 runs of 800 updates: `nc5_b2` (from Unai Kahale, lr 2e-5), `nc5_b_s11`, `nc5_d2`, `nc5_f` (from Leonor Stan).
   - The buffer: `nocall_s53` from scratch.
+
+### Note 2026-12-12 02:00: drills and fewer opponents; the drill curriculum `drl7` queued (user: a curriculum 1v0 .. 5v0, then 5v1 .. 5v5, from scratch; the Nv0 stages mostly drills)
+New in the trainer (all off by default, goldens unchanged): `opp_n` (fewer rule opponents, in attacking order FWD, MID, DEF, GK),
+`drill` / `drill_mix` / `drill_s` (short episodes with the match accounting, also on an empty pitch: `shot`, `pass`, `free`),
+`w_block` (a stopped shot) and `w_team_goal` (a goal after a pass), stage keys `opp_n` (`5v2`) and `tag`; stages short of NvN are
+estimated at 5v5 every 200 updates, keep their last checkpoint and have no regression / plateau / divergence stop
+(`docs/training_guide.md` template E, "Drills"). Direct trainer runs (`vb_*`, not runs of the lab; lr 3e-4, seed 7, the curriculum's rewards):
+
+| run | start | drills | what moved |
+|---|---|---|---|
+| `vb_shot1` 1v0, 800 upd | scratch | 0.8 shot / free, shaping 0.5 | stops 1% -> 15% of shot drills; **never scored** (goal rate 0.02) |
+| `vb_v1` / `vb_v6` / `vb_v7` 1v0 | scratch | none + shaping 0.5 / 0.5 / 0.8 + shaping 1 | no scoring by u200 / u400 / u600 |
+| `vb_v8` 1v0 (the old `nocall_1v0` recipe) | scratch | none, shaping 1 | scores 95% by u200 (as `nocall_1v0`) |
+| `vb_v9` 1v0, 400 upd | `vb_v8` u300 | 0.8 shot / free, shaping 0.5 | keeps scoring (0.95-0.98); stops 13% -> 17% |
+| `vb_pass3` 3v0, 300 upd | `nocall_1v0` | 0.8 shot / pass / free | pass drills: goal 83% -> 89%, after a pass 20% -> 55% (n 150-163); nearest teammate 107 -> 123 px |
+| `vb_ctl3` 3v0, 300 upd | `nocall_1v0` | none | pass drills: goal 82%, after a pass 47%; nearest teammate 126 px |
+
+- The shot drill first launched the ball at a random spot of our half's player: random play stopped 0 of ~180. Now one of our
+  players starts 40-140 px off the shot's line and the speed is the engine's shot speed (4.5-7 px/tick, enough to reach the line
+  inside the engine's block window): a "step into the line" script stops 35%, random play 1%.
+- **Drills from scratch block scoring at 1v0**: with 80% drills no net scored in 600-800 updates; shaping 0.5 alone also slowed it
+  past u200. A scorer keeps scoring under drills. So `drl7` starts with a warm-up stage `drl7_1v0_a` (no drills, shaping 1, 300
+  updates). One seed: **likely**.
+- **The pass drill adds little so far**: 3v0 play from the solo scorer teaches passing and spreading about as much without
+  drills (47% vs 55% after a pass, about 1.4 se; 126 vs 123 px). Crowding fell in both.
+- Findings changed: findings.md "Small sizes" gets "Teamwork from drills"; rewards.md 1b gets `w_block`, `w_team_goal`;
+  decisions.md records the curriculum.
+- Queued: `drl7` (`local/exp/pending_e3/drl/drl7.json`), at the front of the queue, before the rest of batch `nsd`: `drl7_1v0_a`
+  (300), `drl7_1v0` (600, shot / free), `drl7_2v0` .. `drl7_5v0` (800 each, drills 0.8), `drl7_5v1` .. `drl7_5v4` (1000 each,
+  drills 0.3, lr 1e-4), `drl7_5v5` (2000, drills 0.15, pickups 0.5). About 12-16 hours.
+- To read: each stage's estimated Elo at 5v5 (`lab.py estimates --run drl7_5v2`), the drill shares in `logs/x_drl7_*_terms.jsonl`
+  (`drills`), and at the end the 5v5 player's Elo and agf / aga against Unai Kahale 2617 (`nc5_b`), `tools/spread.py --size 5`
+  and `lab.py metrics` (passes, xA). Then the same curriculum with seed 11.

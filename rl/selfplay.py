@@ -31,7 +31,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from rl.client import VecEnv
-from rl.env import CRITIC_DIM, OBS_LEGACY, OBS_TEAM, OUT_CONCEDED, OUT_DRAW, OUT_GOAL, OUT_TIMEOUT, OUT_WIN, TRUNC_CAP, TRUNC_WHISTLE
+from rl.env import CRITIC_DIM, DECISIONS_PER_S, OBS_LEGACY, OBS_TEAM, OUT_CONCEDED, OUT_DRAW, OUT_DRILL, OUT_GOAL, OUT_TIMEOUT, OUT_WIN, TRUNC_CAP, TRUNC_WHISTLE
 from rl.agent import Agent, OUT, Policy, load_padded, read_io, teacher_loss, team_pools, to_wire
 from soccer.ai.nets.heads import ActSpec, parse_act
 from soccer.ai.nets.obs import SLOTS_NAME, layout_of
@@ -112,6 +112,25 @@ def pts(o):
     return 3.0 if o == OUT_WIN else (1.0 if o == OUT_DRAW else 0.0)
 
 
+def drill_shares(d):
+    """The drills that ended in one update (rl/client.py take_drills) as the terms log shows them: per kind their number (n)
+    and the shares of them that ended in a goal for (goal), against (conceded), a stop (shot: stop), a goal after a completed
+    pass (pass: team); the mean length (s, seconds)."""
+    out = {}
+    for kind in ("shot", "pass", "free"):
+        n = d.get(kind + "_end", 0)
+        if not n:
+            continue
+        row = {"n": n, "goal": round(d.get(kind + "_goal", 0) / n, 3), "conceded": round(d.get(kind + "_conceded", 0) / n, 3),
+               "s": round(d.get(kind + "_steps", 0) / n / DECISIONS_PER_S, 2)}
+        if kind == "shot":
+            row["stop"] = round(d.get("shot_stop", 0) / n, 3)
+        if kind == "pass":
+            row["team"] = round(d.get("pass_team", 0) / n, 3)
+        out[kind] = row
+    return out
+
+
 def make_cfgs(args, log=None):
     P = team_pools()
     pool = ",".join(P["weak"] + P["average"] + P["strong"] + P["elite"])
@@ -131,10 +150,15 @@ def make_cfgs(args, log=None):
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
             "compact_len": args.compact_len, "compact_wid": args.compact_wid, "varied_kickoffs": bool(args.varied_kickoffs),
-            "puzzle": args.puzzle, "replay": args.replay, "critic": args.critic == "full"}
-    if args.opp_mode == "none":                                    # the 1v0 stage: an empty pitch, first-goal episodes
+            "puzzle": args.puzzle, "replay": args.replay, "critic": args.critic == "full",
+            "drill": args.drill, "drill_mix": args.drill_mix, "drill_s": args.drill_s, "w_block": args.w_block, "w_team_goal": args.w_team_goal}
+    if args.opp_mode == "none":                                    # the Nv0 stages: an empty pitch, first-goal episodes (and drills)
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
     rule = {**base, "opp": pool, "mix_seats": args.mix_seats}
+    if 0 <= args.opp_n < args.size:                                # 5v1 .. 5v4: fewer opponents, no self-play group, no pickups
+        if log:
+            log("%dv%d: %d of the rule team on the pitch (FWD, MID, DEF, GK first), no self-play, no pickups" % (args.size, args.opp_n, args.opp_n))
+        return {**rule, "opp_n": args.opp_n}, None
     if args.pickup > 0:                                            # pickups: players near the net's level (rl/opponents.py)
         from rl import opponents
         try:
@@ -224,7 +248,7 @@ class Estimate:
             json.dump({"pid": os.getpid(), "checkpoint": os.path.basename(model_path)[:-5], "started": int(self.t0), "paused": False,
                        "parallel": True, "what": "elo estimate"}, fh)
         cmd = [sys.executable, os.path.join(ROOT, "lab", "ladder.py"), "estimate", "--model", model_path, "--tag", args.tag,
-               "--update", str(self.upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.size), "--fg", str(args.est_fg)]
+               "--update", str(self.upd), "--ci", str(args.est_ci), "--workers", "3", "--size", str(args.est_size or args.size), "--fg", str(args.est_fg)]
         if qos is not None and not args.est_fg:
             qos.bg()                                                # est_fg 0: it stays in background mode (inherited)
         try:
@@ -564,6 +588,8 @@ def main():
                 b_done[t] = torch.from_numpy(dn.astype(np.float32))
                 short = (OUT_GOAL, OUT_CONCEDED, OUT_TIMEOUT)            # a puzzle or a danger replay in a match run
                 for i in np.nonzero(nr[2])[0]:
+                    if int(nr[3][i]) == OUT_DRILL:                  # a drill: counted by the envs (drill_stats, the terms log)
+                        continue
                     if args.opp_mode != "none" and int(nr[3][i]) in short:
                         stats["puzzle"].append(1.0 if int(nr[3][i]) == OUT_GOAL else 0.0)
                     elif args.opp_mode == "none":
@@ -594,12 +620,14 @@ def main():
                 n_steps += n
                 for k, v in got.items():
                     sums[k] = sums.get(k, 0.0) + v
+            drills = er.take_drills()
             n_pk, pts_pk = er.take_pickup()
             if n_pk:
                 stats["pickup"].extend([pts_pk / n_pk] * n_pk)
             if n_steps:
                 with open(os.path.join(ROOT, "logs", args.tag + "_terms.jsonl"), "a") as tf:
-                    tf.write(json.dumps({"upd": upd, "terms": {k: v / n_steps for k, v in sums.items()}}) + "\n")
+                    tf.write(json.dumps({"upd": upd, "terms": {k: v / n_steps for k, v in sums.items()},
+                                         **({"drills": drill_shares(drills)} if drills else {})}) + "\n")
 
             with torch.no_grad():
                 last_v = agent.value(torch.cat([obs_r, obs_s[:, :A]], 0)[..., VC])
@@ -710,7 +738,7 @@ def main():
                 m2 = lambda d: float("%.2f" % np.mean(d)) if d else None
                 dps, elapsed = 2 * T * Er / t_sim, time.time() - t_start
                 log("sp upd %d %s | pts/m vs rules %s | pickups %s | goal rate %s | vs frozen benchmark %s | vs league %s | rew/step %.4f | ent %.2f | pool %d | "
-                    "%.0f dec/s sim %.1fs learn %.1fs | %.0fs" % (upd, "%dv%d" % (A, 0 if args.opp_mode == "none" else A), f(stats["rule"]), f(stats["pickup"]), f(stats["goal"]), f(stats["bench"]), f(stats["league"]),
+                    "%.0f dec/s sim %.1fs learn %.1fs | %.0fs" % (upd, "%dv%d" % (A, 0 if args.opp_mode == "none" else (args.opp_n if 0 <= args.opp_n < A else A)), f(stats["rule"]), f(stats["pickup"]), f(stats["goal"]), f(stats["bench"]), f(stats["league"]),
                                                               b_rew.mean().item(), ent.item(), len(pool), dps,
                                                               t_sim, t_learn, elapsed))
                 with open(os.path.join(ROOT, "logs", args.tag + "_train.jsonl"), "a") as tf:     # the same numbers for lab/tracker.py train_rows

@@ -146,19 +146,36 @@ def start_model(spec):
     return start
 
 
+def opp_count(spec):
+    """Opponents on the pitch in a spec's matches: 0 on an empty pitch ("opp": "none"), else "opp_n" (top level or in "args")
+    when it is 0..size-1, else the size."""
+    size = int(spec.get("size", 5))
+    if spec.get("opp", "rules") == "none":
+        return 0
+    n = int(spec.get("opp_n", (spec.get("args") or {}).get("opp_n", -1)))
+    return n if 0 <= n < size else size
+
+
+def short_stage(spec):
+    """A stage short of NvN (Nv0, 5v1 .. 5v4): estimated at 5v5, keeps its last checkpoint, no regression or plateau stop."""
+    return opp_count(spec) < int(spec.get("size", 5))
+
+
 def expand(spec):
-    """A curriculum spec ({"name", "stages": [{"size", "opp", "updates", ...}, ...], everything else shared}) as one spec per
-    stage, in order: <name>_<N>v<M>, the first from scratch (unless the spec gives a start), each next one from the previous
-    stage's best checkpoint; every stage uses the slots observation (one net for every size) unless the spec names a block
-    layout ("obs": "me+ball+mates+opps+flags", every block layout plays every size too). A plain spec: [spec]."""
+    """A curriculum spec ({"name", "stages": [{"size", "opp", "opp_n", "tag", "updates", ...}, ...], everything else shared}) as
+    one spec per stage, in order: <name>_<N>v<M>[_<tag>] (M: 0 on an empty pitch, "opp_n" for fewer opponents, e.g. 5v2; "tag"
+    keeps names unique when a size repeats), the first from scratch (unless the spec gives a start), each next one from the
+    previous stage's best checkpoint; every stage uses the slots observation (one net for every size) unless the spec names a
+    block layout ("obs": "me+ball+mates+opps+flags", every block layout plays every size too). A plain spec: [spec]."""
     if "stages" not in spec:
         return [spec]
     base = {k: v for k, v in spec.items() if k != "stages"}
     out, prev = [], None
     for st in spec["stages"]:
         size, opp = int(st.get("size", 5)), st.get("opp", "rules")
-        label = "%dv%d" % (size, 0 if opp == "none" else size)
-        s = {**base, **{k: v for k, v in st.items() if k not in ("args", "rewards")}, "name": "%s_%s" % (spec["name"], label),
+        label = "%dv%d" % (size, opp_count({**st, "size": size, "opp": opp}))
+        name = "%s_%s%s" % (spec["name"], label, "_" + str(st["tag"]) if st.get("tag") else "")
+        s = {**base, **{k: v for k, v in st.items() if k not in ("args", "rewards", "tag")}, "name": name,
              "obs": base.get("obs", "slots"), "size": size, "opp": opp, "curriculum": spec["name"], "stage": label,
              "args": {**base.get("args", {}), **st.get("args", {})}, "rewards": {**base.get("rewards", {}), **st.get("rewards", {})}}
         s["start"] = "best:" + prev if prev else base.get("start", "scratch")
@@ -194,6 +211,15 @@ def validate_spec(spec, earlier=()):
         errs.append("sizes below 5 need \"obs\": \"slots\" or a block layout (e.g. \"me+ball+mates+opps+flags\")")
     if spec.get("opp", "rules") not in ("rules", "none"):
         errs.append("opp must be \"rules\" or \"none\"")
+    if "opp_n" in spec or "opp_n" in (spec.get("args") or {}):
+        try:
+            n = int(spec.get("opp_n", (spec.get("args") or {}).get("opp_n")))
+            if not (n == -1 or 0 <= n <= size):
+                errs.append("opp_n must be 0..size (or -1 = size)")
+            elif spec.get("opp", "rules") == "none" and n > 0:
+                errs.append("opp_n needs \"opp\": \"rules\" (an empty pitch has no opponents)")
+        except (TypeError, ValueError):
+            errs.append("opp_n must be a whole number")
     if start == "scratch":
         pass
     elif start.startswith("best:"):

@@ -33,12 +33,26 @@ Config (configure()):
                level, rl/opponents.py), and the net drives only `pickup_seats` random seats of side 0; every other seat plays
                with its own brain (rule-based or net) and is dropped from the update (learner_col), as in the ratings' pickups
   critic       true: CRITIC_DIM more numbers per agent after the layouts and the extra columns, the full state for a centralised
-               critic (rl/selfplay.py --critic full; training only: never a net's input, docs/public_view.md)"""
+               critic (rl/selfplay.py --critic full; training only: never a net's input, docs/public_view.md)
+  opp_n        -1 (default): team 1 plays with `size` players. 0..size-1: only opp_n of a rule team 1 stay on the pitch, the rest
+               are ghosts, kept in attacking order FWD, MID, DEF, GK (5v1: a lone forward; 5v4: no keeper); ties drawn at random
+  drill        share of the rule-group episodes (either mode, an empty pitch too) that are a drill: a short episode, over at a goal,
+               at the drill's own end or after drill_s seconds (terminal: the cut-off is part of the drill), outcome OUT_DRILL. A
+               drill always uses the match-mode goal accounting (w_goal, the pass terms). drill_mix: the kinds and their shares
+                 shot  the ball is launched from 250-600 px into our goal mouth, registered as an opponent's shot on target (the
+                       engine counts our stop as a block); one of ours within reach of its line, the others in our half. -10 x w_goal, w_block for
+                       a stop (our touch and no goal within 2 s, the engine's block counter); no shaping. Over 2 s after our first
+                       touch
+                 pass  our carrier with the ball far from goal, a free teammate near their goal (from 3 players on, half the
+                       layouts: the carrier wide, the others spread); + w_team_goal for a goal after a completed pass (an assist)
+                 free  the puzzle layout (Match.puzzle_layout)
+               drill_stats counts each kind's episodes and outcomes (rl/client.py "T", the terms log)"""
 import math
 
 from soccer.ai.nets.heads import parse_act, to_disk
 from soccer.ai.nets.obs import (LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, _Frame, features_blocks, features_many, features_slots,
                                 layout_dim, parse_blocks)
+from soccer.core import rating
 from soccer.core.act import Act
 from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING
 from soccer.core.rng import RandomNumberGenerator
@@ -56,7 +70,9 @@ REPLAY_KEEP = 200          # danger states kept per environment (a new one repla
 RING_EVERY = 15            # decisions between two recorded frames (0.5 s); the ring holds the last RING_LEN (4 s)
 RING_LEN = 8
 CRITIC_DIM = 64            # the centralised critic's numbers per agent (critic_features)
-OUT_NONE, OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS = range(8)
+OUT_NONE, OUT_GOAL, OUT_OWN, OUT_TIMEOUT, OUT_CONCEDED, OUT_WIN, OUT_DRAW, OUT_LOSS, OUT_DRILL = range(9)
+LINE_ORDER = {"FWD": 0, "MID": 1, "DEF": 2, "GK": 3}   # opp_n: who of team 1 stays on the pitch first
+DRILL_STOP_S = 2.0         # a shot drill ends this long after our first touch (a stop if no goal by then)
 OBS_LEGACY = LEGACY_OBS    # ego observation with the slot one-hot (the first RL teams)
 OBS_TEAM = TEAM_OBS        # role-free team observation (features_team)
 OBS_RANK = RANK_OBS        # team observation + 10 role-free ranks (features_rank)
@@ -70,7 +86,8 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_box=0.0, box_wide=160.0, box_reach=300.0, w_back=0.0, back_min=150.0, back_max=500.0, w_goal=1.0, w_space_d=0.0, w_space_act=0.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
-                varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False)
+                varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False,
+                opp_n=-1, drill=0.0, drill_mix="shot:0.35,pass:0.45,free:0.2", drill_s=7.0, w_block=0.0, w_team_goal=0.0)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -121,6 +138,9 @@ class RLEnv:
         self.pickup_ids, self.pickup_cum = [], []   # pickup pool: player ids and their cumulative weights (set_pickup)
         self.pickup_ep = False       # this episode is a pickup
         self.pickup_n = self.pickup_pts = 0   # finished pickup matches and the learner side's points in them (rl/client.py "T")
+        self.drill_kind = None       # this episode's drill ("shot" / "pass" / "free"), None: not a drill
+        self.drill_touch = None      # shot drill: the decision of our first touch
+        self.drill_stats = {}        # per kind: started (<kind>_n), ended (_end), goals for / against, stops, scored after a pass, decisions
 
     # names in the config dict are the attribute names, except "pitch" / "size" / "obs" (kept as is)
     def configure(self, c):
@@ -286,15 +306,23 @@ class RLEnv:
         elif self.opp == "keeper":
             ghosts += [p for p in sim.team_lists[1] if p.line != "GK"]
             sim.keep_back.update(p.uid for p in sim.team_lists[1] if p.line == "GK")
+        elif 0 <= self.opp_n < len(sim.team_lists[1]) and not self.opp_external and not self.pickup_ep:
+            # fewer opponents (the 5v1 .. 5v4 stages): the first opp_n in attacking order stay (drawn only when it is on)
+            order = sorted(sim.team_lists[1], key=lambda p: (LINE_ORDER.get(p.line, 1), self.rng.randf()))
+            ghosts += order[self.opp_n:]
         for g in ghosts:
             self._ghost(g)
         self.views = [View(sim, 0), View(sim, 1)]   # what the agents observe: each team's public view, like every player in a match
         self.short, self.ring = None, []
+        self.drill_kind, self.drill_touch = None, None
+        can_drill = self.drill > 0.0 and not self.opp_external and not self.pickup_ep   # (drawn only when it is on)
         if self.match_mode:
             sim.kickoff_team = self.rng.randi() % 2
             sim._reset_positions()
             # (a share drawn only when it is on: the random numbers of every other config stay as they were)
-            if self.puzzle > 0.0 and self.rng.randf() < self.puzzle:
+            if can_drill and self.rng.randf() < self.drill:
+                self._start_drill()
+            elif self.puzzle > 0.0 and self.rng.randf() < self.puzzle:
                 sim.puzzle_layout(self.rng.randi())    # the Live page's puzzle (Match.puzzle_layout)
                 self.short, self.short_steps = "puzzle", int(self.puzzle_s * DECISIONS_PER_S)
             elif self.replay > 0.0 and self.replay_buf and self.rng.randf() < self.replay:
@@ -302,6 +330,8 @@ class RLEnv:
                 self.short, self.short_steps = "replay", int(self.replay_s * DECISIONS_PER_S)
             elif self.random_start > 0.0 and self.rng.randf() < self.random_start:
                 self._random_layout()
+        elif can_drill and self.rng.randf() < self.drill:
+            self._start_drill()
         else:
             self._random_start()
         self.prev_pot = self._potential()
@@ -328,6 +358,141 @@ class RLEnv:
             self.sim.players.remove(g)
         g.pos = complex(0.0, self.sim.pitch.out_y * 2.5)
         g.vel = 0j
+
+    def _drill_kinds(self):
+        """[(kind, share)] of drill_mix this episode can play (a pass drill needs 2 of our players on the pitch)."""
+        out = []
+        for part in self.drill_mix.split(","):
+            if ":" in part:
+                k, w = part.split(":", 1)
+                k, w = k.strip(), float(w)
+                if w > 0.0 and k in ("shot", "pass", "free") and (k != "pass" or len(self.agents) >= 2):
+                    out.append((k, w))
+        return out or [("free", 1.0)]
+
+    def _start_drill(self):
+        """Sets up a drill (drill_mix: shot / pass / free) in place of this episode's start."""
+        kinds = self._drill_kinds()
+        x, acc = self.rng.randf() * sum(w for _, w in kinds), 0.0
+        kind = kinds[-1][0]
+        for k, w in kinds:
+            acc += w
+            if x < acc:
+                kind = k
+                break
+        self.drill_kind, self.drill_touch = kind, None
+        self.short, self.short_steps = "drill", int(self.drill_s * DECISIONS_PER_S)
+        self.drill_stats[kind + "_n"] = self.drill_stats.get(kind + "_n", 0) + 1
+        sim = self.sim
+        if kind == "free":
+            sim.puzzle_layout(self.rng.randi())        # the Live page's puzzle
+            return
+        sim.kickoff_active = False
+        sim.kickoff_taker = None
+        sim.state = PLAYING
+        sim.last_touch = None
+        sim.assist_cand = None
+        sim.carry_p = None
+        sim.pending_shot_team = -1
+        sim.pending_block = None
+        for p in sim.players:
+            p.vel = 0j
+            p.input_dir = 0j
+            p.input_kick = False
+            p.in_contact = False
+        if kind == "shot":
+            self._shot_layout()
+        else:
+            self._pass_layout()
+        sim.reset_history()
+
+    def _place(self, p, xa, ya, placed, ad, away=(), gap=45.0):
+        """Puts p at a random spot (xa: a range along the attack direction as shares of the half-length, ya: across as shares of
+        the half-width) at least `gap` px from every placed spot and `away` [(segment a, b, distance)]; 40 tries."""
+        hw, hh, rng = self.sim.pitch.half_w, self.sim.pitch.half_h, self.rng
+        pos = 0j
+        for _ in range(40):
+            pos = complex(ad * hw * rng.randf_range(*xa), hh * rng.randf_range(*ya))
+            if all(abs(q - pos) >= gap for q in placed) and all(_seg_dist(pos, a, b) >= d for a, b, d in away):
+                break
+        p.pos = pos
+        placed.append(pos)
+
+    def _shot_layout(self):
+        """Shot drill: the ball flies from 250-600 px at our goal mouth, an opponent's shot on target; one of our players starts
+        within reach (40-140 px off the shot's line, between the ball and the goal), everybody else in our half off the line."""
+        sim, rng = self.sim, self.rng
+        pd, ad, ball = sim.pitch, sim.attack_dir(0), sim.ball
+        goal = complex(-ad * pd.half_w, 0.0)
+        pos = goal
+        for _ in range(40):
+            d, a = rng.randf_range(250.0, 600.0), rng.randf_range(-1.2, 1.2)
+            pos = goal + complex(ad * d * math.cos(a), d * math.sin(a))
+            if abs(pos.imag) < pd.half_h * 0.9 and abs(pos.real) < pd.half_w * 0.95:
+                break
+        tgt = complex(goal.real, rng.randf_range(-1.0, 1.0) * (pd.goal_half - ball.radius - 6.0))
+        dist = abs(tgt - pos)
+        # the speed of the engine's shots (most leave the foot at 4.5-6.7 px/tick), but at least enough to cross the line at 2.5
+        # (the ball loses 0.01 px/tick per px it travels, BALL_DAMPING 0.99): there within ~2 s, inside the engine's block window
+        ball.pos, ball.vel = pos, (tgt - pos) / dist * max(rng.randf_range(4.5, 7.0), 0.01 * dist + 2.5)
+        placed, lane = [pos], [(pos, tgt, 50.0)]
+        ours = [p for p in self.agents if p in sim.players]
+        keeper = ours[rng.randi() % len(ours)] if ours else None
+        if keeper is not None:                         # one of ours within reach: 40-140 px off the line, between the ball and the goal
+            u = (tgt - pos) / dist
+            off = rng.randf_range(40.0, 140.0) * (1.0 if rng.randf() < 0.5 else -1.0)
+            q = pos + u * dist * rng.randf_range(0.35, 0.85) + u * 1j * off
+            keeper.pos = complex(min(max(q.real, -pd.half_w + 20.0), pd.half_w - 20.0), min(max(q.imag, -pd.half_h + 20.0), pd.half_h - 20.0))
+            placed.append(keeper.pos)
+        for p in sim.players:                          # the others and any opponents on the pitch: in our half, off the shot's line
+            if p is not keeper:
+                self._place(p, (-0.95, -0.05), (-0.9, 0.9), placed, ad, lane)
+        on = [p for p in sim.team_lists[1] if p in sim.players]
+        shooter = min(on, key=lambda p: abs(p.pos - pos)) if on else sim.team_lists[1][0]
+        xg = rating.shot_xg(pos, goal.real, pd.goal_half)
+        tick = sim.tick                                # registered as _classify_kick registers a shot on target
+        sim.last_touch, sim.last_touch_tick, sim.last_touch_kicked, sim.last_touch_kind = shooter, tick, True, "shot"
+        sim.team_touch_player[1], sim.team_touch_tick[1] = shooter, tick
+        sim.kick_pos, sim.kick_dir = pos, normalized(ball.vel)
+        sim.last_shot_player, sim.last_shot_xg = shooter, xg
+        sim.pending_shot_team, sim.pending_shot_tick, sim.pending_shot_player, sim.pending_shot_xg = 1, tick, shooter, xg
+        sim.pending_block = None
+        shooter.ps.shots += 1
+        shooter.ps.shots_on_target += 1
+        shooter.ps.xg += xg
+
+    def _pass_layout(self):
+        """Pass drill: our carrier with the ball far from their goal, a free teammate near it; from 3 players on, half the time
+        the carrier is wide and the others spread out. Opponents on the pitch stand in their half, away from the free teammate."""
+        sim, rng = self.sim, self.rng
+        ad, ball = sim.attack_dir(0), sim.ball
+        ours = [p for p in self.agents if p in sim.players]
+        ci = rng.randi() % len(ours)
+        carrier = ours[ci]
+        rest = ours[:ci] + ours[ci + 1:]
+        mate = rest[rng.randi() % len(rest)]
+        others = [p for p in rest if p is not mate]
+        wide = len(ours) >= 3 and rng.randf() < 0.5
+        placed = []
+        if wide:
+            side = 1 if rng.randf() < 0.5 else -1
+            self._place(carrier, (-0.2, 0.4), (0.6, 0.85) if side > 0 else (-0.85, -0.6), placed, ad)
+            self._place(mate, (0.55, 0.8), (-0.3, 0.3), placed, ad, gap=200.0)
+        else:
+            self._place(carrier, (-0.6, 0.1), (-0.7, 0.7), placed, ad)
+            self._place(mate, (0.5, 0.8), (-0.5, 0.5), placed, ad, gap=200.0)
+        ball.pos = carrier.pos + complex(ad * (carrier.radius + ball.radius + 2.0), 0.0)
+        ball.vel = 0j
+        placed.append(ball.pos)
+        for p in others:
+            self._place(p, (-0.8, 0.8), (-0.9, 0.9), placed, ad, gap=200.0 if wide else 45.0)
+        for p in sim.players:
+            if p.team == 1:
+                if p.line == "GK":
+                    p.pos = p.spawn                    # a rule keeper on its line
+                    placed.append(p.pos)
+                else:
+                    self._place(p, (0.0, 0.9), (-0.9, 0.9), placed, ad, [(mate.pos, mate.pos, 150.0)])
 
     def _random_layout(self):
         """Match-mode variant: every player (both teams, keepers too) and the ball anywhere on the pitch, play starts at once."""
@@ -531,7 +696,7 @@ class RLEnv:
         "standing open" for the ball carrier."""
         sim = self.sim
         out = [0.0] * (len(self.agents) + len(self.opp_agents))
-        credit = self.match_mode and self.pass_individual
+        credit = (self.match_mode or self.short == "drill") and self.pass_individual   # a drill counts like a match
         if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
                 and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0 and self.w_space_d == 0.0 and self.w_space_act == 0.0:
@@ -720,6 +885,34 @@ class RLEnv:
             out[i] = r
         return out
 
+    def _drill_end(self):
+        """A drill's end (called every decision of one): (the bonus it pays, is it over). Counts the outcome in drill_stats."""
+        sim, kind, st = self.sim, self.drill_kind, self.drill_stats
+        lt = sim.last_touch
+        if kind == "shot" and self.drill_touch is None and lt is not None and lt.team == 0:
+            self.drill_touch = self.steps
+        bonus, over = 0.0, None
+        if sim.scores[0] + sim.scores[1] > 0:
+            over = "goal" if sim.scores[0] > 0 else "conceded"
+            if over == "goal" and kind == "pass" and sum(p.ps.assists for p in sim.team_lists[0]) > 0:
+                bonus = self.w_team_goal               # scored after a completed pass
+                st["pass_team"] = st.get("pass_team", 0) + 1
+                self._acc("team_goal", bonus)
+        elif kind == "shot" and self.drill_touch is not None and self.steps - self.drill_touch >= DRILL_STOP_S * DECISIONS_PER_S:
+            over = "end"
+            if sum(p.ps.blocks for p in sim.team_lists[0]) > 0:
+                bonus = self.w_block                   # the engine counted our touch as a stop of the shot
+                st["shot_stop"] = st.get("shot_stop", 0) + 1
+                self._acc("block", bonus)
+        elif self.steps >= self.short_steps or sim.state == ENDED:
+            over = "timeout"
+        if over is not None:
+            if over in ("goal", "conceded"):
+                st["%s_%s" % (kind, over)] = st.get("%s_%s" % (kind, over), 0) + 1
+            st[kind + "_end"] = st.get(kind + "_end", 0) + 1
+            st[kind + "_steps"] = st.get(kind + "_steps", 0) + self.steps
+        return bonus, over is not None
+
     def observe(self):
         """The observations of all agents (learners, then the self-play opponents), concatenated, each built from its team's
         public view (soccer/core/view.py), exactly as a net player sees the match when it plays."""
@@ -791,12 +984,12 @@ class RLEnv:
         outcome = OUT_NONE
         playing = sim.state == PLAYING
         pot = self._potential()
-        if playing and self.prev_playing:
+        if playing and self.prev_playing and self.drill_kind != "shot":
             r += pot - self.prev_pot                       # no shaping across goals / kickoffs (the ball teleports)
             self._acc("shaping", pot - self.prev_pot)
         self.prev_pot = pot
         self.prev_playing = playing
-        if self.match_mode:
+        if self.match_mode or self.short == "drill":    # a drill uses the match accounting on an empty pitch too
             goal_r = self.w_goal * (10.0 * (sim.scores[0] - self.prev_scores[0]) - 10.0 * (sim.scores[1] - self.prev_scores[1]))
             r += goal_r
             self._acc("goals", goal_r)
@@ -825,7 +1018,12 @@ class RLEnv:
                     self.ring = []                         # the kickoff teleports everybody
                 elif playing and self.steps % RING_EVERY == 0:
                     self.ring = (self.ring + [(self.steps, self._frame())])[-RING_LEN:]
-            if self.short is not None:                     # puzzle / replay: over at the first goal, or a cut-off
+            if self.short == "drill":                      # a drill: over at a goal, at its own end, or at its cut-off (terminal)
+                bonus, over = self._drill_end()
+                r += bonus
+                if over:
+                    done, outcome = True, OUT_DRILL
+            elif self.short is not None:                   # puzzle / replay: over at the first goal, or a cut-off
                 if sim.scores[0] + sim.scores[1] > 0:
                     done, outcome = True, OUT_GOAL if sim.scores[0] > 0 else OUT_CONCEDED
                 elif self.steps >= self.short_steps or sim.state == ENDED:
@@ -854,7 +1052,7 @@ class RLEnv:
                 done = True
                 self.truncated = TRUNC_CAP
                 outcome = OUT_TIMEOUT
-        if self.match_mode and not self.pass_individual and (self.w_pass_prog != 0.0 or self.w_pass_ok != 0.0
+        if (self.match_mode or self.short == "drill") and not self.pass_individual and (self.w_pass_prog != 0.0 or self.w_pass_ok != 0.0
                                                              or self.w_pass_fail != 0.0 or self.w_key_pass != 0.0 or self.w_xa != 0.0):
             pt = self._pass_totals()
             d_prog, d_ok, d_fail = pt[0] - self.prev_pass[0], pt[1] - self.prev_pass[1], pt[2] - self.prev_pass[2]
