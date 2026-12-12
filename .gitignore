@@ -26,3 +26,8 @@ local/
 # the project venv (python3 -m venv .venv && .venv/bin/pip install -e ".[train]")
 .venv/
 *.egg-info/
+
+# compiled twins of the hot modules (setup.py) and their build files
+*.so
+soccer/**/_*.c
+build/

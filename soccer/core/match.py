@@ -9,7 +9,7 @@ object, in which case batch.decide_batch(views, [(brain, me), ...]) decides all 
 import math
 
 from . import rating
-from .physics import KIND_BALL, KIND_PLAYER, KIND_STATIC, Disc, prepare_walls, resolve
+from .physics import KIND_BALL, KIND_PLAYER, KIND_STATIC, Disc, damp, integrate, prepare_walls, resolve
 from .public import (AI_PERIOD, BALL_DAMPING, ENDED, GOAL, HIST, INTENTS, KICK_RANGE, KICK_STRENGTH, PLAYER_ACCEL, PLAYER_DAMPING,
                      PLAYER_KICK_ACCEL, PLAYING, TICK)
 from .rng import RandomNumberGenerator
@@ -454,17 +454,8 @@ class Match:
         for p in self.players:
             self._handle_kick(p)
 
-        for p in self.players:
-            a = p.kick_accel if p.input_kick else p.accel
-            d = p.input_dir
-            if d.real * d.real + d.imag * d.imag > 1.0:
-                d = normalized(d)
-            p.vel += d * a
-
-        for m in self.movers:
-            m.pos += m.vel
-
         movers = self.movers
+        integrate(self.players, movers)
         resolve(movers, self.statics, self._walls(self.bseg), self._walls(self.pseg))
 
         self._apply_kickoff_limits()
@@ -479,8 +470,7 @@ class Match:
             p.in_contact = touching
             p.ps.distance += abs(p.vel)
 
-        for m in movers:
-            m.vel *= m.damping
+        damp(movers)
 
         bv = self.ball.vel
         if self.kickoff_active and bv.real * bv.real + bv.imag * bv.imag > 0.01:

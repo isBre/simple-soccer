@@ -183,6 +183,41 @@ where they were recorded.
 about 5,700 steps/s per process (an idle machine, before engine 3; under load the numbers drop by half or more, so compare two
 versions interleaved on the same machine, not against these).
 
+**Compiled twins** (2026-12-12): Cython versions of the hot Python, the same numbers bit for bit, built by `pip install -e .`
+or `python3 setup.py build_ext --inplace` (needs Cython and a C compiler; without them the Python runs, identical play,
+slower); `SOCCER_PURE=1` forces the Python, `COMPILED` in each module says which runs:
+- `soccer/core/_physics.pyx`: `physics.py`'s `resolve`, `prepare_walls`, `integrate`, `damp` (the contacts and the movement).
+- `soccer/ai/nets/_obs.pyx`: every observation of `obs.py` (team46, rank56, ego, slots76, blocks, `features_many`, `ranks`)
+  from a `Frame`: the view's bodies copied once per state into C arrays (kept in `view._frame` until the next refresh).
+- `soccer/ai/nets/_netact.pyx`: `NetBot.act` for the 9-direction heads (with the call head); a stick net runs the Python.
+- `soccer/ai/rules/_kit.pyx`: the rule kit's hot functions (`quick_path`, `reach_times` / `reach_ticks` / `reaches`,
+  `intercept`, `guard`, `strike`, `kick_dir`, `arrive` / `chase` / `rush`, `avoid`, `on_pitch`, `nearest`, `lane_clearance`,
+  `pass_margin`, `shot_target`, `open_heading`, `ball_time`) and `Sit.__init__` (base.py; the Python stays as `Sit._init_py`).
+  The archetypes, `RuleAgent.decide` and the rest of base.py stay Python.
+
+Measured side by side under load (pure and compiled at once, all four modules): rule 5v5 matches 2.6-3.4x ticks/s (the
+bench's matches together 2.5x), net-vs-net 5v5 matches (blocks, slots + calls, team46 / rank56, stick) 1.8-2.4x, the
+training environment against rule teams 2.4x steps/s. Play is bit-identical
+(`tools/bench.py --check`, the goldens, the fingerprints of net-vs-net matches in every layout, and `tests/test_compiled.py`:
+20,000 random physics states, 8,800 observations x 10 layouts with random calls, ghosts and `present` sets, 72,000 actions
+with their random draws, 11,000 bodies x 20 kit functions and Sit on random balls and humans, all compared as bytes). Every complex operation is written out as CPython 3.13 does it (a float
+operand becomes complex(x, 0.0); `_Py_c_prod`, `_Py_c_quot`, `abs` is `hypot`, `x ** 2` is `pow(x, 2.0)`), `sum()` of floats
+is CPython's Neumaier sum, and FMA contraction is off (`-ffp-contract=off`) so each Python-level `a * b + c` rounds twice.
+Three traps the tests caught, handled in `setup.py`: Cython's default C99 `double complex` builds `x + y * I`, which turns
+a real part of -0.0 into +0.0 when reading or making a Python complex (`CYTHON_CCOMPLEX=0` keeps the parts as they are);
+clang rewrites `pow(x, 2.0)` as `x * x`, while Python's `x ** 2` calls libm's `pow`, now and then one unit in the last
+place off (`-fno-builtin-pow` and the other libm functions); and `cmath.rect` (`vec.from_angle`) is not `cos` / `sin`, so
+the compiled kit calls `cmath.rect` and `cmath.phase` themselves.
+Left as it is: numpy's forward pass of the nets (float32 sums in BLAS order), now ~30% of a net match. Careful for the next module: CPython's own complex product is built with contraction on
+(on this machine `(a * b).real` is `fma(a.real, b.real, -(a.imag * b.imag))`), which makes no difference when one operand is a
+float but does for complex × complex (rotations): a compiled twin must call `fma` there. After a pull that changes a `.pyx`,
+rebuild (`python3 setup.py build_ext --inplace`), else the old compiled module runs.
+
+What is left (profile of a compiled rule match): `Match.step`'s own bookkeeping ~16%, `RuleAgent.decide` and the archetypes'
+Python, the view's refresh ~5%; in a net match numpy's forward pass ~30%. Compiling the whole step, the view and the
+archetypes would give rule matches perhaps another 1.5-2x; training is by then bound by the trainer's own inference
+(~1-1.5 ms per step) and the learning step.
+
 It plays fixed matches (rule teams at 5v5, 3v3, 1v1 and a net against a rule team) and also fingerprints them (final score and a
 hash of every body's position every tick): `--save FILE` before a speed-up, `--check FILE` after it must say "identical play".
 A speed-up never changes play (no engine bump, the ratings stay valid); anything that does is a behaviour change (`elo.ENGINE`,

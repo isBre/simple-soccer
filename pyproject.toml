@@ -2,7 +2,7 @@
 #   python3 -m venv .venv && .venv/bin/pip install -e '.[train]'
 # then every script runs as `python3 <dir>/<script>.py` with the venv active (source .venv/bin/activate) or as .venv/bin/python <dir>/<script>.py.
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=61", "cython>=3.1"]   # Cython: the compiled twins of the hot modules (setup.py)
 build-backend = "setuptools.build_meta"
 
 [project]

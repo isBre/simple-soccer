@@ -1,7 +1,12 @@
 """The physics of a match: Haxball-style discs (ball, players, posts) and wall segments, at one step per tick. Positions and
 velocities are complex numbers (vec.py). match.py moves the bodies and calls resolve() for the contacts every
-tick; the constants are public (public.py), so anyone may simulate the bodies forward."""
+tick; the constants are public (public.py), so anyone may simulate the bodies forward.
+
+prepare_walls, resolve, integrate and damp are replaced by their compiled twins (_physics.pyx: the same operations, bit-identical
+play) when that module is built (pip install -e . / python3 setup.py build_ext --inplace); SOCCER_PURE=1 keeps these Python
+versions. COMPILED says which runs."""
 import math
+import os
 
 from .public import BALL_DAMPING
 
@@ -117,3 +122,33 @@ def resolve(movers, statics, bseg, pseg):
             if not (d2 >= rsum * rsum or d2 < 0.00000001):
                 collide(a, b)
         walls(a, bseg if a.kind == KIND_BALL else pseg)
+
+
+def integrate(players, movers):
+    """The start of a tick's movement (Match.step): each player's input accelerates it (kick_accel while kick is held; an input
+    longer than 1 is normalised), then every moving disc moves by its velocity."""
+    for p in players:
+        a = p.kick_accel if p.input_kick else p.accel
+        d = p.input_dir
+        if d.real * d.real + d.imag * d.imag > 1.0:
+            l = abs(d)
+            d = d / l if l > 0.0 else 0j
+        p.vel += d * a
+    for m in movers:
+        m.pos += m.vel
+
+
+def damp(movers):
+    """The end of a tick's movement: every moving disc's velocity times its damping."""
+    for m in movers:
+        m.vel *= m.damping
+
+
+_prepare_walls_py, _resolve_py, _integrate_py, _damp_py = prepare_walls, resolve, integrate, damp
+COMPILED = False
+if not os.environ.get("SOCCER_PURE"):
+    try:
+        from ._physics import damp, integrate, prepare_walls, resolve      # noqa: F811
+        COMPILED = True
+    except ImportError:
+        pass

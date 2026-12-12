@@ -103,6 +103,12 @@ class Sit:
         return min((self.x(b.pos) for b in self.mates), default=INF)
 
 
+if kit.COMPILED:                         # the same reading, compiled (_kit.pyx sit_init; the Python stays as Sit._init_py)
+    from ._kit import sit_init as _sit_init
+    Sit._init_py = Sit.__init__
+    Sit.__init__ = _sit_init
+
+
 class RuleAgent:
     """A rule-based player. Subclasses set NAME, DESCRIPTION, SETTINGS ({key: (default, label)}: the archetype's own numbers,
     0..1 unless noted) and override choose / off_ball (and wants_ball, guards) with their own algorithm."""

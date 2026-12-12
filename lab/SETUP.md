@@ -8,6 +8,7 @@ One machine trains, runs the experiment queue, serves the dashboard (port 8080) 
 ```
 git clone https://github.com/isBre/simple-soccer.git && cd simple-soccer     # needs git-lfs: brew install git-lfs && git lfs install
 python3 -m venv .venv && .venv/bin/pip install -e '.[train]'                 # the project as an installed package
+python3 setup.py build_ext --inplace                                          # the compiled physics, observations and rule kit (Cython, a C compiler: xcode-select --install); again after a .pyx changes
 source .venv/bin/activate                                                    # every new terminal; the commands below assume it
 sh .githooks/install.sh                                                      # the tests before a push that changes code
 python3 -m elo init                                                          # the ratings database of this machine (docs/ratings.md)

@@ -3,8 +3,12 @@ who gets there first), how to run (arrive, chase), how to strike the ball in a d
 lanes, and how to guard a goal. Pure functions of the public view (`v`, soccer/core/view.py) and a body: no state, no agent.
 
 The physics is public (soccer.core.public constants): a kick adds KICK_STRENGTH px/tick along player -> ball to the ball's velocity,
-the ball keeps BALL_DAMPING of its speed every tick, a player accelerates at PLAYER_ACCEL with damping PLAYER_DAMPING."""
+the ball keeps BALL_DAMPING of its speed every tick, a player accelerates at PLAYER_ACCEL with damping PLAYER_DAMPING.
+
+The hot functions are replaced by their compiled twins (_kit.pyx: the same numbers bit for bit) when that module is built
+(setup.py); SOCCER_PURE=1 keeps these. COMPILED says which runs."""
 import math
+import os
 
 from ...core.public import BALL_DAMPING, KICK_RANGE, KICK_STRENGTH
 from ...core.vec import INF, clamp, cross, dot, from_angle, lerp, normalized, rotated, angle
@@ -422,3 +426,20 @@ def goal_side(v, team: int, threat: complex, ball: complex, tight: float) -> com
 
 def aim_with_error(d: complex, err: float) -> complex:
     return rotated(normalized(d), err)
+
+
+COMPILED = False
+if not os.environ.get("SOCCER_PURE"):
+    try:
+        from . import _kit
+    except ImportError:
+        _kit = None
+    if _kit is not None:
+        _kit._py.update({"_QUICK_F": _QUICK_F, "_Q160": _Q160, "_qtab": _qtab, "_table": _table, "reach_times": reach_times,
+                         "reach_ticks": reach_ticks, "open_heading": open_heading})
+        (ball_time, intercept, quick_path, reach_times, reach_ticks, reaches, arrive, chase, rush, avoid, on_pitch, kick_dir, strike,
+         nearest, lane_clearance, pass_margin, shot_target, open_heading, guard) = (
+            _kit.ball_time, _kit.intercept, _kit.quick_path, _kit.reach_times, _kit.reach_ticks, _kit.reaches, _kit.arrive,
+            _kit.chase, _kit.rush, _kit.avoid, _kit.on_pitch, _kit.kick_dir, _kit.strike, _kit.nearest, _kit.lane_clearance,
+            _kit.pass_margin, _kit.shot_target, _kit.open_heading, _kit.guard)
+        COMPILED = True

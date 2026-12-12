@@ -160,3 +160,14 @@ class NetBot:
         zk = min(max(out[self.net.act.kick] + self.net.kick_bias, -60.0), 60.0)
         kick = self.rng.random() < 1.0 / (1.0 + math.exp(-zk)) if t > 0.0 else zk > 0.0
         return Act(complex(x * m.attack_dir(p.team), y), kick, self._call(out), "")
+
+
+COMPILED = False
+if not os.environ.get("SOCCER_PURE"):
+    try:
+        from . import _netact
+        NetBot._act_py = NetBot.act
+        NetBot.act = _netact.act                  # the same Act and random draws (_netact.pyx); a stick net still runs _act_stick
+        COMPILED = True
+    except ImportError:
+        pass

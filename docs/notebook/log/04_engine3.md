@@ -1099,3 +1099,63 @@ estimated at 5v5 every 200 updates, keep their last checkpoint and have no regre
   which may be part of why solo play rates well. Near-level ratings would reward play among equals, but they are a different
   scale: every rating would need a rebuild. The user decides.
 - Fewer matches (149 vs 245) cannot be had without the change of meaning. Today's draw stays until the user decides.
+
+### Note 2026-12-12 11:30: compiling the hot parts, the estimate and stage 1 (user: "Compile the hot parts (physics, inputs, rule kit) ... can we do this? but first we need a proper estimate")
+Measured on the loaded machine (load ~9, thermal heavy; shares hold, absolute numbers are about half of idle).
+
+| where the time goes | share |
+|---|---|
+| rule 5v5 match: rule decisions (Sit, `kit.reach_times` / `quick_path` / `reaches` / `intercept` / `lane_clearance` / `guard` ...) | ~73% |
+| rule 5v5 match: physics (`resolve`, walls) / the rest of `Match.step` | ~16% / ~10% |
+| net 5v5 match: observations (`features_ego`, `_push`) / sampling (`Net.act`) / numpy forward / physics | 26% / 18% / 12% / 25% |
+| training update: simulation / learning (`logs/*_train.jsonl`, 12 runs) | 85-90% / 10-15% |
+| trainer's own inference per step (act, value, opponent slots; not shrunk by a faster engine) | ~0.9-1.5 ms of ~5.5 ms |
+
+- **The estimate** (Cython, play bit-identical): physics alone matches ~1.2x; + observations and sampling net matches ~2x;
+  + rule kit and `Sit` rule matches ~3x, training ~2x (now bound by the trainer's inference and learning); the whole step and
+  the archetypes ~5-8x matches, ~3x training (more with more matches per worker). "5-20x" holds for the hot functions, not
+  end to end. Rust (no toolchain here) and numba (no classes / dicts) would need the engine rewritten as arrays first.
+- **Stage 1 done** (`soccer/core/_physics.pyx`: `resolve`, `prepare_walls`, `integrate`, `damp`; docs/architecture.md
+  "Speed"): interleaved, three rounds each, pure vs compiled: matches 5,930 -> 7,310 ticks/s (+24%), training env 2,660 ->
+  3,380 steps/s (+27%). `tools/bench.py --check`: identical play, compiled and pure; goldens unchanged; no engine bump.
+- **Found on the way:** CPython's complex product on this machine is built with FMA contraction; a twin of complex × complex
+  code (rotations in the rule kit) must use `fma` to stay identical.
+- Not done: stages 2 (observations, sampling) and 3 (rule kit, Sit); each is judged by the same `--check` and the A/B.
+
+### Note 2026-12-12 11:45: stage 2, compiled observations and action choice (user: "Yes, stage 2")
+Side by side under load (pure and compiled at once), the same machine; play bit-identical in every case.
+
+| what | pure | compiled | x |
+|---|---|---|---|
+| net-vs-net 5v5, 4 layouts (blocks, slots + calls, team46 / rank56, stick), ticks/s | 3,000-4,400 | 5,900-7,300 | 1.8-2.4 |
+| training env, training layout (9 blocks), steps/s | 2,150 | 3,310 | 1.54 |
+| training env, team46, steps/s | 2,590 | 4,100 | 1.58 |
+| rule 5v5 matches (physics only), ticks/s | 4,430 | 5,620 | 1.27 |
+
+- `soccer/ai/nets/_obs.pyx` (every observation layout from a per-state Frame) and `_netact.pyx` (`NetBot.act`, 9 directions,
+  calls); `obs.parse_blocks` now remembers its names (it was ~9% of a net match, asked by every net every tick).
+- What it means for the lab: estimates, placements and ratings rounds are net-vs-net pickups, so they run about twice as
+  fast; a training update about 1.3x (the trainer's inference and the learning step stay).
+- Left: numpy's forward pass is now ~30% of a net match (kept for its float32 sums); stage 3 (rule kit, `Sit`) is what is left
+  for rule matches and the rule opponents of training.
+
+### Note 2026-12-12 12:00: stage 3, compiled rule kit and Sit (user: "Yes, stage 3")
+Side by side under load (pure and compiled at once, all four compiled modules); play bit-identical in every case.
+
+| what | pure | compiled | x |
+|---|---|---|---|
+| rule 5v5 matches, ticks/s | 4,350-5,980 | 12,000-20,400 | 2.6-3.4 |
+| the bench's 5 matches together, ticks/s | 5,910-6,240 | 14,300-16,400 | 2.5 |
+| training env against rule teams, steps/s | 2,620-2,650 | 5,990-6,520 | 2.4 |
+| jit8 against a rule team, ticks/s | 4,650-4,740 | 9,250-9,340 | 2.0 |
+
+- `soccer/ai/rules/_kit.pyx`: the rule kit's hot functions and `Sit.__init__`; the archetypes stay Python.
+- **Found on the way** (each made a compiled number differ from Python in the last bit, now in `setup.py` and
+  docs/architecture.md "Speed"): Cython's C99 complex turned -0.0 real parts into +0.0; clang rewrote `pow(x, 2.0)` as `x * x`
+  (Python's `x ** 2` calls libm's `pow`, sometimes 1 ulp off), which could also have reordered nearest-first lists in the stage
+  2 observations; `cmath.rect` is not `cos` / `sin`. Whole matches had not shown them (`bench --check` passed before the
+  fixes): only the byte-level tests on random states did.
+- Against the estimate: stage 3 said rule matches 2.5-4x, training 1.8-2.3x per update; the environment's 2.4x puts a training
+  update around 1.6-2x (the trainer's inference and the learning step stay). A real run's `sim` / `learn` in
+  `logs/*_train.jsonl` will tell, once this is merged and built in the main checkout.
+

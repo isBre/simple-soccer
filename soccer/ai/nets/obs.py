@@ -9,7 +9,12 @@ Layouts (a net file says "obs": "slots76"; older files are recognised by their i
   rank56    team46 + each player's rank by distance to the ball and by depth (features_rank)
   ego       8n + 14 numbers (54 at 5v5): slot order, the ball and the goal relative to me, my slot (features_ego; the oldest nets)
   blocks    any combination of BLOCKS, named by its blocks: "me+ball+goals" (features_blocks; user, 2026-12-05). The file says
-            the name; a layout without `mates` / `opps` ignores everybody else, and every block layout plays every size."""
+            the name; a layout without `mates` / `opps` ignores everybody else, and every block layout plays every size.
+
+The observation functions are replaced by their compiled twins (_obs.pyx: the same numbers bit for bit) when that module is built
+(setup.py); SOCCER_PURE=1 keeps these. COMPILED says which runs."""
+import os
+
 from ...core.public import INTENTS
 
 LEGACY_OBS = 54                   # the ego observation at 5v5 (8n + 14, features_ego): the first RL teams
@@ -99,7 +104,7 @@ def ranks(m, p):
 
 def features_rank(m, p):
     """features_team followed by ranks (56 numbers for 5 players)."""
-    return features_team(m, p) + ranks(m, p)
+    return _features_team_py(m, p) + _ranks_py(m, p)
 
 
 def features_ego(m, p):
@@ -223,8 +228,22 @@ BLOCKS = {
 }
 
 
+_PARSED = {}
+
+
 def parse_blocks(name):
-    """'ball+me+goals' -> ('me', 'ball', 'goals') (BLOCKS order, no repeats); None when the name is not a block layout."""
+    """'ball+me+goals' -> ('me', 'ball', 'goals') (BLOCKS order, no repeats); None when the name is not a block layout.
+    Remembered per name (every net asks every tick)."""
+    try:
+        return _PARSED[name]
+    except KeyError:
+        got = _PARSED[name] = _parse_blocks(name)
+        return got
+    except TypeError:                                           # an unhashable name
+        return _parse_blocks(name)
+
+
+def _parse_blocks(name):
     parts = [x.strip() for x in str(name or "").split("+") if x.strip()]
     if not parts or any(x not in BLOCKS for x in parts):
         return None
@@ -319,7 +338,7 @@ class _Frame:
 def features_many(m, players, team=True, rank=False, legacy=False, frame=None):
     """The observations of several players of the same tick, concatenated: per player features_team (team), then ranks (rank,
     after the team observation), then the legacy ego features with the slot one-hot (legacy). Identical to calling those."""
-    f = frame or _Frame(m)
+    f = frame if isinstance(frame, _PyFrame) else _PyFrame(m)
     push, d2 = f.push, f.d2
     out = []
     for p in players:
@@ -396,3 +415,21 @@ def fits(n_in, team_size, name=""):
 
 # the layouts a net's input size selects (features_for; any other size is the ego layout of its team size)
 LAYOUTS = {SLOTS_OBS: features_slots, TEAM_OBS: features_team, RANK_OBS: features_rank}
+
+# the Python versions under names the compiled twins never replace (the fallback and the reference of tests/test_compiled.py)
+_features_team_py, _ranks_py, _PyFrame = features_team, ranks, _Frame
+
+COMPILED = False
+if not os.environ.get("SOCCER_PURE"):
+    try:
+        from . import _obs
+    except ImportError:
+        _obs = None
+    if _obs is not None:
+        _PY = {"features_team": features_team, "features_slots": features_slots, "ranks": ranks, "features_rank": features_rank,
+               "features_ego": features_ego, "features_blocks": features_blocks, "features_many": features_many, "_Frame": _Frame}
+        _obs._py.update(_PY)
+        features_team, features_slots, ranks, features_rank = _obs.features_team, _obs.features_slots, _obs.ranks, _obs.features_rank
+        features_ego, features_blocks, features_many, _Frame = _obs.features_ego, _obs.features_blocks, _obs.features_many, _obs._Frame
+        LAYOUTS = {SLOTS_OBS: features_slots, TEAM_OBS: features_team, RANK_OBS: features_rank}
+        COMPILED = True
