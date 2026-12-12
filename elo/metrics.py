@@ -136,30 +136,36 @@ def profiles(size, conn=None, ros=None):
         if hit and own and stale.ok():                      # a server: the last profiles now, the current ones in the background
             stale.refresh(("profiles", key), profiles, size)
             return hit[2]
-        sums = _sums(conn, size, version)
-        players = {}
-        for eid, e in ros.players_at(size).items():
-            d = sums.get((e.pid, e.sha))
-            if d and d["n"]:
-                players[eid] = _profile(e, d)
-        ref = {}
-        refs = [p for p in players.values() if p["matches"] >= MIN_MATCHES]
-        for k, *_ in METRICS:
-            vals = sorted(p["m"][k]["v"] for p in refs if p["m"].get(k, {}).get("v") is not None)
-            if not vals:
-                continue
-            q = lambda f: vals[min(len(vals) - 1, int(f * (len(vals) - 1) + 0.5))]  # noqa: E731
-            ref[k] = {"med": q(0.5), "q1": q(0.25), "q3": q(0.75), "n": len(vals), "values": [round(v, 3) for v in vals]}
-        for p in players.values():
-            p["pct"] = _pcts(p, ref)
-        from soccer.metrics import style
-        for eid, st in style.annotate(players, MIN_MATCHES).items():
-            players[eid]["style"] = st
-        out = {"size": size, "version": version, "min_matches": MIN_MATCHES, "players": players, "ref": ref,
-               "metrics": [{"key": k, "label": lb, "group": g, "better": b, "dec": dec} for k, lb, g, b, dec in METRICS]}
-        with _lock:
-            _cache[key] = (ver, ros, out)
-        return out
+        def compute():                                 # one thread computes it, the others asking for it wait (stale.once)
+            with _lock:
+                hit = _cache.get(key)
+                if hit and hit[0] == ver and hit[1] is ros:
+                    return hit[2]
+            sums = _sums(conn, size, version)
+            players = {}
+            for eid, e in ros.players_at(size).items():
+                d = sums.get((e.pid, e.sha))
+                if d and d["n"]:
+                    players[eid] = _profile(e, d)
+            ref = {}
+            refs = [p for p in players.values() if p["matches"] >= MIN_MATCHES]
+            for k, *_ in METRICS:
+                vals = sorted(p["m"][k]["v"] for p in refs if p["m"].get(k, {}).get("v") is not None)
+                if not vals:
+                    continue
+                q = lambda f: vals[min(len(vals) - 1, int(f * (len(vals) - 1) + 0.5))]  # noqa: E731
+                ref[k] = {"med": q(0.5), "q1": q(0.25), "q3": q(0.75), "n": len(vals), "values": [round(v, 3) for v in vals]}
+            for p in players.values():
+                p["pct"] = _pcts(p, ref)
+            from soccer.metrics import style
+            for eid, st in style.annotate(players, MIN_MATCHES).items():
+                players[eid]["style"] = st
+            out = {"size": size, "version": version, "min_matches": MIN_MATCHES, "players": players, "ref": ref,
+                   "metrics": [{"key": k, "label": lb, "group": g, "better": b, "dec": dec} for k, lb, g, b, dec in METRICS]}
+            with _lock:
+                _cache[key] = (ver, ros, out)
+            return out
+        return stale.once(("profiles", key, ver, id(ros)), compute)
     finally:
         if own:
             conn.close()
@@ -567,6 +573,20 @@ def fit_metric_elo(elo, mats, size, rng=None):
     return out
 
 
+
+def _restore_profiles(data):
+    for key, (ver, out) in data.items():               # no roster: only served as an outdated result (elo/stale.py load)
+        _cache.setdefault(key, (ver, None, out))
+
+
+def _restore_predicted(data):
+    for key, (t, ver, out) in data.items():
+        _pred_cache.setdefault(key, (t, ver, None, out))
+
+
+stale.register("metrics.profiles", lambda: {k: (v[0], v[2]) for k, v in list(_cache.items())}, _restore_profiles)
+stale.register("metrics.predicted", lambda: {k: (v[0], v[1], v[3]) for k, v in list(_pred_cache.items())}, _restore_predicted)
+
 def _round(v, d):
     return None if v is None else round(v, d)
 
@@ -593,17 +613,23 @@ def predicted(size, conn=None, ros=None, force=False):
         if hit and own and not force and stale.ok():        # a server: the last fit now, the current one in the background
             stale.refresh(("predicted", key), predicted, size)
             return hit[3]
-        rat = api.ratings(size, conn, ros).rat
-        cur = {e.pid: (eid, e.sha) for eid, e in ros.players_at(size).items()}
-        elo = {eid: r["elo"] for eid, r in rat.items() if eid in ros.players_at(size) and r.get("placed")}
-        out = fit_metric_elo(elo, _match_rows(conn, size, version, cur), size)
-        out["version"] = version
-        if out["fit"]:
-            hw = sorted((rat[e]["hi"] - rat[e]["lo"]) / 2 for e, p in out["players"].items() if p["in_fit"] and e in rat)
-            out["fit"]["half_width"]["elo"] = round(hw[len(hw) // 2], 1) if hw else None
-        with _lock:
-            _pred_cache[key] = (time.time(), ver, ros, out)
-        return out
+        def compute():                                 # one thread computes it, the others asking for it wait (stale.once)
+            with _lock:
+                hit = _pred_cache.get(key)
+                if hit and hit[2] is ros and not force and hit[1] == ver:
+                    return hit[3]
+            rat = api.ratings(size, conn, ros).rat
+            cur = {e.pid: (eid, e.sha) for eid, e in ros.players_at(size).items()}
+            elo = {eid: r["elo"] for eid, r in rat.items() if eid in ros.players_at(size) and r.get("placed")}
+            out = fit_metric_elo(elo, _match_rows(conn, size, version, cur), size)
+            out["version"] = version
+            if out["fit"]:
+                hw = sorted((rat[e]["hi"] - rat[e]["lo"]) / 2 for e, p in out["players"].items() if p["in_fit"] and e in rat)
+                out["fit"]["half_width"]["elo"] = round(hw[len(hw) // 2], 1) if hw else None
+            with _lock:
+                _pred_cache[key] = (time.time(), ver, ros, out)
+            return out
+        return stale.once(("predicted", key, ver, id(ros), force), compute)
     finally:
         if own:
             conn.close()

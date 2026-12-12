@@ -88,9 +88,19 @@ def rows_cached(size=SIZE, ttl=60.0):
 
 
 def _store_rows(size):
-    r = rows(size)
-    _rows_cache[size] = (time.time(), r)
-    return r
+    def compute():                                     # one thread computes it, the others asking for it wait (stale.once)
+        r = rows(size)
+        _rows_cache[size] = (time.time(), r)
+        return r
+    return stale.once(("rows", size), compute)
+
+
+def _restore_rows(data):
+    for size, r in data.items():                       # time 0: served once as an outdated result, then refreshed
+        _rows_cache.setdefault(size, (0.0, r))
+
+
+stale.register("ladder.rows", lambda: {s: r for s, (_, r) in _rows_cache.items()}, _restore_rows)
 
 
 def run_entry(name, rows_, st=None):
@@ -119,13 +129,23 @@ PROGRESS_TTL = 20.0                # seconds a progress answer is served before 
 
 
 def _progress_now():
-    from elo import progress as elo_progress
-    v = elo_progress.progress()
-    v["setups"] = elo_progress.setups()
-    v["background"] = elo_api.busy() or "on"           # why the background rounds wait ("off", "runner", "thermal pause"), or on
-    v["computed"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-    _progress.update(t=time.time(), v=v)
-    return v
+    def compute():                                     # one thread computes it, the others asking for it wait (stale.once)
+        from elo import progress as elo_progress
+        v = elo_progress.progress()
+        v["setups"] = elo_progress.setups()
+        v["background"] = elo_api.busy() or "on"       # why the background rounds wait ("off", "runner", "thermal pause"), or on
+        v["computed"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        _progress.update(t=time.time(), v=v)
+        return v
+    return stale.once(("progress",), compute)
+
+
+def _restore_progress(v):
+    if v is not None and _progress["v"] is None:       # time 0: served once as an outdated result, then refreshed
+        _progress.update(t=0.0, v=v)
+
+
+stale.register("ladder.progress", lambda: _progress["v"], _restore_progress)
 
 
 def progress():

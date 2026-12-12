@@ -10,6 +10,7 @@ not in git"):
   local/players/nets/       the players made from Lab runs (lab/players.py), their nets in local/models/
   local/recordings/         the user's recorded play (soccer/game/recorder.py)
   local/my_teams/           the teams built in the game          local/traces/   match traces (soccer/metrics)
+  local/cache/web_warm.pkl  the web app's ratings caches, kept across its restart on new code (elo/stale.py save / load)
 
 logs/ (training logs) and out_5v5/ (checkpoints) stay where they always were, also git-ignored.
 

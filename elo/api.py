@@ -47,11 +47,17 @@ def ratings(size, conn=None, ros=None):
         if hit and own and stale.ok():
             stale.refresh(("ratings", key), ratings, size)
             return hit[2]
-        r = Ratings(ros, size, model.valid_groups(ros, size, db.pairings(conn, size)),
-                    model.valid_pickups(ros, size, db.pairings(conn, size, "pickups")))
-        with _lock:
-            _cache[key] = (ver, ros, r)
-        return r
+        def compute():                                     # one thread computes it, the others asking for it wait (stale.once)
+            with _lock:
+                hit = _cache.get(key)
+                if hit and hit[0] == ver and hit[1] is ros:
+                    return hit[2]
+            r = Ratings(ros, size, model.valid_groups(ros, size, db.pairings(conn, size)),
+                        model.valid_pickups(ros, size, db.pairings(conn, size, "pickups")))
+            with _lock:
+                _cache[key] = (ver, ros, r)
+            return r
+        return stale.once(("ratings", key, ver, id(ros)), compute)
     finally:
         if own:
             conn.close()
@@ -113,6 +119,22 @@ def _side_names(ros, side):
     return " + ".join(ros.entries["player:" + p].name if "player:" + p in ros.entries else p for p in model.split_side(side))
 
 
+_small = {}                                         # key -> (db version, value): the Ranking page's scans, again only after a result
+
+
+def _keyed(key, ver, fn):
+    """fn(), computed again only when `ver` changed (db.version, the history's last id): the match counts scan the whole
+    results and pickups tables on every Ranking request otherwise."""
+    with _lock:
+        hit = _small.get(key)
+    if hit and hit[0] == ver:
+        return hit[1]
+    v = fn()
+    with _lock:
+        _small[key] = (ver, v)
+    return v
+
+
 def ranking(size=5, conn=None):
     """The table of the Ranking pages and of `lab.py ranking`: rows plus the history, the matches counted and the latest ones
     (team matches and pickups; a pickup side's name is its players' names)."""
@@ -121,15 +143,19 @@ def ranking(size=5, conn=None):
     try:
         r = ratings(size, conn)
         rows = table(size, conn)
-        total = sum(sum(db.counts(conn, t).get(size, (0, 0))) for t in db.TABLES)
+        dbp = conn.execute("PRAGMA database_list").fetchone()[2]
+        total = _keyed(("counts", dbp), db.version(conn), lambda: {t: db.counts(conn, t) for t in db.TABLES})
+        total = sum(sum(total[t].get(size, (0, 0))) for t in db.TABLES)
         names = {x["id"]: x["name"] for x in rows}
         recent = [{"t": m["t"], "a": m["a"], "b": m["b"], "ga": m["ga"], "gb": m["gb"], "kind": "team"} for m in db.recent(conn, size)]
         recent += [{"t": m["t"], "a": _side_names(r.ros, m["a"]), "b": _side_names(r.ros, m["b"]), "ga": m["ga"], "gb": m["gb"], "kind": "pickup"}
                    for m in db.recent(conn, size, table="pickups")]
         recent = sorted(recent, key=lambda m: m["t"])[-30:]
+        hver = tuple(conn.execute("SELECT MAX(id), COUNT(*) FROM history WHERE size = ?", (size,)).fetchone())
+        history = _keyed(("history", dbp, size), hver, lambda: db.history(conn, size))
         return {"protocol": PROTOCOL, "size": size, "matches": r.matches, "team_matches": r.team_matches, "squad_matches": r.squad_matches,
                 "pickups": r.pickup_matches,
-                "stale": total - r.matches, "entries": len(rows), "rows": rows, "history": db.history(conn, size), "off": rounds_off(),
+                "stale": total - r.matches, "entries": len(rows), "rows": rows, "history": history, "off": rounds_off(),
                 "last": db.last_time(conn, size), "recent": recent, "names": names}
     finally:
         if own:

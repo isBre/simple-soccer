@@ -160,7 +160,8 @@ def _refine():
 
 def _warm():
     """The ratings tables, metric Elo fits and play profiles of every size, computed once at start and from then on served at once
-    and refreshed in the background (elo/stale.py): a page never waits seconds for them (they took 1-28 s per request)."""
+    and refreshed in the background (elo/stale.py): a page never waits seconds for them (they took 1-28 s per request). The
+    previous server's results (saved when it restarted on new code) are read back first and served until these are ready."""
     try:
         from elo import metrics, stale
         from lab import ladder
@@ -168,6 +169,12 @@ def _warm():
         print("warm: %s" % e, flush=True)
         return
     stale.enable()
+    try:
+        n = stale.load()                           # the last results of the previous server (a restart on new code): served at once
+        if n:
+            print("warm: %d caches read back from %s" % (n, stale.warm_path()), flush=True)
+    except Exception as e:
+        print("warm: could not read the saved caches: %r" % (e,), flush=True)
     t = time.time()
     for size in (5, 4, 3, 2, 1):
         for fn in (ladder.rows_cached, metrics.profiles):
@@ -176,6 +183,16 @@ def _warm():
             except Exception as e:                 # no ratings database yet, an older one: the pages show what they can
                 print("warm: %s %d: %s: %s" % (fn.__name__, size, type(e).__name__, e), flush=True)
     print("warm: ratings tables ready in %.0f s" % (time.time() - t), flush=True)
+    _save_warm()
+
+
+def _save_warm():
+    """Keeps the ratings caches for the next server (elo/stale.py save): a restart serves them at once instead of starting cold."""
+    try:
+        from elo import stale
+        stale.save()
+    except Exception as e:                         # no numpy, a full disk: the next start is cold, nothing else
+        print("warm: could not save the caches: %r" % (e,), flush=True)
 
 
 def _head(root):
@@ -216,6 +233,7 @@ def _follow_code(every=15):
             lab_routes.stop_live()
         except Exception as e:
             print("code: could not stop the live demo match: %r" % (e,), flush=True)
+        _save_warm()
         sys.stdout.flush()
         sys.stderr.flush()
         os.execv(sys.executable, [sys.executable] + sys.argv)

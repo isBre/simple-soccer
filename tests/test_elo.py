@@ -16,6 +16,9 @@
   draw        pickups of the old random draw (draw 1) stop counting, team results keep counting
   schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
               without games is paired first
+  cache       the server's caches (elo/stale.py): one thread computes a result while the others asking for it wait (an
+              error reaches them all, a later call computes again); the caches saved at a restart come back without
+              their roster (only served as outdated results), and a file of another engine is not read
   ranked      a person's Elo (elo/ranked.py): the near-Elo draw (the far ones left out, never fewer than PICKUP_MIN; the same
               as RL pickup training's), 2N-1 distinct players per draw with a new unplaced player among them, the fit against
               fixed ratings recovers a strength, a match whose player changed brain or that was played under another engine
@@ -662,6 +665,64 @@ def test_progress():
     check("progress: the latest match", progress.last_match(conn)[1:] == ("pickup", 2))
 
 
+def test_server_cache():
+    import threading
+    import time
+    from elo import stale
+    calls, out, errs = [0], [], []
+
+    def slow(v):
+        calls[0] += 1
+        time.sleep(0.3)
+        return v
+
+    def ask(fn, v):
+        try:
+            out.append(stale.once("k", fn, v))
+        except ValueError as e:
+            errs.append(e)
+    ts = [threading.Thread(target=ask, args=(slow, 7)) for _ in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    check("cache: one thread computes, the others wait for its result", calls[0] == 1 and out == [7] * 8, "%d computations, %r" % (calls[0], out))
+    check("cache: a later call computes again", stale.once("k", slow, 8) == 8 and calls[0] == 2)
+
+    def bad(v):
+        time.sleep(0.2)
+        raise ValueError(v)
+    out.clear()
+    ts = [threading.Thread(target=ask, args=(bad, 1)) for _ in range(4)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    check("cache: an error reaches every waiter", len(errs) == 4 and not out, "%d errors" % len(errs))
+    check("cache: the same key inside its own computation is computed there", stale.once("r", lambda: stale.once("r", lambda: 5)) == 5)
+
+    held = {"a": (1.0, "old", "ROSTER", {"x": 1})}
+    back = {}
+    stale.register("test.cache", lambda: {k: (v[0], v[1], v[3]) for k, v in held.items()},
+                   lambda d: back.update({k: (t, ver, None, o) for k, (t, ver, o) in d.items()}))
+    path = os.path.join(tempfile.mkdtemp(prefix="elo_warm_"), "cache", "web_warm.pkl")
+    stale.save(path)
+    n = stale.load(path)
+    check("cache: saved caches come back without their roster", n >= 1 and back == {"a": (1.0, "old", None, {"x": 1})}, repr(back))
+    import pickle
+    with open(path, "rb") as fh:
+        d = pickle.load(fh)
+    d["header"]["engine"] = -1
+    with open(path, "wb") as fh:
+        pickle.dump(d, fh)
+    back.clear()
+    check("cache: a file of another engine is not read", stale.load(path) == 0 and not back)
+    with open(path, "wb") as fh:
+        fh.write(b"half a fil")
+    check("cache: a broken file is not read", stale.load(path) == 0 and not back)
+    del stale._caches["test.cache"]
+
+
 if __name__ == "__main__":
     test_ranked()
     test_players()
@@ -679,5 +740,6 @@ if __name__ == "__main__":
     test_squads()
     test_draw()
     test_progress()
+    test_server_cache()
     print("ALL PASS" if not FAILS else "FAILED: " + ", ".join(FAILS))
     sys.exit(1 if FAILS else 0)
