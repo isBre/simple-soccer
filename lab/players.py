@@ -1,6 +1,6 @@
 """Every run is a player: the best checkpoint of a finished Lab run becomes a net player with a name of its own (this machine's,
 never pushed: local/players/nets, its net in local/models; soccer/paths.py), so a run and its player are one thing (the Runs page shows the run's player and its Elo; the player shows the run it came
-from in `origin.run`). Its rating is that player's Elo in random pickup sides (elo/, docs/ratings.md).
+from in `origin.run`). Its ratings are that player's Elo in pickups near its level and its squad's Elo (copies of it against other squads; elo/, docs/ratings.md).
 
   promote(run)     after a run: copies out_5v5/ckpt/<tag>_best.json to local/models/ ("local:models/..." in the player) and writes or
                    updates the run's player (a new run gets a new name; a run that is promoted again keeps its name and gets the

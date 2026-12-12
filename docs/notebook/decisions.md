@@ -9,10 +9,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   alone (a strong 3v3 net is worth ~230 less among equals, log 2026-12-12), the opposite of the teamwork the nets should learn.
   Every player now has (1) its **player Elo**, from pickups whose players are drawn near its level (`elo/schedule.py
   pickup_batch`, 20% of the pickups still random; the pickups of the old random draw stop counting, `elo.RATING` 3, `DRAW` 2),
-  (2) its **squad Elo**, the team Elo of a team of N copies of it (`team:squad_<id>`, `elo/roster.py`; a curated or built team
-  of copies is the squad), rated from team matches against the curated teams and every other player's squad (the pool the user
-  asked for: ~440 teams at 5v5 instead of 34), on the team scale (pinned to the curated all-rule teams), and (3) its **metric
-  Elo** (descriptive, below). A run is judged by both its squad Elo (do copies of the net play well together: what self-play
+  (2) its **squad Elo**, the Elo of a team of N copies of it (`squad:<id>`, `elo/roster.py`), from matches against other
+  players' squads only: never curated teams (user, 2026-12-12: curated teams are for playing and have their own ranking), its
+  own scale (the average squad of a rule-based player is 1500; ~400 squads at 5v5), and (3) its **metric
+  Elo** (descriptive, below). The Lab calls (1) the **single Elo**. A run is judged by both its squad Elo (do copies of the net play well together: what self-play
   trains) and its player Elo, each with its goals; the two are separate scales and are never compared with each other.
 - **Every run is a player; a run is judged by its player's Elo in random teams** (superseded 2026-12-12, above) (user, 2026-11-29; replaces the five-copies rating of
   2026-11-27 below): the best checkpoint of every finished run becomes a net player with a name of its own (`lab/players.py`,

@@ -109,7 +109,7 @@ function ratingsCard(focus) {
     <td><div class="nm">${r.est ? runLink(focus) + ' <span class="muted small">estimate</span>' : esc(r.name) + (r.run ? ` <span class="muted small">${runLink(r.run)}</span>` : "")}</div></td><td>${r.league ? leagueChip(r.league) : ""}</td>
     <td class="r">${eloText(r.elo, 1.96 * r.se, r.est)}</td><td class="r muted small">${r.est ? "" : `${r.w}–${r.d}–${r.l}`}</td></tr>`;
   return `<section class="card s5">${head}<div class="fade"><table class="mini"><tbody>${rows.map(tr).join("")}</tbody></table></div>
-    <div class="muted small foot">${esc(eloKind(what))}: ${{ player: "a player in random pickup sides", team: "a team in its own matches" }[what]} · ${(what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${what === "player" ? "pickups" : "team matches"}</div></section>`;
+    <div class="muted small foot">${esc(eloKind(what))}: ${{ player: "a player in pickup sides near its level", team: "a team in its own matches" }[what]} · ${(what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${what === "player" ? "pickups" : "team matches"}</div></section>`;
 }
 
 // ---------- timeline of the last 24 h and the latest events ----------

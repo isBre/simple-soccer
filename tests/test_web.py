@@ -392,7 +392,7 @@ def main():
         results.append(check("dataset", ok, "%d rows, forward moves %.0f%%, replay %d frames" % (
             ds.get("rows", 0), ds["moves"][3] if ds.get("moves") else 0, len(rp.get("p", [])))))
 
-        subprocess.run([sys.executable, "-m", "elo", "round", "--size", "3", "--pairs", "6", "--workers", "2"], cwd=ROOT,
+        subprocess.run([sys.executable, "-m", "elo", "round", "--size", "3", "--pairs", "6", "--workers", "2", "--kind", "team"], cwd=ROOT,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         rk = json.loads(get(port, "/api/ranking?size=3")[1])
         rows = rk.get("rows", [])

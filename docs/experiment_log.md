@@ -25,7 +25,7 @@ new era (a rating rebuild, an engine bump) starts a new log file and a row in `e
 *(2026-12-09 16:40; rewritten at every review)*
 
 **Best players.** Player Elo in random pickup sides at the size, this machine's ratings, engine 3 (the table below is from before
-2026-12-12; since then player Elo comes from near-level pickups and every player also has a squad Elo, team scale: `eras.md`).
+2026-12-12; since then player Elo comes from near-level pickups and every player also has a squad Elo, copies of it against other squads: `eras.md`).
 
 | size | top net (run) | Elo [95%] | best rule player |
 |---|---|---|---|

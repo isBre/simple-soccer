@@ -1,8 +1,8 @@
 // The Lab (web/lab/core.js has the overview): the Ranking page: this machine's ratings of one team size (elo/, local/elo.db;
 // lab/ladder.py ranking; docs/ratings.md). Two separate ratings, never one list: players (their Elo in pickup sides of players near
 // their level; every finished run is a net player, linked to its run) and teams (their own Elo, from team matches only; every
-// player's squad, copies of it, is a team too: the Teams list shows curated teams, squads or both, and a player's row shows its
-// squad's Elo as a muted column labelled with its scale). The players' Play view: how
+// player also plays as a squad, copies of it, against other squads only: a player's row shows its squad Elo next to its single
+// Elo, filled dot for the single Elo, hollow for the squad's). The players' Play view: how
 // they play, the match metrics of their traced pickups per 90 s (elo/metrics.py, /api/metrics), one group of metrics at a time.
 "use strict";
 
@@ -10,8 +10,7 @@ const LEAGUES = [["all", "All leagues"], ["rules", "Rule based"], ["rl", "Reinfo
 const LEAGUE_COLOR = { rules: "--c5", rl: "--c1", il: "--c2", mixed: "--c3", mine: "--c4" };
 const LEAGUE_SHORT = { rules: "Rules", rl: "RL", il: "IL", mixed: "Mixed", mine: "Mine" };
 const WHAT = [["player", "Players", "Player"], ["team", "Teams", "Team"]];
-const TEAMS_SHOW = [["curated", "Curated"], ["squad", "Squads"], ["all", "All"]];
-const rk = { data: null, t: 0, league: "all", size: 5, what: "player", teams: "curated", q: "", placed: false, sort: { key: "rank", dir: 1 }, view: "ratings", group: "Attack", play: null, playT: 0 };
+const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", placed: false, sort: { key: "rank", dir: 1 }, view: "ratings", group: "Attack", play: null, playT: 0 };
 const PLAY_GROUPS_RK = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
 // the sortable columns: the value a row is sorted by (null sorts last either way) and the first direction of a click (1 up, -1 down)
 const RK_SORT = {
@@ -48,7 +47,6 @@ onSeg.rksize = (v) => { rk.size = +v; state.page.rank = 0; loadRanking(true); if
 onSeg.rkview = (v) => { rk.view = v; if (v === "ratings" && (rk.sort.key.startsWith("m:") || rk.sort.key === "traced")) rk.sort = { key: "rank", dir: 1 }; rkReset(); };
 onSeg.rkgroup = (v) => { rk.group = v; rkReset(); };
 onSeg.rkwhat = (v) => { rk.what = v; rk.league = "all"; rkReset(); };
-onSeg.rkteams = (v) => { rk.teams = v; rkReset(); };
 onSeg.rkleague = (v) => { rk.league = v; rkReset(); };
 onSeg.rkplaced = (v) => { rk.placed = v; rkReset(); };
 onSeg.rksearch = (v) => { rk.q = v; rkReset(); };
@@ -56,7 +54,7 @@ onSeg.rksort = (k) => { rk.sort = { key: k, dir: rk.sort.key === k ? -rk.sort.di
 function viewRanking() {
   loadRanking();
   const d = rk.data;
-  const head = (extra = "") => `<div class="head"><div><h1>Ranking · ${rk.size}v${rk.size}</h1><p>This machine's ratings, two separate scales: a player's Elo comes from pickup sides of players near its level (the average rule-based player is 1500), a team's from its own team matches (the average curated all-rule team is 1500). Every player also plays as a squad, a team of copies of itself: its squad Elo is on the team scale. 400 points more means 10:1 odds, ± is the 95% interval.
+  const head = (extra = "") => `<div class="head"><div><h1>Ranking · ${rk.size}v${rk.size}</h1><p>This machine's ratings, two separate scales: a player's <b>single Elo</b> comes from pickup sides of players near its level (the average rule-based player is 1500); its <b>squad Elo</b> is the Elo of a team of copies of it, from matches against other players' squads only (the average squad of a rule-based player is 1500). A team's Elo comes from its own team matches (the average all-rule team is 1500). Three scales: compare single with single, squad with squad, team with team. 400 points more means 10:1 odds, ± is the 95% interval.
       <a href="#/docs/docs__ratings.md">About the ratings →</a></p></div>${seg("rksize", [1, 2, 3, 4, 5].map((n) => [n, `${n}v${n}`]), rk.size)}</div>${extra}`;
   if (!d) return head() + '<div class="empty">Loading…</div>';
   if (d.error) return head() + '<div class="empty">The ratings could not be computed (see the web app\'s log).</div>';
@@ -64,14 +62,12 @@ function viewRanking() {
   if (!d.rows.some((r) => r.entry === rk.what)) rk.what = "player";
   const playing = rk.what === "player" && rk.view === "play";
   if (playing) loadPlay();
-  const isSquad = (r) => r.sub === "squad" || !!r.squad_of;                 // a team of copies of one player (curated ones too)
-  const shown = (r) => r.entry === rk.what && (rk.what !== "team" || rk.teams === "all" || (rk.teams === "squad") === isSquad(r));
-  const group = d.rows.filter(shown).map((r, i) => ({ ...r, rank: i + 1 }));     // ranked within its own list
+  const group = d.rows.filter((r) => r.entry === rk.what).map((r, i) => ({ ...r, rank: i + 1 }));     // ranked within its own list
   const q = rk.q.trim().toLowerCase();
   const rows = rkSorted(group).filter((r) => (rk.league === "all" || r.league === rk.league) && (!rk.placed || r.placed) && (!q || r.name.toLowerCase().includes(q)));
   const played = group.filter((r) => r.games), noun = WHAT.find((w) => w[0] === rk.what);
   const filters = `<div class="fbar">${seg("rkwhat", WHAT.map(([k, l]) => [k, l, d.rows.filter((r) => r.entry === k).length]), rk.what)}
-      ${rk.what === "player" ? seg("rkview", [["ratings", "Ratings"], ["play", "Play"]], rk.view) : seg("rkteams", TEAMS_SHOW.map(([k, l]) => [k, l, d.rows.filter((r) => r.entry === "team" && (k === "all" || (k === "squad") === isSquad(r))).length]), rk.teams)}
+      ${rk.what === "player" ? seg("rkview", [["ratings", "Ratings"], ["play", "Play"]], rk.view) : ""}
       ${playing ? seg("rkgroup", PLAY_GROUPS_RK.map((g) => [g, g]), rk.group) : ""}
       ${seg("rkleague", LEAGUES.filter(([k]) => k === "all" || group.some((r) => r.league === k)).map(([k, l]) => [k, l, group.filter((r) => k === "all" || r.league === k).length]), rk.league)}
       <input class="search" placeholder="Search a name…" value="${esc(rk.q)}" data-filter="rksearch">
@@ -79,18 +75,25 @@ function viewRanking() {
       <span class="fcount">${(rk.what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${rk.what === "player" ? "pickups" : "team matches"}${d.stale ? ` · ${d.stale} no longer count` : ""} · last ${d.last ? esc(ago(d.last)) : "–"}${d.off ? " · rounds off" : ""}</span></div>`;
   const pg = pager("rank", rows, 25);
   const mfit = d.metric_fit, mcol = rk.what === "player" && !!mfit;       // the metric Elo: players only, with a fit at this size
-  const scol = rk.what === "player";                                        // the squad's Elo (team scale): players only
-  const lo = Math.min(...rows.map((r) => r.lo)), hi = Math.max(...rows.map((r) => r.hi)), W = 140;
-  const X = (v) => 6 + ((v - lo) / (hi - lo || 1)) * (W - 12);
-  const bar = (r) => `<svg width="${W}" height="14" viewBox="0 0 ${W} 14" class="rkbar"><line x1="${X(r.lo)}" x2="${X(r.hi)}" y1="7" y2="7" stroke="${css(LEAGUE_COLOR[r.league] || "--muted")}" stroke-width="3" stroke-linecap="round" opacity="${r.placed ? 0.55 : 0.25}"/><circle cx="${X(r.elo)}" cy="7" r="4" fill="${css(LEAGUE_COLOR[r.league] || "--muted")}" opacity="${r.placed ? 1 : 0.5}"><title>${f(r.lo, 0)} – ${f(r.hi, 0)}</title></circle></svg>`;
-  const sub = (r) => r.entry === "player" ? (r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based") : r.sub === "squad" || r.squad_of ? "squad" : r.sub === "mixed" ? "mixed" : r.sub === "net" ? "nets" : "";
+  const scol = rk.what === "player";                                        // the squad Elo (squads against squads): players only
+  const W = scol ? 104 : 140;
+  // an interval bar over the rows' own range: the single Elo a filled dot, the squad Elo a hollow one (two scales, two ranges)
+  const mkBar = (val, lov, hiv, ok) => {
+    const vs = rows.filter((r) => val(r) != null), lo = Math.min(...vs.map(lov)), hi = Math.max(...vs.map(hiv));
+    const X = (v) => 6 + ((v - lo) / (hi - lo || 1)) * (W - 12);
+    return (r, hollow) => val(r) == null ? "" : `<svg width="${W}" height="14" viewBox="0 0 ${W} 14" class="rkbar"><line x1="${X(lov(r))}" x2="${X(hiv(r))}" y1="7" y2="7" stroke="${css(LEAGUE_COLOR[r.league] || "--muted")}" stroke-width="3" stroke-linecap="round" opacity="${ok(r) ? 0.55 : 0.25}"/><circle cx="${X(val(r))}" cy="7" r="4" ${hollow ? `fill="${css("--panel")}" stroke-width="2" stroke` : "fill"}="${css(LEAGUE_COLOR[r.league] || "--muted")}" opacity="${ok(r) ? 1 : 0.5}"><title>${f(lov(r), 0)} – ${f(hiv(r), 0)}</title></circle></svg>`;
+  };
+  const bar = mkBar((r) => r.elo, (r) => r.lo, (r) => r.hi, (r) => r.placed);
+  const sqVal = (r) => (r.squad_elo != null && r.squad_games ? r.squad_elo : null);
+  const sqBar = mkBar(sqVal, (r) => r.squad_elo - 1.96 * r.squad_se, (r) => r.squad_elo + 1.96 * r.squad_se, (r) => r.squad_placed);
+  const sub = (r) => r.entry === "player" ? (r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based") : r.sub === "mixed" ? "mixed" : r.sub === "net" ? "nets" : "";
   const body = pg.rows.map((r) => `<tr class="${r.placed ? "" : "dim"}"><td class="r muted">${r.rank}</td><td title="${esc(r.kind === "rules" ? "handmade AI" : r.model || "")}"><b>${esc(r.name)}</b> <span class="muted small">${sub(r)}</span></td><td>${leagueChip(r.league)}</td><td class="nowrap small">${madeText(r.made)}</td>
-    <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td>${bar(r)}</td>${scol ? `<td class="r muted" title="${esc("its squad (copies of it) on the team scale" + (r.squad_games != null ? `, ${r.squad_games} team games` : ""))}">${r.squad_elo != null && r.squad_games ? `${f(r.squad_elo, 0)}<span class="pm">±${f(1.96 * r.squad_se, 0)}</span>${r.squad_placed ? "" : ' <span class="small">placing</span>'}` : "–"}</td>` : ""}${mcol ? `<td class="r muted">${r.elo_m != null ? `${f(r.elo_m, 0)}<span class="pm">±${f((r.elo_m_hi - r.elo_m_lo) / 2, 0)}</span>` : "–"}</td>` : ""}<td class="r">${r.games}${r.placed ? "" : ' <span class="small muted">placing</span>'}</td>
+    <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td>${bar(r)}</td>${scol ? `<td class="r sqcol" title="${esc(`its squad: ${r.squad_games || 0} team games`)}">${sqVal(r) != null ? `${eloText(r.squad_elo, 1.96 * r.squad_se)}${r.squad_placed ? "" : ' <span class="small muted">placing</span>'}` : '<span class="muted">–</span>'}</td><td>${sqBar(r, true)}</td>` : ""}${mcol ? `<td class="r muted">${r.elo_m != null ? `${f(r.elo_m, 0)}<span class="pm">±${f((r.elo_m_hi - r.elo_m_lo) / 2, 0)}</span>` : "–"}</td>` : ""}<td class="r">${r.games}${r.placed ? "" : ' <span class="small muted">placing</span>'}</td>
     <td class="r nowrap">${r.w}–${r.d}–${r.l}</td><td class="r">${r.games && r.agf != null ? f(r.agf) : "–"}</td><td class="r">${r.games && r.aga != null ? f(r.aga) : "–"}</td><td class="r ${tone(r.agf - r.aga)}">${r.games && r.agf != null ? sgn(r.agf - r.aga) : "–"}</td></tr>`).join("");
   const th = (key, label, cls = "", tip = "") => `<th class="sort ${cls}" data-seg="rksort" data-val="${key}"${tip ? ` title="${esc(tip)}"` : ""}>${label}${rk.sort.key === key ? (rk.sort.dir > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", `${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span>`)}${th("league", "League")}${th("made", "Created", "", `the day this ${noun[2].toLowerCase()} was created${rk.what === "player" ? " (a net player: the day its run finished)" : ""}`)}${th("elo", "Elo", "r")}<th></th>${scol ? th("squad", `Squad Elo <span class="muted small">team scale</span>`, "r", "the Elo of a team of copies of this player (N at NvN), from its own team matches against curated teams and other squads: the team scale, never compared with the player Elo") : ""}${mcol ? th("elo_m", `Metric Elo <span class="muted small">R² ${f(mfit.r2_loo, 2)}</span>`, "r", `its Elo predicted from how it plays (match metrics per 90 s; ± over its own traced pickups). Fit: ${mfit.players} players with ${mfit.min_matches}+ traced pickups, leave-one-out R² ${f(mfit.r2_loo, 2)}, rmse ${f(mfit.rmse_loo, 0)} Elo. It supports reading the Elo, never replaces it.`) : ""}${th("games", "Games", "r")}${th("wdl", "W–D–L", "r", "sorted by points per game (a draw is half a win)")}
+  const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", `${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span>`)}${th("league", "League")}${th("made", "Created", "", `the day this ${noun[2].toLowerCase()} was created${rk.what === "player" ? " (a net player: the day its run finished)" : ""}`)}${th("elo", scol ? "Single Elo" : "Elo", "r", scol ? "the player alone among others: pickup sides of players drawn near its level (the average rule-based player is 1500)" : "")}<th></th>${scol ? th("squad", "Squad Elo", "r sqcol", "the Elo of a team of copies of this player (N at NvN), from its matches against every other player's squad. Squads play squads only; the average squad of a rule-based player is 1500. Its own scale: never compared with the single Elo") + "<th></th>" : ""}${mcol ? th("elo_m", `Metric Elo <span class="muted small">R² ${f(mfit.r2_loo, 2)}</span>`, "r", `its Elo predicted from how it plays (match metrics per 90 s; ± over its own traced pickups). Fit: ${mfit.players} players with ${mfit.min_matches}+ traced pickups, leave-one-out R² ${f(mfit.r2_loo, 2)}, rmse ${f(mfit.rmse_loo, 0)} Elo. It supports reading the Elo, never replaces it.`) : ""}${th("games", "Games", "r")}${th("wdl", "W–D–L", "r", "sorted by points per game (a draw is half a win)")}
     ${th("gf", "GF", "r", rk.what === "player" ? "goals scored per 90 s match by a side of this player and average players against a side of average players (adjusted for who was played)" : "goals scored per 90 s match against the average team (adjusted for who was played)")}${th("ga", "GA", "r", "goals conceded per 90 s match, adjusted the same way")}${th("gd", "GD", "r")}</tr></thead>
-    <tbody>${body || `<tr><td colspan="${11 + (mcol ? 1 : 0) + (scol ? 1 : 0)}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
+    <tbody>${body || `<tr><td colspan="${11 + (mcol ? 1 : 0) + (scol ? 2 : 0)}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
     ${mcol ? `<p class="muted small pad">Metric Elo: the Elo predicted from the match metrics of a player's traced pickups (a ridge fit at ${rk.size}v${rk.size}, leave-one-out R² ${f(mfit.r2_loo, 2)}, ±${f(mfit.rmse_loo, 0)} Elo; <a href="#/docs/docs__match_metrics.md">Metric Elo</a>). It helps where the Elo intervals overlap; the Elo decides.</p>` : ""}</section>`;
   // history: the rating after each round, for the top 8 of the filtered list
   const top = rows.filter((r) => r.games).sort((a, b) => a.rank - b.rank).slice(0, 8);      // by Elo, whatever the table's order

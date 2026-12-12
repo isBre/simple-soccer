@@ -74,7 +74,7 @@ function liveSides() {
   const run = m.tag && m.tag.startsWith("x_") ? m.tag.slice(2) : m.tag, row = (state.ov?.runs || []).find((r) => r.name === run), est = row?.elo_estimate;
   const own = find(m.elo[0]), opp = find(m.elo[1]);
   return [
-    { name: m.teams[0].name, run, kind: own ? eloKind(own.entry) : "player Elo", elo: own ? own.elo : est?.elo, pm: own ? 1.96 * own.se : est ? 1.96 * est.se : null, est: !own && !!est },
+    { name: m.teams[0].name, run, kind: own ? eloKind(own.entry) : "single Elo", elo: own ? own.elo : est?.elo, pm: own ? 1.96 * own.se : est ? 1.96 * est.se : null, est: !own && !!est },
     { name: m.teams[1].name, kind: opp ? eloKind(opp.entry) : "not rated", elo: opp?.elo, pm: opp ? 1.96 * opp.se : null, est: false },
   ];
 }

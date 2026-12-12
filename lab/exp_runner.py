@@ -17,7 +17,7 @@ in "args" (e.g. {"workers_rule": 2}). Per experiment the runner:
   4. otherwise runs a FULL evaluation (behaviour, scouting) of the last checkpoint and of the one with the highest estimated Elo,
      keeps the better of the two by estimated Elo as the run's best checkpoint (x_<run>_best), makes it the run's player
      (lab/players.py: a net player with a name of its own) and places it: pickups with it in every match until its Elo is within
-     ±200. There is no better / worse verdict: a run is judged by its player's Elo in random pickup sides, which keeps settling
+     ±200. There is no better / worse verdict: a run is judged by its player's squad Elo and player Elo (pickups near its level), which keep settling
      as more matches are played.
 Stages short of NvN (an empty pitch, "opp": "none", or fewer opponents, "opp_n" 1..size-1: the drill curriculum 1v0 .. 5v0, 5v1 ..
 5v4, docs/training_guide.md) get their estimated Elo at 5v5 every SHORT_EST_EVERY updates (the trend in the real game), have no

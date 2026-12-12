@@ -89,11 +89,12 @@ def split_side(s):
 
 
 def valid_groups(ros, size, pairs):
-    """Team results that still count: both teams exist, play this size and are in the file version the games were played with."""
+    """Team results that still count: both teams exist, play this size and are in the file version the games were played with.
+    Two teams or two squads (a squad never counts against a team: separate scales, elo/roster.py)."""
     out = []
     for g in pairs:
         ea, eb = ros.entries.get(g["a"]), ros.entries.get(g["b"])
-        if ea is None or eb is None or ea.kind != "team" or eb.kind != "team" or ea.sha != g["a_sha"] or eb.sha != g["b_sha"]:
+        if ea is None or eb is None or ea.kind != eb.kind or ea.kind not in ("team", "squad") or ea.sha != g["a_sha"] or eb.sha != g["b_sha"]:
             continue
         if size in ea.sizes() and size in eb.sizes():
             out.append(g)
@@ -189,7 +190,13 @@ def fit_players(ros, size, pickups):
 def fit_teams(ros, size, groups):
     """{team entry id: {elo, se, lo, hi, games, w, d, l, gf, ga, placed}} for every team that can play `size`, from team-vs-team
     results only (valid_groups). `placed` = at least PLACEMENT games."""
-    return _fit(ros.teams_at(size), size, groups, teams=True)
+    return _fit(ros.teams_at(size), size, [g for g in groups if g["a"] in ros.entries and ros.entries[g["a"]].kind == "team"], teams=True)
+
+
+def fit_squads(ros, size, groups):
+    """{squad entry id: rating} for every player's squad that can play `size`, from squad-vs-squad results only (valid_groups),
+    pinned so that the average squad of a rule-based player is BASE. `placed` = at least PLACEMENT games."""
+    return _fit(ros.squads_at(size), size, [g for g in groups if g["a"] in ros.entries and ros.entries[g["a"]].squad], teams=True)
 
 
 # ---------------------------------------------------------------- goals

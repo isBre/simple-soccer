@@ -40,7 +40,7 @@ def main(argv=None):
     p.add_argument("--pairs", type=int, default=8)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--size", type=int, default=None)
-    p.add_argument("--kind", choices=["pickup", "team"], default=None)
+    p.add_argument("--kind", choices=["pickup", "team", "squad"], default=None)
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--seed", type=int, default=None)
     p = sub.add_parser("rank")
@@ -76,7 +76,7 @@ def main(argv=None):
                                                           r["kind"] + "s", r["matches"], r["seconds"]), flush=True)
     elif a.cmd == "rank":
         rows = api.table(a.size)
-        for kind, title in (("player", "Players (Elo in random pickup sides)"), ("team", "Teams (their own Elo, team matches)")):
+        for kind, title in (("player", "Players (Elo in pickup sides near their level)"), ("team", "Teams (their own Elo, team matches)")):
             sel = [x for x in rows if x["entry"] == kind and (not a.kind or a.kind in (kind, x["kind"]))]
             if not sel:
                 continue

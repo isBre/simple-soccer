@@ -28,8 +28,9 @@ PLACEMENT = 6                     # games before a team counts as placed
 PLAYER_CI = 200.0                 # a player counts as placed once its 95% interval is within this (Elo, ±)
 INIT_CI = 150.0                   # `init` plays until every player is within this (--full: FULL_CI)
 FULL_CI = 100.0
-TEAM_SHARE = 0.4                  # share of the background rounds that are team rounds (the rest are pickups; 0.2 before the squads)
-SQUAD_GAMES = 30                  # team games a run's new squad plays when it is placed (elo.api.place_team; init's team_games): ±~140
+TEAM_SHARE = 0.15                 # share of the background rounds that are team rounds (curated and built teams; 0.2 before squads)
+SQUAD_SHARE = 0.3                 # share that are squad rounds (players' squads against squads); the rest are pickups
+SQUAD_GAMES = 30                  # games a run's new squad plays against squads when it is placed (elo.api.place_team; init's team_games): ±~140
 
 # Bump when the behaviour of the game changes on purpose (the same moment the golden tests in tests/golden/ are re-recorded):
 # results played with another ENGINE no longer count (they stay in the database).
@@ -41,6 +42,6 @@ PRIOR_SD = 400.0                  # Elo: prior of a strength (keeps a player or 
 K = 400.0 / math.log(10.0)        # Elo points per unit of the logistic scale
 GOAL_PRIOR_SD = 1.0               # attack / defence strengths ~ N(0, 1) on the log scale
 RATING = 3                        # the rating model: 3 (2026-12-12) = player Elo from near-level pickups, team Elo of its own, every
-                                  # player also as a squad of copies on the team scale (2: random pickups; 1: five copies, team = players + bonus)
+                                  # player also as a squad of copies (squads against squads: a third scale) (2: random pickups; 1: five copies, team = players + bonus)
 DRAW = 2                          # the pickup draw that counts: 2 = players near a level (schedule.pickup_batch); 1 = random (before RATING 3)
 PROTOCOL = "arena/d%d/engine%d/rating%d" % (DURATION, ENGINE, RATING)

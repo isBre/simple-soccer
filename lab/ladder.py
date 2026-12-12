@@ -214,8 +214,8 @@ def estimate_matches(run, path=ESTIMATES):
 
 def place(run, size=SIZE, ci=PLACE_CI, max_matches=PLACE_MAX, workers=3):
     """A finished run: promote() its best checkpoint to its player, then pickups of `size` with it in every match until its 95%
-    interval is within ±ci (elo.api.place), then its squad (N copies of it, the team scale) at every size it can play: team
-    matches until SQUAD_GAMES games (elo.api.place_team). {"player": promote's answer, elo, se, games, squad: {size: {elo, se,
+    interval is within ±ci (elo.api.place), then its squad (N copies of it, against other squads) at every size it can play:
+    until SQUAD_GAMES games (elo.api.place_team). {"player": promote's answer, elo, se, games, squad: {size: {elo, se,
     games}}} (no elo if it cannot play the size)."""
     from lab import players
     pr = players.promote(run)
@@ -286,7 +286,7 @@ def main():
     p.add_argument("--pairs", type=int, default=8)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--size", type=int, default=None, help="default: the size that needs it most")
-    p.add_argument("--kind", choices=["pickup", "team"], default=None)
+    p.add_argument("--kind", choices=["pickup", "team", "squad"], default=None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--rounds", type=int, default=1)
     sub.add_parser("ratings")
@@ -321,7 +321,7 @@ def main():
         sq = r["squad"].get(a.size)
         print(("%(action)s %(name)s (%(id)s): " % r["player"]) + ("%.0f ± %.0f at %dv%d after %d games" % (r["elo"], 1.96 * r["se"], a.size, a.size, r["games"])
                                                                if r.get("elo") is not None else "not rated at %dv%d" % (a.size, a.size))
-              + ("; squad %.0f ± %.0f (team scale, %d games)" % (sq["elo"], 1.96 * sq["se"], sq["games"]) if sq else "; no squad"))
+              + ("; squad %.0f ± %.0f (%d squad games)" % (sq["elo"], 1.96 * sq["se"], sq["games"]) if sq else "; no squad"))
     elif a.cmd == "estimate":
         if a.fg:
             foreground()

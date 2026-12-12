@@ -7,9 +7,9 @@ They are **two separate ratings** that never mix:
   whatever side it plays in.
 - **Team Elo** comes only from a team's **own matches against other teams**. It is not the average of its players: a team is a
   line-up that plays together, and its rating moves only when it plays.
-- **Squad Elo** (since 2026-12-12) is the team Elo of a player's **squad**: a team of N copies of it at NvN. Every player has one,
-  so the team pool is every curated team plus every player's squad (~440 teams at 5v5). It says how well copies of the player
-  play together, which is what self-play trains; it is on the team scale, never compared with the player Elo. A run is judged
+- **Squad Elo** (since 2026-12-12) is the Elo of a player's **squad**: a team of N copies of it at NvN. Every player has one,
+  and squads play only other players' squads, never a curated team (curated teams are for playing and have their own ranking); the average squad of a rule-based player is 1500, a scale of its own (~400 squads at 5v5). It says how well copies of the player play together, which is what self-play
+  trains; never compared with the player Elo. The Lab calls the player Elo the **single Elo**. A run is judged
   by its squad Elo and its player Elo (docs/notebook/decisions.md).
 
 The results live in a local database (`local/elo.db`, git-ignored, never pushed); a fresh clone builds its ratings once and
@@ -32,7 +32,7 @@ itself whenever the machine is idle (see Background).
 |---|---|---|
 | Player | `player:<id>` | every player of `data/players` (rule-based or a net), at every size it can play: pickups only |
 | Team | `team:<id>` | every team (curated, mixed, one player five times, built in the game), at every size it can play: team matches only |
-| Squad | `team:squad_<player id>` | every player as a team of copies of itself (N at NvN), at every size the player can play: team matches only (sub `squad`: not in the pin). A player that already has a curated or built team of copies has that team as its squad instead (`Roster.squads`) |
+| Squad | `squad:<player id>` | every player as a team of copies of itself (N at NvN), at every size the player can play: matches against other squads only; pinned to the squads of the rule-based players. A curated or built team of copies (RL Team 5, a team made in the game) stays a team |
 
 **The Elo is the only strength.** Since 2026-12-05 nothing else in the game says how good a player or a team is: a rule-based
 player's `skill` is a hidden setting of its brain (its precision, `soccer/ai/rules/skill.py`), never shown and never used to rank,
@@ -43,7 +43,7 @@ elite, the held-out teams) were set once from the skill of that time and are kep
 
 **Every Lab run is a player.** When a run finishes, its best checkpoint becomes a net player with a name of its own
 (`lab/players.py`: `data/players/nets/<id>.json` with `origin.run`, the net copied to `models/`) and is placed right away (pickups
-with it in every match until ±200), then its squad (`elo.api.place_team`: 30 team games, `SQUAD_GAMES`, at every size it plays;
+with it in every match until ±200), then its squad (`elo.api.place_team`: 30 games against squads, `SQUAD_GAMES`, at every size it plays;
 the first 6 against opponents spread over the ranking, then near its rating). `python3 lab/lab.py players` lists who is whose; `players sync --yes` gives every earlier run
 (and every net in `models/` without a player) its player. Nets that only understand 5v5 appear only in the 5v5 ratings.
 
@@ -100,7 +100,7 @@ day of idle time and keep sharpening. Teams are few (about 30 per size) and need
     by its rating so far. Without a focus, each match first draws an anchor by se², and the others near the anchor's Elo.
   - 20% of the pickups ignore the level (`RANDOM_SHARE`), so the strong and the weak stay linked to the pin (the average rule
     player) and the scale does not drift apart.
-- **Team rounds** (at least half the rounds while a team is still being placed, else 40% of the rounds, `TEAM_SHARE`; 20% before the squads): placement first (a team with fewer than 6 games
+- **Team rounds** (at least half the rounds while a team is still being placed, else 15% of the rounds are team rounds, `TEAM_SHARE`, and 30% squad rounds, `SQUAD_SHARE`; 20% team rounds before the squads): placement first (a team with fewer than 6 games
   meets opponents spread over the ranking), then the most informative pairs (close ratings, uncertain ratings, pairs that rarely
   met).
 - **The size** that needs it most: the one with the most provisional entries, else the least settled one.

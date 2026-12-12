@@ -35,22 +35,16 @@ def team_ratings(size):
 
 def net_level(start, size, tag=""):
     """The net's level at `size` on the team scale (the pool is teams, and player Elo is another scale, docs/ratings.md): the
-    team Elo of the start net's player's squad (copies of it, elo/roster.py; a curated team of copies such as RL Team 5 is one)
-    once placed, else the runner's estimate of the
+    team Elo of a placed team that is five copies of the start net's player (e.g. RL Team 5), else the runner's estimate of the
     start net when it was made as five copies against teams (before 2026-11-29; a pickup estimate is player Elo), else None
     (the median team)."""
     if start and start not in ("scratch",):
         stem = os.path.splitext(os.path.basename(start))[0]
         try:
-            from elo import api, roster
+            from elo import api
             from soccer.game.data import database
-            ros = roster.get()
-            sid = ros.squad_of(ros.by_model[stem]) if stem in ros.by_model else None
-            rows = {r["id"]: r for r in api.table(size)}
-            if sid and sid in rows and rows[sid].get("placed"):
-                return float(rows[sid]["elo"])
             teams = database().teams
-            for r in rows.values():
+            for r in api.table(size):
                 t = teams.get(r["id"][5:]) if r.get("entry") == "team" and r.get("placed") else None
                 if t and t.net_model and os.path.splitext(os.path.basename(t.net_model))[0] == stem:
                     return float(r["elo"])

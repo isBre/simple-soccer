@@ -288,7 +288,7 @@ def run_row(name, rows):
 
 def player_info(name, st, size=5):
     """The run's player (every finished run's best checkpoint is a net player, lab/players.py) at the run's size: its player Elo
-    (pickups near its level) {id, name, elo, se, lo, hi, games, placed, agf, aga}, its squad's Elo on the team scale (SQUAD_KEYS:
+    (pickups near its level) {id, name, elo, se, lo, hi, games, placed, agf, aga}, its squad's Elo (copies of it against other squads, SQUAD_KEYS:
     squad_elo ...) and its metric Elo, or None (no player yet, or no ratings here)."""
     try:
         from lab import ladder
@@ -303,7 +303,7 @@ def player_info(name, st, size=5):
 
 METRIC_ELO_KEYS = ("elo_m", "elo_m_lo", "elo_m_hi")    # the metric Elo (elo/metrics.py predicted): next to the Elo, never instead
 SQUAD_KEYS = ("squad_elo", "squad_lo", "squad_hi", "squad_games", "squad_placed", "squad_agf", "squad_aga")   # the player's squad
-                                                       # (copies of it, elo/roster.py): team scale, never compared with the Elo
+                                                       # (copies of it against squads, elo/roster.py): its own scale, never compared with the Elo
 
 
 def est_row(e, matches=False):

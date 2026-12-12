@@ -11,8 +11,8 @@
   metrics     pmetrics rows give per-90 rates and intervals over the current file and metrics version only (elo/metrics.py)
   metric elo  the ridge fit of Elo on the per-90 profile recovers a made-up linear rule (leave-one-out R², the push, a
               bootstrap interval around the truth, split-half agreement); a size with too few players gets no fit
-  squads      every player's squad (a team of copies, team scale): a curated team of copies wins over the made one, a
-              squad never enters the team scale's pin, a player row carries its squad's rating
+  squads      every player's squad (a team of copies): squads play squads only (against a team it never counts), pinned to
+              the rule-based players' squads, a player row carries its squad's rating
   draw        pickups of the old random draw (draw 1) stop counting, team results keep counting
   schedule    pickups draw distinct players, a focus player is in every match, uncertain players are drawn more; a team
               without games is paired first
@@ -45,6 +45,7 @@ class FakeEntry:
     def __init__(self, eid, sub, kind="player", sha="x"):
         self.id, self.sub, self.sha, self.kind = eid, sub, sha, kind
         self.unit = kind == "player"
+        self.squad = kind == "squad"
         self.pid = eid.split(":", 1)[1]
 
     def sizes(self):
@@ -479,34 +480,43 @@ def test_metric_elo():
 
 
 def test_squads():
-    """Squads (elo/roster.py): the map from a player to its squad, the pin of the team scale, the squad in a player's row."""
+    """Squads (elo/roster.py): every player's own squad, squads against squads only (a squad result against a team never
+    counts), their own pin (the average squad of a rule-based player), the squad in a player's row."""
     from types import SimpleNamespace as NS
     from elo import api, roster
     pa, pb = NS(id="a", origin={}), NS(id="b", origin={})
 
     def ent(eid, kind, sub, players):
-        e = roster.Entry(eid, kind, eid, "x", None, "s", sub)
+        e = roster.Entry(eid, kind, eid, "x", None, "x", sub)
         e.players = players
+        e._sizes = [N]
         return e
     ents = [ent("player:a", "player", "rules", [pa]), ent("player:b", "player", "net", [pb]),
-            ent("team:squad_a", "team", "squad", [pa] * 5), ent("team:squad_b", "team", "squad", [pb] * 5),
+            ent("squad:a", "squad", "rules", [pa] * 5), ent("squad:b", "squad", "net", [pb] * 5),
             ent("team:rl_b", "team", "net", [pb] * 5), ent("team:mix", "team", "mixed", [pa, pb, pa, pb, pa])]
     ros = roster.Roster({e.id: e for e in ents})
-    check("squads: a player's squad is its team of copies", ros.squad_of("player:a") == "team:squad_a" and ros.squad_of("a") == "team:squad_a",
-          ros.squad_of("a"))
-    check("squads: a curated team of copies is the squad, not the made one", ros.squad_of("player:b") == "team:rl_b", ros.squad_of("b"))
-    check("squads: a mixed team is nobody's squad", "team:mix" not in ros.squads.values())
-    strength, tents = teams_world()
-    sq = {"team:squad_p%d" % i: 1900.0 + 50.0 * i for i in range(6)}             # strong squads: they must not move the pin
-    froster = FakeRoster(tents + [FakeEntry(i, "squad", kind="team") for i in sq])
-    rat = model.fit_teams(froster, N, model.valid_groups(froster, N, made_up_teams({**strength, **sq}, 6000)))
+    check("squads: a player's squad is its own squad entry", ros.squad_of("player:a") == "squad:a" and ros.squad_of("b") == "squad:b",
+          "%s %s" % (ros.squad_of("a"), ros.squad_of("b")))
+    check("squads: a curated team of copies stays a team", set(ros.teams_at(N)) == {"team:rl_b", "team:mix"} and set(ros.squads_at(N)) == {"squad:a", "squad:b"})
+    g = {"a_sha": "x", "b_sha": "x", "n": 2, "score": 1.0, "w": 1, "d": 0, "ga": 1, "gb": 1}
+    kept = model.valid_groups(ros, N, [dict(g, a="squad:a", b="team:rl_b"), dict(g, a="squad:a", b="squad:b"), dict(g, a="team:rl_b", b="team:mix")])
+    check("squads: a squad against a team never counts", [(x["a"], x["b"]) for x in kept] == [("squad:a", "squad:b"), ("team:rl_b", "team:mix")])
+
+    class SR(FakeRoster):                                   # a roster with squads: rule-based players' squads and nets' squads
+        def squads_at(self, size):
+            return {i: e for i, e in self.entries.items() if e.kind == "squad"}
+
+    strength = {"squad:r%d" % i: 1300.0 + 60.0 * i for i in range(8)}         # squads of rule-based players
+    nets = {"squad:n%d" % i: 1900.0 + 50.0 * i for i in range(6)}             # strong nets' squads: they must not move the pin
+    sros = SR([FakeEntry(i, "rules", kind="squad") for i in strength] + [FakeEntry(i, "net", kind="squad") for i in nets])
+    rat = model.fit_squads(sros, N, model.valid_groups(sros, N, made_up_teams({**strength, **nets}, 6000)))
     mean = sum(rat[i]["elo"] for i in strength) / len(strength)
-    check("squads: the curated rule teams stay pinned at 1500 with squads in the pool", abs(mean - BASE) < 1e-6, "%.3f" % mean)
-    err = max(abs((rat[i]["elo"] - mean) - (v - sum(strength.values()) / len(strength))) for i, v in sq.items())
-    check("squads: a squad's strength is recovered on the team scale", err < 120, "max error %.0f Elo" % err)
-    r = NS(ros=ros, rat={"team:squad_a": {"elo": 1700.0, "se": 50.0, "lo": 1602.0, "hi": 1798.0, "games": 40}}, goals={})
+    check("squads: the rule-based players' squads are pinned at 1500", abs(mean - BASE) < 1e-6, "%.3f" % mean)
+    err = max(abs((rat[i]["elo"] - mean) - (v - sum(strength.values()) / len(strength))) for i, v in nets.items())
+    check("squads: a net's squad strength is recovered", err < 120, "max error %.0f Elo" % err)
+    r = NS(ros=ros, rat={"squad:a": {"elo": 1700.0, "se": 50.0, "lo": 1602.0, "hi": 1798.0, "games": 40}}, goals={})
     x = api.squad_of(r, "player:a")
-    check("squads: a player row's squad carries its team-scale rating", x and x["elo"] == 1700.0 and x["placed"] and x["id"] == "team:squad_a", x)
+    check("squads: a player row's squad carries its rating", x and x["elo"] == 1700.0 and x["placed"] and x["id"] == "squad:a", x)
     check("squads: no rating, no squad", api.squad_of(r, "player:b") is None)
 
 

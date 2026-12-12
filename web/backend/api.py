@@ -264,7 +264,7 @@ def team_list():
 
 
 def rankings(size):
-    """The Rankings page of one size: players (their Elo in random pickup sides; every finished Lab run is a net player) and teams
+    """The Rankings page of one size: players (their Elo in pickup sides drawn near their level; every finished Lab run is a net player) and teams
     (their own Elo from team matches), rated on this machine: two separate lists."""
     from elo import api as elo_api
     rk = elo_api.ranking(size)

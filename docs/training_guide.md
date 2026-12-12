@@ -387,7 +387,7 @@ python3 lab/lab.py metrics --run NAME   # how that player plays: goals, xG, pass
 
 Or the **Runs** and **Ranking** pages. How to read it (the full rules: AGENTS.md "Judge correctly"):
 
-- A run is judged by **its player's squad Elo and player Elo** at its size (since 2026-12-12), each with `agf` / `aga` (goals scored / conceded per 90 s match, adjusted for the opponents): the squad is a team of copies of the player on the team scale (`squad_elo` in `lab.py runs`), the player Elo comes from pickups with players near its level. Two scales: never compare one with the other.
+- A run is judged by **its player's squad Elo and player Elo** at its size (since 2026-12-12), each with `agf` / `aga` (goals scored / conceded per 90 s match, adjusted for the opponents): the **single Elo** (`elo`) comes from pickups with players near its level, the **squad Elo** (`squad_elo` in `lab.py runs`) from a team of copies of the player against other players' squads only. Separate scales: never compare one with the other.
   There is no "better / worse" verdict.
 - Two runs differ only when their **95% intervals don't overlap**. With one seed, a difference under about 65 Elo is noise.
 - A new player keeps settling as more matches are played (the web app refines in the background). Look again a day later.
