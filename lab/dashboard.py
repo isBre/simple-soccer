@@ -180,7 +180,7 @@ GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Coopera
 TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
                    ("PPO", ("lr", "rollout", "minibatch", "epochs", "gamma", "lam", "ent")),
                    ("Net", ("hidden",)),
-                   ("Episodes and opponents", ("random_start", "opp_n", "drill", "drill_mix", "drill_s", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
+                   ("Episodes and opponents", ("pitches", "random_start", "opp_n", "drill", "drill_mix", "drill_s", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
                                                "snapshot_every", "resample_every")),
                    ("Teacher", ("teacher", "kl_coef", "kl_decay", "teacher2", "kl2_coef", "kl2_decay", "vf_warmup")),
                    ("Checks", ("fast_every", "elo_pairs", "est_size", "ckpt_every"))]

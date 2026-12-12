@@ -1178,3 +1178,15 @@ The user asked for four rewards; what existed and what is new (docs/rewards.md 1
 - To read: squad and player Elo with goals against `cw_ctl`; `tools/spread.py` (nearest teammate, two at the ball, open for a
   pass), the scout's `ball_corner_pct` and `goal_guarded_pct`; the size of each term on the run page (`reward_terms_tail`).
 
+### Note 2026-12-12 15:40: a relative observation, training on several pitches (user: "what if we remove the current position of the player from the obs and we set the observation relative to the player? would allow me to train using different court potentially?")
+- Yes, if the walls come in too: with no own position a net no longer knows where the walls and corners are. Today every block
+  is mirrored (we attack +x) and the slots are nearest-first, but positions are absolute and divided by the pitch's size, so a
+  number means a different distance on another pitch.
+- New blocks (`soccer/ai/nets/obs.py`): `vel`, `ball_vec` (the ball from me, / 400 px), `walls` (the four lines from me), `pitch`
+  (its size), `mates_rel`, `opps_rel`. `REL_LAYOUT` = `vel+ball_rel+ball_vec+goals+walls+pitch+mates_rel+opps_rel+flags+clock+score`
+  (73 numbers) has no absolute coordinate. `--pitches arena,big` draws a pitch per episode (one pitch draws nothing: goldens
+  unchanged). tests/test_view.py checks the new blocks against the match; tests/test_env.py `pitches_relative`.
+- Not yet: a compiled twin of these blocks (they are computed in Python, so training is slower); estimates and ratings on other
+  pitches. Nothing queued: a relative net starts from scratch. The test would be the `nocall` curriculum (1v0 -> 3v3) with
+  `REL_LAYOUT` against the same with today's blocks, then with `pitches arena,big`.
+

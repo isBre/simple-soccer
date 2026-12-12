@@ -227,7 +227,10 @@ class RLEnv:
         self.coop_used = self.xg_used = self.def_used = 0.0
         db = database()
         cfg = MatchConfig()
-        cfg.pitch = db.pitches[self.pitch]
+        pitches = [x for x in self.pitch.split(",") if x]        # "arena,big": a pitch drawn per episode (user, 2026-12-12: a net
+        pid = pitches[0] if len(pitches) == 1 else pitches[self.rng.randi() % len(pitches)]   # of relative blocks may play any court)
+        self.pitch_now = pid
+        cfg.pitch = db.pitches[pid]
         cfg.team_size = self.size
         cfg.duration = self.duration if self.match_mode else 600.0
         cfg.match_seed = self.rng.randi()

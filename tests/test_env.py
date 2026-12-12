@@ -193,6 +193,26 @@ def coop_terms():
     return ok_c and ok_ch and ok_cv
 
 
+def pitches_relative():
+    """--pitches arena,futsal draws a pitch per episode; the relative layout (obs.REL_LAYOUT) has its width on every pitch, and
+    its `pitch` block tells them apart. A single pitch draws nothing (the goldens' random stream is unchanged)."""
+    from rl.env import RLEnv
+    from soccer.ai.nets import obs
+    e = RLEnv()
+    e.configure({"pitch": "arena,futsal", "size": 2, "n_active": 2, "opp": "aurora", "match_mode": True, "duration": 30.0,
+                 "obs": obs.REL_LAYOUT, "seed": 3})
+    seen, widths = {}, set()
+    for _ in range(10):
+        e.reset()
+        seen[e.sim.pitch.id] = obs.features_blocks(e.sim, e.agents[0], obs.parse_blocks(obs.REL_LAYOUT))[-(25 + 20 + 3):-(25 + 20)]
+        widths.add(len(e.observe()) // len(e.agents))
+    want_w = obs.blocks_width(obs.parse_blocks(obs.REL_LAYOUT))
+    ok = set(seen) == {"arena", "futsal"} and widths == {want_w} and seen["arena"] == [1.0, 1.0, 1.0] and seen["futsal"][0] < 0.5
+    print("%-24s %s  pitches drawn %s, widths %s (want %d), pitch block %s" % ("pitches_relative", "OK  " if ok else "FAIL",
+          sorted(seen), sorted(widths), want_w, {k: [round(x, 3) for x in v] for k, v in seen.items()}))
+    return ok
+
+
 def drills_scripted():
     """The drills and opp_n, played by hand: a shot into an empty goal is conceded (-10); a body in its lane stops it (the
     engine's block, + w_block); a pass then a goal pays +10 + w_team_goal; opp_n 2 leaves the first two in attacking order."""
@@ -286,6 +306,7 @@ def main():
         ok_all &= gae_and_truncation()
         ok_all &= box_target()
         ok_all &= coop_terms()
+        ok_all &= pitches_relative()
         ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))
     return 0 if ok_all else 1

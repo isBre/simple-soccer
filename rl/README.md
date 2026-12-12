@@ -15,7 +15,7 @@ Four observation layouts exist (`team`, `rank`, `legacy` below; `slots` in the n
   slot keeps a player from knowing a "role": it acts on the situation (see `features_team` in `soccer/ai/nets/obs.py`).
 - **`rank` (56 numbers):** `team` followed by each player's rank (by distance to the ball and by depth: role-free, `features_rank`); 5v5 only.
 - **`legacy` (54 numbers):** me first, ball, the 4 teammates and 5 opponents in slot order, ball and opponent goal relative to me, and a one-hot of the player's slot. The first RL teams (RL Team 1-5) use it.
-- **Blocks (user, 2026-12-05):** `--obs` can be any combination of `me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score` joined by `+` (`soccer/ai/nets/obs.py` `BLOCKS`;
+- **Blocks (user, 2026-12-05):** `--obs` can be any combination of `me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score` (and the relative `vel`, `ball_vec`, `walls`, `pitch`, `mates_rel`, `opps_rel`: `REL_LAYOUT`, no absolute coordinate; `--pitches arena,big` draws a pitch per episode) joined by `+` (`soccer/ai/nets/obs.py` `BLOCKS`;
   a block layout plays every size, its name is in the net file), and `--act` any heads (`soccer/ai/nets/heads.py`): `dirs9` (9 directions) or `stick` (a 2-D Normal: any direction, any speed up to
   full), `kick`, optionally `call`. The environment's `obs` may join several layouts with `|` (a teacher or opponent that reads another layout gets its own columns); its `act` sets what `step()` reads.
   `docs/training_guide.md` section 2 has the tables.

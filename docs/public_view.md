@@ -97,7 +97,7 @@ The observations are functions of the view:
 | `rank` | 56 | `team` + for me and my teammates the rank by distance to the ball and by depth |
 | `legacy` | 54 / 49 | the first RL nets: an ego view with the player's slot |
 | `slots` | 76 | every size: teammate and opponent slots with on-the-pitch flags, the teammates' calls, our kickoff |
-| blocks | any | any combination of `me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score` (`features_blocks`, `BLOCKS`; user, 2026-12-05): each a function of the view (the clock and the score are public; `calls` are only our own team's). `tests/test_view.py` checks every block against the match, with ghosts too |
+| blocks | any | any combination of `me`, `ball`, `ball_rel`, `goals`, `mates`, `calls`, `opps`, `flags`, `clock`, `score` and the relative `vel`, `ball_vec`, `walls`, `pitch`, `mates_rel`, `opps_rel` (2026-12-12) (`features_blocks`, `BLOCKS`; user, 2026-12-05): each a function of the view (the clock and the score are public; `calls` are only our own team's). `tests/test_view.py` checks every block against the match, with ghosts too |
 
 A new agent can use all of the view or any part of it; a new observation is a new function of the view. What a net can do is
 its heads (`soccer/ai/nets/heads.py`): 9 directions or a stick (any direction, any speed up to full, as a person's controller),

@@ -142,7 +142,7 @@ def make_cfgs(args, log=None):
             pool = ",".join(lst)
         if log:
             log("opponents by Elo: %s" % json.dumps(info) if lst else "opponents by Elo: no rated teams, the tier pools instead")
-    base = {"pitch": "arena", "size": args.size, "own_team": "owls", "n_active": args.size, "with_keeper": True,
+    base = {"pitch": args.pitches, "size": args.size, "own_team": "owls", "n_active": args.size, "with_keeper": True,
             "match_mode": True, "duration": 90.0, "max_steps": 3200,
             "w_pass_prog": args.w_pass_prog, "w_pass_ok": args.w_pass_ok, "w_pass_fail": args.w_pass_fail,
             "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "w_space_off": args.w_space_off, "space_off_ball": args.space_off_ball, "space_ball": args.space_ball, "space_always": args.space_always, "w_back": args.w_back, "w_goal": args.w_goal, "w_space_d": args.w_space_d, "w_space_act": args.w_space_act, "back_min": args.back_min, "back_max": args.back_max, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "learner_col": args.mix_seats > 0 or args.pickup > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,

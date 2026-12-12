@@ -213,6 +213,60 @@ def _b_score(m, p, c):
     return [min(max(d, -3), 3) / 3.0]
 
 
+# ---------------------------------------------------------------- relative blocks: no absolute coordinate (user, 2026-12-12: "what if we
+# remove the current position of the player and set the observation relative to the player? would allow training on different
+# courts"). Positions are from me, in px / REL_SCALE (clipped to +-REL_CLIP), the same on every pitch; where the walls and the
+# goals are comes from `walls` / `goals`, the pitch's own size from `pitch`. Speeds as everywhere (/ 5). Mirrored like the rest.
+REL_SCALE = 400.0
+REL_CLIP = 4.0
+
+
+def _rel(out, p, o, s):
+    d = o.pos - p.pos
+    out += (min(max(d.real * s / REL_SCALE, -REL_CLIP), REL_CLIP), min(max(d.imag / REL_SCALE, -REL_CLIP), REL_CLIP),
+            o.vel.real * s / 5.0, o.vel.imag / 5.0)
+
+
+def _b_vel(m, p, c):
+    return [p.vel.real * c["s"] / 5.0, p.vel.imag / 5.0]
+
+
+def _b_ball_vec(m, p, c):
+    out = []
+    _rel(out, p, m.ball, c["s"])
+    return out
+
+
+def _b_walls(m, p, c):
+    """How far the four lines are from me (px / REL_SCALE): the goal line we attack, ours, the touch line at +y, at -y."""
+    s, pd, x, y = c["s"], m.pitch, p.pos.real * c["s"], p.pos.imag
+    return [(pd.half_w - x) / REL_SCALE, (pd.half_w + x) / REL_SCALE, (pd.half_h - y) / REL_SCALE, (pd.half_h + y) / REL_SCALE]
+
+
+def _b_pitch(m, p, c):
+    """The pitch's own size (1.0 each on the arena): half length, half width, goal half-width."""
+    pd = m.pitch
+    return [pd.half_w / 640.0, pd.half_h / 300.0, pd.goal_half / 115.0]
+
+
+def _b_mates_rel(m, p, c):
+    out = []
+    mates = _sorted(m, p, c, "mates")
+    for o in mates:
+        _rel(out, p, o, c["s"])
+        out.append(1.0)
+    return out + [0.0] * (5 * (4 - len(mates)))
+
+
+def _b_opps_rel(m, p, c):
+    out = []
+    opps = _sorted(m, p, c, "opps")
+    for o in opps:
+        _rel(out, p, o, c["s"])
+        out.append(1.0)
+    return out + [0.0] * (5 * (5 - len(opps)))
+
+
 # name -> (width, function, what it is). The order here is the order in the observation, whatever the order in the name.
 BLOCKS = {
     "me":       (4, _b_me, "my position and speed"),
@@ -225,7 +279,16 @@ BLOCKS = {
     "flags":    (3, _b_flags, "kickoff on, our kickoff, goal celebration"),
     "clock":    (2, _b_clock, "share of the match left, golden-goal overtime"),
     "score":    (1, _b_score, "goal difference (ours - theirs, clipped to 3, / 3)"),
+    # relative blocks (2026-12-12): with these and ball_rel / goals / flags a layout has no absolute coordinate (REL_LAYOUT)
+    "vel":       (2, _b_vel, "my speed only (no position)"),
+    "ball_vec":  (4, _b_ball_vec, "the ball relative to me (x, y; coarse scale, / 400 px) and its speed"),
+    "walls":     (4, _b_walls, "distance from me to the goal line we attack, ours, the touch line at +y, at -y (/ 400 px)"),
+    "pitch":     (3, _b_pitch, "the pitch's half length, half width and goal half-width (1 each on the arena)"),
+    "mates_rel": (20, _b_mates_rel, "4 teammate slots, nearest first: position relative to me (/ 400 px), speed, on the pitch"),
+    "opps_rel":  (25, _b_opps_rel, "5 opponent slots, nearest first: position relative to me (/ 400 px), speed, on the pitch"),
 }
+# every relative block a net needs to play: nothing in it says where on the pitch I am except through walls / goals
+REL_LAYOUT = "vel+ball_rel+ball_vec+goals+walls+pitch+mates_rel+opps_rel+flags+clock+score"
 
 
 _PARSED = {}

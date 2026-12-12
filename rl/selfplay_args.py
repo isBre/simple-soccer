@@ -145,6 +145,7 @@ def parser():
     ap.add_argument("--w_back", type=float, default=0.0, help="reward per decision for staying back as cover while our team has the ball: of our players other than the one nearest the ball, the rearmost, if it is --back_min to --back_max px behind the ball (needs 3+ players a side; user, 2026-12-10)")
     ap.add_argument("--back_min", type=float, default=150.0)
     ap.add_argument("--back_max", type=float, default=500.0)
+    ap.add_argument("--pitches", default="arena", help="the training matches' pitch (data/pitches); several joined by commas are drawn one per episode, e.g. arena,big (user, 2026-12-12). Estimates and ratings stay on the arena. Pair it with the relative blocks (soccer/ai/nets/obs.py REL_LAYOUT): positions scaled by the pitch differ from pitch to pitch")
     ap.add_argument("--w_corner", type=float, default=0.0, help="penalty per decision while our team put the ball in a corner (last touch ours; --corner_any 1: whoever did), growing with its stay with --corner_ramp")
     ap.add_argument("--corner_zone", type=float, default=150.0, help="--w_corner: the corner zone, this close to both the goal line and the touch line (px)")
     ap.add_argument("--corner_any", type=float, default=0.0, help="1 = --w_corner counts the ball in a corner whoever touched it last (user, 2026-12-12: \"it helps no one\"); 0 = only when our team did")

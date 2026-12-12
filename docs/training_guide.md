@@ -77,6 +77,20 @@ combination of action heads (`soccer/ai/nets/obs.py` BLOCKS, `soccer/ai/nets/hea
 | `flags` | 3 | kickoff on, our kickoff, goal celebration |
 | `clock` | 2 | share of the match left, golden-goal overtime |
 | `score` | 1 | goal difference (clipped to ±3) |
+| `vel` | 2 | my speed only (no position) |
+| `ball_vec` | 4 | the ball relative to me at a coarse scale (/ 400 px, clipped to ±4) and its speed |
+| `walls` | 4 | how far the goal line we attack, ours and both touch lines are from me (/ 400 px) |
+| `pitch` | 3 | the pitch's half length, half width and goal half-width (1 each on the arena) |
+| `mates_rel` | 20 | as `mates`, positions relative to me (/ 400 px) |
+| `opps_rel` | 25 | as `opps`, positions relative to me (/ 400 px) |
+
+**Relative layout and other pitches (user, 2026-12-12).** The usual blocks give absolute positions divided by the pitch's size,
+so the same number means a different distance on another pitch. `soccer/ai/nets/obs.py` `REL_LAYOUT`
+(`vel+ball_rel+ball_vec+goals+walls+pitch+mates_rel+opps_rel+flags+clock+score`, 73 numbers) has no absolute coordinate: everything
+is measured from the player in pixels, and the walls and goals come in as distances. With `"args": {"pitches": "arena,big"}`
+training draws a pitch per episode (`data/pitches`: arena, big, classic, futsal); estimates and ratings stay on the arena. A
+relative net starts from scratch (or `rl/distill.py`): today's nets read other blocks. The compiled observation has no twin of
+these blocks yet, so they are computed in Python, which is slower.
 
 | Heads (`act`) | Outputs | Moves |
 |---|---|---|
