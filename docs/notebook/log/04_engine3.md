@@ -1077,3 +1077,25 @@ estimated at 5v5 every 200 updates, keep their last checkpoint and have no regre
 - To read: each stage's estimated Elo at 5v5 (`lab.py estimates --run drl7_5v2`), the drill shares in `logs/x_drl7_*_terms.jsonl`
   (`drills`), and at the end the 5v5 player's Elo and agf / aga against Unai Kahale 2617 (`nc5_b`), `tools/spread.py --size 5`
   and `lab.py metrics` (passes, xA). Then the same curriculum with seed 11.
+
+### Review 2026-12-12 02:45: ratings matches between similar players change what the Elo measures (not merged)
+- **The user's idea:** draw a pickup's players near one level, since a close match tells more than a lopsided one.
+- **What was built** (branch `elo-near-draw`, not merged): `elo/schedule.py` `pickup_batch` weights se² × a Gaussian of 150
+  Elo around the level, 20% at random. The level is the run's estimate when placing, the running fit in `lab/ladder.py
+  estimate`.
+- **Test:** Emeka Villa's checkpoint (`x_nc3_g2_best`, rated 2763 at 3v3) estimated to ±200 at 3v3, nine seeds per draw.
+
+| draw | estimate mean ± sd | matches to ±200 | teammates / opponents (mean Elo) | its side wins |
+|---|---|---|---|---|
+| random players, random sides (today) | 2675 ± 70 | 245 | 1596 / 1589 | 86% |
+| near its level, random sides | 2443 ± 113 | 149 | 2011 / 2015 | 66% |
+| random players, sides balanced by Elo sum | 1447 ± 55 | 144 | 1621 / 1560 | 50% |
+
+- **Strength in a pickup is not additive.** With balanced sums its side has better teammates on average, yet wins only half.
+  Balancing sends the other strong players to the other side, and the side with the best player wins.
+- A strong net carries weak teammates, so its Elo in random pickups measures how well it carries a random side. Among equals it
+  is worth about 230 less.
+- **Consequence for judging:** random-pickup Elo rewards a net that wins alone with weak teammates (dribbling, shooting),
+  which may be part of why solo play rates well. Near-level ratings would reward play among equals, but they are a different
+  scale: every rating would need a rebuild. The user decides.
+- Fewer matches (149 vs 245) cannot be had without the change of meaning. Today's draw stays until the user decides.

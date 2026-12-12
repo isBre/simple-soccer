@@ -186,3 +186,9 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 ## Speed and machine
 - Estimates on the performance cores (12-04) and training on all cores under the thermal guard (12-06) bring a 5v5 update to about
   2.3-3 s including estimates.
+
+## Ratings (2026-12-12)
+- **Player Elo in random pickups is not additive: a strong net carries a weak side.** Drawn near its level, Emeka Villa
+  estimates 2443 instead of 2675; with sides balanced by Elo sum, 1447 (it wins 50% with better teammates on average).
+  **Established** (nine seeds each, `log/04_engine3.md` 2026-12-12 02:45). So random-pickup Elo rewards carrying, and a
+  similar-level draw would change the scale (a rebuild). **Open**: does solo play rate better than it plays among equals?

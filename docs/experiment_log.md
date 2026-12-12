@@ -89,4 +89,4 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The 5v5 and other-size runs are parked (`local/exp/parked/`). `s5_pk`, the slots recipe at 5v5 without a pull, held for 1500
   updates (estimates 1494 -> 1620).
 
-See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 / 20:40 / 22:30 / 12-11 02:20 / 03:10 / 04:35 / 05:45 / 08:45 in [log/04_engine3.md](notebook/log/04_engine3.md).
+See the entries of 2026-12-09 16:40, 20:05 and 2026-12-10 00:20 / 04:30 / 08:40 / 13:40 / 16:25 / 20:40 / 22:30 / 12-11 02:20 / 03:10 / 04:35 / 05:45 / 08:45; 12-12 01:15 / 02:45 in [log/04_engine3.md](notebook/log/04_engine3.md).
