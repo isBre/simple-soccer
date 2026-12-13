@@ -1210,3 +1210,52 @@ The user asked for four rewards; what existed and what is new (docs/rewards.md 1
 - To read: per stage, squad and player Elo with goals, `rel_*` against `relctl_*` of the same seed (seed 7 made the leaders, 11
   landed lower: seeds differ more than most changes); `relpit_s7` against `rel_s7`. Not yet reviewed from 2026-12-12: `drl7`,
   `nc*`, `cw_*`.
+
+
+### Review 2026-12-13 14:20: does `cw_*` play as a team, and a cooperative agent (user: "is it playing more as a team or no?"; "create some training ... that allow the agent to learn cooperate properly ... key passes and assist, go on free space so that you can receive the ball, some can go defend, only one or two can go on the ball, no swarming")
+`cw_*` (12-12, 3v3 from `nc3_g2`, lr 3e-5, 800 updates, one term per run, seeds 7 / 11) against `cw_ctl`; team shape from
+`tools/spread.py` (3 copies against the rule teams; new today: `cover`, `on_ball`, passes, key passes, `assisted`, `--vs`, a
+checkpoint as a player).
+
+| run | change | 3v3 squad Elo | nearest teammate | 2+ at the ball | open |
+|---|---|---|---|---|---|
+| `cw_ctl` | - | 2171-2298 ±120 (all `cw_*` overlap) | 63-68 px | 54-62% | 9-14% |
+| `cw_chase*` | `w_chase` 0.005 / 0.015 | overlaps | as control | as control | as control |
+| `cw_cover*` | `w_cover` 0.005 | overlaps | as control | as control | as control |
+| `cw_corner*` | `w_corner` + `corner_any` + `corner_ramp` 3 | overlaps | as control | as control | as control |
+
+- **No**: every term stayed flat from u0 to u800 (chase -0.0036, -0.0109 at 3x; cover +0.0007), and every run plays as the control
+  (about 0.45 passes per player per 90 s). One positional term alone from a swarm leader is not learned.
+- The rule players already spread as the user wants: 3 copies at 3v3, dribblers (Yaw Boateng, Yusuf Demir, Sven Tanaka)
+  313-318 px, 2+ at the ball 10-12%, open 45-50%; pressers / box-to-box 247-278 px, 28-31%, 26%. As a side they lose to the swarm
+  (Yaw Boateng copies against Emeka Villa copies 0.17 - 5.67): no passes, weak on the ball. Emeka Villa (`nc3_g2`): 72 px, 54%,
+  cover 65%, 4.5 passes, 13% of goals after a pass.
+- New options (all off by default; goldens unchanged): `move_teacher` + `w_follow` (a rule player's off-ball move as a reward),
+  `coop_adv` / `coop_gamma` (the team-play terms on their own advantage), `chase_free`, `cover_min`, `w_assist_goal` (a goal after a
+  pass); `move_coef` (the same teacher as a label) is kept but broke every run. `docs/training_guide.md` "Team play".
+- Smoke runs (direct trainer, 2v2 from `nocall_1v1`, 3v3 from `nocall_2v2`, 100-500 updates; spread at 2v2 / 3v3, 12-16 matches):
+  - The teacher as a **label** (cross-entropy on the move head; weight 1.0 or 0.1, inside or after the PPO clip) collapsed
+    within 75-140 updates (points vs rules 2.98 -> 0.5-1.3, move entropy 0.3 -> 1.8). As a reward (`w_follow` 0.01) it holds.
+  - `coop_adv` 1.0 over the whole team, 3v3: spread 175 px, 2+ at the ball 45%, open 34%, cover 82% at u300, but no passes (0.4)
+    and points vs rules 3.0 -> 1.6. Three leaks: the spacing penalty fires only while we have the ball, so the channel paid
+    losing it; a pass ends the open term, so it paid not passing; the nearest player pays no penalty, so it paid racing to the
+    ball (at 0.25-0.5: 2+ at the ball 54% -> 77-90%, passes 7.7 -> 0.3-2). And `w_cover` was farmed by standing goal-side right
+    behind the ball. Fixed: the channel is learned only off the ball and cut where a player reaches it; `cover_min` 100.
+  - `chase_free` 1 at `coop_adv` 1.0 taught avoiding the ball (gf 0, 2+ at the ball 49%). Without `w_chase`, at 0.5, every
+    variant holds the match (2.95-3.0) but the shape had not moved by u300 (61-69 px, 54-61%; control 67 px, 58%).
+- Findings changed: findings.md "Spacing ..." (`cw_*` refuted as tried; rule copies' shape established; batch `coop` open);
+  rewards.md 1b (`w_follow`, `coop_adv`, `chase_free`, `cover_min`, `w_assist_goal`; `w_chase` / `w_cover` / `w_corner` annotated).
+- Queued: batch `coop` (`local/exp/pending_e3/coop/`), from `best:nocall_1v1`, 2v2 (1500, lr 1e-4) -> 3v3 (2000, lr 5e-5), shaping
+  0.5, `pickup` 0.5, `opp_models` the swarm leaders (2v2: Ziv Adamski `nocall_2v2`, Emeka Villa `nc3_g2`; 3v3: Emeka Villa,
+  Fabricio Balogun `nocall_3v3`), plateau 5 after 600, no regression stop; 8 curricula, 16 stages, about 8 h:
+
+| curriculum (seeds 7, 11) | rewards (besides the minimal set and `w_space` 0.012) | advantage |
+|---|---|---|
+| `coopr` | `space_always` 3, `w_cover` 0.005 (`cover_min` 100), `w_open` 0.01, `w_back` 0.005, `w_assist_goal` 3 | `coop_adv` 0.5 |
+| `coopf` | as `coopr` + `move_teacher` Yaw Boateng, `w_follow` 0.01 | `coop_adv` 0.5 |
+| `coopa` | as `coopr` | one reward |
+| `coopc` | - (the no-call recipe) | one reward |
+
+- To read (user: "make sure they beat rule based first"): squad and player Elo at 3v3 above the best rule players first, with
+  goals; then `tools/spread.py` against the rule teams and `--vs emeka_villa` (does a spread side beat the swarm?), each arm
+  against `coopc` of its seed. Then the best recipe on to 4v4 -> 5v5. Not reviewed here: batch `rel` (done).

@@ -32,18 +32,24 @@ def _worker(conn, log_path):
                            "act_float": envs[0].act_spec().stick})
             elif cmd == "S":
                 acts = payload
-                obs, rew, final = [], [], {}
+                obs, rew, rew2, free2, final = [], [], [], [], {}
                 done, outc, trunc = (np.zeros(len(envs), np.uint8) for _ in range(3))
                 for i, e in enumerate(envs):
+                    fr = list(e.coop_free) if e.coop_split else None    # off the ball when this action was chosen
                     r, d, o, indiv = e.step(acts[i])
                     rew.append(np.asarray([r + x for x in indiv], np.float32))
+                    if e.coop_split:                   # the team-play terms on their own (rl/selfplay.py --coop_adv), learners
+                        cl = e.coop_last + [0.0] * (len(indiv) - len(e.coop_last))       # first, 0 for the self-play opponents
+                        rew2.append(np.asarray(cl, np.float32))
+                        fr = (fr or [1.0] * len(e.coop_last))[:len(e.coop_last)]
+                        free2.append(np.asarray(fr + [0.0] * (len(indiv) - len(fr)), np.float32))
                     done[i], outc[i], trunc[i] = d, o, e.truncated
                     if d:
                         if e.truncated:                # the last state of a cut-off episode: the trainer values it (--bootstrap_end)
                             final[i] = np.asarray(e.observe(), np.float32)
                         e.reset()                      # a finished env starts its next episode at once
                     obs.append(np.asarray(e.observe(), np.float32))
-                conn.send((np.stack(obs), np.stack(rew), done, outc, trunc, final))
+                conn.send((np.stack(obs), np.stack(rew), done, outc, trunc, final, (np.stack(rew2), np.stack(free2)) if rew2 else None))
             elif cmd == "T":
                 sums, steps, pick, drills = {}, 0, [0, 0], {}
                 for e in envs:
@@ -110,6 +116,8 @@ class VecEnv:
         self.dtype = np.int8
         self.pickup = [0, 0]           # pickup matches finished and the learner side's points in them, since the last terms()
         self.drills = {}               # drill episodes and outcomes (rl/env.py drill_stats), since the last terms()
+        self.rew2 = None               # the last step's team-play rewards [E, A] (rl/env.py coop_split), None when it is off
+        self.free2 = None              # [E, A]: 1 where that step's action was chosen off the ball (rl/env.py coop_free)
 
     def configure(self, cfg, seed=1):
         for i, w in enumerate(self.workers):
@@ -172,6 +180,8 @@ class VecEnv:
         obs, rew, done, outc, trunc = (np.concatenate([p[k] for p in parts]) for k in range(5))
         e, a, d = self.E, self.A, self.D
         final = {w * self.epw + i: o.reshape(a, d) for w, p in enumerate(parts) for i, o in p[5].items()}
+        self.rew2 = np.concatenate([p[6][0] for p in parts]).reshape(e, a) if parts[0][6] is not None else None
+        self.free2 = np.concatenate([p[6][1] for p in parts]).reshape(e, a) if parts[0][6] is not None else None
         return obs.reshape(e, a, d), rew.reshape(e, a), done.astype(bool), outc, trunc, final
 
     def close(self):

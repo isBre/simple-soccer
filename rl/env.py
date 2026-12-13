@@ -46,7 +46,17 @@ Config (configure()):
                  pass  our carrier with the ball far from goal, a free teammate near their goal (from 3 players on, half the
                        layouts: the carrier wide, the others spread); + w_team_goal for a goal after a completed pass (an assist)
                  free  the puzzle layout (Match.puzzle_layout)
-               drill_stats counts each kind's episodes and outcomes (rl/client.py "T", the terms log)"""
+               drill_stats counts each kind's episodes and outcomes (rl/client.py "T", the terms log)
+  move_teacher a player id of a rule-based player (data/players): every learner seat gets its own brain of it, asked every decision
+               from the seat's own team view (the public view only), and one more column after the layouts (and the teacher's
+               call) holds its move as an index of DIRS in the agent's own frame, the off-ball move imitation target of
+               rl/selfplay.py --move_coef (user, 2026-12-13: a cooperative agent); -1 (no target) for the move_free players of
+               our team nearest the ball ("A,D": A while we have the ball, D otherwise: they play their own game) and outside play
+  w_follow     with move_teacher: per decision, a learner with a teacher target earns w_follow x the cosine between its move and
+               the teacher's (w_follow when both stand still): the teacher's advice as a team-play reward, not a label
+  coop_split   true: coop_free marks the learners off the ball at each observation (all but our player nearest it, while
+               playing), and coop_last holds each learner's team-play terms of the last step (spacing, chase, cover, open, back, box,
+               corner) as their own reward channel (rl/selfplay.py --coop_adv; the individual rewards still include them)"""
 import math
 
 from soccer.ai.nets.heads import parse_act, to_disk
@@ -83,12 +93,13 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 w_pass_prog=0.0, w_pass_ok=0.0, w_pass_fail=0.0, w_key_pass=0.0, w_xa=0.0, pass_individual=False, w_recv=0.0,
                 w_open=0.0, random_start=0.0, coop_cap=0.0, w_keeper=0.0, keeper_free=350.0, open_min=120.0, open_max=450.0,
                 w_space=0.0, space_radius=140.0, space_ball=70.0, space_always=0.0, w_space_off=0.0, space_off_ball=300.0, w_call_pass=0.0, teacher_calls=False, mix_seats=0.0, learner_col=False, mix_pool="", w_kick=0.0, w_jitter=0.0, w_far=0.0, w_wall=0.0, w_corner=0.0, corner_zone=150.0, corner_any=0.0, corner_ramp=0.0, corner_cap=4.0,
-                w_chase=0.0, chase_radius=350.0, w_cover=0.0, cover_dist=220.0,
+                w_chase=0.0, chase_radius=350.0, w_cover=0.0, cover_dist=220.0, cover_min=0.0,
                 w_box=0.0, box_wide=160.0, box_reach=300.0, w_back=0.0, back_min=150.0, back_max=500.0, w_goal=1.0, w_space_d=0.0, w_space_act=0.0,
                 obs="legacy", w_xg=0.0, xg_cap=6.0, w_xga=0.0, w_win=0.0, w_draw=0.0, w_tackle=0.0, def_cap=2.0, w_goalside=0.0,
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
                 varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False,
-                opp_n=-1, drill=0.0, drill_mix="shot:0.35,pass:0.45,free:0.2", drill_s=7.0, w_block=0.0, w_team_goal=0.0)
+                opp_n=-1, drill=0.0, drill_mix="shot:0.35,pass:0.45,free:0.2", drill_s=7.0, w_block=0.0, w_team_goal=0.0,
+                move_teacher="", move_free="1,2", w_follow=0.0, chase_free=1.0, w_assist_goal=0.0, coop_split=False)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -103,6 +114,20 @@ def _seg_dist(p, a, b):
     return abs(p - (a + ab * t))
 
 
+def dir_index(d, still=0.3):
+    """The DIRS index (0 = stand) of a move d in the agent's own frame: nearest direction by angle, 0 if |d| < still."""
+    l = abs(d)
+    if l < still:
+        return 0
+    best, bi = -2.0, 0
+    for i in range(1, 9):
+        u = DIRS[i] / abs(DIRS[i])
+        c = (u.real * d.real + u.imag * d.imag) / l
+        if c > best:
+            best, bi = c, i
+    return bi
+
+
 class RLEnv:
     def __init__(self):
         for k, v in DEFAULTS.items():
@@ -115,6 +140,11 @@ class RLEnv:
         self.sim = None
         self.net_uids = set()        # the agents the net drives this episode (all of them unless mixed seats)
         self.teachers = {}           # learner uid -> its seat's rule brain (teacher_calls: the call imitation target)
+        self.move_teachers = {}      # learner uid -> a brain of move_teacher (the off-ball move imitation target)
+        self.teacher_dirs = {}       # learner uid -> the teacher's move now (world frame), for the learners with a target (w_follow)
+        self.coop_last = []          # coop_split: each learner's team-play terms of the last step
+        self.coop_free = []          # coop_split: 1 for each learner off the ball at the last observation (not our player nearest it)
+        self.prev_assists = 0        # w_assist_goal: our team's assists so far this episode
         self.agents = []
         self.opp_agents = []
         self.steps = 0
@@ -205,6 +235,8 @@ class RLEnv:
         d = sum(layout_dim(x) for x in self.layouts())
         if self.teacher_calls:
             d += 1                                      # + the teacher's call (not an input of the net)
+        if self.move_teacher:
+            d += 1                                      # + the move teacher's move (not an input of the net)
         if self.learner_col:
             d += 1                                      # + 1 / 0: is this slot driven by the net (mixed seats)
         return d + CRITIC_DIM if self.critic else d     # + the full state for a centralised critic
@@ -260,6 +292,8 @@ class RLEnv:
         # learner team: controlled players, the rest are ghosts (or the rule-based keeper). "Keeper" here is the player on the
         # formation's goal spot (line "GK", soccer/game/teams.py): a spot of the line-up, there is no keeper role in the match
         self.teachers = {}
+        self.move_teachers = {}
+        mt_def = db.players[self.move_teacher] if self.move_teacher else None
         self.agents = []
         ghosts = []
         ordered = []
@@ -288,6 +322,9 @@ class RLEnv:
                 if len(self.agents) in net_idx:
                     if self.teacher_calls and p.brain is not None:
                         self.teachers[p.uid] = p.brain  # call imitation: the seat's rule player, asked what it would call
+                    if mt_def is not None:              # the off-ball move teacher: its own brain for this seat
+                        from soccer.ai import rules
+                        self.move_teachers[p.uid] = rules.make(mt_def, self.rng.randi())
                     sim.seat(p.uid, None)               # a learner: driven by the trainer (act())
                     self.net_uids.add(p.uid)
                 self.agents.append(p)                   # (a mixed seat keeps its own brain: an agent slot the trainer drops)
@@ -351,6 +388,8 @@ class RLEnv:
         self.corner_dwell = 0
         self.prev_def = {}
         self.prev_opp_xg = self._team_xg(1)
+        self.prev_assists = sum(p.ps.assists for p in sim.team_lists[0])
+        self.coop_last = [0.0] * len(self.agents)
         for a in self.agents:
             self.prev_ps[a.uid] = self._ps_vec(a)
             self.prev_def[a.uid] = self._def_vec(a)
@@ -702,12 +741,14 @@ class RLEnv:
         "standing open" for the ball carrier."""
         sim = self.sim
         out = [0.0] * (len(self.agents) + len(self.opp_agents))
+        self.coop_last = [0.0] * len(self.agents)
         credit = (self.match_mode or self.short == "drill") and self.pass_individual   # a drill counts like a match
         if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
                 and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0 and self.w_space_d == 0.0 and self.w_space_act == 0.0 \
-                and self.w_chase == 0.0 and self.w_cover == 0.0:
+                and self.w_chase == 0.0 and self.w_cover == 0.0 and self.w_follow == 0.0:
             return out
+        coop_out = self.coop_last            # coop_split: the team-play terms of each learner, also kept on their own
         bp = sim.ball.pos
         pd = sim.pitch
         ball_in_corner = abs(bp.real) > pd.half_w - self.corner_zone and abs(bp.imag) > pd.half_h - self.corner_zone
@@ -741,7 +782,8 @@ class RLEnv:
             others = [b for b in team0 if b is not near]
             dball = abs(bp - own_goal)
             cover_spot = bp + (own_goal - bp) * min(self.cover_dist / dball, 1.0) if dball > 1e-6 else own_goal
-            gs = [b for b in others if abs(b.pos - own_goal) < dball and _seg_dist(b.pos, bp, own_goal) < self.goalside_lane]
+            gs = [b for b in others if abs(b.pos - own_goal) < dball and _seg_dist(b.pos, bp, own_goal) < self.goalside_lane
+                  and abs(b.pos - bp) >= self.cover_min]   # cover_min: standing at the ball is pressing, not covering
             cover_on = bool(gs)
             cover_agent = min(gs or others, key=lambda b: abs(b.pos - cover_spot))
         if self.w_open > 0.0 and lt is not None and lt.team == 0 and lt in self.agents and abs(lt.pos - bp) < 45.0:
@@ -794,6 +836,7 @@ class RLEnv:
         for i, a in enumerate(self.agents):
             da = abs(a.pos - bp)
             r = 0.0
+            tp = 0.0                         # the team-play terms (spacing, corner, chase, cover, open, back, box): coop_split
             if self.w_kick > 0.0 and a.input_kick and da > KICK_REACH:
                 r -= self.w_kick
                 self._acc("kick", -self.w_kick / n_learn)
@@ -812,21 +855,21 @@ class RLEnv:
                         if b is not a:
                             d = abs(a.pos - b.pos)
                             if d < self.space_radius:
-                                r -= self.w_space * (1.0 - d / self.space_radius)
+                                tp -= self.w_space * (1.0 - d / self.space_radius)
                                 self._acc("space", -self.w_space * (1.0 - d / self.space_radius) / n_learn)
             elif self.w_space > 0.0 and (self.space_always or self._we_have_ball()) and a is not on_ball and da > self.space_ball:   # attacking (or always)
                 for j, b in enumerate(self.agents):
                     if j != i and b is not on_ball:
                         d = abs(a.pos - b.pos)
                         if d < self.space_radius and abs(b.pos - bp) > self.space_ball:
-                            r -= self.w_space * (1.0 - d / self.space_radius)
+                            tp -= self.w_space * (1.0 - d / self.space_radius)
                             self._acc("space", -self.w_space * (1.0 - d / self.space_radius) / n_learn)
             if self.w_space_off > 0.0 and da > self.space_off_ball and not self._we_have_ball():   # off the ball and next to a
                 for j, b in enumerate(self.agents):                   # teammate while we do not have it: two players covering one spot
                     if j != i:
                         d = abs(a.pos - b.pos)
                         if d < self.space_radius:
-                            r -= self.w_space_off * (1.0 - d / self.space_radius)
+                            tp -= self.w_space_off * (1.0 - d / self.space_radius)
                             self._acc("space_off", -self.w_space_off * (1.0 - d / self.space_radius) / n_learn)
             if self.w_far > 0.0 and a.line != "GK" and da > self.far_radius:   # an outfield player far away from the play
                 pen = self.w_far * min((da - self.far_radius) / self.far_radius, 1.0)
@@ -840,18 +883,18 @@ class RLEnv:
                     r -= self.w_wall
                     self._acc("wall", -self.w_wall / n_learn)
             if corner_pen > 0.0:                                      # the ball in a corner (growing with its stay: corner_ramp)
-                r -= corner_pen
+                tp -= corner_pen
                 self._acc("corner", -corner_pen / n_learn)
             if team0 and self.w_chase > 0.0 and da < self.chase_radius and da > 1e-6:   # the swarm (user, 2026-12-12: "the more
                 k = sum(1 for p in team0 if p is not a and abs(p.pos - bp) < da)       # players go towards the ball the more
                 mv = a.input_dir                                                       # penalise them"): a move towards the
-                if k and abs(mv) > 0.1:                                                # ball while k teammates are closer to it
+                if k >= self.chase_free and abs(mv) > 0.1:                             # ball while k teammates are closer to it
                     to = (bp - a.pos) / da                                             # costs x min(k, 3); the nearest never
                     u = mv / abs(mv)                                                   # pays, and racing to become it is a costly
                     c = u.real * to.real + u.imag * to.imag                            # move itself (credit on the action, as
                     if c > 0.0:                                                        # w_space_act)
-                        g = self.w_chase * c * min(k, 3)
-                        r -= g
+                        g = self.w_chase * c * min(k - int(self.chase_free) + 1, 3)       # chase_free K: K may go (default 1)
+                        tp -= g
                         self._acc("chase", -g / n_learn)
             if a is cover_agent:                                      # the one cover while the opponents have the ball
                 if cover_on:
@@ -863,7 +906,7 @@ class RLEnv:
                         c = (mv.real * dv.real + mv.imag * dv.imag) / (abs(mv) * abs(dv))
                         g = self.w_cover * max(c, 0.0)
                 if g > 0.0:
-                    r += g
+                    tp += g
                     self._acc("cover", g / n_learn)
             if self.w_space_act > 0.0 and space_team:   # every player, the one nearest the ball too (exempting it paid a race to the ball)   # steering away from a crowding teammate:
                 near_m = min((p for p in space_team if p is not a), key=lambda p: abs(a.pos - p.pos), default=None)   # credit on the
@@ -874,7 +917,7 @@ class RLEnv:
                         away = (a.pos - near_m.pos) / d
                         u = mv / abs(mv)
                         g = self.w_space_act * min(0.0, u.real * away.real + u.imag * away.imag) * (1.0 - d / self.space_radius)   # a cost only: as a bonus it was farmed by hovering close and stepping away (nsa_*, 2026-12-11)
-                        r += g
+                        tp += g
                         self._acc("space_act", g / n_learn)
             if self.w_space_d > 0.0:                                  # the step's change in distance to the nearest teammate (any kind),
                 mates_d = [abs(a.pos - p.pos) for p in sim.team_lists[0] if p is not a and p in sim.players]   # capped at the radius:
@@ -883,15 +926,15 @@ class RLEnv:
                     dp = self.prev_mate_d.get(a.uid)
                     if dp is not None:
                         g = self.w_space_d * (dn - dp)
-                        r += g
+                        tp += g
                         self._acc("space_d", g / n_learn)
                     self.prev_mate_d[a.uid] = dn
             if a is back_agent:                                       # staying back as cover while we attack
-                r += self.w_back
+                tp += self.w_back
                 self._acc("back", self.w_back / n_learn)
             if a is box_agent and box_d < self.box_reach:            # waiting in front of goal for the cross
                 g = self.w_box * (1.0 - box_d / self.box_reach)
-                r += g
+                tp += g
                 self._acc("box", g / n_learn)
             if self.w_xg > 0.0 or self.w_tackle > 0.0:
                 cd = self._def_vec(a)
@@ -935,13 +978,25 @@ class RLEnv:
                 if dg > self.keeper_free:
                     r -= self.w_keeper * min((dg - self.keeper_free) / self.keeper_free, 1.0)
                     self._acc("keeper", -self.w_keeper * min((dg - self.keeper_free) / self.keeper_free, 1.0) / n_learn)
+            if self.w_follow > 0.0 and a.uid in self.teacher_dirs:   # the off-ball teacher's advice, as a reward on the move
+                td, mv = self.teacher_dirs[a.uid], a.input_dir
+                g = 0.0
+                if abs(td) >= 0.3:
+                    if abs(mv) > 0.1:
+                        g = self.w_follow * (mv.real * td.real + mv.imag * td.imag) / (abs(mv) * abs(td))
+                elif abs(mv) <= 0.1:
+                    g = self.w_follow
+                if g != 0.0:
+                    tp += g
+                    self._acc("follow", g / n_learn)
             if carrier is not None and a is not carrier:
                 dc = abs(a.pos - carrier.pos)
                 if self.open_min <= dc <= self.open_max:
                     if all(_seg_dist(o.pos, carrier.pos, a.pos) >= LANE_CLEAR for o in sim.team_lists[1]):
-                        r += self.w_open
+                        tp += self.w_open
                         self._acc("open", self.w_open / n_learn)
-            out[i] = r
+            out[i] = r + tp
+            coop_out[i] = tp
         return out
 
     def _drill_end(self):
@@ -972,20 +1027,52 @@ class RLEnv:
             st[kind + "_steps"] = st.get(kind + "_steps", 0) + self.steps
         return bonus, over is not None
 
+    def _teacher_moves(self, v):
+        """{learner uid: the move_teacher's move as a DIRS index in the agent's own frame}, for the learners the net drives that are
+        not one of the move_free players of our team nearest the ball; every teacher is asked every decision of play (its own
+        timers and memory stay as in a match), from the learners' team view."""
+        sim = self.sim
+        self.teacher_dirs = {}
+        if sim.state != PLAYING or not self.move_teachers:
+            return {}
+        bp = sim.ball.pos
+        parts = [x for x in self.move_free.split(",") if x] or ["1"]
+        k = int(float(parts[0] if self._we_have_ball() or len(parts) == 1 else parts[1]))
+        team0 = sorted((p for p in sim.team_lists[0] if p in sim.players), key=lambda p: abs(p.pos - bp))
+        free = {p.uid for p in team0[:k]}
+        s_ = sim.attack_dir(0)
+        out = {}
+        for a in self.agents:
+            t = self.move_teachers.get(a.uid)
+            if t is None:
+                continue
+            d = t.decide(v, v.bodies[a.uid]).dir
+            if a.uid in free:
+                continue
+            out[a.uid] = dir_index(complex(d.real * s_, d.imag))
+            self.teacher_dirs[a.uid] = d
+        return out
+
     def observe(self):
         """The observations of all agents (learners, then the self-play opponents), concatenated, each built from its team's
         public view (soccer/core/view.py), exactly as a net player sees the match when it plays."""
         o = self.obs
         sim = self.sim
         groups = [(v.refresh(sim), ps) for v, ps in zip(self.views, (self.agents, self.opp_agents)) if ps]
+        if self.coop_split:                                # who decides off the ball now: the team-play advantage is theirs only
+            mates = [p for p in sim.team_lists[0] if p in sim.players]
+            near = min(mates, key=lambda p: abs(p.pos - sim.ball.pos)) if mates and sim.state == PLAYING else None
+            self.coop_free = [0.0 if a is near else 1.0 for a in self.agents]
         out = []
-        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.learner_col and not self.critic:
+        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.move_teacher and not self.learner_col \
+                and not self.critic:
             for v, ps in groups:                           # the fast path (one frame per tick, the numbers of features_team...)
                 out += features_many(v, [v.bodies[a.uid] for a in ps], team=o != "legacy", rank=o in ("rank", "both_rank"),
                                      legacy=o not in ("team", "rank"))
             return out
         lays = [(x, parse_blocks(x)) for x in self.layouts()]
         on = {p.uid for p in sim.players}                  # players removed from the physics ("ghosts") are empty slots
+        moves = self._teacher_moves(groups[0][0]) if self.move_teacher else {}
         for v, ps in groups:
             frame = _Frame(v) if any(x in ("legacy", "team", "rank") for x, _ in lays) else None
             for a in ps:
@@ -1000,6 +1087,8 @@ class RLEnv:
                 if self.teacher_calls:                     # the call the seat's rule player would make now (-1: none)
                     t = self.teachers.get(a.uid) if ps is self.agents else None
                     out.append(float(INTENTS.index(t.decide(v, b).intent)) if t is not None else -1.0)
+                if self.move_teacher:                      # the move the off-ball teacher would make now (-1: none)
+                    out.append(float(moves.get(a.uid, -1)) if ps is self.agents else -1.0)
                 if self.learner_col:
                     out.append(1.0 if ps is self.agents and a.uid in self.net_uids else 0.0)
                 if self.critic:
@@ -1052,6 +1141,12 @@ class RLEnv:
             goal_r = self.w_goal * (10.0 * (sim.scores[0] - self.prev_scores[0]) - 10.0 * (sim.scores[1] - self.prev_scores[1]))
             r += goal_r
             self._acc("goals", goal_r)
+            if self.w_assist_goal > 0.0:                   # a goal of ours after a completed pass (the engine's assist), in a
+                ast = sum(p.ps.assists for p in sim.team_lists[0])   # match or a puzzle (a drill pays w_team_goal instead)
+                if ast > self.prev_assists and sim.scores[0] > self.prev_scores[0] and self.short != "drill":
+                    r += self.w_assist_goal
+                    self._acc("assist_goal", self.w_assist_goal)
+                self.prev_assists = ast
             if self.w_xga > 0.0:                           # chances the opponent created, scored or not
                 oxg = self._team_xg(1)
                 r -= self.w_xga * (oxg - self.prev_opp_xg)

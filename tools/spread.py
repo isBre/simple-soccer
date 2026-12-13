@@ -2,7 +2,8 @@
 "i hate when they group and just try to push the ball in a small area ... ideally one should wait for a pass and the other stay
 a bit back in the attack phase").
 
-    python3 tools/spread.py fabricio_balogun haile_bui yusuf_demir [--size 3] [--matches 8] [--json]
+    python3 tools/spread.py fabricio_balogun haile_bui yusuf_demir [--size 3] [--matches 8] [--vs PLAYER] [--json]
+    python3 tools/spread.py out_5v5/ckpt/dbg_x_u300.json      # a checkpoint's game model (.json) as a player
 
 Per player (only while the ball is in play):
   mate_px     mean distance from each copy to its nearest teammate
@@ -13,8 +14,17 @@ Per player (only while the ball is in play):
               150-500 px behind the ball (the rl/env.py `w_back` condition)
   open        while one of the side is on the ball (within 45 px, last touch): share of time a teammate is 120-450 px from it
               with no opponent within 45 px of the passing lane (the `w_open` condition)
+  on_ball     mean number of the side within 120 px of the ball
+  cover       while the opponents have the ball (last touch): share of time one of the side other than its player nearest the
+              ball is goal-side (nearer our goal than the ball, within 120 px of the line ball -> goal: the rl/env.py w_goalside test)
+              and more than 100 px from the ball (a cover, not a second presser)
+  passes      completed passes of the side per match; key: key passes per match
+  assisted    share of the side's goals scored after a completed pass (the engine's assist)
   gf, ga      goals per match
-Opponents: the rule teams of data/teams in turn (their first `size` players), each match played with sides swapped."""
+Opponents: the rule teams of data/teams in turn (their first `size` players), each match played with sides swapped; with
+--vs PLAYER, copies of that player instead (e.g. the swarm leader: does a spread side beat it?).
+Targets of a cooperative side (2026-12-13, from the rule dribblers' copies at 3v3: 314 px, crowd 10%, open 48%): crowd <= 25%,
+mate_px >= 150, open >= 30%, cover >= 50%, assisted >= 30%."""
 import argparse
 import json
 import os
@@ -34,21 +44,37 @@ def _seg(p, a, b):
     return abs(p - (a + ab * t))
 
 
-def measure(player_id, size=3, matches=8, seed=1):
+def _player(db, pid):
+    """A player id, or the path of a net's game model (.json): a net player made for this measurement."""
+    if pid.endswith(".json") and pid not in db.players:
+        from soccer.game.players import PlayerDef
+        stem = os.path.splitext(os.path.basename(pid))[0]
+        db.players[pid] = PlayerDef({"id": pid, "name": stem, "kind": "net", "model": os.path.abspath(pid)}, ROOT)
+    return db.players[pid]
+
+
+def _side(db, Team, pid):
+    p = _player(db, pid)
+    t = Team({"id": "spread_" + os.path.basename(pid), "name": p.name, "lineup": [p.id]})
+    t.players = [p]
+    return t
+
+
+def measure(player_id, size=3, matches=8, seed=1, vs=""):
     from soccer.game import MatchConfig, new_match
     from soccer.game.setup import database
     from soccer.game.teams import Team
     from soccer.core.public import ENDED, PLAYING
     db = database()
-    me = db.players[player_id]
-    rule_teams = sorted((t for t in db.teams.values() if t.can_play(size) and t.kinds() == ["rules"] and not t.custom),
-                        key=lambda t: t.id)
+    me = _player(db, player_id)
+    rule_teams = [_side(db, Team, vs)] if vs else sorted(
+        (t for t in db.teams.values() if t.can_play(size) and t.kinds() == ["rules"] and not t.custom), key=lambda t: t.id)
     if not rule_teams:
         raise SystemExit("no rule teams")
-    side = Team({"id": "spread_" + player_id, "name": me.name, "lineup": [me.id]})
-    side.players = [me]
+    side = _side(db, Team, me.id)
     pd = db.pitches["arena"]
-    acc = {k: 0.0 for k in ("ticks", "mate", "mate100", "crowd", "corner", "att", "back", "carry", "open", "gf", "ga")}
+    acc = {k: 0.0 for k in ("ticks", "mate", "mate100", "crowd", "corner", "att", "back", "carry", "open", "gf", "ga", "on_ball",
+                            "def", "cover", "passes", "key", "goals", "assists")}
     for i in range(matches):
         opp = rule_teams[(seed + i) % len(rule_teams)]
         us = i % 2                                  # the side of the copies
@@ -71,9 +97,18 @@ def measure(player_id, size=3, matches=8, seed=1):
                 d = min(abs(p.pos - q.pos) for q in ours if q is not p)
                 acc["mate"] += d / size
                 acc["mate100"] += (d < 100) / size
-            acc["crowd"] += sum(abs(p.pos - bp) < 120 for p in ours) >= 2
+            nb = sum(abs(p.pos - bp) < 120 for p in ours)
+            acc["crowd"] += nb >= 2
+            acc["on_ball"] += nb
             acc["corner"] += abs(bp.real) > pd.half_w - 150 and abs(bp.imag) > pd.half_h - 110
             lt = m.last_touch
+            if lt is not None and lt in theirs:             # they have the ball: does one of ours (not the nearest) cover?
+                acc["def"] += 1
+                og = complex(-pd.half_w * ad, 0.0)
+                near = min(ours, key=lambda b: abs(b.pos - bp))
+                db_ = abs(bp - og)
+                acc["cover"] += any(abs(b.pos - og) < db_ and _seg(b.pos, bp, og) < 120 and abs(b.pos - bp) > 100
+                                    for b in ours if b is not near)
             if lt is not None and lt in ours:
                 acc["att"] += 1
                 near = min(ours, key=lambda b: abs(b.pos - bp))
@@ -84,13 +119,20 @@ def measure(player_id, size=3, matches=8, seed=1):
                     acc["open"] += any(120 <= abs(q.pos - lt.pos) <= 450 and all(_seg(o.pos, lt.pos, q.pos) >= 45 for o in theirs)
                                        for q in ours if q is not lt)
         s = m.scores
+        acc["passes"] += sum(p.ps.passes_ok for p in ours)
+        acc["key"] += sum(p.ps.key_passes for p in ours)
+        acc["goals"] += sum(p.ps.goals for p in ours)
+        acc["assists"] += sum(p.ps.assists for p in ours)
         acc["gf"] += s[us]
         acc["ga"] += s[1 - us]
     t = max(acc["ticks"], 1)
     return {"player": player_id, "matches": matches, "mate_px": round(acc["mate"] / t), "mate100": round(acc["mate100"] / t, 2),
             "crowd": round(acc["crowd"] / t, 2), "corner": round(acc["corner"] / t, 2),
             "back": round(acc["back"] / max(acc["att"], 1), 2), "open": round(acc["open"] / max(acc["carry"], 1), 2),
-            "gf": round(acc["gf"] / matches, 2), "ga": round(acc["ga"] / matches, 2)}
+            "on_ball": round(acc["on_ball"] / t, 2), "cover": round(acc["cover"] / max(acc["def"], 1), 2),
+            "passes": round(acc["passes"] / matches, 1), "key": round(acc["key"] / matches, 2),
+            "assisted": round(acc["assists"] / max(acc["goals"], 1), 2),
+            "gf": round(acc["gf"] / matches, 2), "ga": round(acc["ga"] / matches, 2), **({"vs": vs} if vs else {})}
 
 
 def main():
@@ -99,14 +141,16 @@ def main():
     ap.add_argument("--size", type=int, default=3)
     ap.add_argument("--matches", type=int, default=8)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--vs", default="", help="a player id: copies of it are the opponents instead of the rule teams")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     for pid in a.players:
-        r = measure(pid, a.size, a.matches, a.seed)
+        r = measure(pid, a.size, a.matches, a.seed, a.vs)
         print(json.dumps(r) if a.json else
-              "%-22s mate %4d px  mate<100 %3.0f%%  crowd %3.0f%%  corner %3.0f%%  back %3.0f%%  open %3.0f%%  gf %.2f ga %.2f"
-              % (pid, r["mate_px"], 100 * r["mate100"], 100 * r["crowd"], 100 * r["corner"], 100 * r["back"], 100 * r["open"],
-                 r["gf"], r["ga"]), flush=True)
+              "%-22s mate %4d px  crowd %3.0f%%  on ball %.1f  open %3.0f%%  cover %3.0f%%  back %3.0f%%  corner %3.0f%%  "
+              "passes %4.1f  key %.2f  assisted %3.0f%%  gf %.2f ga %.2f"
+              % (pid, r["mate_px"], 100 * r["crowd"], r["on_ball"], 100 * r["open"], 100 * r["cover"], 100 * r["back"],
+                 100 * r["corner"], r["passes"], r["key"], 100 * r["assisted"], r["gf"], r["ga"]), flush=True)
 
 
 if __name__ == "__main__":

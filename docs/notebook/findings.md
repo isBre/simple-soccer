@@ -148,8 +148,18 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     either: with no goal reward it is not learned (`nsp_g0*`). Not a bug; an action-only term is learned at 2v2. The 1v1
     chaser walks into its teammate 97% of the time, and positions follow momentum, so the credit of one move is tiny.
     **Likely.** `w_space_act` (credit on the move) is learned slowly at lr 3e-4. As a bonus it was farmed (`nsa_*` diverged, crowded more); now a cost on every player. At 0.1 / 0.3 it diverged at 2v2 (`nsb_1/3`), so it was not tried at 3v3.
-    **Open**: does a cost on chasing a ball a teammate is nearer (`w_chase`), one paid cover (`w_cover`) or a corner penalty that
-    grows with the ball's stay (`corner_ramp`) spread the 3v3 nets (`cw_*`, 2026-12-12)?
+    **Refuted** as tried (2026-12-13): a cost on chasing a ball a teammate is nearer (`w_chase` 0.005 / 0.015), one paid cover
+    (`w_cover`) or a corner penalty that grows with the ball's stay (`corner_ramp`), each alone from the swarm leader `nc3_g2` at
+    lr 3e-5 for 800 updates (`cw_*`, seeds 7 / 11): each term flat from u0 to u800, the spread as the control's (nearest teammate
+    63-68 px, 2+ at the ball 54-62%, open 9-14%), squad Elo 2171-2298, all overlapping.
+  - The rule players already spread as the user wants (2026-12-13, `tools/spread.py`, 3 copies at 3v3): dribblers 313-318 px,
+    2+ at the ball 10-12%, open 45-50%; pressers / box-to-box 247-278 px, 28-31%, 26%. As a side they lose to the swarm
+    (Yaw Boateng copies against Emeka Villa copies: 0.17 - 5.67): they never pass and are weak on the ball. **Established**.
+  - A team-play channel over the whole team is gamed (2026-12-13, 3v3 smoke runs): it paid losing the ball, not passing and racing
+    to it; at weight 1.0 it beats the match. Learned only off the ball and cut where a player reaches it, at 0.5, it holds the
+    match. A rule player's moves as a label (cross-entropy) break the net within 140 updates; as a reward they hold. **Likely**.
+  - **Open**: does the fixed team-play channel (with or without a rule player's off-ball advice) spread the 3v3 nets over a long
+    run, and does a spread side beat the swarm? Batch `coop` (2026-12-13), from `nocall_1v1`, 2v2 -> 3v3.
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
   - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
     1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).

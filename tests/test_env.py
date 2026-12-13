@@ -193,6 +193,97 @@ def coop_terms():
     return ok_c and ok_ch and ok_cv
 
 
+def coop_teamplay():
+    """The cooperative-agent options (2026-12-13), by hand. chase_free 2: the two nearest the ball may run at it, the third pays
+    w x 1. coop_split: coop_last holds exactly the team-play part of each learner's individual reward (here the chase), the kick
+    penalty stays out of it; coop_free marks every learner but our player nearest the ball. w_assist_goal: a goal of ours with a new assist pays it once, a goal without one nothing. The move
+    teacher: dir_index maps a move in the agent's frame to DIRS; in play the free players nearest the ball (1 on our ball, 2 on
+    theirs) get no target (-1), every other learner the teacher's move, and nobody one outside play."""
+    from rl.env import RLEnv, dir_index
+    from soccer.core.public import GOAL, PLAYING
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 5, "n_active": 5, "with_keeper": True, "opp": "aurora", "match_mode": True, "duration": 30.0,
+                 "obs": "team", "w_chase": 0.05, "chase_free": 2, "w_kick": 0.01, "coop_split": True, "seed": 5})
+    e.reset()
+    sim, ad = e.sim, e.sim.attack_dir(0)
+    sim.state = PLAYING
+    ball = complex(ad * 100.0, 0.0)
+    sim.ball.pos, sim.last_touch = ball, sim.team_lists[1][0]
+    a0, a1, a2, a3, a4 = e.agents
+    a0.pos, a1.pos, a2.pos = ball + complex(0, 50), ball + complex(0, -100), ball + complex(-150, 0)
+    a3.pos, a4.pos = ball + complex(0, 500), ball + complex(-ad * 600, -250)
+    for a in e.agents:
+        a.input_dir = (ball - a.pos) / abs(ball - a.pos)
+        a.input_kick = False
+    a4.input_kick = True                                               # out of reach: the kick penalty (not team play)
+    r = e._individual()
+    chase = [round(-x, 6) for x in r[:4]]
+    split = [round(x, 6) for x in e.coop_last]
+    e.observe()                                                        # coop_free: all off the ball but our nearest (a0)
+    ok_ch = chase == [0.0, 0.0, 0.05, 0.0] and round(r[4], 6) == -0.01 and split == [0.0, 0.0, -0.05, 0.0, 0.0] \
+        and e.coop_free == [0.0, 1.0, 1.0, 1.0, 1.0]
+    print("%-24s %s  chase_free 2 costs %s (want [0, 0, .05, 0]), kick %s, team-play channel %s, off the ball %s" % (
+        "chase_free/coop_split", "OK  " if ok_ch else "FAIL", chase, round(r[4], 6), split, e.coop_free))
+
+    e2 = RLEnv()
+    e2.configure({"pitch": "arena", "size": 3, "n_active": 3, "with_keeper": True, "opp": "aurora", "match_mode": True,
+                  "duration": 30.0, "obs": "team", "w_assist_goal": 3.0, "seed": 2})
+    e2.reset()
+    s2 = e2.sim
+    acts = [0, 0] * 3
+    for _ in range(5):
+        e2.step(acts)
+    e2.term_sums = {}
+    s2.scores[0] += 1
+    s2.team_lists[0][1].ps.assists += 1
+    e2.step(acts)
+    with_ast = round(e2.term_sums.get("assist_goal", 0.0), 6)
+    e2.term_sums = {}
+    s2.scores[0] += 1
+    e2.step(acts)
+    without = round(e2.term_sums.get("assist_goal", 0.0), 6)
+    ok_ag = with_ast == 3.0 and without == 0.0
+    print("%-24s %s  goal after a pass %s (want 3), goal without %s" % ("w_assist_goal", "OK  " if ok_ag else "FAIL", with_ast, without))
+
+    ok_di = (dir_index(1 + 0j) == 3 and dir_index(-1j) == 1 and dir_index(0.1 + 0j) == 0 and dir_index(complex(-0.7, 0.7)) == 6
+             and dir_index(complex(0.9, -0.2)) == 3)
+    e3 = RLEnv()
+    e3.configure({"pitch": "arena", "size": 3, "n_active": 3, "with_keeper": True, "opp": "aurora", "match_mode": True,
+                  "duration": 30.0, "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score", "move_teacher": "yaw_boateng",
+                  "move_free": "1,2", "seed": 4})
+    e3.reset()
+    s3 = e3.sim
+    D = e3.obs_dim()
+    col = lambda: [e3.observe()[i * D + D - 1] for i in range(3)]
+    s3.state = GOAL                                                    # the goal celebration: outside play
+    off = col()
+    s3.state = PLAYING
+    bp = complex(-s3.attack_dir(0) * 100.0, 0.0)
+    s3.ball.pos = bp
+    b0, b1, b2 = e3.agents
+    b0.pos, b1.pos, b2.pos = bp + 30, bp + complex(0, 150), bp + complex(-s3.attack_dir(0) * 400.0, -200)
+    s3.last_touch = s3.team_lists[1][0]                                # their ball: the two nearest are free
+    theirs = col()
+    s3.last_touch = b0                                                 # our ball: only the nearest
+    ours = col()
+    e3.w_follow = 0.02                                                 # the teacher's advice as a reward (our ball: b1, b2 have it)
+    e3.observe()
+    td = e3.teacher_dirs.get(b2.uid, 0j)
+    for b in e3.agents:
+        b.input_dir, b.input_kick = 0j, False
+    b2.input_dir = td / abs(td) if abs(td) >= 0.3 else 0j
+    follow = round(e3._individual()[2], 6)
+    b2.input_dir = -td / abs(td) if abs(td) >= 0.3 else complex(1, 0)
+    against = round(e3._individual()[2], 6)
+    ok_fw = sorted(e3.teacher_dirs) == sorted([b1.uid, b2.uid]) and follow == 0.02 and against == (-0.02 if abs(td) >= 0.3 else 0.0)
+    print("%-24s %s  following the teacher %s, against it %s" % ("w_follow", "OK  " if ok_fw else "FAIL", follow, against))
+    ok_mt = ok_fw and (off == [-1.0] * 3 and theirs[0] == -1.0 and theirs[1] == -1.0 and 0 <= theirs[2] <= 8
+             and ours[0] == -1.0 and 0 <= ours[1] <= 8 and 0 <= ours[2] <= 8 and len(e3.move_teachers) == 3 and D == 69)
+    print("%-24s %s  dir_index %s, outside play %s, their ball %s, our ball %s" % (
+        "move_teacher", "OK  " if ok_mt and ok_di else "FAIL", ok_di, off, theirs, ours))
+    return ok_ch and ok_ag and ok_mt and ok_di
+
+
 def pitches_relative():
     """--pitches arena,futsal draws a pitch per episode; the relative layout (obs.REL_LAYOUT) has its width on every pitch, and
     its `pitch` block tells them apart. A single pitch draws nothing (the goldens' random stream is unchanged)."""
@@ -306,6 +397,7 @@ def main():
         ok_all &= gae_and_truncation()
         ok_all &= box_target()
         ok_all &= coop_terms()
+        ok_all &= coop_teamplay()
         ok_all &= pitches_relative()
         ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))

@@ -337,6 +337,21 @@ meet a stick net.
 `vf_warmup`: up to that update only the critic learns and the policy stays as it is. An imitation start comes with a fresh
 critic, whose first advantages are noise (plain PPO from `human_bc` lost about 400 Elo in 100 updates).
 
+**Team play (2026-12-13, the cooperative agent; all off by default):**
+
+| `args` key | What it does |
+|---|---|
+| `move_teacher`, `move_coef`, `move_decay`, `move_floor`, `move_free` | **off-ball imitation of a rule player**: every learner seat gets its own brain of the rule player `move_teacher` (e.g. `yaw_boateng`, a dribbler: as copies 315 px apart, open for a pass half the time), asked every decision from the seat's own team view; the net's move head is pulled towards its move (cross-entropy, weight `move_coef` fading to `move_floor` by `move_decay`) whenever the seat is not one of the `move_free` players of our team nearest the ball (`"1,2"`: 1 while we have the ball, 2 while defending). Shooting, dribbling, passing and the kick are never imitated. 9-direction heads only. The PPO log shows `ce_move`, `move_agree` (share of the rows where the net's likeliest move is the teacher's), `move_rows` (share of rows with a target) and `move_w`. **As a label it breaks the net** (2026-12-13, 2v2 from `nocall_1v1`): `move_coef` 1.0 inside the PPO clip, 1.0 and 0.1 with its own clip after it, all collapsed within 75-140 updates (points vs rules 2.98 -> 0.5-1.3, move entropy 0.3 -> 1.8): Adam takes a small steady pull at full step size. Use `w_follow` instead |
+| `w_follow` | with `move_teacher`: the teacher's advice as a **reward** instead of a label: per decision, a learner with a teacher target earns `w_follow` x the cosine between its move and the teacher's (`w_follow` when both stand); a team-play term (on the `coop_adv` channel when it is on), so PPO takes the advice only where it pays. Holds (2.97 points vs rules, entropy 0.3-0.4) |
+| `coop_adv`, `coop_gamma` | **team-play terms on their own advantage**: the spacing, chase, cover, open, back, box, corner and follow terms also go into a second reward channel with its own value head (kept in the `.train_state`, never in the net's file) and a short horizon (`coop_gamma` 0.9). That advantage is learned **only off the ball** (every learner but our player nearest it: the carrier is judged on the match alone), and its trajectory is **cut when a player reaches the ball or the episode ends**, valued there as if it played on off the ball. Each advantage is normalised on its own, main + `coop_adv` x team-play normalised again. The PPO log shows `vloss2`. Why each piece (3v3 smoke runs, 2026-12-13): over the whole team the channel paid *losing the ball* (the spacing penalty fires while we have it) and *not passing* (a pass ends the open term); uncut, it paid racing to the ball (the nearest pays no penalty); at weight 1.0 it beat the match in every variant (points vs rules 3.0 -> 0.8-2.0). With all three fixes, at 0.5, it holds the match (2.95-3.0); whether it moves the shape over a long run is batch `coop` |
+| `chase_free` | `w_chase` charges a move towards the ball only when this many of our players or more are closer (default 1: only the nearest is free; 2: "one or two may go"). With `coop_adv` 1.0 and `chase_free` 1 the nets learned to avoid the ball (whoever comes second in a race pays): batch `coop` runs without `w_chase` |
+| `cover_min` | `w_cover`: a goal-side player counts as the cover only this many px or more from the ball (default 0: anywhere in the lane). At 0 the nets on `coop_adv` farmed it by standing right behind the ball (3v3 smoke, 2026-12-13: 2+ at the ball 54% -> 87% in 100 updates); 100 matches `tools/spread.py`'s cover |
+| `w_assist_goal` | a team bonus for a goal of ours after a completed pass (the engine's assist), in matches (the pass drill pays `w_team_goal`) |
+
+Read the team play with `tools/spread.py` (a player id or a checkpoint's `.json`; `--vs PLAYER` plays copies against copies of
+another player, e.g. the swarm leader): spacing, 2+ at the ball, players at the ball, open for a pass, a cover, passes, key passes,
+assisted goals.
+
 ## 4. Queue it
 
 ```bash

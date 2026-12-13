@@ -168,13 +168,15 @@ REWARD_INFO = {
     "w_jitter": ("Discipline", "twitching", "player", "per sharp change of direction"),
     "w_block": ("Defence", "shot stopped (drill)", "team", "shot drill: our touch stops the launched shot, no goal within 2 s"),
     "w_team_goal": ("Cooperation", "goal after a pass (drill)", "team", "pass drill: a goal after a completed pass (an assist), on top of the +10"),
+    "w_follow": ("Positioning", "moves as the off-ball teacher", "player", "every decision, the players not nearest the ball: x the cosine between the move and the move_teacher rule player's"),
+    "w_assist_goal": ("Cooperation", "goal after a pass", "team", "a goal of ours after a completed pass (the engine's assist), in matches, on top of the +10"),
     "shaping": ("Shaping", "ball shaping", "team", "every decision"),
 }
 # the options that tune one term (shown on its row) or a whole group (shown on the group's row): option -> label
 TERM_PARAMS = {"w_space": {"space_radius": "radius px", "space_ball": "ball zone px (0 = only the carrier)", "space_always": "1 = also while defending (learner pairs), 2 = always, every teammate, 3 = the same with no exemption"}, "w_space_off": {"space_off_ball": "from the ball px"}, "w_box": {"box_wide": "ball out wide px", "box_reach": "reach px"}, "w_back": {"back_min": "behind the ball from px", "back_max": "to px"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
                "w_compact": {"compact_len": "length px", "compact_wid": "width px"}, "w_keeper": {"keeper_free": "free zone px"},
                "w_corner": {"corner_zone": "zone px", "corner_any": "1 = whoever put it there", "corner_ramp": "ramp s (0 = flat)", "corner_cap": "most x"},
-               "w_chase": {"chase_radius": "radius px"}, "w_cover": {"cover_dist": "spot px from the ball", "goalside_lane": "goal-side lane px"},
+               "w_chase": {"chase_radius": "radius px", "chase_free": "free nearest to the ball"}, "w_follow": {"move_teacher": "teacher player", "move_free": "free nearest (our ball, theirs)"}, "w_cover": {"cover_dist": "spot px from the ball", "cover_min": "min px from the ball", "goalside_lane": "goal-side lane px"},
                "w_xg": {"xg_cap": "cap / match"}, "w_tackle": {"def_cap": "cap / match"}}
 GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Cooperation": {"coop_cap": "cap / match"}}
 TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
@@ -182,7 +184,8 @@ TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
                    ("Net", ("hidden",)),
                    ("Episodes and opponents", ("pitches", "random_start", "opp_n", "drill", "drill_mix", "drill_s", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
                                                "snapshot_every", "resample_every")),
-                   ("Teacher", ("teacher", "kl_coef", "kl_decay", "teacher2", "kl2_coef", "kl2_decay", "vf_warmup")),
+                   ("Teacher", ("teacher", "kl_coef", "kl_decay", "teacher2", "kl2_coef", "kl2_decay", "vf_warmup",
+                                "move_teacher", "move_coef", "move_decay", "move_floor", "move_free", "coop_adv", "coop_gamma")),
                    ("Checks", ("fast_every", "elo_pairs", "est_size", "ckpt_every"))]
 
 

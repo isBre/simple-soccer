@@ -32,7 +32,7 @@ import torch.nn.functional as F
 
 from rl.client import VecEnv
 from rl.env import CRITIC_DIM, DECISIONS_PER_S, OBS_LEGACY, OBS_TEAM, OUT_CONCEDED, OUT_DRAW, OUT_DRILL, OUT_GOAL, OUT_TIMEOUT, OUT_WIN, TRUNC_CAP, TRUNC_WHISTLE
-from rl.agent import Agent, OUT, Policy, load_padded, read_io, teacher_loss, team_pools, to_wire
+from rl.agent import Agent, OUT, Policy, load_padded, mlp, read_io, teacher_loss, team_pools, to_wire
 from soccer.ai.nets.heads import ActSpec, parse_act
 from soccer.ai.nets.obs import SLOTS_NAME, layout_of
 from rl.selfplay_args import obs_dim_of, parser
@@ -146,12 +146,15 @@ def make_cfgs(args, log=None):
             "match_mode": True, "duration": 90.0, "max_steps": 3200,
             "w_pass_prog": args.w_pass_prog, "w_pass_ok": args.w_pass_ok, "w_pass_fail": args.w_pass_fail,
             "pass_individual": bool(args.pass_individual), "w_recv": args.w_recv, "w_open": args.w_open, "w_key_pass": args.w_key_pass, "w_xa": args.w_xa, "w_space": args.w_space, "space_radius": args.space_radius, "w_space_off": args.w_space_off, "space_off_ball": args.space_off_ball, "space_ball": args.space_ball, "space_always": args.space_always, "w_back": args.w_back, "w_goal": args.w_goal, "w_space_d": args.w_space_d, "w_space_act": args.w_space_act, "back_min": args.back_min, "back_max": args.back_max, "w_call_pass": args.w_call_pass, "teacher_calls": args.call_coef > 0, "learner_col": args.mix_seats > 0 or args.pickup > 0, "w_kick": args.w_kick, "coop_cap": args.coop_cap, "random_start": args.random_start, "w_keeper": args.w_keeper, "w_jitter": args.w_jitter, "keeper_free": args.keeper_free,
-            "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner, "corner_zone": args.corner_zone, "corner_any": args.corner_any, "corner_ramp": args.corner_ramp, "corner_cap": args.corner_cap, "w_chase": args.w_chase, "chase_radius": args.chase_radius, "w_cover": args.w_cover, "cover_dist": args.cover_dist, "w_box": args.w_box, "box_wide": args.box_wide, "box_reach": args.box_reach,
+            "obs": args.obs, "shaping": args.shaping, "w_far": args.w_far, "far_radius": args.far_radius, "w_wall": args.w_wall, "w_corner": args.w_corner, "corner_zone": args.corner_zone, "corner_any": args.corner_any, "corner_ramp": args.corner_ramp, "corner_cap": args.corner_cap, "w_chase": args.w_chase, "chase_radius": args.chase_radius, "w_cover": args.w_cover, "cover_dist": args.cover_dist, "cover_min": args.cover_min, "w_box": args.w_box, "box_wide": args.box_wide, "box_reach": args.box_reach,
             "w_xg": args.w_xg, "xg_cap": args.xg_cap, "w_xga": args.w_xga, "w_win": args.w_win, "w_draw": args.w_draw, "w_tackle": args.w_tackle, "def_cap": args.def_cap,
             "w_goalside": args.w_goalside, "goalside_lane": args.goalside_lane, "w_opp_half": args.w_opp_half, "w_compact": args.w_compact,
             "compact_len": args.compact_len, "compact_wid": args.compact_wid, "varied_kickoffs": bool(args.varied_kickoffs),
             "puzzle": args.puzzle, "replay": args.replay, "critic": args.critic == "full",
-            "drill": args.drill, "drill_mix": args.drill_mix, "drill_s": args.drill_s, "w_block": args.w_block, "w_team_goal": args.w_team_goal}
+            "drill": args.drill, "drill_mix": args.drill_mix, "drill_s": args.drill_s, "w_block": args.w_block, "w_team_goal": args.w_team_goal,
+            "move_teacher": args.move_teacher if args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0 else "",
+            "move_free": args.move_free, "w_follow": args.w_follow,
+            "chase_free": args.chase_free, "w_assist_goal": args.w_assist_goal, "coop_split": args.coop_adv > 0}
     if args.opp_mode == "none":                                    # the Nv0 stages: an empty pitch, first-goal episodes (and drills)
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
     rule = {**base, "opp": pool, "mix_seats": args.mix_seats}
@@ -360,6 +363,31 @@ def compute_gae(rew, val, done, last_v, gamma, lam):
     return adv
 
 
+def coop_gae(rew2, val2, free2, done, booted, last_v2, gamma, lam):
+    """--coop_adv: GAE of the team-play channel [T, E, A], learned only off the ball. That channel is mostly penalties our player
+    nearest the ball never pays (spacing, chase), so a trajectory that ran on through the moment a player becomes the nearest,
+    or through an episode's end, would pay it to race to the ball or to end the play. Both are cut, and valued there as if the
+    player played on off the ball: + gamma x V2 (of the next state when it reaches the ball; of the last state at an episode's
+    end, unless --bootstrap_end already added V2 of the final state: booted [T, E])."""
+    rew2 = rew2.clone()
+    T = rew2.shape[0]
+    d2 = done.unsqueeze(-1).expand_as(rew2).clone()
+    if T > 1:
+        reach = (free2[:-1] > 0.5) & (free2[1:] < 0.5) & (d2[:-1] < 0.5)   # becomes our player nearest the ball at the next step
+        rew2[:-1] += gamma * val2[1:] * reach.float()
+        d2[:-1] = torch.maximum(d2[:-1], reach.float())
+    ended = (done > 0.5) & (booted < 0.5)
+    rew2 += gamma * val2 * ended.unsqueeze(-1).float()
+    adv = torch.zeros_like(rew2)
+    gae = torch.zeros_like(rew2[0])
+    for t in reversed(range(T)):
+        nv = last_v2 if t == T - 1 else val2[t + 1]
+        nd = 1.0 - d2[t]
+        gae = rew2[t] + gamma * nv * nd - val2[t] + gamma * lam * nd * gae
+        adv[t] = gae
+    return adv
+
+
 def main():
     ap = parser()
     args = ap.parse_args()
@@ -408,8 +436,11 @@ def main():
     D_lay = sum(obs_dim_of(x) for x in env_lays)
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs a net that calls (--act ...+call, or --obs slots)"
     T_COL = D_lay if args.call_coef > 0 else None                  # extra env columns after the layouts: the teacher's call,
-    M_COL = D_lay + (1 if args.call_coef > 0 else 0) if args.mix_seats > 0 or args.pickup > 0 else None   # then "the net drives this slot"
-    C0 = D_lay + (T_COL is not None) + (M_COL is not None)
+    moving = bool(args.move_teacher) and (args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0)   # the env's teacher column
+    assert not moving or not spec.stick, "--move_teacher: the teacher's moves are 9 directions (a stick net: not supported)"
+    MV_COL = D_lay + (T_COL is not None) if moving else None    # then the move teacher's move,
+    M_COL = D_lay + (T_COL is not None) + (MV_COL is not None) if args.mix_seats > 0 or args.pickup > 0 else None   # then "the net drives this slot"
+    C0 = D_lay + (T_COL is not None) + (MV_COL is not None) + (M_COL is not None)
     D_env = C0 + (CRITIC_DIM if args.critic == "full" else 0)
     L = slice(0, obs_dim)                                           # the learner's columns of the environment observation
     VC = slice(C0, C0 + CRITIC_DIM) if args.critic == "full" else L    # what the critic reads (the full state, or the same)
@@ -451,7 +482,10 @@ def main():
             w = torch.load(args.start, weights_only=False)["actor.0.weight"].shape[0]
             assert w == args.hidden, "--hidden %d but the start checkpoint is %d wide" % (args.hidden, w)
         load_padded(agent, args.start, fresh_critic=True)
-    opt = torch.optim.Adam(agent.parameters(), lr=args.lr)
+    # --coop_adv: the team-play channel's own value head (training only: kept in the .train_state, never in the net's file)
+    critic2 = mlp([agent.critic[0].in_features, args.hidden, args.hidden, 1]) if args.coop_adv > 0 else None
+    opt = torch.optim.Adam(list(agent.parameters()) + (list(critic2.parameters()) if critic2 is not None else []), lr=args.lr)
+    value2 = (lambda o: critic2(o).squeeze(-1)) if critic2 is not None else None
     human = None
     if args.human_bc > 0:
         assert not spec.stick, "--human_bc: the user's moves are 9 directions (a stick net: not supported)"
@@ -470,6 +504,8 @@ def main():
     if args.start_update > 0 and state_path and os.path.exists(state_path):     # faithful resume: same Adam moments and opponent pool
         saved = torch.load(state_path, weights_only=False)
         opt.load_state_dict(saved["opt"])
+        if critic2 is not None and "critic2" in saved:
+            critic2.load_state_dict(saved["critic2"])
         pool = [pool[0]] + saved.get("pool", [])[1:]
         warm = 0
         if "torch_rng" in saved:                                    # the same random draws as without the restart
@@ -550,6 +586,10 @@ def main():
             b_rew = torch.zeros(T, E, A)
             b_done = torch.zeros(T, E)
             b_val = torch.zeros(T, E, A)
+            b_rew2 = torch.zeros(T, E, A) if critic2 is not None else None     # --coop_adv: the team-play channel
+            b_val2 = torch.zeros(T, E, A) if critic2 is not None else None
+            b_free2 = torch.zeros(T, E, A) if critic2 is not None else None    # 1 = that action was chosen off the ball
+            b_boot2 = torch.zeros(T, E) if critic2 is not None else None       # 1 = a cut-off episode valued on (V2 of its final state)
             t0 = time.time()
             torch.set_num_threads(1)                      # tiny batches: extra threads only steal CPU from the env workers
             for t in range(T):
@@ -575,6 +615,11 @@ def main():
                 nr = er.step_wait()
                 ns = es.step_wait() if es is not None else None
                 b_obs[t], b_a[t], b_lp[t], b_val[t] = obs_L, a, lp, v
+                if critic2 is not None:
+                    with torch.no_grad():
+                        b_val2[t] = value2(obs_L[..., VC])
+                    b_rew2[t] = torch.from_numpy(np.concatenate([er.rew2[:, :A]] + ([es.rew2[:, :A]] if ns else []), 0).copy())
+                    b_free2[t] = torch.from_numpy(np.concatenate([er.free2[:, :A]] + ([es.free2[:, :A]] if ns else []), 0).copy())
                 b_rew[t] = torch.from_numpy(np.concatenate([nr[1][:, :A]] + ([ns[1][:, :A]] if ns else []), 0).copy())
                 cut = [(i, f) for i, f in nr[5].items() if nr[4][i] in boot_kinds]
                 cut += [(Er + i, f[:A]) for i, f in ns[5].items() if ns[4][i] in boot_kinds] if ns else []
@@ -584,6 +629,12 @@ def main():
                         vf = agent.value(torch.from_numpy(np.stack([f for _, f in cut]))[..., VC])
                     for (i, _), vi in zip(cut, vf):
                         b_rew[t, i] += args.gamma * vi
+                    if critic2 is not None:
+                        with torch.no_grad():
+                            vf2 = value2(torch.from_numpy(np.stack([f for _, f in cut]))[..., VC])
+                        for (i, _), vi in zip(cut, vf2):
+                            b_rew2[t, i] += args.coop_gamma * vi
+                            b_boot2[t, i] = 1.0
                 dn = np.concatenate([nr[2]] + ([ns[2]] if ns else []))
                 b_done[t] = torch.from_numpy(dn.astype(np.float32))
                 short = (OUT_GOAL, OUT_CONCEDED, OUT_TIMEOUT)            # a puzzle or a danger replay in a match run
@@ -636,10 +687,23 @@ def main():
             f_obs = b_obs.reshape(-1, D)
             f_a, f_lp = b_a.reshape(-1, W), b_lp.reshape(-1)
             f_adv, f_ret = adv.reshape(-1), ret.reshape(-1)
+            if critic2 is not None:                                 # --coop_adv: the team-play channel, its own short horizon
+                with torch.no_grad():
+                    last_v2 = value2(torch.cat([obs_r, obs_s[:, :A]], 0)[..., VC])
+                adv2 = coop_gae(b_rew2, b_val2, b_free2, b_done, b_boot2, last_v2, args.coop_gamma, args.lam)
+                f_adv2, f_ret2, f_free2 = adv2.reshape(-1), (adv2 + b_val2).reshape(-1), b_free2.reshape(-1)
+            else:
+                f_adv2 = f_ret2 = f_free2 = torch.zeros_like(f_adv)
             if M_COL is not None:                                   # mixed seats: only the slots the net drove are learned from
                 keep = f_obs[:, M_COL] > 0.5
-                f_obs, f_a, f_lp, f_adv, f_ret = (y[keep] for y in (f_obs, f_a, f_lp, f_adv, f_ret))
+                f_obs, f_a, f_lp, f_adv, f_ret, f_adv2, f_ret2, f_free2 = (y[keep] for y in (f_obs, f_a, f_lp, f_adv, f_ret, f_adv2, f_ret2, f_free2))
             f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
+            if critic2 is not None:                                 # each channel normalised on its own, then together. The team-play
+                fm = f_free2 > 0.5                                  # one only where the player decided off the ball: our player
+                if fm.sum() > 1:                                    # nearest it is judged on the match alone (on every row, a pass,
+                    a2 = (f_adv2 - f_adv2[fm].mean()) / (f_adv2[fm].std() + 1e-8)   # which ends the open / spacing terms, was unlearned)
+                    f_adv = f_adv + args.coop_adv * a2 * fm.float()
+                f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
             if args.adv_shuffle:                                    # diagnostic: advantages carry no signal (no-signal control)
                 f_adv = f_adv[torch.randperm(f_adv.numel())]
             n = f_obs.shape[0]
@@ -648,13 +712,16 @@ def main():
             f_val = b_val.reshape(-1)
             if M_COL is not None:
                 f_val = f_val[keep]
-            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "gradnorm_actor": [], "gradnorm_critic": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": [], "bc_ce": [], "bc_acc": []}
+            health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "gradnorm_actor": [], "gradnorm_critic": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": [], "bc_ce": [], "bc_acc": [],
+                      "ce_move": [], "move_agree": [], "move_rows": [], "vloss2": []}
             kl_ws = [c * max(0.0, 1.0 - upd / max(d, 1)) for _, _, c, d, _ in teachers]
             kl_w = kl_ws[0] if teachers and teacher is not None else 0.0
             kl2_w = kl_ws[-1] if teacher2 is not None else 0.0
             bc_w = args.human_bc * max(0.0, 1.0 - upd / max(args.human_bc_decay, 1)) if human is not None else 0.0
             critic_only = upd <= args.vf_warmup                 # critic warm-up: the actor stays as it is while the fresh critic learns
             call_w = args.call_coef * (max(0.0, 1.0 - upd / args.call_decay) if args.call_decay > 0 else 1.0) if args.call_coef > 0 else 0.0
+            move_w = (args.move_floor + (args.move_coef - args.move_floor) * max(0.0, 1.0 - upd / max(args.move_decay, 1))
+                      if args.move_coef > args.move_floor else args.move_floor) if MV_COL is not None else 0.0
             ev = 1.0 - float((f_ret - f_val).var() / (f_ret.var() + 1e-8))      # explained variance of the critic (before this update)
             for _ in range(args.epochs):
                 perm = torch.randperm(n)
@@ -670,6 +737,20 @@ def main():
                     vl = 0.5 * (agent.value(x[:, VC]) - f_ret[idx]).pow(2).mean()
                     ent = pol.ent_move().mean() + dk.entropy().mean()
                     loss = pg + 0.5 * vl - args.ent * ent
+                    if critic2 is not None:                         # the team-play channel's value head
+                        vl2 = 0.5 * (value2(x[:, VC]) - f_ret2[idx]).pow(2).mean()
+                        loss = loss + 0.5 * vl2
+                        health["vloss2"].append(float(vl2.detach()))
+                    cem = None
+                    if MV_COL is not None:                          # off-ball move imitation: the move the rule teacher would make
+                        mt = x[:, MV_COL].long()
+                        mk = mt >= 0
+                        health["move_rows"].append(float(mk.float().mean()))
+                        if bool(mk.any()):
+                            zm = z[mk][:, :9]
+                            cem = F.cross_entropy(zm, mt[mk])
+                            health["ce_move"].append(float(cem.detach()))
+                            health["move_agree"].append(float((zm.argmax(-1) == mt[mk]).float().mean()))
                     if dc is not None:                              # the call head: its own coefficient (--ent_call), --ent by default
                         loss = loss - (args.ent if args.ent_call is None else args.ent_call) * dc.entropy().mean()
                     for (t, cols, _, _, key), w in zip(teachers, kl_ws):   # kickstarting: stay close to each teacher's moves and kick
@@ -687,7 +768,7 @@ def main():
                         if bc_w > 0:
                             loss = loss + bc_w * bce
                     if critic_only:
-                        loss = 0.5 * vl
+                        loss = 0.5 * vl + (0.5 * vl2 if critic2 is not None else 0.0)
                     ce = None
                     if args.call_coef > 0 and dc is not None:         # call imitation: the call the seat's rule player would make
                         tgt = x[:, T_COL].long()
@@ -701,12 +782,25 @@ def main():
                             health["ce_call"].append(float(ce.detach()))
                             health["call_agree"].append(float((zc.argmax(-1) == tgt[mk]).float().mean()))
                     opt.zero_grad()
-                    loss.backward()
+                    imitate = cem is not None and move_w > 0 and not critic_only
+                    loss.backward(retain_graph=imitate)
                     gn_a = float(nn.utils.clip_grad_norm_(agent.actor.parameters(), 0.5 if args.clip_split else float("inf")))
                     gn_c = float(nn.utils.clip_grad_norm_(agent.critic.parameters(), 0.5 if args.clip_split else float("inf")))
                     gn = (gn_a ** 2 + gn_c ** 2) ** 0.5
                     if not args.clip_split:                         # one clip over both nets (runs before --clip_split)
                         nn.utils.clip_grad_norm_(agent.parameters(), 0.5)
+                    if critic2 is not None:
+                        nn.utils.clip_grad_norm_(critic2.parameters(), 0.5)
+                    if imitate:                                     # the move imitation: its own gradient, clipped to 0.5 x move_w
+                        a_ps = list(agent.actor.parameters())       # and added after the PPO clip, so it never shrinks the PPO step
+                        g_ppo = [None if q.grad is None else q.grad.clone() for q in a_ps]   # (inside one clip, it starved PPO:
+                        for q in a_ps:                              # dbg_coopT 2026-12-13, points vs rules 2.98 -> 1.21 by u65)
+                            q.grad = None
+                        cem.backward()
+                        health.setdefault("gradnorm_move", []).append(float(nn.utils.clip_grad_norm_(a_ps, 0.5 * move_w)))
+                        for q, g in zip(a_ps, g_ppo):
+                            if g is not None:
+                                q.grad = g if q.grad is None else q.grad + g
                     if ce is not None and call_w > 0 and not critic_only:                 # added after the clip: it does not shrink the PPO step
                         (call_w * ce).backward()
                     opt.step()
@@ -731,7 +825,7 @@ def main():
                     vce, vacc = human_loss(agent.actor, human[1], vi, spec)
                 bc_val = {"bc_w": bc_w, "bc_ce_val": float(vce), "bc_acc_val": float(vacc)}
             with open(os.path.join(ROOT, "logs", args.tag + "_ppo.jsonl"), "a") as pf:      # PPO health, shown by the viewer's TRAINING page
-                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, **bc_val, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
+                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, "move_w": move_w, **bc_val, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
 
             if upd % args.log_every == 0 or upd == args.start_update + 1:
                 f = lambda d: ("%.2f(%d)" % (np.mean(d), len(d))) if d else "-"
@@ -756,7 +850,8 @@ def main():
                 stem = os.path.join(CKPT, "%s_u%d" % (args.tag, upd))
                 path = stem + ".json"
                 torch.save({"opt": opt.state_dict(), "pool": pool, "torch_rng": torch.get_rng_state(), "np_rng": np.random.get_state(),
-                            "strong_res": {k: list(v) for k, v in strong_res.items()}}, stem + ".train_state.tmp")
+                            "strong_res": {k: list(v) for k, v in strong_res.items()},
+                            **({"critic2": critic2.state_dict()} if critic2 is not None else {})}, stem + ".train_state.tmp")
                 os.replace(stem + ".train_state.tmp", stem + ".train_state")
                 with open(path + ".tmp", "w") as fh:
                     json.dump(agent.to_game_dict(), fh)

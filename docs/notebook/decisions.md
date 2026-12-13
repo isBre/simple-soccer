@@ -104,6 +104,16 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   reward if someone is going to defend if no one is defending and it goes in a place that is reachable from the ball"): `w_cover`
   pays one player, never the one nearest the ball, for being goal-side (or moving to a spot 220 px from the ball towards our goal)
   while the opponents have the ball. Still excluded: goal-line cover, a keeper position, terms that pay every player for a position.
+  **Off-ball imitation of a rule player, as an experiment arm** (user, 2026-12-13, asked whether the net may imitate a rule
+  player's moves off the ball: "i have no idea, you should try what it may feel right"; then "the rule based passes the ball but
+  has a lot of bad behaviours that can be fixed by the agent"): `move_teacher` + `w_follow` rewards the players not nearest the
+  ball for moving as a rule player would (a reward, not a label: as a label it broke every smoke run); the play on the ball
+  stays the net's own. Tried next to a teacher-free arm (`coop_adv`), not a default.
+- **The cooperative agent: beat the rule players first** (user, 2026-12-13, asked how much strength team play may cost: "i'm
+  100% sure that passing the ball will win against swarm ... but let's make sure that they beat rule based first"). A coop run's
+  player must rate clearly above the best rule players of its size (squad and player Elo) before its team play counts; then it
+  is read by the team-play scorecard (`tools/spread.py`, against the rule teams and against the swarm leader) next to the Elo.
+  3v3 first, then 5v5.
 - **Communication is rewarded** (user, 2026-11-29: "we should reward the communication"; replaces Phase D's "calls carry no
   reward"). The curriculum nets bunched (teammates 81 px apart vs about 405 px for the rule players) and their calls stayed
   near random (call entropy 1.55 of 1.61). New options, all off by default: `w_call_pass` (passer and receiver of a completed pass
