@@ -1279,3 +1279,30 @@ checkpoint as a player).
   smoke runs (300 updates) were too short to see it.
 - Changed: `coopr_s11` and `coopf_s11` parked (`local/exp/parked/`); added `coopk_s7` (next) and `coopk_s11` = `coopa` +
   `w_corner` 0.01, `corner_any` 1, `corner_ramp` 3 s (up to 4x, 0.04 per decision), paired with `coopa` of the same seed.
+
+### Review 2026-12-13 23:50: batch `coop` done (the cooperative agent, 3v3)
+Ratings at 3v3 (`lab.py ranking --size 3`; player Elo with agf / aga, squad Elo with squad agf / aga), shape from `tools/spread.py`
+(3 copies against the rule teams, 8 matches each):
+
+| run (3v3 best) | player | squad | squad agf / aga | nearest mate | 2+ at ball | open | cover | ball in corner | passes / key | assisted |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `coopk_s7` (Vuk Benedetti) | 2246 [2079, 2414] | 2278 [2154, 2402] | 4.16 / 0.18 | 67 px | 51% | 12% | 66% | 15% | 4.6 / 4.1 | 24% |
+| `coopk_s11` (Inge Konstantinou) | 2400 [2210, 2590] | 2057 [1935, 2179] | 2.71 / 0.17 | 69 | 49% | 18% | 66% | 8% | 2.8 / 2.8 | 15% |
+| `coopa_s7` (Seoyeon Bishop) | 2347 [2182, 2512] | 2230 [2107, 2353] | 4.09 / 0.15 | 66 | 55% | 14% | 62% | 13% | 9.5 / 3.8 | 24% |
+| `coopa_s11` (Serge Etxeberria) | 2360 [2181, 2538] | 2256 [2132, 2379] | 2.94 / 0.11 | 64 | 57% | 9% | 55% | 20% | 4.5 / 4.6 | 17% |
+| `coopf_s7` (Imran Tomic, u400) | 2298 [2145, 2451] | 2013 [1891, 2135] | 2.45 / 0.19 | 56 | 66% | 9% | 49% | 26% | 10.2 / 3.6 | 4% |
+| `coopc_s7` (Anya Kaiser) | 2301 [2134, 2468] | 2029 [1908, 2150] | 2.61 / 0.23 | 64 | 58% | 11% | 56% | 13% | 4.0 / 1.6 | 23% |
+| `coopc_s11` (Josip Do) | 2299 [2118, 2480] | 2119 [1996, 2241] | 2.81 / 0.22 | 60 | 62% | 8% | 52% | 23% | 14.4 / 6.5 | 10% |
+| rule: Yaw Boateng / Yusuf Demir | 1535 / 1616 | 1701 / 1691 | 1.18 / 1.49 | 314 | 10% | 48% | 91% | 6% | 0.0 | 0% |
+
+- Floor (user: "make sure they beat rule based first"): met by every arm, the intervals far apart.
+- Team play: not learned. No arm is near the targets (nearest teammate >= 150 px, 2+ at the ball <= 25%, open >= 30%,
+  assisted >= 30%); only the cover target (50%) is met, by the control too. `coopk` (+ corner) is the least crowded and covers
+  most on both seeds, a few points, within 8 matches' noise; corner time fell on one seed (8% vs 23%) and not the other (15% vs 13%).
+- Squad Elo: the `coopk_s7` / `coopa` squads (2230-2278) are among the best 3v3 squads (Kaisa Gunes 2296), intervals overlapping the
+  control: the plateau.
+- `coop_adv` 0.5: 3 of 3 stages collapsed after u400-1340; the seed-11 runs were parked.
+- Reading: a positional reward term has now failed in every form tried (spacing 4 ways, cover, open, back, chase, corner, own
+  advantage, a rule player's moves as reward). The rule players spread because each has a zone it returns to; the nets have no
+  notion of a role. Next lever (to ask the user): give each seat a role / home position in its input (a formation slot assigned
+  at kickoff by the side's shape) and reward being near it off the ball, so the spread is something the net is told, not found.

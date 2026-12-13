@@ -83,10 +83,11 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running (2026-12-13).** Batch `coop`: a cooperative agent (spread, get open, one cover, 1-2 at the ball, passes), 2v2 -> 3v3
-from `nocall_1v1`: the team-play terms on their own advantage (off the ball only), with and without a rule player's off-ball
-advice as a reward, against the same terms in the one reward and the no-call control (log 2026-12-13 14:20). The `cw_*` terms
-changed nothing. At 17:20 (log): `coop_adv` collapsed on seed 7 both times (parked for seed 11); the nets keep the ball in a corner 13-26% (rule dribbler 6%), so `coopk` = `coopa` + a growing corner penalty replaces them.
+**Last (2026-12-13, log 23:50).** Batch `coop` (a cooperative agent, 2v2 -> 3v3 from `nocall_1v1`): every 3v3 net is far
+above the rule players (squad 2013-2278 vs at most 1701, player 2246-2400 vs at most 1741), but none spreads out: the swarm stays
+(nearest teammate 60-69 px, 2+ at the ball 49-62%; rule dribbler 314 px, 10%). The team-play terms on their own advantage collapse
+late; in the one reward with a growing corner penalty (`coopk`) crowding falls a little (49-51% vs 58-62%) and the cover rises
+(66% vs 52-56%), within the noise of 8 matches. The `cw_*` terms changed nothing either.
 
 **Earlier.** `nsp` first (user 2026-12-10 22:00: the nets swarm; one should wait for a pass, one stay back): spacing in both phases and a cover reward on the no-call 2v2/3v3 stages. Then 3v3 first, by the user's choice (2026-12-09 20:00: "fix the 3v3 first ... simplify a bit the task").
 - The no-call nets from scratch (user, 2026-12-10 08:30) jumped far above every slots net: 3v3 2955 against 2013.

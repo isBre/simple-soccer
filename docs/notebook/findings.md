@@ -158,8 +158,11 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - A team-play channel over the whole team is gamed (2026-12-13, 3v3 smoke runs): it paid losing the ball, not passing and racing
     to it; at weight 1.0 it beats the match. Learned only off the ball and cut where a player reaches it, at 0.5, it holds the
     match. A rule player's moves as a label (cross-entropy) break the net within 140 updates; as a reward they hold. **Likely**.
-  - **Open**: does the fixed team-play channel (with or without a rule player's off-ball advice) spread the 3v3 nets over a long
-    run, and does a spread side beat the swarm? Batch `coop` (2026-12-13), from `nocall_1v1`, 2v2 -> 3v3.
+  - The team-play terms do not spread the 3v3 nets over a long run either (batch `coop`, 2026-12-13, log 12-13 23:50): on their
+    own advantage (`coop_adv` 0.5) the play collapses after ~u800-1200 (3 of 3 stages); in the one reward, with or without a
+    growing corner penalty, the side stays a swarm (nearest teammate 64-69 px, 2+ at the ball 49-57% vs 58-62% for the control)
+    while the nets stay far above the rule players. The corner penalty cut corner time on one seed of two. **Established** for
+    reward terms on positions; the next lever must change what the net sees or is asked (roles, home positions), not the reward.
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
   - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
     1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).
