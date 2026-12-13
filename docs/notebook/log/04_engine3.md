@@ -1306,3 +1306,25 @@ Ratings at 3v3 (`lab.py ranking --size 3`; player Elo with agf / aga, squad Elo 
   advantage, a rule player's moves as reward). The rule players spread because each has a zone it returns to; the nets have no
   notion of a role. Next lever (to ask the user): give each seat a role / home position in its input (a formation slot assigned
   at kickoff by the side's shape) and reward being near it off the ball, so the spread is something the net is told, not found.
+
+### Note 2026-12-14 00:30: does a spread side beat the swarm? (user: "i feel it is impossible that this doesn't work as it is")
+A hand-made hybrid side, no training: our player nearest the ball is a net, the other two move like the rule dribbler Yaw Boateng
+(a scratch script: the rule brain decides for every seat of ours but the nearest). 3v3 against 3 copies of the swarm leader Emeka
+Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
+
+| our side | W-D-L | gf / ga per match | passes / match | nearest teammate | 2+ at the ball |
+|---|---|---|---|---|---|
+| 3 Emeka Villa copies (the mirror) | 12-37-15 | 0.27 / 0.28 | 32.5 | 43 px | 68% |
+| Emeka Villa on the ball + 2 Yaw Boateng off it | 19-29-16 | 0.42 / 0.39 | 4.9 | 293 px | 14% |
+| (16 matches) 2 nearest are the net + 1 Yaw Boateng | 4-11-1 | 0.25 / 0.06 | 15.4 | 200 px | 65% |
+| (16 matches) Vuk Benedetti (`coopk_s7`) on the ball + 2 Yaw | 5-2-9 | 0.38 / 0.69 | 5.1 | 277 px | 17% |
+| (16 matches) 3 Yaw Boateng copies | 0-0-16 | 0.06 / 5.38 | 0.1 | 238 px | 21% |
+
+- The spread side is not beaten by the swarm: as good as the mirror or a little better (1.34 points per match vs 1.14, within
+  the noise), with more goals both ways, although its net never learned to pass to spread teammates (4.9 passes vs 32.5).
+- So the spread is not a losing shape in this engine; it pays only once the player on the ball uses it, and the player on the
+  ball learns to pass only to teammates who are spread: neither half can be learned first. Every positional reward term tried
+  meets that loop; the goals never back it up.
+- Next lever (to ask the user): a scaffold in training. The off-ball seats are moved by a rule player (not imitated, so no
+  loss on the net's moves and no collapse) and the net learns only its on-ball decisions, i.e. to use the spread; then the
+  off-ball seats are handed back to the net step by step, when spreading has started to pay.
