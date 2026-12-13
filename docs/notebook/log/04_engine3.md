@@ -1259,3 +1259,23 @@ checkpoint as a player).
 - To read (user: "make sure they beat rule based first"): squad and player Elo at 3v3 above the best rule players first, with
   goals; then `tools/spread.py` against the rule teams and `--vs emeka_villa` (does a spread side beat the swarm?), each arm
   against `coopc` of its seed. Then the best recipe on to 4v4 -> 5v5. Not reviewed here: batch `rel` (done).
+
+### Note 2026-12-13 17:20: batch `coop` half way, the ball in corners (user: "are you punishing for being in the corner too much as well? cause i can already see that the agent is there too much")
+- No corner term was in the batch (only the minimal set's `w_wall` 0.02). Measured, `tools/spread.py` at 3v3, 8 matches each:
+
+| side of 3 copies | nearest teammate | 2+ at the ball | open | cover | ball in a corner | passes / match | gf / ga |
+|---|---|---|---|---|---|---|---|
+| Yaw Boateng (rule dribbler) | 314 px | 10% | 48% | 91% | 6% | 0.0 | 1.50 / 0.25 |
+| Emeka Villa (`nc3_g2`, swarm leader) | 69 | 53% | 13% | 63% | 13% | 4.6 | 4.75 / 0.12 |
+| `coopa_s7_3v3` best (u800) | 66 | 55% | 14% | 62% | 13% | 9.5 | 4.50 / 0.00 |
+| `coopf_s7_3v3` best (u400) | 56 | 66% | 9% | 49% | 26% | 10.2 | 3.00 / 0.00 |
+| `coopf_s7_3v3` last (u1350, collapsed) | 54 | 63% | 14% | 60% | 15% | 1.5 | 2.12 / 0.38 |
+| `coopc_s7_3v3` u975 (control, running) | 59 | 60% | 9% | 52% | 16% | 4.1 | 3.00 / 0.00 |
+
+- The user is right: the nets keep the ball in a corner 2-4x as often as the rule dribbler. No arm spread out (54-66 px, crowd
+  55-66%); `coopa` passes twice as often as the control (9.5 vs 4.1, key 3.75 vs 2.75), the one sign of the terms so far.
+- `coop_adv` 0.5 collapses late, both times: `coopr_s7_2v2` diverged at u1340 (estimated Elo 1828, start 2312; so
+  `coopr_s7_3v3` was refused), `coopf_s7_2v2` fell at u1200 (1949) and `coopf_s7_3v3` after u400 (2406 -> 1790 at u1200). The
+  smoke runs (300 updates) were too short to see it.
+- Changed: `coopr_s11` and `coopf_s11` parked (`local/exp/parked/`); added `coopk_s7` (next) and `coopk_s11` = `coopa` +
+  `w_corner` 0.01, `corner_any` 1, `corner_ramp` 3 s (up to 4x, 0.04 per decision), paired with `coopa` of the same seed.
