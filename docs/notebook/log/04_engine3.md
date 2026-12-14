@@ -1357,3 +1357,25 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
 - To read: stage a with `tools/spread.py --scaffold yaw_boateng --vs emeka_villa` (passes, assisted goals, W-D-L against the
   untrained hybrid: 19-29-16, 4.9 passes); stage b alone: the floor first (squad / player Elo above the rule players), then
   `tools/spread.py` against the rule teams and `--vs emeka_villa`, each arm against `scfc` of its seed.
+
+### Note 2026-12-14 13:30: batch `scf` half way, seed 7: the wheels help a little, the hand-back brings the swarm back
+- Done: `scf_s7` and `scfp_s7` (both stages); `scfc_s7` and seed 11 still running. Stages are ~30 min each, faster than planned.
+- Floor met: player Elo at 3v3 2464 (`scf_a`, Ciaran Ross), 2319 (`scfp_a`, Elio Bekele), 2286 (`scf_b`, Thiago Abate), 2446
+  (`scfp_b`, Amar Dominguez) against the rule players' best 1754; squad Elo 1973-2230 against ≤1706.
+- Shape (`tools/spread.py`, 32 matches against 3 Emeka Villa copies; 8 against the rule teams):
+
+| side | W-D-L vs Emeka | gf / ga | passes | nearest mate | crowd | open | assisted |
+|---|---|---|---|---|---|---|---|
+| untrained hybrid (Emeka + 2 Yaw, 64 matches) | 19-29-16 | 0.42 / 0.39 | 4.9 | 293 px | 14% | - | - |
+| `scf_s7_a` + 2 Yaw (as trained) | 11-13-8 | 0.62 / 0.41 | 5.5 | 291 px | 15% | 43% | 44% |
+| `scfp_s7_a` + 2 Yaw (as trained) | 13-11-8 | 0.66 / 0.53 | 5.5 | 296 px | 17% | 40% | 44% |
+| `scf_s7_b` alone | 5-11-16 | 0.34 / 0.75 | 14.1 | 51 px | 51% | 9% | 11% |
+| `scfp_s7_b` alone | 6-17-9 | 0.44 / 0.56 | 17.6 | 46 px | 66% | 4% | 0% |
+| (rule teams) `scf_s7_b` / `scfp_s7_b` | 8-0-0 / 8-0-0 | 3.50 / 0.25, 4.88 / 0.00 | 4.0 / 5.2 | 64 / 66 px | 47% / 62% | 17% / 16% | 7% / 24% |
+
+- Stage a: 1.44 and 1.56 points per match against 1.34 untrained (se ~0.14): more goals, a few more passes, within the noise.
+  1000 updates on the ball with spread teammates taught little passing.
+- Stage b: the hand-back undid the spread completely (46-51 px, back to the swarm of every earlier run) and the net alone is
+  no better against the swarm than the mirror (`scf_b` worse). Why: the net's own off-ball moves were never trained in stage a
+  (no loss on the scaffold's rows), so they came back as the start net's swarm, and the PPO gradient on them keeps the swarm,
+  which still wins 3.5-4.9 goals a match against the rule teams it trains with.

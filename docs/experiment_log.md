@@ -85,7 +85,8 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 
 **Running (2026-12-14).** Batch `scf`, the training wheels (log 2026-12-14 11:00): from Emeka Villa (`nc3_g2`) at 3v3, stage a
 with the rule dribbler Yaw Boateng moving the two learners off the ball (executed, not imitated) while the net learns its play on the
-ball, stage b the seats handed back by u1000; with the team-play terms (`scf`), without (`scfp`), and the control (`scfc`).
+ball, stage b the seats handed back by u1000; with the team-play terms (`scf`), without (`scfp`), and the control (`scfc`). Seed 7 done (log 13:30): above the rule players, the wheels help a
+little, the hand-back brings the swarm back (46-51 px apart); seed 11 and the control still running.
 
 **Last (2026-12-13, log 23:50).** Batch `coop` (a cooperative agent, 2v2 -> 3v3 from `nocall_1v1`): every 3v3 net is far
 above the rule players (squad 2013-2278 vs at most 1701, player 2246-2400 vs at most 1741), but none spreads out: the swarm stays
