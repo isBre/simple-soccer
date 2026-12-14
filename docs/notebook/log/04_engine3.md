@@ -1408,3 +1408,23 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
   from the net's view at best (he keeps a target), so the copy is a broad distribution, and that breadth is what leaks.
 - Next (to ask the user): an explicit input, my rank in our team by distance to the ball (the `rank` preset's numbers as an
   observation block), so on-ball and off-ball play can be told apart exactly; then the anchored copy again.
+
+### Review 2026-12-14 16:40: batch `scf` (training wheels) nearly done: seed 11 repeats seed 7, the control is no worse
+- Done: every run but `scfc_s11_3v3_b` (the last control stage, ~30 min). All above the rule players at 3v3 (player Elo
+  2282-2445, squad 1973-2251, against the rule players' best 1754 / 1706); the Elo intervals of the arms overlap.
+- Seed 11 with the wheels on (32 matches against 3 Emeka Villa copies): `scf` 11-13-8 (0.59 / 0.47, 5.5 passes), `scfp`
+  14-7-11 (0.69 / 0.56, 3.9 passes): as seed 7 (11-13-8, 13-11-8) and as the untrained hybrid (19-29-16 over 64, 4.9 passes).
+- After the hand-back, alone (32 against Emeka Villa copies; 8 against the rule teams):
+
+| net | vs Emeka W-D-L | gf / ga | passes | nearest mate | crowd | vs rule teams |
+|---|---|---|---|---|---|---|
+| `scf_s7_b` | 5-11-16 | 0.34 / 0.75 | 14.1 | 51 px | 51% | 8-0-0, 64 px |
+| `scfp_s7_b` | 6-17-9 | 0.44 / 0.56 | 17.6 | 46 px | 66% | 8-0-0, 66 px |
+| `scfc_s7_b` (control) | 14-12-6 | 0.59 / 0.25 | 12.2 | 45 px | 62% | 8-0-0, 68 px |
+| `scf_s11_b` | 4-14-14 | 0.34 / 0.81 | 7.2 | 56 px | 47% | 8-0-0, 63 px |
+| `scfp_s11_b` | 10-15-7 | 0.53 / 0.34 | 29.2 | 46 px | 68% | 8-0-0, 60 px |
+
+- Verdict: the training wheels taught no passing into the spread (stage a no better than untrained, two seeds), and every net
+  swarms again once it moves its own teammates (45-56 px). Against the swarm the scaffold arms are no better than the control,
+  `scf` worse on both seeds. Refuted as run: a scaffold that only executes the rule player's off-ball moves, without the net
+  ever learning them. The soft copy (note 15:00) shows why the net cannot simply learn them as well.

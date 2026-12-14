@@ -167,9 +167,12 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     Boateng off it, untrained, holds against 3 Emeka Villa copies (19-29-16 vs the mirror's 12-37-15) at 293 px apart, but passes
     4.9 times a match: the net never learned to use spread teammates. **Likely**. Cloning a rule player's moves breaks the net
     even when they are the moves executed (scaffold + `move_coef` 0.3: 2.98 -> 0.43 points vs rules by u150). **Likely**.
-  - **Open**: does a net trained with the scaffold (the rule player moves the off-ball seats, the net learns on the ball) learn
-    to pass into the spread, and does the spread survive the hand-back? Batch `scf` (2026-12-14); seed 7 (log 2026-12-14 13:30): the wheels raise goals a little (within the noise), the
-    hand-back brings the swarm back (46-51 px): the off-ball moves were never learned.
+  - **Training wheels do not teach team play** (2026-12-14, batch `scf`, seeds 7 and 11, log 16:40): with a rule player moving
+    the off-ball seats for 1000 updates the net learns no more passing into the spread (11-13-8 .. 14-7-11 against Emeka Villa
+    copies, as untrained), and after the hand-back it swarms again (45-56 px), no better than the control. **Established** (as run).
+  - **A copied off-ball move blurs the play on the ball** (2026-12-14, soft-copy smoke, log 15:00): copied enough to spread
+    (138 px), the net loses to the rule teams; anchored enough to keep its play, it still swarms. **Likely** (150 updates,
+    one seed). Open: an explicit "my rank by distance to the ball" input, to tell the two apart.
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
   - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
     1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).

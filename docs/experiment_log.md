@@ -83,12 +83,11 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Running (2026-12-14).** Batch `scf`, the training wheels (log 2026-12-14 11:00): from Emeka Villa (`nc3_g2`) at 3v3, stage a
-with the rule dribbler Yaw Boateng moving the two learners off the ball (executed, not imitated) while the net learns its play on the
-ball, stage b the seats handed back by u1000; with the team-play terms (`scf`), without (`scfp`), and the control (`scfc`). Seed 7 done (log 13:30): above the rule players, the wheels help a
-little, the hand-back brings the swarm back (46-51 px apart); seed 11 and the control still running.
+**Last (2026-12-14, log 16:40).** Batch `scf`, the training wheels (a rule player moves the off-ball seats, then hands them
+back): every net far above the rule players, none passes more into the spread, all swarm again after the hand-back (45-56 px),
+no better than the control. The soft copy of the off-ball moves (log 15:00) trades the spread against the play on the ball.
 
-**Last (2026-12-13, log 23:50).** Batch `coop` (a cooperative agent, 2v2 -> 3v3 from `nocall_1v1`): every 3v3 net is far
+**Before (2026-12-13, log 23:50).** Batch `coop` (a cooperative agent, 2v2 -> 3v3 from `nocall_1v1`): every 3v3 net is far
 above the rule players (squad 2013-2278 vs at most 1701, player 2246-2400 vs at most 1741), but none spreads out: the swarm stays
 (nearest teammate 60-69 px, 2+ at the ball 49-62%; rule dribbler 314 px, 10%). The team-play terms on their own advantage collapse
 late; in the one reward with a growing corner penalty (`coopk`) crowding falls a little (49-51% vs 58-62%) and the cover rises
