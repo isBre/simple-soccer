@@ -185,7 +185,7 @@ TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),
                    ("Episodes and opponents", ("pitches", "random_start", "opp_n", "drill", "drill_mix", "drill_s", "workers_rule", "workers_self", "envs_per_worker", "opp_models", "pfsp",
                                                "snapshot_every", "resample_every")),
                    ("Teacher", ("teacher", "kl_coef", "kl_decay", "teacher2", "kl2_coef", "kl2_decay", "vf_warmup",
-                                "move_teacher", "move_coef", "move_decay", "move_floor", "move_free", "scaffold", "scaffold_hold", "scaffold_end", "scaffold_free", "coop_adv", "coop_gamma")),
+                                "move_teacher", "move_coef", "move_decay", "move_floor", "move_free", "move_sgd", "move_cap", "move_last", "move_anchor", "scaffold", "scaffold_hold", "scaffold_end", "scaffold_free", "coop_adv", "coop_gamma")),
                    ("Checks", ("fast_every", "elo_pairs", "est_size", "ckpt_every"))]
 
 

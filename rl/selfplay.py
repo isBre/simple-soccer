@@ -778,9 +778,22 @@ def main():
                         health["move_rows"].append(float(mk.float().mean()))
                         if bool(mk.any()):
                             zm = z[mk][:, :9]
-                            cem = F.cross_entropy(zm, mt[mk])
-                            health["ce_move"].append(float(cem.detach()))
+                            if args.move_last:                      # soft copy: the last layer only, on detached features
+                                zl = agent.actor[-1](agent.actor[:-1](x[mk][:, L]).detach())[:, :9]
+                            else:
+                                zl = zm
+                            cer = F.cross_entropy(zl, mt[mk], reduction="none")
+                            cem = cer.mean()
+                            if args.move_cap > 0:                   # soft copy: a sure-of-another-move row pulls gently
+                                cem = (cer * (args.move_cap / cer.detach().clamp(min=args.move_cap))).mean()
+                            health["ce_move"].append(float(cer.detach().mean()))
                             health["move_agree"].append(float((zm.argmax(-1) == mt[mk]).float().mean()))
+                        if args.move_anchor > 0 and bool((~mk).any()) and not critic_only:   # soft copy: the play on the ball stays the start net's
+                            with torch.no_grad():
+                                za = baseline.actor(x[~mk][:, L])
+                            kla = teacher_loss(z[~mk], spec, None, za, spec, None)
+                            health.setdefault("kl_anchor", []).append(float(kla.detach()))
+                            loss = loss + args.move_anchor * kla
                     if dc is not None:                              # the call head: its own coefficient (--ent_call), --ent by default
                         loss = loss - (args.ent if args.ent_call is None else args.ent_call) * dc.entropy().mean()
                     for (t, cols, _, _, key), w in zip(teachers, kl_ws):   # kickstarting: stay close to each teacher's moves and kick
@@ -811,8 +824,14 @@ def main():
                             ce = F.cross_entropy(zc, tgt[mk])
                             health["ce_call"].append(float(ce.detach()))
                             health["call_agree"].append(float((zc.argmax(-1) == tgt[mk]).float().mean()))
+                    soft = None
+                    if cem is not None and move_w > 0 and not critic_only and args.move_sgd > 0:
+                        a_ps = list(agent.actor.parameters())       # its gradient now, before the PPO step changes the weights
+                        gs = torch.autograd.grad(cem, a_ps, retain_graph=True, allow_unused=True)
+                        gs = [torch.zeros_like(q) if g is None else g for q, g in zip(a_ps, gs)]
+                        soft = (a_ps, gs, float(torch.sqrt(sum((g * g).sum() for g in gs))))
                     opt.zero_grad()
-                    imitate = cem is not None and move_w > 0 and not critic_only
+                    imitate = cem is not None and move_w > 0 and not critic_only and not args.move_sgd > 0
                     loss.backward(retain_graph=imitate)
                     gn_a = float(nn.utils.clip_grad_norm_(agent.actor.parameters(), 0.5 if args.clip_split else float("inf")))
                     gn_c = float(nn.utils.clip_grad_norm_(agent.critic.parameters(), 0.5 if args.clip_split else float("inf")))
@@ -834,6 +853,13 @@ def main():
                     if ce is not None and call_w > 0 and not critic_only:                 # added after the clip: it does not shrink the PPO step
                         (call_w * ce).backward()
                     opt.step()
+                    if soft is not None:                            # soft copy: a plain step outside Adam, after the PPO step
+                        a_ps, gs, gnm = soft
+                        health.setdefault("gradnorm_move", []).append(gnm)
+                        sc = args.move_sgd * move_w / max(gnm, 1.0)
+                        with torch.no_grad():
+                            for q, g in zip(a_ps, gs):
+                                q.add_(g, alpha=-sc)
                     health["kl"].append(float((f_lp[idx] - lp).mean().detach()))                  # approx KL(old || new)
                     health["clipfrac"].append(float(((ratio - 1.0).abs() > 0.2).float().mean().detach()))
                     health["vloss"].append(float(vl.detach()))

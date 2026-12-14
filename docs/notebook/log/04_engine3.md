@@ -1379,3 +1379,32 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
   no better against the swarm than the mirror (`scf_b` worse). Why: the net's own off-ball moves were never trained in stage a
   (no loss on the scaffold's rows), so they came back as the start net's swarm, and the PPO gradient on them keeps the swarm,
   which still wins 3.5-4.9 goals a match against the rule teams it trains with.
+
+### Note 2026-12-14 15:00: the soft copy of the off-ball moves (user: "Soft copy off-ball"): a trade-off, not yet both
+- New options (off by default): `--move_sgd S` (the move imitation as its own plain gradient step, norm-clipped, after the PPO
+  step and outside Adam), `--move_cap C` (a row's weight min(1, C / its cross-entropy)), `--move_last 1` (only the last layer, on
+  detached features), `--move_anchor A` (KL(start net || net) on the rows with no move target: the play on the ball).
+- Smoke, 3v3 from `x_nc3_g2_best` with `scaffold` 1 and `move_teacher` yaw_boateng, `move_coef` 1, `move_cap` 2, 150 updates;
+  points vs rules at u150 (start 2.98); then the net alone, 8 matches against the rule teams:
+
+| arm | settings | pts u150 | `move_agree` | move entropy | alone vs rule teams |
+|---|---|---|---|---|---|
+| A | `move_sgd` 1e-3 | 1.67 | 0.50 | 0.91 | 138 px, crowd 23%, open 42%, **2-0-6** |
+| B | `move_sgd` 3e-3 | 0.63 | 0.56 | 1.29 | - |
+| C | `move_last` 1 | 1.34 | 0.49 | 1.13 | - |
+| D | `move_sgd` 1e-3, `move_anchor` 1 | 2.98 | 0.14-0.30 | 0.57 | 62 px, crowd 58%, 8-0-0 (4.38 / 0) |
+| E | `move_last` 1, `move_anchor` 1 | 2.99 | 0.13-0.17 | 0.52 | 63 px, crowd 59%, 8-0-0 |
+| F | `move_sgd` 3e-4, `move_anchor` 1 | 3.00 | 0.15 | 0.17 | (nothing learned) |
+| G | `move_sgd` 1e-3, `move_anchor` 0.3 | 2.95 | 0.25 | 0.63 | 57 px, crowd 57%, 8-0-0 |
+| H | `move_sgd` 3e-3, `move_anchor` 1 | 0.45 | 0.55 | 1.30 | 138 px, crowd 25%, 0-1-7 |
+| I | `move_last` 1, `move_anchor` 0.3 | 2.77 | 0.24 | 0.94 | 62 px, crowd 53%, 5-3-0 |
+
+- Where the copy takes (agree ~0.5, 138 px apart, crowd ~25%), the play on the ball breaks: A with Yaw Boateng off the ball
+  goes 1-4-3 against the rule teams, the start net with him 8-0-0 (3.25 / 0, 332 px). So the spread itself does not lose; the
+  copied moves blur the net's moves everywhere (entropy 0.14 -> 0.9-1.3). Where the anchor holds the play, the copy does not
+  take (agree ~0.2) and the net still swarms. In H the anchor's KL rose to 1.34 at weight 1: the two pull against each other.
+- Reading: the net cannot hold both with the inputs it has; "am I our nearest to the ball" is only implicit in its inputs (it
+  must compare distances), so the off-ball copy leaks into the play on the ball. Yaw's single moves are only ~55% predictable
+  from the net's view at best (he keeps a target), so the copy is a broad distribution, and that breadth is what leaks.
+- Next (to ask the user): an explicit input, my rank in our team by distance to the ball (the `rank` preset's numbers as an
+  observation block), so on-ball and off-ball play can be told apart exactly; then the anchored copy again.
