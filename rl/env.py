@@ -56,7 +56,14 @@ Config (configure()):
                the teacher's (w_follow when both stand still): the teacher's advice as a team-play reward, not a label
   coop_split   true: coop_free marks the learners off the ball at each observation (all but our player nearest it, while
                playing), and coop_last holds each learner's team-play terms of the last step (spacing, chase, cover, open, back, box,
-               corner) as their own reward channel (rl/selfplay.py --coop_adv; the individual rewards still include them)"""
+               corner) as their own reward channel (rl/selfplay.py --coop_adv; the individual rewards still include them)
+  scaffold     with move_teacher: the share of learner seats (drawn per episode, not in pickups) whose off-ball moves are the
+               teacher's, executed in place of the net's (user, 2026-12-14: training wheels; a spread side holds against the
+               swarm untrained, but its net never learned to pass to spread teammates). The scaffold_free players of our team
+               nearest the ball ("A,D" as move_free) are always the net's. set_scaffold(p) changes the share from the next
+               episode (rl/client.py "K", the hand-back)
+  scaffold_col true: one more last column, 1.0 where this row's move will be the scaffold's (rl/selfplay.py learns no policy
+               from those rows, only the value)"""
 import math
 
 from soccer.ai.nets.heads import parse_act, to_disk
@@ -99,7 +106,8 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 goalside_lane=120.0, w_opp_half=0.0, w_compact=0.0, compact_len=700.0, compact_wid=450.0, far_radius=600.0,
                 varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False,
                 opp_n=-1, drill=0.0, drill_mix="shot:0.35,pass:0.45,free:0.2", drill_s=7.0, w_block=0.0, w_team_goal=0.0,
-                move_teacher="", move_free="1,2", w_follow=0.0, chase_free=1.0, w_assist_goal=0.0, coop_split=False)
+                move_teacher="", move_free="1,2", w_follow=0.0, chase_free=1.0, w_assist_goal=0.0, coop_split=False,
+                scaffold=0.0, scaffold_free="1,1", scaffold_col=False)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -142,6 +150,9 @@ class RLEnv:
         self.teachers = {}           # learner uid -> its seat's rule brain (teacher_calls: the call imitation target)
         self.move_teachers = {}      # learner uid -> a brain of move_teacher (the off-ball move imitation target)
         self.teacher_dirs = {}       # learner uid -> the teacher's move now (world frame), for the learners with a target (w_follow)
+        self.teacher_acts = {}       # learner uid -> the teacher's whole Act now (scaffold)
+        self.scaff_seats = set()     # scaffold: the learner seats whose off-ball moves are the teacher's this episode
+        self.scaff_now = set()       # scaffold: the learners whose move at the last observation is the teacher's
         self.coop_last = []          # coop_split: each learner's team-play terms of the last step
         self.coop_free = []          # coop_split: 1 for each learner off the ball at the last observation (not our player nearest it)
         self.prev_assists = 0        # w_assist_goal: our team's assists so far this episode
@@ -187,6 +198,10 @@ class RLEnv:
             self.set_pickup(c["pickup_pool"])
         if "seed" in c:
             self.rng.seed = int(c["seed"])
+
+    def set_scaffold(self, p):
+        """The share of learner seats the scaffold drives off the ball, from the next episode (rl/client.py "K")."""
+        self.scaffold = float(p)
 
     def set_pickup(self, pool):
         """The pickup pool: [(player id, weight)] (rl/opponents.py pickup_weights); the trainer sends a new one when the net's
@@ -239,6 +254,8 @@ class RLEnv:
             d += 1                                      # + the move teacher's move (not an input of the net)
         if self.learner_col:
             d += 1                                      # + 1 / 0: is this slot driven by the net (mixed seats)
+        if self.scaffold_col:
+            d += 1                                      # + 1 / 0: this row's move is the scaffold's (scaffold)
         return d + CRITIC_DIM if self.critic else d     # + the full state for a centralised critic
 
     def act_spec(self):
@@ -332,6 +349,10 @@ class RLEnv:
                 sim.keep_back.add(p.uid)                # stays a rule-based keeper (and at the back with varied kickoffs)
             else:
                 ghosts.append(p)
+        self.scaff_seats, self.scaff_now = set(), set()
+        if self.scaffold > 0.0 and not self.pickup_ep:  # training wheels: these seats move as the teacher off the ball
+            assert self.move_teachers, "scaffold needs move_teacher"
+            self.scaff_seats = {u for u in sorted(self.move_teachers) if self.rng.randf() < self.scaffold}
         self.opp_agents = []
         if self.opp_external:
             ordered1 = []
@@ -1032,21 +1053,30 @@ class RLEnv:
         not one of the move_free players of our team nearest the ball; every teacher is asked every decision of play (its own
         timers and memory stay as in a match), from the learners' team view."""
         sim = self.sim
-        self.teacher_dirs = {}
+        self.teacher_dirs, self.teacher_acts, self.scaff_now = {}, {}, set()
         if sim.state != PLAYING or not self.move_teachers:
             return {}
         bp = sim.ball.pos
-        parts = [x for x in self.move_free.split(",") if x] or ["1"]
-        k = int(float(parts[0] if self._we_have_ball() or len(parts) == 1 else parts[1]))
         team0 = sorted((p for p in sim.team_lists[0] if p in sim.players), key=lambda p: abs(p.pos - bp))
-        free = {p.uid for p in team0[:k]}
+        have = self._we_have_ball()
+
+        def nearest(spec):
+            parts = [x for x in spec.split(",") if x] or ["1"]
+            k = int(float(parts[0] if have or len(parts) == 1 else parts[1]))
+            return {p.uid for p in team0[:k]}
+        free = nearest(self.move_free)
+        free_s = nearest(self.scaffold_free) if self.scaff_seats else set()
         s_ = sim.attack_dir(0)
         out = {}
         for a in self.agents:
             t = self.move_teachers.get(a.uid)
             if t is None:
                 continue
-            d = t.decide(v, v.bodies[a.uid]).dir
+            act = t.decide(v, v.bodies[a.uid])
+            d = act.dir
+            if a.uid in self.scaff_seats and a.uid not in free_s:
+                self.teacher_acts[a.uid] = act
+                self.scaff_now.add(a.uid)
             if a.uid in free:
                 continue
             out[a.uid] = dir_index(complex(d.real * s_, d.imag))
@@ -1064,7 +1094,7 @@ class RLEnv:
             near = min(mates, key=lambda p: abs(p.pos - sim.ball.pos)) if mates and sim.state == PLAYING else None
             self.coop_free = [0.0 if a is near else 1.0 for a in self.agents]
         out = []
-        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.move_teacher and not self.learner_col \
+        if o in ("legacy", "team", "rank", "both", "both_rank") and not self.teacher_calls and not self.move_teacher and not self.learner_col and not self.scaffold_col \
                 and not self.critic:
             for v, ps in groups:                           # the fast path (one frame per tick, the numbers of features_team...)
                 out += features_many(v, [v.bodies[a.uid] for a in ps], team=o != "legacy", rank=o in ("rank", "both_rank"),
@@ -1091,6 +1121,8 @@ class RLEnv:
                     out.append(float(moves.get(a.uid, -1)) if ps is self.agents else -1.0)
                 if self.learner_col:
                     out.append(1.0 if ps is self.agents and a.uid in self.net_uids else 0.0)
+                if self.scaffold_col:                      # this row's move is the scaffold's (no policy learned from it)
+                    out.append(1.0 if ps is self.agents and a.uid in self.scaff_now else 0.0)
                 if self.critic:
                     out += self.critic_features(a)
         return out
@@ -1107,6 +1139,10 @@ class RLEnv:
             for i, a in enumerate(all_agents):
                 if i < len(self.agents) and a.uid not in self.net_uids:
                     continue                                            # a mixed seat: its own brain plays it
+                if i < len(self.agents) and a.uid in self.scaff_now:   # the scaffold: the teacher's move and kick, not the net's
+                    ta = self.teacher_acts[a.uid]
+                    sim.act(a.uid, Act(ta.dir, ta.kick, a.intent, ta.kind))
+                    continue
                 j = i * w
                 s_ = sim.attack_dir(a.team)
                 if spec.stick:                                          # a stick: any direction, any speed up to full

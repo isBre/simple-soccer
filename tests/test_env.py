@@ -284,6 +284,42 @@ def coop_teamplay():
     return ok_ch and ok_ag and ok_mt and ok_di
 
 
+def scaffold():
+    """scaffold 1 with move_teacher: every learner but our player nearest the ball moves as the teacher (its move and kick, in place
+    of the net's), and the last column marks exactly those rows; scaffold 0: the column is all 0 and the net's moves are played."""
+    from rl.env import RLEnv
+    from soccer.core.public import PLAYING
+    out = {}
+    for p in (1.0, 0.0):
+        e = RLEnv()
+        e.configure({"pitch": "arena", "size": 3, "n_active": 3, "with_keeper": True, "opp": "aurora", "match_mode": True,
+                     "duration": 30.0, "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score", "move_teacher": "yaw_boateng",
+                     "scaffold": p, "scaffold_col": True, "seed": 4})
+        e.reset()
+        s = e.sim
+        D = e.obs_dim()
+        s.state = PLAYING
+        bp = complex(-s.attack_dir(0) * 100.0, 0.0)
+        s.ball.pos = bp
+        b0, b1, b2 = e.agents
+        b0.pos, b1.pos, b2.pos = bp + 30, bp + complex(0, 150), bp + complex(-s.attack_dir(0) * 400.0, -200)
+        s.last_touch = b0
+        ob = e.observe()
+        col = [ob[i * D + D - 1] for i in range(3)]
+        want = {b.uid: e.teacher_acts[b.uid].dir for b in (b1, b2) if b.uid in e.teacher_acts}
+        e.step([0, 0] * 3)                              # the net asks every learner to stand still
+        moved = {b.uid: b.input_dir for b in e.agents}
+        out[p] = (col, want, moved, len(e.scaff_seats), b0.uid)
+    col1, want1, moved1, n1, u0 = out[1.0]
+    col0, want0, moved0, n0, _ = out[0.0]
+    ok1 = col1 == [0.0, 1.0, 1.0] and n1 == 3 and len(want1) == 2 and all(abs(moved1[u] - d) < 1e-6 for u, d in want1.items()) \
+        and abs(moved1[u0]) < 1e-6
+    ok0 = col0 == [0.0, 0.0, 0.0] and n0 == 0 and not want0 and all(abs(v) < 1e-6 for v in moved0.values())
+    print("%-24s %s  scaffold 1: column %s, seats %d, teacher's moves played %s; scaffold 0: column %s, seats %d" % (
+        "scaffold", "OK  " if ok1 and ok0 else "FAIL", col1, n1, ok1, col0, n0))
+    return ok1 and ok0
+
+
 def pitches_relative():
     """--pitches arena,futsal draws a pitch per episode; the relative layout (obs.REL_LAYOUT) has its width on every pitch, and
     its `pitch` block tells them apart. A single pitch draws nothing (the goldens' random stream is unchanged)."""
@@ -398,6 +434,7 @@ def main():
         ok_all &= box_target()
         ok_all &= coop_terms()
         ok_all &= coop_teamplay()
+        ok_all &= scaffold()
         ok_all &= pitches_relative()
         ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))

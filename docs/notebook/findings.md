@@ -163,6 +163,12 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     growing corner penalty, the side stays a swarm (nearest teammate 64-69 px, 2+ at the ball 49-57% vs 58-62% for the control)
     while the nets stay far above the rule players. The corner penalty cut corner time on one seed of two. **Established** for
     reward terms on positions; the next lever must change what the net sees or is asked (roles, home positions), not the reward.
+  - **Spreading pays only once the passer uses it** (2026-12-14, the hybrid test, log 00:30): Emeka Villa on the ball + 2 Yaw
+    Boateng off it, untrained, holds against 3 Emeka Villa copies (19-29-16 vs the mirror's 12-37-15) at 293 px apart, but passes
+    4.9 times a match: the net never learned to use spread teammates. **Likely**. Cloning a rule player's moves breaks the net
+    even when they are the moves executed (scaffold + `move_coef` 0.3: 2.98 -> 0.43 points vs rules by u150). **Likely**.
+  - **Open**: does a net trained with the scaffold (the rule player moves the off-ball seats, the net learns on the ball) learn
+    to pass into the spread, and does the spread survive the hand-back? Batch `scf` (2026-12-14).
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
   - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
     1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).

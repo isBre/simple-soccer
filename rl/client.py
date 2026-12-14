@@ -68,6 +68,10 @@ def _worker(conn, log_path):
                 for e in envs:
                     e.set_pickup(payload)
                 conn.send(True)
+            elif cmd == "K":                           # the scaffold's share of seats (the hand-back): from the next episode on
+                for e in envs:
+                    e.set_scaffold(payload)
+                conn.send(True)
             elif cmd == "Q":
                 return
     except (EOFError, KeyboardInterrupt):
@@ -147,6 +151,13 @@ class VecEnv:
         """Sends a new pickup pool [(player id, weight)] to every environment (between rollouts: no step may be pending)."""
         for w in self.workers:
             w.send("P", pool)
+        for w in self.workers:
+            w.recv()
+
+    def set_scaffold(self, p):
+        """Sends the scaffold's share of learner seats (rl/env.py scaffold) to every environment (between rollouts)."""
+        for w in self.workers:
+            w.send("K", float(p))
         for w in self.workers:
             w.recv()
 

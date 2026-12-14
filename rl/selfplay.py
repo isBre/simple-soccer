@@ -152,7 +152,8 @@ def make_cfgs(args, log=None):
             "compact_len": args.compact_len, "compact_wid": args.compact_wid, "varied_kickoffs": bool(args.varied_kickoffs),
             "puzzle": args.puzzle, "replay": args.replay, "critic": args.critic == "full",
             "drill": args.drill, "drill_mix": args.drill_mix, "drill_s": args.drill_s, "w_block": args.w_block, "w_team_goal": args.w_team_goal,
-            "move_teacher": args.move_teacher if args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0 else "",
+            "move_teacher": args.move_teacher if args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0 or args.scaffold > 0 else "",
+            "scaffold": scaffold_p(args, args.start_update + 1), "scaffold_free": args.scaffold_free, "scaffold_col": args.scaffold > 0,
             "move_free": args.move_free, "w_follow": args.w_follow,
             "chase_free": args.chase_free, "w_assist_goal": args.w_assist_goal, "coop_split": args.coop_adv > 0}
     if args.opp_mode == "none":                                    # the Nv0 stages: an empty pitch, first-goal episodes (and drills)
@@ -179,6 +180,15 @@ def make_cfgs(args, log=None):
 
 
 PICKUP = {"pool": [], "level": None}                               # the pickup pool and the level it is weighted around
+
+
+def scaffold_p(args, upd):
+    """The scaffold's share of learner seats at update upd: --scaffold until --scaffold_hold, then linear to 0 at --scaffold_end."""
+    if args.scaffold <= 0 or args.scaffold_end <= 0 or upd <= args.scaffold_hold:
+        return max(args.scaffold, 0.0)
+    if upd >= args.scaffold_end:
+        return 0.0
+    return args.scaffold * (args.scaffold_end - upd) / max(args.scaffold_end - args.scaffold_hold, 1)
 
 
 def pickup_level_moved(args, er, log):
@@ -436,11 +446,13 @@ def main():
     D_lay = sum(obs_dim_of(x) for x in env_lays)
     assert args.call_coef <= 0 or calls, "call imitation (--call_coef) needs a net that calls (--act ...+call, or --obs slots)"
     T_COL = D_lay if args.call_coef > 0 else None                  # extra env columns after the layouts: the teacher's call,
-    moving = bool(args.move_teacher) and (args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0)   # the env's teacher column
+    moving = bool(args.move_teacher) and (args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0 or args.scaffold > 0)   # the env's teacher column
+    assert args.scaffold <= 0 or args.move_teacher, "--scaffold needs --move_teacher (the rule player who moves the seats)"
     assert not moving or not spec.stick, "--move_teacher: the teacher's moves are 9 directions (a stick net: not supported)"
     MV_COL = D_lay + (T_COL is not None) if moving else None    # then the move teacher's move,
     M_COL = D_lay + (T_COL is not None) + (MV_COL is not None) if args.mix_seats > 0 or args.pickup > 0 else None   # then "the net drives this slot"
-    C0 = D_lay + (T_COL is not None) + (MV_COL is not None) + (M_COL is not None)
+    SC_COL = D_lay + (T_COL is not None) + (MV_COL is not None) + (M_COL is not None) if args.scaffold > 0 else None   # then "the scaffold moved this row"
+    C0 = D_lay + (T_COL is not None) + (MV_COL is not None) + (M_COL is not None) + (SC_COL is not None)
     D_env = C0 + (CRITIC_DIM if args.critic == "full" else 0)
     L = slice(0, obs_dim)                                           # the learner's columns of the environment observation
     VC = slice(C0, C0 + CRITIC_DIM) if args.critic == "full" else L    # what the critic reads (the full state, or the same)
@@ -572,7 +584,13 @@ def main():
         boot_kinds = (TRUNC_CAP,) if args.w_win or args.w_draw else (TRUNC_WHISTLE, TRUNC_CAP)
         t_start = time.time()
         ent = torch.tensor(0.0)
+        scaff_now = scaffold_p(args, args.start_update + 1)
         for upd in range(args.start_update + 1, args.updates + 1):
+            if SC_COL is not None and scaffold_p(args, upd) != scaff_now:      # the hand-back: from the next episodes on
+                scaff_now = scaffold_p(args, upd)
+                er.set_scaffold(scaff_now)
+                if es is not None:
+                    es.set_scaffold(scaff_now)
             for g in opt.param_groups:                     # warm-up: a fresh Adam must not shake a converged policy
                 g["lr"] = args.lr * (min(1.0, (upd - args.start_update) / warm) if warm else 1.0)
             if upd % args.snapshot_every == 0:
@@ -697,7 +715,11 @@ def main():
             if M_COL is not None:                                   # mixed seats: only the slots the net drove are learned from
                 keep = f_obs[:, M_COL] > 0.5
                 f_obs, f_a, f_lp, f_adv, f_ret, f_adv2, f_ret2, f_free2 = (y[keep] for y in (f_obs, f_a, f_lp, f_adv, f_ret, f_adv2, f_ret2, f_free2))
-            f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
+            own = f_obs[:, SC_COL] < 0.5 if SC_COL is not None else None   # the rows the net moved (not the scaffold)
+            if own is not None and int(own.sum()) > 1:
+                f_adv = (f_adv - f_adv[own].mean()) / (f_adv[own].std() + 1e-8)
+            else:
+                f_adv = (f_adv - f_adv.mean()) / (f_adv.std() + 1e-8)
             if critic2 is not None:                                 # each channel normalised on its own, then together. The team-play
                 fm = f_free2 > 0.5                                  # one only where the player decided off the ball: our player
                 if fm.sum() > 1:                                    # nearest it is judged on the match alone (on every row, a pass,
@@ -713,7 +735,7 @@ def main():
             if M_COL is not None:
                 f_val = f_val[keep]
             health = {"kl": [], "clipfrac": [], "vloss": [], "pg": [], "gradnorm": [], "gradnorm_actor": [], "gradnorm_critic": [], "ent_move": [], "ent_kick": [], "ent_call": [], "kl_teacher": [], "kl_teacher2": [], "ce_call": [], "call_agree": [], "bc_ce": [], "bc_acc": [],
-                      "ce_move": [], "move_agree": [], "move_rows": [], "vloss2": []}
+                      "ce_move": [], "move_agree": [], "move_rows": [], "vloss2": [], "scaff_rows": []}
             kl_ws = [c * max(0.0, 1.0 - upd / max(d, 1)) for _, _, c, d, _ in teachers]
             kl_w = kl_ws[0] if teachers and teacher is not None else 0.0
             kl2_w = kl_ws[-1] if teacher2 is not None else 0.0
@@ -733,9 +755,17 @@ def main():
                     dk, dc = pol.kick, pol.call
                     lp = pol.log_prob(f_a[idx])
                     ratio = torch.exp(lp - f_lp[idx])
-                    pg = -torch.min(ratio * f_adv[idx], torch.clamp(ratio, 0.8, 1.2) * f_adv[idx]).mean()
-                    vl = 0.5 * (agent.value(x[:, VC]) - f_ret[idx]).pow(2).mean()
-                    ent = pol.ent_move().mean() + dk.entropy().mean()
+                    pgr = -torch.min(ratio * f_adv[idx], torch.clamp(ratio, 0.8, 1.2) * f_adv[idx])
+                    vl = 0.5 * (agent.value(x[:, VC]) - f_ret[idx]).pow(2).mean()   # the value: every row, the scaffold's too
+                    if SC_COL is not None:                          # the policy: only the rows the net moved itself
+                        pm = (x[:, SC_COL] < 0.5).float()
+                        npm = pm.sum().clamp(min=1.0)
+                        health["scaff_rows"].append(float(1.0 - pm.mean()))
+                        pg = (pgr * pm).sum() / npm
+                        ent = (pol.ent_move().reshape(-1) * pm).sum() / npm + (dk.entropy().reshape(-1) * pm).sum() / npm
+                    else:
+                        pg = pgr.mean()
+                        ent = pol.ent_move().mean() + dk.entropy().mean()
                     loss = pg + 0.5 * vl - args.ent * ent
                     if critic2 is not None:                         # the team-play channel's value head
                         vl2 = 0.5 * (value2(x[:, VC]) - f_ret2[idx]).pow(2).mean()

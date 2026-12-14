@@ -1328,3 +1328,32 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
 - Next lever (to ask the user): a scaffold in training. The off-ball seats are moved by a rule player (not imitated, so no
   loss on the net's moves and no collapse) and the net learns only its on-ball decisions, i.e. to use the spread; then the
   off-ball seats are handed back to the net step by step, when spreading has started to pay.
+
+### Entry 2026-12-14 11:00: the training wheels (`scaffold`), batch `scf` (user: "i would go for 1 first")
+- New (off by default, goldens unchanged): `rl/env.py` `scaffold` / `scaffold_free` / `scaffold_col`; `rl/selfplay.py`
+  `--scaffold`, `--scaffold_hold`, `--scaffold_end` (the hand-back, sent to the workers between rollouts, `rl/client.py` "K");
+  `tools/spread.py --scaffold RULE_PLAYER` (a side as the scaffold trains it, with W-D-L). With `move_teacher`, the learners not
+  nearest the ball (1 on either side's ball) are moved by the rule player: its move and kick are played; an extra env column marks
+  those rows; the trainer learns no policy from them (PPO term and entropy over the net's rows, advantage normalised there) but the
+  value from every row. Test `scaffold` in `tests/test_env.py`.
+- Smoke (3v3 from `x_nc3_g2_best`, lr 5e-5, 150 updates, direct trainer runs `dbg_scf*`):
+
+| run | points vs rules u50 / u100 / u150 | move entropy u150 | `scaff_rows` | shape at u150 |
+|---|---|---|---|---|
+| `scaffold` 1 (`S`) | 2.98 / 2.98 / 2.99 | 0.31 | 0.61 | with the wheels vs Emeka Villa copies: 276 px, crowd 18%, 4.9 passes, 0.56 / 0.56 (the untrained start: 298 px, 4.2, 0.44 / 0.44) |
+| `scaffold` 1 -> 0 by u120 + `w_follow` 0.01 (`H`) | 3.00 / 2.99 / 3.00 | 0.26 | 0.6 -> 0 | alone: 42 px vs Emeka Villa copies, 61 px vs the rule teams (the swarm, as the start) |
+| `scaffold` 1 + `move_coef` 0.3 -> 0.05 (`B`) | 2.98 / 2.00 / **0.43** | 1.82 | 0.60 | collapsed: cloning even the executed moves breaks the net (`ce_move` started at 47-60 nats: the start net's moves are near-certain) |
+
+- Stable; 150 updates teach nothing yet (as expected). Queued, batch `scf` (`local/exp/pending_e3/scf/`), from `best:nc3_g2`,
+  3v3, lr 5e-5, shaping 0.5, `pickup` 0.25, `opp_models` the swarm leaders (`nc3_g2`, `nocall_3v3`), `move_teacher` yaw_boateng,
+  `keep` last, no regression stop; seeds 7, 11; ~6 h:
+
+| curriculum | stage a (1000 updates) | stage b (1500, plateau 5 after 1200) |
+|---|---|---|
+| `scf` | `scaffold` 1 | hand-back 1 -> 0 by u1000, the `coopk` terms + `w_follow` 0.01 |
+| `scfp` | `scaffold` 1 | the same hand-back, no team-play term (does the spread survive on what it earns?) |
+| `scfc` (control) | the `coopk` terms + `w_follow` 0.01, no scaffold | the same |
+
+- To read: stage a with `tools/spread.py --scaffold yaw_boateng --vs emeka_villa` (passes, assisted goals, W-D-L against the
+  untrained hybrid: 19-29-16, 4.9 passes); stage b alone: the floor first (squad / player Elo above the rule players), then
+  `tools/spread.py` against the rule teams and `--vs emeka_villa`, each arm against `scfc` of its seed.
