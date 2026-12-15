@@ -1,5 +1,7 @@
 """Smoke test of the web app (web/app.py): starts it on a free port and checks
   pages      the shell, styles and scripts are served; the Lab API answers (/api/v1/runs, /api/docs)
+  docs       the Docs page (lab/dashboard.py DOC_FILES): every Markdown file of docs/ in git is listed, every listed one has a group, a
+             name of its own and a description, and is served
   lab        a run's page says how it was trained (/api/run/<name> "setup": observation blocks, action heads, grouped rewards with their
              meaning, grouped training settings)
   catalog    leagues, players, teams (line-ups of known players), pitches, formations
@@ -194,6 +196,15 @@ def main():
         pages = [get(port, p) for p in ("/", "/style.css", "/game.css", "/draw.js", "/game.js", "/game/core.js", "/game/render.js", "/lab/core.js", "/lab/app.js", "/api/docs")]
         runs = json.loads(get(port, "/api/v1/runs")[1])
         results.append(check("pages", all(c == 200 and len(b) > 100 for c, b in pages) and "data" in runs, "%d files, %d runs" % (len(pages), len(runs["data"]))))
+
+        listed = json.loads(get(port, "/api/docs")[1])["docs"]
+        tracked = subprocess.run(["git", "ls-files", "docs/*.md"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        missing = sorted(set(tracked) - {x["path"] for x in listed})
+        unnamed = [x["path"] for x in listed if not (x["group"] and x["name"] and x["about"])]
+        served = all(get(port, "/api/docs/" + x["id"])[0] == 200 for x in listed)
+        results.append(check("docs", listed and not missing and not unnamed and served and len({x["name"] for x in listed}) == len(listed),
+                             "%d documents in %d groups%s" % (len(listed), len({x["group"] for x in listed}),
+                                                              "; add to lab/dashboard.py DOC_FILES: " + ", ".join(missing) if missing else "")))
 
         run = next((r["name"] for r in runs["data"] if r.get("net")), runs["data"][0]["name"])
         su = json.loads(get(port, "/api/run/" + run)[1]).get("setup") or {}

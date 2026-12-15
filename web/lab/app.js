@@ -53,7 +53,7 @@ const VIEWS = { now: () => viewNow(), replays: (r) => viewReplays(r), runs: () =
 function route() {
   const h = location.hash.replace(/^#\/?/, ""), [path, qs] = h.split("?"), parts = path.split("/"), params = new URLSearchParams(qs || "");
   if (parts[0] === "run" && parts[1]) return { view: "run", arg: decodeURIComponent(parts[1]), tab: parts[2], params };
-  if (parts[0] === "dataset" || parts[0] === "docs") return { view: parts[0], arg: parts[1] ? decodeURIComponent(parts[1]) : "", params };
+  if (parts[0] === "dataset" || parts[0] === "docs") return { view: parts[0], arg: parts[1] ? decodeURIComponent(parts[1]) : "", section: parts[2] ? decodeURIComponent(parts[2]) : "", params };
   if (parts[0] === "game") return { view: "game", parts: parts.slice(1), params };
   if (parts[0] === "live") return { view: "replays", params };              // links from before 2026-12-15
   return { view: VIEWS[parts[0]] && parts[0] !== "run" ? parts[0] : "now", params };
@@ -89,10 +89,11 @@ function render() {
   view.innerHTML = html;
   attachCharts(view);
   mountReplays(view);
+  mountDocs(view, r);
   if (focus) { const i = $(`[data-filter="${active.dataset.filter}"]`) || $("[data-filter]"); if (i) { i.focus(); i.setSelectionRange(caret, caret); } }
   if (r.view === "dataset" && r.arg) startReplay(r.arg);
   if (r.view === "moments" && mo.clip && !mo.anim) startClip();
-  document.title = (r.view === "run" ? r.arg + " · " : "") + "Soccer Lab · Simple Soccer";
+  document.title = (r.view === "run" ? r.arg + " · " : r.view === "docs" ? docTitle(r.arg) + " · " : "") + "Soccer Lab · Simple Soccer";
   const dl = $("#runlist");
   if (dl && state.ov) dl.innerHTML = state.ov.runs.map((x) => `<option value="${esc(x.name)}">`).join("");
 }
@@ -144,7 +145,7 @@ document.addEventListener("keydown", (e) => {
     if (e.key === " ") { e.preventDefault(); R.playing = !R.playing; return; }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); R.i = Math.max(0, Math.min(R.d.tick.length - 1, R.i + (e.key === "ArrowLeft" ? -30 : 30))); return; }
   }
-  if ((e.key === "/" || (e.key === "k" && (e.metaKey || e.ctrlKey))) && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("#picker")?.focus(); }
+  if ((e.key === "/" || (e.key === "k" && (e.metaKey || e.ctrlKey))) && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); ((e.key === "/" && $('[data-filter="docq"]')) || $("#picker"))?.focus(); }
 });
 async function copySummary(name, btn) {
   try {

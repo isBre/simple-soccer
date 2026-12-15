@@ -457,28 +457,54 @@ def health_view(hours=12.0):
     return {"rows": lab.thin(hl, 720), "reboots": lab.reboots(lab.health(72)), "hours": hours}
 
 
-DOC_FILES = [("Notebook", "docs/experiment_log.md"), ("Notebook", "docs/notebook/decisions.md"), ("Notebook", "docs/notebook/findings.md"),
-             ("Notebook", "docs/notebook/revisit.md"), ("Notebook", "docs/notebook/eras.md"), ("Notebook", "docs/notebook/log/04_engine3.md"),
-             ("Notebook", "docs/notebook/log/03_players_engine2.md"), ("Notebook", "docs/notebook/log/02_team_ladder.md"),
-             ("Notebook", "docs/notebook/log/01_league_points.md"),
-             ("Experiments", "docs/training_guide.md"), ("Experiments", "AGENTS.md"), ("Experiments", "docs/rewards.md"), ("Experiments", "docs/experiment_pipeline.md"),
-             ("Experiments", "exp/results.md"), ("Experiments", "lab/README.md"), ("Experiments", "lab/SETUP.md"),
-             ("Project", "README.md"), ("Project", "docs/architecture.md"), ("Project", "rl/README.md"), ("Project", "docs/design.md"), ("Project", "docs/lab_design.md"),
-             ("Teams", "docs/opus_5_5_high.md"), ("Teams", "docs/elo_ranking.md"), ("Teams", "docs/ratings.md"), ("Teams", "docs/public_view.md"),
-             ("Metrics", "docs/match_metrics.md"), ("Metrics", "docs/match_metrics_data.md")]
+# The Docs page (web/lab/docs.js): group, file, short name, what it answers. The order here is the order on the page; "Archive" holds
+# what is finished, replaced or removed, folded by default. A new document goes here too.
+DOC_FILES = [
+    ("What we know", "docs/experiment_log.md", "Where we stand", "The best players and recipes per size, and how noisy the numbers are. Read this first."),
+    ("What we know", "docs/notebook/findings.md", "Findings", "What we learned, by topic, and how sure we are of each point."),
+    ("What we know", "docs/rewards.md", "Reward terms", "Which rewards help, which are unsure and which hurt, with the evidence."),
+    ("What we know", "docs/notebook/revisit.md", "Worth another look", "Old results whose conditions changed, and the run that tests each again."),
+    ("What we know", "docs/notebook/decisions.md", "Your decisions", "The rules you set for the project: judging, data, rewards, training."),
+    ("What we know", "docs/notebook/log/04_engine3.md", "Current log", "Every review and note since 5 December, newest first in its outline."),
+    ("What we know", "exp/results.md", "Results table", "The raw numbers of every evaluation."),
+    ("Run trainings", "docs/training_guide.md", "Training guide", "Start, follow and read a training yourself, step by step."),
+    ("Run trainings", "rl/README.md", "Trainer and nets", "How the training code works: self-play, curricula, imitation, speed."),
+    ("Run trainings", "lab/README.md", "The Lab's pipeline", "The queue, the runner and this dashboard, file by file."),
+    ("Run trainings", "lab/SETUP.md", "Machine setup", "Install, start after a reboot, what is not in git, heat and Telegram."),
+    ("Run trainings", "AGENTS.md", "Instructions for agents", "What an AI agent must read and follow here, with every lab command."),
+    ("Players and ratings", "docs/ratings.md", "Ratings (Elo)", "How single, squad, team and your own Elo are measured."),
+    ("Players and ratings", "docs/match_metrics.md", "Match metrics and grade", "Goals, xG, passes, saves, the grade and the style tags, defined."),
+    ("Players and ratings", "docs/public_view.md", "What a player may know", "The one view of the match every bot and net decides from."),
+    ("Game and code", "README.md", "Project overview", "What the project is, how to start it and how to play."),
+    ("Game and code", "docs/architecture.md", "Architecture", "How the code is laid out, the match rules, the tests and the speed."),
+    ("Game and code", "docs/design.md", "Game look", "The design guide of the game's screens."),
+    ("Game and code", "docs/lab_design.md", "Lab look", "The design guide of these Lab pages."),
+    ("Game and code", "docs/video.md", "Learning video", "How the video is made, and how to record your voice for it."),
+    ("Game and code", "models/README.md", "Starter nets", "The nets that come with the code."),
+    ("Game and code", "data/human/README.md", "Your recorded play", "The recordings of your matches, used for imitation."),
+    ("Archive", "docs/notebook/log/03_players_engine2.md", "Log 3: players, engine 2", "27 November to 4 December."),
+    ("Archive", "docs/notebook/log/02_team_ladder.md", "Log 2: team ladder", "21 to 26 November."),
+    ("Archive", "docs/notebook/log/01_league_points.md", "Log 1: league points", "14 to 21 November."),
+    ("Archive", "docs/notebook/eras.md", "Eras and scales", "Which scale judged runs when, so which numbers can be compared."),
+    ("Archive", "docs/experiment_pipeline.md", "Pipeline design", "The plan behind the queue and the runner."),
+    ("Archive", "docs/imitation_plan.md", "Imitation plan", "The plan of 19 November for learning from your play."),
+    ("Archive", "docs/match_metrics_data.md", "Metrics data", "The measurements behind the match metrics, 3 December."),
+    ("Archive", "docs/elo_ranking.md", "Elo snapshot", "A one-off ranking of 19 November, on its own scale."),
+    ("Archive", "docs/opus_5_5_high.md", "Opus 5.5 High", "How the removed team was built."),
+]
 
 
 def doc_list():
-    """The Markdown files the Docs page shows (a fixed list: nothing else is ever served): [{id, path, title, group, size, updated}]."""
+    """The Markdown files the Docs page shows (a fixed list: nothing else is ever served): [{id, path, title, name, about, group, size, updated}]."""
     out = []
-    for group, rel in DOC_FILES:
+    for group, rel, name, about in DOC_FILES:
         full = os.path.join(EXP, rel[4:]) if rel.startswith("exp/") else os.path.join(ROOT, rel)   # exp/ lives in local/exp now
         if not os.path.isfile(full):
             continue
         text = open(full, encoding="utf-8", errors="replace").read(4000)
         m = re.search(r"^#\s+(.+)$", text, re.M)
-        out.append({"id": rel.replace("/", "__"), "path": rel, "file": full, "title": m.group(1).strip() if m else rel, "group": group,
-                    "size": os.path.getsize(full), "updated": os.path.getmtime(full)})
+        out.append({"id": rel.replace("/", "__"), "path": rel, "file": full, "title": m.group(1).strip() if m else rel, "name": name, "about": about,
+                    "group": group, "size": os.path.getsize(full), "updated": os.path.getmtime(full)})
     return out
 
 

@@ -2,7 +2,7 @@
 
 What was tried, what came out, what we concluded, and what is still open, split into small files so you read only the one
 you need. Raw results live on this machine, not in git (`local/exp/`, the tracking database `local/lab.db`: `lab.py runs --where ...
---group seed`, `lab.py query`; dashboard `http://localhost:8080`, Lab > Docs > Notebook).
+--group seed`, `lab.py query`; dashboard `http://localhost:8080`, Lab > Docs, "What we know").
 
 | file | what is in it | read it when |
 |---|---|---|

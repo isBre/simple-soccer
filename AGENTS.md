@@ -9,7 +9,7 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
 - `docs/training_guide.md`: the same pipeline step by step for a person (spec fields, templates, troubleshooting); keep it
   current when the runner, the spec format or the defaults change.
 - `docs/rewards.md`: every reward term sorted into beneficial / unsure / not good, with the evidence (update it after each review).
-- **The notebook**, small files so you read only the one you need (`docs/experiment_log.md` is the index; Lab > Docs > Notebook):
+- **The notebook**, small files so you read only the one you need (`docs/experiment_log.md` is the index; Lab > Docs, "What we know", the old logs under "Archive"):
   - `docs/experiment_log.md`: **where we stand** (best players and recipes per size, the plateau, how noisy the numbers are); read first.
   - `docs/notebook/decisions.md`: the user's **standing decisions** (do not violate them without asking the user).
   - `docs/notebook/findings.md`: what we know, by topic, each with a status (established / likely / refuted / open).
