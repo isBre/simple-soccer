@@ -436,7 +436,7 @@ tr.thin td:first-child::after { content: " · thin"; color: var(--warn); font-si
 @media (max-width: 600px) { .bh.vs { grid-template-columns: minmax(0, 1fr); gap: 4px; } .bh.vs .bv { text-align: left; } }
 
 /* ---------- Compare (web/lab/compare.js; docs/lab_design.md "Mirrored row") ---------- */
-.card.cmp { max-width: 1080px; margin: 0 auto; padding: var(--sp-4) var(--sp-6); }
+.card.cmp { padding: var(--sp-4) var(--sp-6); }
 .cmp-bar .pills { align-items: center; }
 .cmp-bar .search::placeholder { color: var(--ink-2); opacity: 1; }
 .cmp-who { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
@@ -452,7 +452,7 @@ tr.thin td:first-child::after { content: " · thin"; color: var(--warn); font-si
 .cmp-style { margin-top: var(--sp-2); color: var(--ink-2); }
 .cmp-style .pp-tag { margin: 0 2px 0 0; }
 .cmp-g { text-align: center; margin: var(--sp-4) 0 var(--sp-1); font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.cmp-r { display: grid; grid-template-columns: 76px minmax(0, 1fr) 190px minmax(0, 1fr) 76px; gap: var(--sp-3); align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
+.cmp-r { display: grid; grid-template-columns: 76px minmax(0, 1fr) 210px minmax(0, 1fr) 76px; gap: var(--sp-4); align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
 .cmp-l { text-align: center; color: var(--ink-2); }
 .cmp-l[title] { cursor: help; }
 .cmp-n { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }

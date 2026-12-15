@@ -92,7 +92,7 @@ onSeg.cmpswap = () => { const L = cmp.lists[cmpSize(route().params)]; if (!L || 
 function viewCompare(params) {
   const size = cmpSize(params), L = cmpLists(size);
   const head = `<div class="head"><div><h1>Compare</h1><p>Two players head to head: how they play, per 90 s of play.</p></div>${seg("cmpsize", [1, 2, 3, 4, 5].map((n) => [n, `${n}v${n}`]), size)}</div>`;
-  if (!L) return head + '<div class="empty">Loading the players…</div>';
+  if (!L || (!state.ov && !state.firstFail)) return head + '<div class="empty">Loading the players…</div>';   // the overview knows which run finished last (the newest net)
   if (L.error) return head + '<div class="empty">The players could not be read (see the web app\'s log).</div>';
   const { a, b, pick, notes } = cmpPair(L, params);
   if (!a || !b) return head + `<div class="empty">Two rated players are needed, and ${size}v${size} has fewer so far.</div>`;
