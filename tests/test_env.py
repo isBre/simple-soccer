@@ -404,6 +404,66 @@ def drills_scripted():
     return ok
 
 
+def lineup_roles():
+    """lineup: only the LEARN seat is the learner's (the last column), the side sits as named, opp_squads fields copies; zone: free
+    inside, dearer with the distance outside; a goal pays w_goal_for / costs w_goal_against, and set_goal_for changes the first; the
+    goal fade's value at its start, middle and end; a real pass pays its player once and the match cap holds."""
+    from types import SimpleNamespace
+    from rl.env import RLEnv
+    from rl.selfplay import goal_for_at
+    from soccer.core.public import PLAYING
+    e = RLEnv()
+    e.configure({"pitch": "arena", "size": 3, "n_active": 3, "with_keeper": True, "opp": "aurora", "match_mode": True, "duration": 30.0,
+                 "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score", "lineup": "LEARN,yaw_boateng,gabriel_zielinski",
+                 "learner_col": True, "pass_individual": True, "events": "live", "zone": "keeper", "w_zone": 0.01, "opp_squads": "gabriel_zielinski",
+                 "opp_squad_p": 1.0, "w_goal_for": 0.5, "w_goal_against": 0.8, "w_pass_ok": 1.0, "w_save": 2.0, "event_cap": 2.5, "seed": 4})
+    e.reset()
+    s, D = e.sim, e.obs_dim()
+    ob = e.observe()
+    col = {a.slot: ob[i * D + D - 1] for i, a in enumerate(e.agents)}
+    ok_seat = col == {0: 1.0, 1: 0.0, 2: 0.0} and len(e.net_uids) == 1 and {p.label.id for p in s.team_lists[1]} == {"gabriel_zielinski"}
+    k = next(a for a in e.agents if a.uid in e.net_uids)
+    home = complex(-s.attack_dir(0) * s.pitch.half_w, 0.0)
+    out = []
+    for d in (100.0, 450.0, 1200.0):
+        k.pos = home + s.attack_dir(0) * d
+        out.append(round(e._zone_out(k, s.ball.pos), 3))
+    ok_zone = out == [0.0, 200.0, 950.0]
+    e.zone = "back"
+    s.ball.pos = complex(s.attack_dir(0) * 200.0, 0.0)
+    back = []
+    for dx in (50.0, -50.0, -300.0, -600.0):               # ahead of the ball, too near it, in the zone, too far back
+        k.pos = s.ball.pos + s.attack_dir(0) * dx
+        back.append(round(e._zone_out(k, s.ball.pos), 3))
+    ok_zone &= back == [100.0, 100.0, 0.0, 150.0]
+    e.zone, e.w_zone = "", 0.0
+
+    def pay(*ev):
+        e.live.out = list(ev)
+        return e._event_pay()
+    u = k.uid
+    ok_pay = pay(("pass_ok", u, 0.0)) == {u: 1.0} and pay(("save", u, 0.0)) == {} and pay(("save", u, 1.0)) == {u: 1.5} \
+        and pay(("save", u, 1.0)) == {} and pay(("pass_ok", s.team_lists[1][0].uid, 0.0)) == {}
+    goals = []
+    for side, w in ((0, None), (1, None), (0, 0.2)):
+        if w is not None:
+            e.set_goal_for(w)
+        before = e.term_sums.get("goals", 0.0)
+        s.state = PLAYING
+        s.scores[side] += 1
+        e.step([0, 0] * 3)
+        goals.append(round(e.term_sums.get("goals", 0.0) - before, 3))
+    ok_goal = goals == [5.0, -8.0, 2.0]
+    f = SimpleNamespace(w_goal_for=1.0, goal_for_end=0.2, goal_fade_from=200, goal_fade_to=700)
+    fade = [round(goal_for_at(f, t), 3) for t in (1, 200, 450, 700, 1000)]
+    f.goal_for_end = -1.0
+    ok_fade = fade == [1.0, 1.0, 0.6, 0.2, 0.2] and goal_for_at(f, 900) == 1.0
+    ok = ok_seat and ok_zone and ok_pay and ok_goal and ok_fade
+    print("%-24s %s  learner seats %s, zone %s %s, event pay %s, goals %s, fade %s" % (
+        "lineup_roles", "OK  " if ok else "FAIL", col, out, back, ok_pay, goals, fade))
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     update = "--update" in sys.argv
@@ -435,6 +495,7 @@ def main():
         ok_all &= coop_terms()
         ok_all &= coop_teamplay()
         ok_all &= scaffold()
+        ok_all &= lineup_roles()
         ok_all &= pitches_relative()
         ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))

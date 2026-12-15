@@ -72,6 +72,10 @@ def _worker(conn, log_path):
                 for e in envs:
                     e.set_scaffold(payload)
                 conn.send(True)
+            elif cmd == "G":                           # the goal fade: the scale of a goal scored, from now on
+                for e in envs:
+                    e.set_goal_for(payload)
+                conn.send(True)
             elif cmd == "Q":
                 return
     except (EOFError, KeyboardInterrupt):
@@ -160,6 +164,13 @@ class VecEnv:
             w.send("K", float(p))
         for w in self.workers:
             w.recv()
+
+    def set_goal_for(self, w):
+        """Sends the scale of a goal scored (rl/env.py w_goal_for, the goal fade) to every environment (between rollouts)."""
+        for k in self.workers:
+            k.send("G", float(w))
+        for k in self.workers:
+            k.recv()
 
     def take_drills(self):
         """Drill counts (rl/env.py drill_stats: <kind>_n episodes, _goal, _conceded, shot_stop, pass_team, _steps) collected by

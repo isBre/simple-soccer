@@ -58,6 +58,12 @@ def main():
            tracker.validate_spec({"name": "zz_bad_c", "start": "best:zz_never_ran", "obs": "slots", "size": 2}),
            tracker.validate_spec({"name": "zz_bad_d", "start": "scratch", "obs": "slots", "size": 3, "opp_n": 4}),
            tracker.validate_spec({"name": "zz_bad_e", "start": "scratch", "obs": "slots", "size": 3, "opp": "none", "opp_n": 2})]
+    side = {"name": "zz_role", "start": "best:zz_k", "obs": "me+ball+goals+mates+opps+flags", "act": "dirs9+kick", "size": 3, "control": "zz_k",
+            "args": {"lineup": "best:zz_k,LEARN,yaw_boateng"}}                # a role net: its side names a run that waits before it
+    errs += tracker.validate_spec(side, ["zz_k"])
+    bad += [tracker.validate_spec(dict(side, start="scratch", control="")),
+            tracker.validate_spec(dict(side, args={"lineup": "LEARN,LEARN,yaw_boateng"}), ["zz_k"]),
+            tracker.validate_spec(dict(side, args={"lineup": "LEARN,zz_nobody,yaw_boateng"}), ["zz_k"])]
     ok &= check("validation", not errs and all(bad), "stages valid together%s; refused: %s" % (
         " (" + "; ".join(errs) + ")" if errs else "", " | ".join(b[0] for b in bad if b)))
     ok &= setup_check()

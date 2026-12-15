@@ -354,6 +354,23 @@ Read the team play with `tools/spread.py` (a player id or a checkpoint's `.json`
 another player, e.g. the swarm leader): spacing, 2+ at the ball, players at the ball, open for a pass, a cover, passes, key passes,
 assisted goals.
 
+#### F. A role net: one seat of a fixed side (2026-12-15)
+`"lineup"` names who sits where; `LEARN` is the net being trained, the others are player ids, `best:<run>` or a game model `.json`,
+and play with their own brains. Seat 0 is the spot at our goal. There is no self-play and no pickup; only the learner's rows train.
+```json
+{"name": "my_keeper", "size": 3, "obs": "me+ball+ball_rel+goals+mates+opps+flags+clock+score", "act": "dirs9+kick",
+ "start": "out_5v5/ckpt/yaw_keeper_w256.pt", "updates": 1000, "lr": 3e-4, "keep": "last", "regress": false, "diverge": false,
+ "rewards": {"w_recv": 0, "w_open": 0, "w_key_pass": 0, "w_xa": 0, "w_goal_against": 1, "w_save": 2, "w_clear": 0.3, "w_zone": 0.02},
+ "args": {"lineup": "LEARN,yaw_boateng,yaw_boateng", "events": "live", "zone": "keeper", "goal_for_end": 0.2, "hidden": 256,
+          "opp_squads": "emeka_villa,enes_arrieta", "opp_squad_p": 0.5, "vf_warmup": 20, "workers_rule": 3, "workers_self": 0, "elo_pairs": 0}}
+```
+- The start: `python3 rl/clone.py --player yaw_boateng --seat 0 --out out_5v5/ckpt/yaw_keeper_w256.pt` clones a rule player's play in
+  that seat into a net (a minute). A net trained alone hardly unlearns running to the ball.
+- `python3 rl/widen.py --model X.pt --hidden 256 --out Y.pt` makes a net wider without changing its play.
+- `opp_squads`: copies of swarming nets as opponents; the rule teams alone hardly ever shoot at a good side.
+- `"goal_for_end"` with `"goal_fade_from"` / `"goal_fade_to"`: the reward for scoring fades (works in any run).
+- Judge the side, not the player: `python3 tools/spread.py --lineup A,B,C --vs emeka_villa --matches 64 --jobs 8`.
+
 ## 4. Queue it
 
 ```bash

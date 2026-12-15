@@ -63,7 +63,22 @@ Config (configure()):
                nearest the ball ("A,D" as move_free) are always the net's. set_scaffold(p) changes the share from the next
                episode (rl/client.py "K", the hand-back)
   scaffold_col true: one more last column, 1.0 where this row's move will be the scaffold's (rl/selfplay.py learns no policy
-               from those rows, only the value)"""
+               from those rows, only the value)
+  events       "engine" (default): the pass terms read the engine's counters, where any touch of a teammate after a kick is a pass
+               (3 swarming copies: 10.4 "key passes" a match, 0.5 real ones, 2026-12-15). "live": the real events of the match
+               metrics (soccer/metrics/live.py), each paid to the player who did it: w_pass_ok / w_pass_prog / w_pass_fail /
+               w_recv / w_key_pass / w_xa as before, and w_assist, w_intercept (won and kept), w_save, w_clear. What they pay a
+               player in a match is capped at event_cap (coop_cap is not used)
+  w_goal_for, w_goal_against   scales of a goal scored / conceded (10 x w_goal each); set_goal_for changes the first while training
+               (rl/client.py "G", the goal fade of rl/selfplay.py --goal_for_end)
+  lineup       one fixed side for team 0, a player id (or a net's game model .json) per seat with LEARN for the learner's:
+               "LEARN,yaw_boateng,yaw_boateng" trains a keeper (seat 0 is the spot at the goal). The others play with their own
+               brains and are dropped from the update (learner_col). No self-play group, no pickups
+  opp_squads   with opp_squad_p: that share of the matches is against a side of copies of one of these players (the swarm nets)
+  zone         where the learner belongs, w_zone per decision per 200 px outside it (at most 4 x, so far away still has a slope): "keeper" =
+               within zone_r px of our goal; "back" = not ahead of the ball, at most 450 px from it, and at least 150 px behind it
+               while it is in their half (no minimum in our half, and no exemption for being nearest the ball: that paid a race
+               to it before)"""
 import math
 
 from soccer.ai.nets.heads import parse_act, to_disk
@@ -107,7 +122,9 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 varied_kickoffs=False, act="", pickup=0.0, pickup_seats=1, puzzle=0.0, puzzle_s=60.0, replay=0.0, replay_s=20.0, critic=False,
                 opp_n=-1, drill=0.0, drill_mix="shot:0.35,pass:0.45,free:0.2", drill_s=7.0, w_block=0.0, w_team_goal=0.0,
                 move_teacher="", move_free="1,2", w_follow=0.0, chase_free=1.0, w_assist_goal=0.0, coop_split=False,
-                scaffold=0.0, scaffold_free="1,1", scaffold_col=False)
+                scaffold=0.0, scaffold_free="1,1", scaffold_col=False,
+                events="engine", w_assist=0.0, w_intercept=0.0, w_save=0.0, w_clear=0.0, event_cap=8.0, w_goal_for=1.0, w_goal_against=1.0,
+                lineup="", opp_squads="", opp_squad_p=0.0, zone="", w_zone=0.0, zone_r=250.0)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
 
@@ -183,6 +200,8 @@ class RLEnv:
         self.pickup_n = self.pickup_pts = 0   # finished pickup matches and the learner side's points in them (rl/client.py "T")
         self.drill_kind = None       # this episode's drill ("shot" / "pass" / "free"), None: not a drill
         self.drill_touch = None      # shot drill: the decision of our first touch
+        self.live = None             # events "live": the match's real events (soccer/metrics/live.py)
+        self.ev_used = {}            # ... what they have paid each player this match (event_cap)
         self.drill_stats = {}        # per kind: started (<kind>_n), ended (_end), goals for / against, stops, scored after a pass, decisions
 
     # names in the config dict are the attribute names, except "pitch" / "size" / "obs" (kept as is)
@@ -202,6 +221,25 @@ class RLEnv:
     def set_scaffold(self, p):
         """The share of learner seats the scaffold drives off the ball, from the next episode (rl/client.py "K")."""
         self.scaffold = float(p)
+
+    def set_goal_for(self, w):
+        """The scale of a goal scored, from now on (rl/client.py "G": the goal fade)."""
+        self.w_goal_for = float(w)
+
+    def _named(self, pid, db):
+        """A player by id, or by the path of a net's game model (.json), e.g. an earlier run's best checkpoint."""
+        if pid.endswith(".json") and pid not in db.players:
+            from soccer.game.players import PlayerDef
+            db.players[pid] = PlayerDef({"id": pid, "name": pid.rsplit("/", 1)[-1][:-5], "kind": "net", "model": pid}, "/")
+        return db.players[pid]
+
+    def _side_of(self, tid, ids, db):
+        from soccer.game.teams import Team
+        for i in ids:
+            self._named(i, db)
+        t = Team({"id": tid, "name": tid, "lineup": ids})
+        t.players = [db.players[i] for i in ids]
+        return t
 
     def set_pickup(self, pool):
         """The pickup pool: [(player id, weight)] (rl/opponents.py pickup_weights); the trainer sends a new one when the net's
@@ -299,6 +337,16 @@ class RLEnv:
                 pool = [x for x in self.mix_pool.split(",") if x] or self.opp_pool or [self.own_team]  # part of a random team
                 own_id, mixed = pool[self.rng.randi() % len(pool)], True
             cfg.teams = [db.teams[own_id], db.teams[opp_id]]
+            if self.opp_squad_p > 0.0 and self.opp_squads and not self.opp_external and self.rng.randf() < self.opp_squad_p:
+                ids = [x for x in self.opp_squads.split(",") if x]
+                cfg.teams[1] = self._side_of("opp_squad", [ids[self.rng.randi() % len(ids)]], db)
+        seat = -1
+        if self.lineup:                                 # one learner seat in a fixed side (any player sits there: its brain is replaced)
+            ids = [x.strip() for x in self.lineup.split(",")]
+            assert len(ids) == self.size and ids.count("LEARN") == 1, "lineup: one entry per seat, one of them LEARN"
+            seat = ids.index("LEARN")
+            other = next((x for x in ids if x != "LEARN"), "yaw_boateng")
+            cfg.teams[0] = self._side_of("lineup", [other if x == "LEARN" else x for x in ids], db)
         self.used_selfplay = self.opp_net is not None and self.rng.randf() < self.selfplay
         if self.used_selfplay:
             cfg.nets[1] = self.opp_net
@@ -332,6 +380,8 @@ class RLEnv:
                 q = self.rng.randi() % (j + 1)
                 idx[j], idx[q] = idx[q], idx[j]
             net_idx = set(idx[:k])
+        if seat >= 0:
+            net_idx = {i for i, p in enumerate(ordered) if p.slot == seat}
         self.net_uids = set()
         for p in ordered:
             is_gk = p.line == "GK"
@@ -411,6 +461,10 @@ class RLEnv:
         self.prev_opp_xg = self._team_xg(1)
         self.prev_assists = sum(p.ps.assists for p in sim.team_lists[0])
         self.coop_last = [0.0] * len(self.agents)
+        self.live, self.ev_used = None, {}
+        if self.events == "live":
+            from soccer.metrics.live import Live
+            self.live = Live(sim)
         for a in self.agents:
             self.prev_ps[a.uid] = self._ps_vec(a)
             self.prev_def[a.uid] = self._def_vec(a)
@@ -503,6 +557,8 @@ class RLEnv:
         ball.pos, ball.vel = pos, (tgt - pos) / dist * max(rng.randf_range(4.5, 7.0), 0.01 * dist + 2.5)
         placed, lane = [pos], [(pos, tgt, 50.0)]
         ours = [p for p in self.agents if p in sim.players]
+        if self.lineup:
+            ours = [p for p in ours if p.uid in self.net_uids] or ours      # a line-up: the learner's own drill
         keeper = ours[rng.randi() % len(ours)] if ours else None
         if keeper is not None:                         # one of ours within reach: 40-140 px off the line, between the ball and the goal
             u = (tgt - pos) / dist
@@ -767,8 +823,10 @@ class RLEnv:
         if self.w_kick == 0.0 and self.w_space == 0.0 and self.w_space_off == 0.0 and not credit and self.w_open == 0.0 and self.w_keeper == 0.0 \
                 and self.w_jitter == 0.0 and self.w_far == 0.0 and self.w_xg == 0.0 and self.w_tackle == 0.0 \
                 and self.w_goalside == 0.0 and self.w_wall == 0.0 and self.w_corner == 0.0 and self.w_box == 0.0 and self.w_back == 0.0 and self.w_space_d == 0.0 and self.w_space_act == 0.0 \
-                and self.w_chase == 0.0 and self.w_cover == 0.0 and self.w_follow == 0.0:
+                and self.w_chase == 0.0 and self.w_cover == 0.0 and self.w_follow == 0.0 and self.live is None and self.w_zone == 0.0:
             return out
+        ev_pay = self._event_pay() if self.live is not None else None
+        credit = credit and self.live is None
         coop_out = self.coop_last            # coop_split: the team-play terms of each learner, also kept on their own
         bp = sim.ball.pos
         pd = sim.pitch
@@ -854,9 +912,17 @@ class RLEnv:
                 self.kick_key = (lt.uid, sim.last_touch_tick)
                 self.kick_calls = {b.uid: b.intent for b in self.agents if b is not lt}
             called = self._called_passes()
+        n_net = float(max(len(self.net_uids), 1))
         for i, a in enumerate(self.agents):
             da = abs(a.pos - bp)
             r = 0.0
+            if ev_pay and a.uid in ev_pay:
+                r += ev_pay[a.uid]
+            if self.w_zone > 0.0 and playing and a.uid in self.net_uids and not sim.kickoff_active:
+                g = self.w_zone * min(self._zone_out(a, bp) / 200.0, 4.0)
+                if g > 0.0:
+                    r -= g
+                    self._acc("zone", -g / n_net)
             tp = 0.0                         # the team-play terms (spacing, corner, chase, cover, open, back, box): coop_split
             if self.w_kick > 0.0 and a.input_kick and da > KICK_REACH:
                 r -= self.w_kick
@@ -1020,6 +1086,37 @@ class RLEnv:
             coop_out[i] = tp
         return out
 
+    def _zone_out(self, a, bp):
+        """How far (px) a is outside its zone (config zone), 0 inside."""
+        s, hw = self.sim.attack_dir(a.team), self.sim.pitch.half_w
+        if self.zone == "keeper":
+            return max(abs(a.pos - complex(-s * hw, 0.0)) - self.zone_r, 0.0)
+        if self.zone == "back":
+            d = abs(a.pos - bp)
+            behind = (bp.real - a.pos.real) * s                 # how far goal-side of the ball
+            return max(-behind, d - 450.0, 150.0 - d if bp.real * s > 0.0 else 0.0, 0.0)
+        return 0.0
+
+    def _event_pay(self):
+        """{uid: what its real events of this decision pay} (events "live"), each player's match total capped at event_cap."""
+        pay = {}
+        mine = {a.uid for a in self.agents}
+        n_net = float(max(len(self.net_uids), 1))
+        for kind, uid, v in self.live.take():
+            if uid not in mine:
+                continue
+            g = {"pass_ok": self.w_pass_prog if v else self.w_pass_ok, "pass_fail": -self.w_pass_fail, "recv": self.w_recv,
+                 "key_pass": self.w_key_pass + self.w_xa * v, "assist": self.w_assist, "intercept": self.w_intercept,
+                 "save": self.w_save * v, "clear": self.w_clear * v}[kind]
+            if g > 0.0 and self.event_cap > 0.0:
+                g = min(g, max(self.event_cap - self.ev_used.get(uid, 0.0), 0.0))
+                self.ev_used[uid] = self.ev_used.get(uid, 0.0) + g
+            if g != 0.0:
+                pay[uid] = pay.get(uid, 0.0) + g
+                if uid in self.net_uids:
+                    self._acc("ev_" + kind, g / n_net)
+        return pay
+
     def _drill_end(self):
         """A drill's end (called every decision of one): (the bonus it pays, is it over). Counts the outcome in drill_stats."""
         sim, kind, st = self.sim, self.drill_kind, self.drill_stats
@@ -1154,7 +1251,10 @@ class RLEnv:
                 intent = INTENTS[min(max(int(actions[j + 1]), 0), len(INTENTS) - 1)] if spec.call else a.intent
                 sim.act(a.uid, Act(d, int(actions[j]) != 0, intent, ""))
         for _ in range(REPEAT):
+            before = sim.state
             sim.step()
+            if self.live is not None:
+                self.live.after(before)
             if not self.match_mode and sim.state != PLAYING:
                 break
             if sim.state == ENDED:
@@ -1174,7 +1274,8 @@ class RLEnv:
         self.prev_pot = pot
         self.prev_playing = playing
         if self.match_mode or self.short == "drill":    # a drill uses the match accounting on an empty pitch too
-            goal_r = self.w_goal * (10.0 * (sim.scores[0] - self.prev_scores[0]) - 10.0 * (sim.scores[1] - self.prev_scores[1]))
+            goal_r = self.w_goal * (10.0 * self.w_goal_for * (sim.scores[0] - self.prev_scores[0])
+                                    - 10.0 * self.w_goal_against * (sim.scores[1] - self.prev_scores[1]))
             r += goal_r
             self._acc("goals", goal_r)
             if self.w_assist_goal > 0.0:                   # a goal of ours after a completed pass (the engine's assist), in a
@@ -1242,7 +1343,7 @@ class RLEnv:
                 done = True
                 self.truncated = TRUNC_CAP
                 outcome = OUT_TIMEOUT
-        if (self.match_mode or self.short == "drill") and not self.pass_individual and (self.w_pass_prog != 0.0 or self.w_pass_ok != 0.0
+        if (self.match_mode or self.short == "drill") and not self.pass_individual and self.live is None and (self.w_pass_prog != 0.0 or self.w_pass_ok != 0.0
                                                              or self.w_pass_fail != 0.0 or self.w_key_pass != 0.0 or self.w_xa != 0.0):
             pt = self._pass_totals()
             d_prog, d_ok, d_fail = pt[0] - self.prev_pass[0], pt[1] - self.prev_pass[1], pt[2] - self.prev_pass[2]

@@ -17,6 +17,9 @@ the tracer against the engine.
   own_goal           a defender's touch that turns a shot going wide into his own goal: an own goal
   tracer             the traced touches give the engine's own touch count, player by player
   inference          touches inferred from 30 Hz positions find most of the exact kicks
+  live_parity        the events paid while training (soccer/metrics/live.py) agree with the analyzer's on played matches
+  live_rules         ... a save or clearance pays only when the danger is over: a goal or an opponent straight after pays nothing;
+                     tapping the ball back and forth is no pass
   heat_grid          the position grid: both sides in their own attacking frame, every play tick counted once
 
   python3 tests/test_metrics.py"""
@@ -266,6 +269,80 @@ def inference(trace):
     return check("inference", rec >= 0.75 and prec >= 0.85, "fast kicks: recall %.2f precision %.2f (%d)" % (rec, prec, len(fast)))
 
 
+def live_parity():
+    """6 matches: per player and kind, what both count / what either counts."""
+    from collections import Counter
+    from soccer.core.public import ENDED
+    from soccer.game import make_config, new_match
+    from soccer.metrics.live import Live
+    from soccer.metrics.trace import Tracer
+    kinds = {"passes_ok": "pass_ok", "passes_failed": "pass_fail", "key_passes": "key_pass", "assists": "assist",
+             "interceptions": "intercept", "saves": "save", "clearances": "clear"}
+    both = a_n = b_n = 0
+    for seed in range(6):
+        m = new_match(make_config("aurora", "tide", "arena", 3 if seed % 2 else 5, 90.0, seed=20 + seed))
+        tr, lv, got = Tracer(m), Live(m), Counter()
+        while m.state != ENDED and m.tick < 60 * 240:
+            st = m.state
+            tr.step()
+            lv.after(st)
+            got.update((k, u) for k, u, _ in lv.take())
+        want = Counter({(v, r["uid"]): r[k] for r in analyze(tr.finish())["players"] for k, v in kinds.items()})
+        for x in set(want) | {g for g in got if g[0] in kinds.values()}:
+            both, a_n, b_n = both + min(want[x], got[x]), a_n + want[x], b_n + got[x]
+    return check("live_parity", both >= 0.9 * max(a_n, b_n) and a_n > 100, "analyzer %d, live %d, agree %d" % (a_n, b_n, both))
+
+
+def live_rules():
+    from soccer.core.public import PLAYING
+    from soccer.game import make_config, new_match
+    from soccer.metrics.live import Live
+
+    def stage(place, script, ticks):
+        """2v2 from `place` (the 4 positions and the ball's), the ball given a velocity by a player at some ticks: its events."""
+        m = new_match(make_config("aurora", "tide", "arena", 2, 90.0, seed=3))
+        m.state = PLAYING
+        ps = [p for t in (0, 1) for p in m.team_lists[t]]
+        lv = Live(m)
+        out = []
+        for q in range(ticks):
+            m.tick += 1
+            hit = script.get(q)
+            for k, p in enumerate(ps):
+                p.pos, p.vel, p.kick_used, p.in_contact = place[k], 0j, False, False
+            m.ball.pos += m.ball.vel
+            m.ball.vel *= 0.99
+            goal = None
+            if hit and hit[0] == "goal":
+                goal, m.goal_team, m.state = True, hit[1], GOAL_STATE
+            elif hit:
+                k, pos, vel = hit
+                m.ball.pos, m.ball.vel, ps[k].kick_used = pos, vel, True
+            lv.after(PLAYING)
+            out += lv.take()
+            if goal:
+                break
+        ids = {p.uid: k for k, p in enumerate(ps)}
+        return [(kind, ids[u], v) for kind, u, v in out]
+    from soccer.core.public import GOAL as GOAL_STATE
+    far = [-600 + 0j, 0 + 250j, -300 + 0j, 300 + 250j]              # 0: our man at our goal (-x), 1: his mate, 2: the shooter, 3
+    shot = (2, -300 + 0j, -12 + 0j)
+    saves = lambda ev: [v for k, i, v in ev if k == "save" and i == 0]      # noqa: E731
+    clears = lambda ev: [v for k, i, v in ev if k == "clear" and i == 0]    # noqa: E731
+    stop = (0, -580 + 0j, 0.5 + 0.2j)
+    kept = stage(far, {5: shot, 32: stop}, 120)
+    conceded = stage(far, {5: shot, 32: stop, 50: ("goal", 1)}, 120)
+    rebound = stage(far, {5: shot, 32: stop, 50: (2, -560 + 0j, 3 + 0j)}, 120)
+    away, men = (0, -560 + 0j, 10 + 0j), [-600 + 0j, 600 - 280j, 0 + 60j, 100 - 60j]      # two of theirs stand where it goes
+    cleared = stage(men, {5: away}, 120)
+    to_them = stage(men, {5: away, 40: (2, -260 + 0j, 2 + 0j)}, 120)
+    taps = stage([-100 + 0j, -70 + 0j, 500 + 250j, 500 - 250j],
+                 {5 + 12 * q: (q % 2, complex(-100 + 30 * (q % 2), 0), complex(2 - 4 * (q % 2), 0)) for q in range(10)}, 160)
+    res = (saves(kept), saves(conceded), saves(rebound), clears(cleared), clears(to_them), [e for e in taps if e[0] == "pass_ok"])
+    ok = res[0] == [1.0] and not any(res[1]) and not any(res[2]) and res[3] == [1.0] and res[4] == [0.0] and not res[5]
+    return check("live_rules", ok, "save kept %s, conceded %s, rebound %s; clear %s, to them %s; taps %s" % res)
+
+
 def heat_grid():
     # where a player stands (HEAT): a player of each side in its own half, mirrored (team 1 attacks left, so x and y turn): both
     # land in the same cell of their own attacking frame, every play tick counted once
@@ -281,7 +358,8 @@ def heat_grid():
 
 def main():
     res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, won_carry, won_lost,
-                         take_on, save, block, back_pass, touched_in, own_goal, heat_grid)]
+                         take_on, save, block, back_pass, touched_in, own_goal, heat_grid,
+                         live_parity, live_rules)]
     ok, tr = tracer()
     res += [ok, inference(tr)]
     print("ALL PASS" if all(res) else "FAILED")
