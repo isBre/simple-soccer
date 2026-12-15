@@ -96,8 +96,10 @@ onSeg.rksort = (k) => { rk.sort = { key: k, dir: rk.sort.key === k ? -rk.sort.di
 function viewRanking() {
   loadRanking();
   const d = rk.data;
-  const head = (extra = "") => `<div class="head"><div><h1>Ranking · ${rk.size}v${rk.size}</h1><p>This machine's ratings, two separate scales: a player's <b>single Elo</b> comes from pickup sides of players near its level (the average rule-based player is 1500); its <b>squad Elo</b> is the Elo of a team of copies of it, from matches against other players' squads only (the average squad of a rule-based player is 1500). A team's Elo comes from its own team matches (the average all-rule team is 1500). Three scales: compare single with single, squad with squad, team with team. 400 points more means 10:1 odds, ± is the 95% interval.
-      <a href="#/docs/docs__ratings.md">About the ratings →</a></p></div>${seg("rksize", [1, 2, 3, 4, 5].map((n) => [n, `${n}v${n}`]), rk.size)}</div>${extra}`;
+  const sizes = seg("rksize", [1, 2, 3, 4, 5].map((n) => [n, `${n}v${n}`]), rk.size);
+  // the title row (the count at its right end), then every control in one filter bar
+  const head = (count = "", controls = "") => `<div class="head rk-head"><h1>Ranking · ${rk.size}v${rk.size}</h1><a href="#/docs/docs__ratings.md">About the ratings →</a>${count}</div>
+    <div class="fbar">${sizes}${controls}</div>`;
   if (!d) return head() + '<div class="empty">Loading…</div>';
   if (d.error) return head() + '<div class="empty">The ratings could not be computed (see the web app\'s log).</div>';
   if (!d.matches) return head() + '<div class="card"><h2>No matches yet</h2><p class="muted">Run <span class="mono">python3 -m elo init</span> once on this machine; after that the web app and the runner keep playing rounds whenever the machine is idle.</p></div>';
@@ -108,13 +110,13 @@ function viewRanking() {
   const q = rk.q.trim().toLowerCase();
   const rows = rkSorted(group).filter((r) => (rk.league === "all" || r.league === rk.league) && (!rk.placed || r.placed) && (!q || r.name.toLowerCase().includes(q)));
   const played = group.filter((r) => r.games), noun = WHAT.find((w) => w[0] === rk.what);
-  const filters = `<div class="fbar">${seg("rkwhat", WHAT.map(([k, l]) => [k, l, d.rows.filter((r) => r.entry === k).length]), rk.what)}
+  const controls = `${seg("rkwhat", WHAT.map(([k, l]) => [k, l, d.rows.filter((r) => r.entry === k).length]), rk.what)}
       ${rk.what === "player" ? seg("rkview", [["ratings", "Ratings"], ["play", "Play"]], rk.view) : ""}
       ${playing ? seg("rkgroup", PLAY_GROUPS_RK.map((g) => [g, g]), rk.group) : ""}
       ${seg("rkleague", LEAGUES.filter(([k]) => k === "all" || group.some((r) => r.league === k)).map(([k, l]) => [k, l, group.filter((r) => k === "all" || r.league === k).length]), rk.league)}
       <input class="search" placeholder="Search a name…" value="${esc(rk.q)}" data-filter="rksearch">
-      <label class="fchk ${rk.placed ? "on" : ""}"><input type="checkbox" data-sel="rkplaced" ${rk.placed ? "checked" : ""}> Placed only</label>
-      <span class="fcount">${(rk.what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${rk.what === "player" ? "pickups" : "team matches"}${d.stale ? ` · ${d.stale} no longer count` : ""} · last ${d.last ? esc(ago(d.last)) : "–"}${d.off ? " · rounds off" : ""}</span></div>`;
+      <label class="fchk ${rk.placed ? "on" : ""}"><input type="checkbox" data-sel="rkplaced" ${rk.placed ? "checked" : ""}> Placed only</label>`;
+  const count = `<span class="fcount">${(rk.what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${rk.what === "player" ? "pickups" : "team matches"}${d.stale ? ` · ${d.stale.toLocaleString()} no longer count` : ""} · last ${d.last ? esc(ago(d.last)) : "–"}${d.off ? " · rounds off" : ""}</span>`;
   const pg = pager("rank", rows, 25);
   const gr = d.grades, gcol = rk.what === "player" && !!gr;                // the grade (elo/metrics.py grades): players only
   const scol = rk.what === "player";                                        // the squad Elo (squads against squads): players only
@@ -144,7 +146,7 @@ function viewRanking() {
   const name = Object.fromEntries(d.rows.map((r) => [r.id, r.name]));
   const pr = pager("rkrecent", d.recent.slice().reverse(), 8);
   const rec = `<section class="card flush s5">${cardHead("Latest matches", '<span class="muted small">left side\'s goals first</span>')}<table class="mini"><tbody>${pr.rows.map((m) => `<tr><td class="muted small nowrap">${esc(ago(m.t))}</td><td class="r">${esc(name[m.a] || m.a)}</td><td class="r"><b>${m.ga}–${m.gb}</b></td><td>${esc(name[m.b] || m.b)}</td></tr>`).join("")}</tbody></table>${pr.html}</section>`;
-  return head(filters) + `<div class="grid">${progressCard()}${playing ? playTable(rows, noun) : table}${hist}${rec}</div>`;
+  return head(count, controls) + `<div class="grid">${progressCard()}${playing ? playTable(rows, noun) : table}${hist}${rec}</div>`;
 }
 // the Play view: one row per player, the metrics of the chosen group per 90 s of play; green / red outside the middle half of the
 // players on the better / worse side; dim: fewer traced matches than the reference needs

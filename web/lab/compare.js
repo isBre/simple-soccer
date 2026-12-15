@@ -1,89 +1,144 @@
-// The Lab (web/lab/core.js has the overview): the Compare page. Up to 4 runs side by side, judged as AGENTS.md says: by the Elo of
-// the run's checkpoint (rated, else estimated) and its goals scored and conceded; two Elos differ only when their 95% intervals do not
-// overlap. The full evaluations (league points against the rule teams, behaviour) are folded away below, compared within one protocol.
+// The Lab (web/lab/core.js has the overview): the Compare page: two players head to head, how they play (docs/lab_design.md "Mirrored
+// row"). Every number comes from their traced pickups (elo/metrics.py, docs/match_metrics.md), per 90 s of play; a bar is the
+// percentile among the players of the size. Team play leads: does a net pass and give space, or follow the ball?
+// #/compare?a=<player>&b=<player>&size=N; ?runs=x,y (the Runs page's ticks) opens those runs' players. A description, never a
+// verdict: the Elo judges runs (AGENTS.md).
 "use strict";
 
-const MAX_CMP = 4;
-function compareRuns() {
-  const o = state.ov, names = new Set((o?.runs || []).map((r) => r.name));
-  const runs = (route().params.get("runs") || "").split(",").filter((n) => names.has(n));
-  if (runs.length || !o) return runs;
-  const run = o.status.runner.running?.run || lastFinished(o.runs)?.name, row = o.runs.find((r) => r.name === run);
-  return [run, row?.control].filter((n) => n && names.has(n));
+const CMP_MS = 60000;                                            // the lists and the two cards are read again after this long
+const cmp = { lists: {}, cards: {}, msg: "" };                   // size -> {t, rows, play}; "size/id" -> {t, card}
+// the rows: [metric, label, unit, what it means]; the other metrics wait behind "Show every metric" with their own labels
+const CMP_ROWS = [
+  ["Team play", [["passes_ok", "Passes completed", "", "passes of 60 px or more that a teammate controlled"], ["pass_pct", "Pass completion"],
+    ["progressive_passes", "Progressive passes", "", "passes that gain at least 20% of half the pitch towards goal"], ["key_passes", "Key passes", "", "the last pass before a teammate's shot"], ["assists", "Assists"],
+    ["mate_dist", "To the nearest teammate", " px", "average distance: short = the side stands together, long = it spreads out"],
+    ["ball_dist_in", "To the ball, our ball", " px", "average distance to the ball while its side has it: short = follows the ball, long = gives space"],
+    ["ball_dist_out", "To the ball, their ball", " px", "average distance to the ball while the other side has it"],
+    ["combos", "Scrambles (close touches)", "", "kicks to a teammate under 60 px away (\"combinations\"): mostly scrambles around the ball, not counted as passes"]]],
+  ["Attack", [["goals", "Goals"], ["xg", "xG"], ["shots", "Shots"]]],
+  ["Dribbling", [["take_ons_won", "Take-ons won"], ["dispossessed", "Dispossessed", "", "carries and knock-ons lost to an opponent"]]],
+  ["Defending", [["interceptions", "Interceptions"], ["recoveries", "Recoveries", "", "loose balls won and kept"], ["saves", "Saves"]]],
+];
+const CMP_TEAM = new Set(["passes_ok", "passes_failed", "pass_pct", "pass_len", "progressive_passes", "key_passes", "assists", "xa", "combos", "mate_dist", "deepest_pct", "highest_pct"]);   // needs a teammate: not at 1v1
+const cmpShort = (id) => String(id).replace(/^player:/, "");
+
+// ---------- data ----------
+function cmpLists(size) {
+  const have = cmp.lists[size], busy = document.activeElement?.dataset?.sel?.startsWith("cmp");      // never redraw under someone typing
+  if (pending["_cl" + size] || (have && (busy || Date.now() - have.t < CMP_MS))) return have;
+  pending["_cl" + size] = true;
+  Promise.all([getJSON("/api/v1/ranking?size=" + size), getJSON("/api/metrics?size=" + size)])
+    .then(([r, play]) => { cmp.lists[size] = { t: Date.now(), rows: r.data.rows.filter((x) => x.entry === "player"), play }; })
+    .catch(() => { cmp.lists[size] = { ...(have || { error: true }), t: Date.now() }; }).finally(() => { delete pending["_cl" + size]; render(); });
+  return have;
 }
-function setCompareRuns(list) {
-  const p = route().params;
-  p.set("runs", [...new Set(list.filter(Boolean))].slice(0, MAX_CMP).join(","));
-  location.hash = "#/compare?" + p.toString();
+function cmpCard(size, id) {
+  const key = size + "/" + id, have = cmp.cards[key];
+  if (pending["_cc" + key] || (have && Date.now() - have.t < CMP_MS)) return have;
+  pending["_cc" + key] = true;
+  getJSON(`/api/game/player_metrics?id=${encodeURIComponent(cmpShort(id))}&size=${size}`)
+    .then((d) => { cmp.cards[key] = { t: Date.now(), card: d.card }; })
+    .catch(() => { cmp.cards[key] = { ...(have || { error: true }), t: Date.now() }; }).finally(() => { delete pending["_cc" + key]; render(); });
+  return have;
 }
-// a run's Elo for comparing: the rated best checkpoint, else its newest estimate, with the 95% interval
-function cmpElo(r) {
-  if (r?.elo?.games) return { elo: r.elo.elo, lo: r.elo.lo, hi: r.elo.hi, est: false };
-  const e = r?.elo_estimate; return e ? { elo: e.elo, lo: e.elo - 1.96 * e.se, hi: e.elo + 1.96 * e.se, est: true, u: e.update } : null;
+// the quick picks of a size: the newest net (its Elo may still be settling) and the placed players it is worth comparing with, all
+// with enough traced matches
+function cmpPicks(L) {
+  const traced = L.rows.filter((r) => (L.play.players[r.id]?.matches || 0) >= L.play.min_matches), fresh = traced.filter((r) => r.kind === "net");
+  const ok = traced.filter((r) => r.placed), nets = ok.filter((r) => r.kind === "net");
+  const best = (rows, val) => rows.reduce((a, r) => (a && val(a) >= val(r) ? a : r), null), passes = (r) => L.play.players[r.id].v.passes_ok ?? 0;
+  const day = fresh.reduce((a, r) => (r.made > a ? r.made : a), ""), end = (r) => state.ov?.runs.find((x) => x.name === r.run)?.finished || "";
+  const newest = fresh.filter((r) => r.made === day).reduce((a, r) => (a && end(a) >= end(r) ? a : r), null);
+  return { newest, strongest: best(nets, (r) => r.elo), passer: best(nets.filter((r) => passes(r) > 0), passes), rules: best(ok.filter((r) => r.kind !== "net"), (r) => r.elo) };
 }
+// the two players of the page: the link's, the ticked runs' players, else the newest net against the strongest one
+function cmpPair(L, params) {
+  const byId = (id) => id && (L.rows.find((r) => r.id === "player:" + cmpShort(id)) || { id: "player:" + cmpShort(id), name: cmpShort(id), missing: true });
+  const runs = (params.get("runs") || "").split(",").filter(Boolean), notes = [], found = [];
+  for (const n of runs) { const r = L.rows.find((x) => x.run === n); if (r) found.push(r); else notes.push(`${n} has no player at this size yet: a run's player comes when it finishes.`); }
+  if (found.length > 2) notes.push(`Two players at a time: the first two of the ${found.length} runs are shown.`);
+  const pick = cmpPicks(L), a = byId(params.get("a")) || found[0] || pick.newest || pick.strongest || L.rows[0];
+  const b = byId(params.get("b")) || found[1] || [pick.strongest, pick.rules, pick.passer, ...L.rows].find((r) => r && r.id !== a?.id);
+  return { a, b, pick, notes };
+}
+
+// ---------- controls ----------
+const cmpSize = (params) => { const n = +params.get("size"); return n >= 1 && n <= 5 ? n : 5; };
+function cmpGo(change) {
+  const p = route().params, size = cmpSize(p), L = cmp.lists[size];
+  if (!L || L.error) return;
+  const { a, b } = cmpPair(L, p), next = { a: a?.id, b: b?.id, size, ...change };
+  const q = new URLSearchParams({ a: cmpShort(next.a || ""), b: cmpShort(next.b || ""), size: next.size });
+  const hash = "#/compare?" + q;
+  if (location.hash === hash) rerender(); else location.hash = hash;
+}
+// a typed name: a player's or a run's, whole, else the only one that contains it
+function cmpFind(text) {
+  const L = cmp.lists[cmpSize(route().params)], q = text.trim().toLowerCase();
+  if (!q || !L || L.error) return null;
+  const names = (r) => [r.name, r.run].filter(Boolean).map((x) => x.toLowerCase());
+  const whole = L.rows.find((r) => names(r).includes(q)), part = whole ? [] : L.rows.filter((r) => names(r).some((x) => x.includes(q)));
+  cmp.msg = whole || part.length === 1 ? "" : part.length ? `${part.length} players match "${text.trim()}": pick one from the list.` : `No player or run called "${text.trim()}" at this size.`;
+  return whole || (part.length === 1 ? part[0] : null);
+}
+const cmpSet = (side) => (text) => { const r = cmpFind(text); document.activeElement?.blur(); if (r) cmpGo({ [side]: r.id }); else rerender(); };
+onSeg.cmpa = cmpSet("a");
+onSeg.cmpb = cmpSet("b");
+onSeg.cmppick = (id) => { cmp.msg = ""; cmpGo({ b: id }); };
+onSeg.cmpsize = (v) => { cmp.msg = ""; cmpGo({ size: +v }); };
+onSeg.cmpswap = () => { const L = cmp.lists[cmpSize(route().params)]; if (!L || L.error) return; const { a, b } = cmpPair(L, route().params); cmp.msg = ""; cmpGo({ a: b?.id, b: a?.id }); };
+
+// ---------- the page ----------
 function viewCompare(params) {
-  const o = state.ov; if (!o) return '<div class="empty">Loading…</div>';
-  const runs = compareRuns(), rows = runs.map((n) => o.runs.find((r) => r.name === n));
-  runs.forEach(ensureDetail);
-  const first = rows[0], names = o.runs.map((r) => r.name);
-  // quick picks for the first run: its control, the run it started from, the best rated run
-  const best = o.runs.filter((r) => r.elo?.placed).sort((a, b) => b.elo.elo - a.elo.elo)[0];
-  const from = first?.start && /^best:/.test(first.start) ? first.start.slice(5) : first?.start ? "start:" + shortVal(first.start) : "";
-  const presets = first ? [["its control", first.control], ["its start", names.includes(from) ? from : ""], ["the best rated run", best?.name]]
-    .filter(([, n]) => n && n !== first.name).map(([l, n]) => `<button class="pill" data-cmpset="${esc(first.name + "," + n)}" title="${esc(first.name)} vs ${esc(n)}">vs ${l}</button>`).join("") : "";
-  const picker = `<div class="rchips">${runs.map((n, i) => `<span class="rchip">${runLink(n)}${i === 0 ? ' <span class="muted small">reference</span>' : ""}<button data-rmrun="${esc(n)}" aria-label="remove ${esc(n)}">×</button></span>`).join("")}
-    ${runs.length < MAX_CMP ? '<input class="search add" list="runlist" placeholder="Add a run…" data-addrun aria-label="Add a run">' : ""}${presets ? `<span class="muted small">quick:</span>${presets}` : ""}</div>`;
-  const head = `<div class="head"><div><h1>Compare</h1><p>Runs are judged by the Elo of their checkpoint and its goals scored and conceded; two Elos differ when their 95% intervals do not overlap.</p></div></div>`;
-  if (!runs.length) return head + picker + '<div class="empty">Add a run to compare.</div>';
-  return head + picker + `<div class="grid">${compareTable(rows)}
-    <section class="card s6">${cardHead("Checkpoint Elo during training", '<span class="muted small">estimates · 95% interval</span>')}${compareChart(runs, "elo")}</section>
-    <section class="card s6">${cardHead("Goals per match", '<span class="muted small">estimates · solid = scored, dashed = conceded</span>')}${compareChart(runs, "goals")}</section>
-    ${compareFull(runs, params)}</div>`;
+  const size = cmpSize(params), L = cmpLists(size);
+  const head = `<div class="head"><div><h1>Compare</h1><p>Two players head to head: how they play, per 90 s of play.</p></div>${seg("cmpsize", [1, 2, 3, 4, 5].map((n) => [n, `${n}v${n}`]), size)}</div>`;
+  if (!L || (!state.ov && !state.firstFail)) return head + '<div class="empty">Loading the players…</div>';   // the overview knows which run finished last (the newest net)
+  if (L.error) return head + '<div class="empty">The players could not be read (see the web app\'s log).</div>';
+  const { a, b, pick, notes } = cmpPair(L, params);
+  if (!a || !b) return head + `<div class="empty">Two rated players are needed, and ${size}v${size} has fewer so far.</div>`;
+  const input = (side, r) => `<input class="search" list="cmplist" data-sel="cmp${side}" placeholder="${esc(r.name)}" aria-label="${side === "a" ? "Left" : "Right"} player: ${esc(r.name)}. Type a player or a run">`;
+  const quick = [["strongest net", pick.strongest, "the net with the highest single Elo"], ["net that passes most", pick.passer, "the net with the most completed passes per 90 s"], ["strongest rule-based", pick.rules, "the rule-based player with the highest single Elo"]]
+    .filter(([, r]) => r && r.id !== a.id).map(([l, r, tip]) => `<button class="pill ${r.id === b.id ? "on" : ""}" data-seg="cmppick" data-val="${esc(r.id)}" title="${esc(`${tip}: ${r.name}`)}">${l}</button>`).join("");
+  const bar = `<div class="fbar cmp-bar">${input("a", a)}<span class="rseg"><button data-seg="cmpswap" title="Swap the two players">⇄ Swap</button></span>${input("b", b)}<span class="pills"><span class="muted small">against the</span>${quick}</span></div>
+    <datalist id="cmplist">${L.rows.map((r) => `<option value="${esc(r.name)}">${esc([r.run, `Elo ${Math.round(r.elo)}`].filter(Boolean).join(" · "))}</option>`).join("")}${L.rows.filter((r) => r.run).map((r) => `<option value="${esc(r.run)}">${esc(r.name)}</option>`).join("")}</datalist>`;
+  const said = [cmp.msg, ...notes].filter(Boolean).map((t) => `<p class="warn small">${esc(t)}</p>`).join("");
+  const ca = a.missing ? null : cmpCard(size, a.id), cb = b.missing ? null : cmpCard(size, b.id);
+  return head + bar + said + `<section class="card cmp"><div class="cmp-who">${cmpWho(a, ca, size)}<span class="muted">vs</span>${cmpWho(b, cb, size)}</div>${cmpRows(a, b, ca, cb, size, L)}</section>`;
 }
-function compareTable(rows) {
-  const ref = cmpElo(rows[0]);
-  const verdict = (e) => (!e || !ref ? "" : e.lo > ref.hi ? '<span class="pos">higher</span>' : e.hi < ref.lo ? '<span class="neg">lower</span>' : '<span class="muted">intervals overlap</span>');
-  const tr = (r, i) => {
-    const e = cmpElo(r), g = ladderGoals(r.elo, r.elo_estimate), cost = r.cost_hours ? (r.cost_hours.train || 0) + (r.cost_hours.eval || 0) : null;
-    return `<tr class="${i ? "" : "focus"}"><td>${runLink(r.name)}<div class="muted small">${esc(r.stage || "")}${r.net ? " · net " + esc(r.net) : ""}</div></td><td><span class="st ${esc(r.state)}">${esc(r.state)}</span></td>
-      <td class="r">${e ? eloText(e.elo, (e.hi - e.lo) / 2, e.est) : "–"}<div class="muted small">${e ? (e.est ? `estimate u${e.u}` : "rated") : ""}</div></td>
-      <td class="r">${i && e && ref ? `<b class="${tone(e.elo - ref.elo)}">${sgn(e.elo - ref.elo, 0)}</b><div class="small">${verdict(e)}</div>` : '<span class="muted small">reference</span>'}</td>
-      <td class="r ${g?.est ? "est" : ""}">${g ? f(g.gf) : "–"}</td><td class="r ${g?.est ? "est" : ""}">${g ? f(g.ga) : "–"}</td><td class="r ${tone(g?.gd)}">${g ? sgn(g.gd) : "–"}</td>
-      <td class="r">${r.update ?? "–"}${r.target ? `<span class="pm">/${r.target}</span>` : ""}</td><td class="r">${cost != null ? f(cost, 1) + " h" : "–"}</td></tr>`;
+// one player: who it is, its ratings (they judge, the bars describe), its tags and style in a sentence
+function cmpWho(r, c, size) {
+  if (r.missing) return `<div><h2>${esc(r.name)}</h2><p class="muted">No rated player with this name at ${size}v${size}.</p></div>`;
+  const st = c?.card?.style || {}, fact = (l, v, tip) => `<span title="${esc(tip)}"><small>${l}</small>${v}</span>`;
+  return `<div><h2><a href="#/game/players/${encodeURIComponent(cmpShort(r.id))}" title="Open in the Game">${esc(r.name)}</a></h2>
+    <p class="muted small">${r.kind === "net" ? "net" : "rule-based"}${r.run ? ` · ${runLink(r.run)}` : ""}</p>
+    <div class="cmp-facts">${fact("Single Elo", r.games ? eloText(r.elo, (r.hi - r.lo) / 2) : "–", "the player alone, in pickups near its level")}${fact("Squad Elo", r.squad_games ? eloText(r.squad_elo, (r.squad_hi - r.squad_lo) / 2) : "–", "a team of copies of it, against other squads: its own scale")}${fact("Grade", gradeText(r), "how well it plays on average, 3 to 10, 6.0 to start")}${fact("Matches", c?.card ? c.card.matches.toLocaleString("en") : "–", "traced pickups the numbers below come from")}</div>
+    <p class="cmp-style">${(st.tags || []).map((t) => `<span class="pp-tag sm">${esc(t.label)}</span>`).join(" ")} ${esc(st.text || "")}</p></div>`;
+}
+// the mirrored rows: number · bar towards the middle · label · bar · number. The higher number is bold only when both have an interval
+// and the two do not overlap
+function cmpRows(a, b, ca, cb, size, L) {
+  if (a.missing || b.missing) return "";
+  if (!ca || !cb) return '<div class="empty">Loading how they play…</div>';
+  const none = [[a, ca], [b, cb]].filter(([, c]) => !c.card).map(([r]) => r.name);
+  if (none.length) return `<div class="empty">${esc(none.join(" and "))}: no traced pickups at ${size}v${size} yet. New pickups are traced as they are played.</div>`;
+  const A = Object.fromEntries(ca.card.metrics.map((m) => [m.key, m])), B = Object.fromEntries(cb.card.metrics.map((m) => [m.key, m]));
+  const row = ([key, label, unit = "", tip = ""]) => {
+    const fine = (m) => m && (m.dec === 1 && Math.abs(m.v ?? 0) < 10 ? { ...m, dec: 2 } : m);      // 0.49 and 0.38 passes, not 0.5 and 0.4
+    const x = fine(A[key]), y = fine(B[key]);
+    if (!x || !y || (x.v == null && y.v == null) || (size === 1 && CMP_TEAM.has(key))) return "";
+    const sure = x.ci != null && y.ci != null && Math.abs(x.v - y.v) > x.ci + y.ci;
+    const num = (m, o, cls) => { const t = metricValue(m); return `<span class="cmp-n ${cls}${sure && m.v > o.v ? " hi" : ""}" title="${esc(`${t.v}${m.v == null ? "" : unit}${t.sub ? ` (${t.sub})` : ""}${m.pct == null ? "" : ` · more than ${m.pct}% of the players`}`)}">${t.v}${m.v == null ? "" : unit}</span>`; };
+    const track = (m, cls) => `<span class="cmp-t ${cls}"><i style="width:${m.pct ?? 0}%"></i></span>`;
+    return `<div class="cmp-r">${num(x, y, "l")}${track(x, "l")}<span class="cmp-l"${tip || x.hint ? ` title="${esc(tip || x.hint)}"` : ""}>${esc(label || x.label)}</span>${track(y, "r")}${num(y, x, "r")}</div>`;
   };
-  return `<section class="card flush s12"><table><thead><tr><th>Run</th><th>State</th><th class="r">Checkpoint Elo</th><th class="r">vs reference</th><th class="r">GF</th><th class="r">GA</th><th class="r">GD</th><th class="r">Updates</th><th class="r">Cost</th></tr></thead>
-    <tbody>${rows.map(tr).join("")}</tbody></table><p class="muted small pad">GF / GA: goals per 90 s match against the average rated team (grey = estimated during training).</p></section>`;
-}
-function compareChart(runs, what) {
-  const es = (n) => state.detail[n]?.estimates || [];
-  const series = what === "elo"
-    ? runs.map((n) => ({ name: n, color: runColor(n), points: es(n).map((e) => ({ x: e.update, y: e.elo, err: 1.96 * e.se })), dots: true }))
-    : runs.flatMap((n) => [{ name: n + " scored", color: runColor(n), points: es(n).map((e) => ({ x: e.update, y: e.gf })), dots: true },
-      { name: n + " conceded", color: runColor(n), points: es(n).map((e) => ({ x: e.update, y: e.ga })), dashed: true }]);
-  return lineChart(series, what === "elo" ? { size: "m", xMin: 0, key: "cmp-elo", xTitle: "update", yTitle: "checkpoint Elo", fmt: (v) => f(v, 0), legend: true, emptyText: "No estimates yet" }
-    : { size: "m", xMin: 0, yMin: 0, key: "cmp-g", xTitle: "update", yTitle: "goals / match", legend: true, emptyText: "No estimates yet" });
-}
-// folded away: the latest full evaluation (or fast check) of each run against the first, same protocol only, paired when possible
-onSeg.cmpkind = (v) => { const p = route().params; p.set("kind", v); location.hash = "#/compare?" + p.toString(); };
-function compareFull(runs, params) {
-  const kind = params.get("kind") || "full", ref = runs[0], latestOf = (n) => (state.detail[n]?.evals || []).filter((e) => e.kind === kind).pop();
-  const rows = [], warn = [];
-  for (const n of runs.slice(1)) {
-    const a = latestOf(n), b = latestOf(ref);
-    if (!a || !b) { if (state.detail[n] && state.detail[ref]) warn.push(`${n}: no ${kind} evaluation`); continue; }
-    if (a.protocol !== b.protocol) { warn.push(`${n}: protocol ${a.protocol} ≠ ${b.protocol}`); continue; }
-    const key = `${n}|${a.update}|${kind}|${ref}`, c = state.cmpCache[key];
-    if (!c) fetchCompare(n, a, ref, b.update, key);
-    rows.push({ label: n, d: c && c.pts != null ? c.pts : a.pts - b.pts, se: c && c.pts != null ? c.pts_se : Math.hypot(a.se, b.se), sig: c && c.z != null ? Math.abs(c.z) > 1.96 : null, sub: c && c.z != null ? `z ${f(c.z, 1)}${c.paired ? " paired" : ""}` : "…" });
-  }
-  const metrics = [["League pts", (e) => e.pts, (e) => e.se], ["Goal difference", (e) => e.gd, (e) => e.gd_se], ["Conceded", (e) => e.ga], ["vs RL Team 4", (e) => e.h2h?.["RL Team 4"]?.pts], ["vs RL Team 5", (e) => e.h2h?.["RL Team 5"]?.pts],
-    ["Direction changes/s", (e) => e.behaviour?.dir_changes_s], ["Idle %", (e) => e.behaviour?.idle_pct], ["Spacing px", (e) => e.behaviour?.spacing_px]];
-  const r0 = latestOf(ref);
-  const cell = (n, i, g, s) => { const e = latestOf(n), v = e ? g(e) : null, dv = i && v != null && r0 && g(r0) != null ? v - g(r0) : null; return `<td class="r">${f(v)}${s && e && s(e) != null ? `<span class="pm">±${f(s(e))}</span>` : ""}${dv != null ? `<div class="small ${tone(dv) || "muted"}">${sgn(dv)}</div>` : ""}</td>`; };
-  const table = `<table><thead><tr><th>Latest ${kind}</th>${runs.map((n) => `<th class="r">${runLink(n)}</th>`).join("")}</tr></thead><tbody>${metrics.map(([lbl, g, s]) => `<tr><td>${lbl}</td>${runs.map((n, i) => cell(n, i, g, s)).join("")}</tr>`).join("")}</tbody></table>`;
-  const style = runs.some((n) => state.detail[n]?.scout) ? `<table><thead><tr><th>Style</th>${runs.map((n) => `<th class="r">${runLink(n)}</th>`).join("")}</tr></thead><tbody>${STYLE.map(([k, l, dec]) => `<tr><td>${l}</td>${runs.map((n) => `<td class="r">${f(state.detail[n]?.scout?.[k], dec)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
-  return `<details class="card s12" ${state.open.cmpfull ? "open" : ""}><summary data-open="cmpfull">Full evaluations against the rule teams: league points, behaviour, style</summary>
-    <div class="toolbar">${seg("cmpkind", [["full", "Full evaluations"], ["fast", "Fast checks"]], kind)}<span class="muted small">same protocol only · not used to judge runs</span></div>
-    ${warn.length ? `<div class="flag warn">${warn.map(esc).join(" · ")}</div>` : ""}
-    <div class="grid"><div class="s6">${forest(rows)}</div><div class="s6 tbl-wrap">${table}</div><div class="s12 tbl-wrap">${style}</div></div></details>`;
+  const group = ([title, rows]) => { const html = rows.map(row).join(""); return html && `<h3 class="cmp-g">${esc(title)}</h3>${html}`; };
+  const shown = new Set(CMP_ROWS.flatMap(([, rows]) => rows.map(([k]) => k))), rest = {};
+  for (const m of ca.card.metrics) if (!shown.has(m.key)) (rest[m.group] = rest[m.group] || []).push([m.key, m.label]);
+  const few = [ca.card, cb.card].filter((c) => !c.shown).map((c) => c.name), n = Math.max(0, ...Object.values(L.play.ref).map((r) => r.n));
+  const more = (title) => { const m = state.open.cmpall && rest[title]; delete rest[title]; return m || []; };
+  const lead = CMP_ROWS.map(([title, rows], i) => [size === 1 && !i ? "On the pitch" : title, [...rows, ...more(title)]]);
+  return `${few.length ? `<p class="warn small">${esc(few.join(" and "))}: fewer than ${L.play.min_matches} traced pickups, the numbers are still rough.</p>` : ""}
+    ${lead.map(group).join("")}${state.open.cmpall ? Object.entries(rest).map(group).join("") : ""}
+    <div class="cmp-more"><button class="linkbtn" data-open="cmpall">${state.open.cmpall ? "Show fewer metrics" : "Show every metric"}</button></div>
+    <p class="muted small">Bar: the percentile among the ${n} players at ${size}v${size} with enough matches. A long bar means more, not better. Bold: higher beyond the 95% intervals. The numbers come from pickups with other players near its level, not from a team of its copies. <a href="#/docs/docs__match_metrics.md">How each is measured</a></p>`;
 }
