@@ -159,7 +159,7 @@ def _refine():
 
 
 def _warm():
-    """The ratings tables, metric Elo fits and play profiles of every size, computed once at start and from then on served at once
+    """The ratings tables, players' grades and play profiles of every size, computed once at start and from then on served at once
     and refreshed in the background (elo/stale.py): a page never waits seconds for them (they took 1-28 s per request). The
     previous server's results (saved when it restarted on new code) are read back first and served until these are ready."""
     try:

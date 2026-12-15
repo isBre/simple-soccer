@@ -16,7 +16,8 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 - A finished run keeps the checkpoint with the highest of 7-20 noisy estimates (±200 each), so a new player's first rating leans high.
   Read it again after it settles. **Established** (2026-11-26, 12-07).
 - At 5v5 the estimate curves of the strong line are flat within ±150: they show a break, not a small gain. **Established**.
-- The metric Elo predicts the Elo (leave-one-out R² 0.97 at 5v5, ±~50). It supports the Elo and never judges. **Established**
+- The match metrics predict the Elo (the metric Elo, until 2026-12-15: leave-one-out R² 0.97 at 5v5, ±~50). The grade replaced it;
+  it describes and never judges. **Established**
   (2026-12-06).
 
 ## The teacher anchor (KL to jit8)

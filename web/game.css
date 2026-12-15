@@ -508,6 +508,9 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .pl-notes { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--g-muted); font-style: italic; }
 /* style tags (soccer/metrics/style.py): earned from match statistics, the evidence on hover and in the "How it plays" card */
 .pl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pl-grade { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.pl-grade > b { font-size: 40px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pl-grade span { font-weight: 700; } .pl-grade small { display: block; font-weight: 400; opacity: .75; }
 .pl-chip { display: inline-block; padding: 2px 9px; border-radius: 99px; background: var(--g-panel2); color: var(--g-accent); font-size: 12px; font-weight: 700;
   letter-spacing: .03em; white-space: nowrap; cursor: default; }
 .pl-tagrow b { font-weight: 400; font-size: 13px; color: var(--g-muted); }

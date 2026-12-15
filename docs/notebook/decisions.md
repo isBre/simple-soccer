@@ -11,8 +11,8 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   pickup_batch`, 20% of the pickups still random; the pickups of the old random draw stop counting, `elo.RATING` 3, `DRAW` 2),
   (2) its **squad Elo**, the Elo of a team of N copies of it (`squad:<id>`, `elo/roster.py`), from matches against other
   players' squads only: never curated teams (user, 2026-12-12: curated teams are for playing and have their own ranking), its
-  own scale (the average squad of a rule-based player is 1500; ~400 squads at 5v5), and (3) its **metric
-  Elo** (descriptive, below). The Lab calls (1) the **single Elo**. A run is judged by both its squad Elo (do copies of the net play well together: what self-play
+  own scale (the average squad of a rule-based player is 1500; ~400 squads at 5v5), and (3) its **grade**
+  (descriptive, below; until 2026-12-15 the metric Elo). The Lab calls (1) the **single Elo**. A run is judged by both its squad Elo (do copies of the net play well together: what self-play
   trains) and its player Elo, each with its goals; the two are separate scales and are never compared with each other.
 - **Every run is a player; a run is judged by its player's Elo in random teams** (superseded 2026-12-12, above) (user, 2026-11-29; replaces the five-copies rating of
   2026-11-27 below): the best checkpoint of every finished run becomes a net player with a name of its own (`lab/players.py`,
@@ -23,10 +23,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   just a team). A player is a fifth of a 5v5 side, so ratings need far more matches (docs/ratings.md "How many games"). The
   estimate during training plays pickups too, until ±200 (`est_ci`, about 360 matches at 5v5 instead of 24); estimates before
   2026-11-29 are on another scale.
-- **The metric Elo supports the Elo, it never judges** (user, 2026-12-06): a player's Elo predicted from its traced match metrics
-  (`elo/metrics.py predicted`, docs/match_metrics.md "Metric Elo") is shown next to the Elo (CLI, /api/v1, Ranking page, run page) to
-  read runs inside the plateau of strong nets, where the Elo's interval is wider than the players' spread. Runs are still judged by
-  their player's Elo, goals scored and conceded; no run is ranked, stopped or promoted on the metric Elo alone.
+- **Players get a grade, as in soccer; the metric Elo is gone** (user, 2026-12-15: "ELO measure again how good a player is but it
+  is not enough, i want to see some grades to see on average how well plays a player"): 3 to 10, 6.0 to start each match, good actions
+  add, mistakes subtract, averaged over its pickups (`soccer/metrics/grade.py`, docs/match_metrics.md "Grade"). It is shown next to
+  the single and squad Elo, which still judge a run; no run is ranked, stopped or promoted on its grade.
 - **Runs are judged by Elo, goals scored and goals conceded** (user, 2026-11-21): the Elo rating of the run's player (since
   2026-11-29: in random pickup sides, above) and its opponent-adjusted goals per match. No better / worse verdict: a finished run is
   placed and its rating settles as more matches are played. Points against the rule bots saturate near 3 and are kept only as a
@@ -162,4 +162,5 @@ without asking. Wording that a later decision replaced is listed under "Supersed
 | A player rated as five copies of itself; team = average of its players | 2026-11-29 | separate player and team Elo |
 | The Raspberry Pi trains, the Mac helps | 2026-11-28 | one machine |
 | Phase D: calls carry no reward | 2026-11-29 | communication is rewarded |
+| The metric Elo (the Elo predicted from the match metrics) next to the Elo (2026-12-06) | 2026-12-15 | the grade (above) |
 | Engine 2 ratings and evaluations | 2026-12-05 | engine 3 (everything re-rated) |

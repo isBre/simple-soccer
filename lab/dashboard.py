@@ -75,7 +75,7 @@ def elo_of(name, rows, st=None):
     if not r:
         return None
     out = {k: r.get(k) for k in ("id", "elo", "se", "lo", "hi", "rank", "games", "placed", "w", "d", "l", "gf", "ga", "agf", "aga", "agf_se", "aga_se", "stored",
-                                    "elo_m", "elo_m_lo", "elo_m_hi", "squad_elo", "squad_se", "squad_lo", "squad_hi", "squad_games",
+                                    "grade", "grade_lo", "grade_hi", "grade_n", "squad_elo", "squad_se", "squad_lo", "squad_hi", "squad_games",
                                     "squad_placed", "squad_agf", "squad_aga")}
     pid = r.get("via") or r.get("id")
     if pid and pid.startswith("player:"):
@@ -383,8 +383,8 @@ def run_detail(run):
 
 def run_play(run, size=5):
     """The run page's Player tab: how the run's player plays (elo/metrics.py card, with every player's values of the size for the
-    density strips), the five strongest players of the size with enough traced matches, as marks, its metric Elo (elo/metrics.py
-    predicted: the Elo predicted from its play, the metrics that push it most, the fit) and where it stands (elo/metrics.py heat:
+    density strips), the five strongest players of the size with enough traced matches, as marks, its ratings and its grade
+    (elo/metrics.py grades: the average, the points per part, good and poor matches) and where it stands (elo/metrics.py heat:
     one heatmap from its pickups). None: no player yet."""
     try:
         from elo import api as elo_api, metrics, roster
@@ -404,21 +404,20 @@ def run_play(run, size=5):
                                 "v": {k: m.get("v") for k, m in q["m"].items()}})
                     if len(top) >= 5:
                         break
-        try:                                                # its metric Elo: the Elo predicted from how it plays (never the judge)
-            pred = metrics.predicted(size, ros=ros)
-            me = (pred.get("players") or {}).get(eid)
+        try:                                                # its grade: how well it plays on average (the Elo judges)
+            gr = metrics.grades(size, ros=ros)
             rat = elo_api.ratings(size, ros=ros).rat.get(eid) or {}
-            metric = {**(me or {}), "fit": metrics.fit_header(pred), "reason": pred.get("reason"),
+            rating = {"grade": {**(gr["players"].get(eid) or {}), "median": gr["median"], "min_matches": gr["min_matches"]},
                       "elo": rat.get("elo"), "lo": rat.get("lo"), "hi": rat.get("hi"), "placed": rat.get("placed"),
                       **elo_api.squad_keys(elo_api.squad_of(elo_api.ratings(size, ros=ros), eid))}
         except Exception as e:
-            metric = {"error": "%s: %s" % (type(e).__name__, e)}
+            rating = {"error": "%s: %s" % (type(e).__name__, e)}
         try:
             heat = metrics.heat(size, eid, ros=ros)
         except Exception as e:
             heat = {"error": "%s: %s" % (type(e).__name__, e)}
         return {"player": eid, "game_id": eid.split(":", 1)[-1], "name": ros.entries[eid].name, "size": size, "card": c, "top": top,
-                "metric": metric, "heat": heat}
+                "rating": rating, "heat": heat}
     except Exception as e:                                  # no ratings database here, or an older one
         return {"error": "%s: %s" % (type(e).__name__, e)}
 

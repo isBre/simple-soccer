@@ -116,7 +116,7 @@ divided by its play time) with a 95% interval over matches, ratios from the sums
 success, pass length), goals − xG, and its **percentile** among the players of the size with at least 30 traced matches (their
 median and middle half too). Pickup sides are random: a profile averages over many teammates and opponents, but it is not
 adjusted for them (a later step). The profiles describe a style; they do not judge a run (its player's Elo does,
-AGENTS.md "Judge correctly"); the metric Elo below turns them into a prediction of the Elo that supports reading it.
+AGENTS.md "Judge correctly"); the grade below says how well it plays on average.
 
 A card (`elo/metrics.py card`, what the pages show) gives each metric its value, interval, percentile and the size's median and
 middle half, plus `dir_pct`: the percentile turned so that higher is better (100 − pct where lower is better: passes lost,
@@ -145,55 +145,63 @@ come from their recordings, `python3 -m web.backend.ranked backfill`). `elo/metr
 of a player from those rows (`sums_of`: the same sums as `_sums`), with percentiles and style against the size's reference,
 which you never join; `heat_of` sums your grids. Served by `/api/game/you` (`web/backend/ranked.py you`) for your player page.
 
-## Metric Elo: the Elo predicted from how a player plays
+## Grade: how well a player plays on average
 
-The **metric Elo** (`elo/metrics.py predicted(size)`, since 2026-12-06) is a player's Elo predicted from its profile. It is shown
-next to the Elo and **never instead of it**: the Elo (pickups, `docs/ratings.md`) still judges a run (AGENTS.md "Judge
-correctly", a standing decision in `docs/notebook/decisions.md`).
+Since 2026-12-15 every player has a **grade**, as in soccer (the user: "ELO measure again how good a player is but it is not
+enough, i want to see some grades"). It replaces the metric Elo (2026-12-06 to 2026-12-15, the Elo predicted from the profile),
+which was a second guess at strength.
 
-- **Fit, per size**: a ridge regression of the placed players' Elo on their profile, over the players with at least 100 traced
-  matches of their current file (`FIT_MATCHES`; a size needs 30 such players, `FIT_MIN_PLAYERS`). Features: every count and sum
-  per 90 s of play (`soccer/metrics/analyze.py` COUNTS + SUMS: touches, passes, combinations, recoveries, xG, distance, …) plus
-  three averages: depth, distance to the ball when the other side has it, distance to the nearest teammate. A feature nobody
-  varies in is left out (no teammates at 1v1). Features are standardised, the intercept is not penalised, and the penalty is the
-  one with the smallest leave-one-out error (exact, from the hat matrix). The fit stores its leave-one-out **R²**, **rmse** and
-  correlation, the same within the top quarter of the Elo, and the split-half check below.
-- **Per player** (every player with 30 traced matches or more, in the fit or not, placed or not): the metric Elo, its **95%
-  interval** from 200 bootstrap resamples of its own traced matches (how precisely its play is measured; the fit's error, the
-  rmse, comes on top and is not in it), and the **three metrics that push it most** against the size's median player (coefficient
-  × the player's value minus the median, in Elo points).
-- Refitted when the ratings or the traced matches change, at most every 10 minutes (`REFIT_S`; about 5 s at 5v5), cached in the
-  process like the profiles.
+It is built as the soccer sites build theirs: everyone starts a match at a fixed grade, good actions add, mistakes subtract, and the
+grade of a season is the average of the match grades. [Sofascore](https://sofascore.helpscoutdocs.com/article/50-sofascore-statistical-ratings-explained)
+starts at 6.5 on a 3-10 scale, [WhoScored](https://medium.com/@dannypage/q-a-about-whoscored-ratings-160eebbbbccf) at 6.0; ours starts at
+**6.0** (the "sufficient" of the Italian pagelle) and runs from 3 to 10. We found no published weights, so ours are our own, set by
+hand on the stored pickups. `soccer/metrics/grade.py` has all of them; a change bumps `GRADE_VERSION`.
 
-**How good it is** (this machine, 2026-12-06, leave-one-out over the fitted players; the penalty was chosen on the same
-leave-one-out errors, so these are a little optimistic):
+| Part | Points per action (times the size factor) |
+|---|---|
+| Finishing | goal +1.0, shot on target +0.1, big chance not scored −0.25 |
+| Creating | assist +0.8, key pass +0.3 |
+| Passing | pass +0.08, progressive pass +0.2 more, pass lost −0.1 |
+| Dribbling | take-on won +0.15, take-on lost −0.1, dispossessed −0.1, progressive carry +0.12 |
+| Defending | interception +0.2, block +0.15, goals prevented +0.5 each, recovery +0.02 |
+| Errors | own goal −1.0, loose kick −0.04 |
+| Result | win +0.2, loss −0.2, each goal conceded −0.15 |
 
-| Size | Players | R² | rmse (Elo) | top quarter: Elo sd, corr | split-half (odd vs even matches) | interval ±: metric Elo, Elo |
-|---|---|---|---|---|---|---|
-| 5v5 | 264 | 0.96 | 62 | 51, 0.45 | 0.99 | 50, 135 |
-| 4v4 | 149 | 0.80 | 69 | 71, 0.81 | 0.96 | 58, 140 |
-| 3v3 | 149 | 0.85 | 65 | 56, 0.70 | 0.97 | 64, 140 |
-| 2v2 | 144 | 0.83 | 59 | 49, 0.70 | 0.96 | 58, 130 |
+- **Size factor**: 0.45 / 0.65 / 0.8 / 0.9 / 1 from 1v1 to 5v5. One player does far more per match in a small side.
+- **Soft ends**: the sum of the points is bent towards the ends (tanh) instead of cut at 3 and 10; the bend is shared out over the
+  parts, so they add up to the grade minus 6.
+- **Combinations earn nothing** (16 per player-match at 5v5, no link to the goal difference). **Recoveries earn little**: at 0.06
+  the 5v5 grades correlated 0.91 with the recoveries per match, i.e. the grade counted loose balls won, which rewards swarming. At
+  0.02 it is still 0.78 at 5v5 (0.53 at 3v3): defending is the part that separates 5v5 players most.
 
-1v1 has no fit yet (no player has 100 traced 1v1 matches). Split-half: the metric Elo of each player from its odd and from its even
-traced matches (the same fit), correlated over the players and stepped up to the full length (Spearman–Brown): the metric Elo is
-almost entirely the player, not the matches it happened to play. Its interval is less than half the Elo's.
+**A player's grade** (`elo/metrics.py grades(size)`) is the average over its traced pickups that count for its Elo (the current
+`DRAW`, `ENGINE`, file and `METRICS_VERSION`), from 30 of them, with a 95% interval over the matches, the average points of every
+part, and the share of good (7 or more) and poor (below 5.5) matches. Grades are computed when they are read; nothing is stored.
 
-**The plateau.** Among the 88 5v5 players above 1950 the Elo spread (sd 72) is smaller than the Elo's own half-interval (136): no
-two of them have Elo intervals that do not overlap. Their metric Elos spread as widely (sd 68) with ±64 intervals, so 18% of the
-pairs separate, and they correlate 0.71 with the Elo there (in sample; leave-one-out in the top quarter 0.45). So inside the
-plateau the metric Elo says which players play more like the strong ones, by the rule learnt over all the players; whether that
-makes them win more is for the Elo to show as matches accumulate. A large Elo − metric Elo difference reads "wins more (or
-less) than its play suggests": look at the profile for what the metrics miss.
+**What it says, and what not.** Most pickups are drawn near the player's level, so the grade says how well it plays **among
+players like it**, as an average in its own league does: 6.68 at Elo 1650 is not a better player than 6.60 at Elo 2500. It is not
+corrected for that on purpose: corrected for the others' Elo (an earlier set of weights) it correlated 0.95 (5v5) and 0.98 (3v3) with
+the Elo, the metric Elo over again. The Elo says who is stronger; runs are judged by it (AGENTS.md "Judge correctly"), never by the grade.
 
-What drives it at 5v5 (Elo per standard deviation): deeper position (depth −84), fewer touches (−83), more combinations (+82),
-more recoveries (+81), progressive passes (+59), take-ons won (+56), big chances (+50), saves (+47).
+On this machine, 2026-12-15:
 
-Where: `python3 lab/lab.py runs` / `players` (`elo_m`, `elo_m_lo`, `elo_m_hi` in a run's `player` / `elo_5v5`; `runs --sort elo_m`,
-`--group seed` gives its mean ± sd), `lab.py ranking` and `lab.py metrics` (the same three per row, the fit as `metric_fit`; with
-`--run` / `--player` a card's `metric_elo` with the push and the fit), `/api/v1/…` the same, the Lab's Ranking page (a Metric Elo
-column for players with the fit's R² in its header) and the run page (a KPI on Summary; on Play its Elo, metric Elo, the
-difference, the fit and the three metrics that push it).
+| Size | Players | One match: mean | 7 or more / below 5.5 | Players' grades (lowest, median, highest) | 95% interval ± (median) |
+|---|---|---|---|---|---|
+| 5v5 | 485 | 6.25 | 12% / 8% | 5.80, 6.24, 6.63 | 0.05 |
+| 4v4 | 328 | 6.32 | 15% / 7% | 5.78, 6.35, 6.61 | 0.06 |
+| 3v3 | 328 | 6.37 | 17% / 7% | 5.76, 6.38, 6.68 | 0.08 |
+| 2v2 | 328 | 6.39 | 19% / 7% | 5.78, 6.39, 6.99 | 0.13 |
+| 1v1 | 282 | 6.54 | 26% / 9% | 5.75, 6.53, 7.44 | 0.24 |
+
+Split-half (odd vs even pickups, stepped up): 0.98 at 5v5, 0.96 at 3v3. Correlation with the single Elo: 0.76 and 0.53.
+
+Only pickups are traced, so there is no grade yet for how a net plays in a squad of its copies. The career and coach modes
+keep their own match rating (`soccer/game/career.py match_rating`), from the engine's counters.
+
+Where: `python3 lab/lab.py runs` / `players` / `ranking` / `metrics` (`grade`, `grade_lo`, `grade_hi`, `grade_n`; `runs --sort grade`;
+`metrics --run` / `--player` with the parts), `/api/v1/…` the same, the Lab's Ranking page (a Grade column) and run page (a KPI on
+Summary; on Player the grade, good and poor matches and the points per part), the Game's player page and your own page (from your
+ranked matches, `outside_grade`).
 
 ## Style: tags, look-alikes and a sentence
 

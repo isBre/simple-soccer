@@ -80,7 +80,7 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - A new 5v5 player's Elo carries ±150-200 at 400-800 games, and its first rating leans high. The kept checkpoint is the highest
   of 7-20 estimates of ±200 each.
 - Seed twins at 5v5 differ by 100-200.
-- The metric Elo is about ±50, but it only supports the Elo (see [decisions.md](notebook/decisions.md)).
+- The grade (how well a player plays on average, 3 to 10) is about ±0.05 at 5v5; it describes, the Elo judges (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
 **Last (2026-12-14, log 16:40).** Batch `scf`, the training wheels (a rule player moves the off-ball seats, then hands them

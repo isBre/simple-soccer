@@ -1,6 +1,6 @@
 """Serve the last result while the next one is computed: for a long-running server only (web/app.py turns it on).
 
-The ratings of a size (elo/api.py ratings), its metric Elo fit (elo/metrics.py predicted), its play profiles (elo/metrics.py
+The ratings of a size (elo/api.py ratings), its players' grades (elo/metrics.py grades), its play profiles (elo/metrics.py
 profiles) and the Lab's rating tables (lab/ladder.py rows_cached) take seconds to compute, and the ratings database changes every
 few seconds while the ratings refine. A page must not wait for that. With enable(), a call that finds an outdated result gets it at
 once and the current one is computed in a background thread (one at a time, never twice for the same result); the next call gets

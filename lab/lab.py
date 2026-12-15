@@ -289,7 +289,7 @@ def run_row(name, rows):
 def player_info(name, st, size=5):
     """The run's player (every finished run's best checkpoint is a net player, lab/players.py) at the run's size: its player Elo
     (pickups near its level) {id, name, elo, se, lo, hi, games, placed, agf, aga}, its squad's Elo (copies of it against other squads, SQUAD_KEYS:
-    squad_elo ...) and its metric Elo, or None (no player yet, or no ratings here)."""
+    squad_elo ...) and its grade, or None (no player yet, or no ratings here)."""
     try:
         from lab import ladder
         r = ladder.run_entry(name, ladder.rows_cached(size), st)
@@ -298,10 +298,10 @@ def player_info(name, st, size=5):
     if r is None:
         return None
     return {"id": r.get("via") or r["id"], "name": r["name"], **{k: r.get(k) for k in ("elo", "se", "lo", "hi", "games", "placed", "agf", "aga")},
-            **{k: r.get(k) for k in SQUAD_KEYS + METRIC_ELO_KEYS}}
+            **{k: r.get(k) for k in SQUAD_KEYS + GRADE_KEYS}}
 
 
-METRIC_ELO_KEYS = ("elo_m", "elo_m_lo", "elo_m_hi")    # the metric Elo (elo/metrics.py predicted): next to the Elo, never instead
+GRADE_KEYS = ("grade", "grade_lo", "grade_hi", "grade_n")    # how well it plays on average, 3-10 (elo/metrics.py grades): next to the Elo, never instead
 SQUAD_KEYS = ("squad_elo", "squad_lo", "squad_hi", "squad_games", "squad_placed", "squad_agf", "squad_aga")   # the player's squad
                                                        # (copies of it against squads, elo/roster.py): its own scale, never compared with the Elo
 
@@ -316,7 +316,7 @@ def cmd_estimates(a):
     return [est_row(e, a.matches) for e in ladder.estimates(run=a.run, matches=bool(a.matches and a.run))]
 
 
-PLAYER_KEYS = ("elo", "se", "lo", "hi", "games", "agf", "aga", "elo_m", "squad_elo", "squad_agf", "squad_aga")
+PLAYER_KEYS = ("elo", "se", "lo", "hi", "games", "agf", "aga", "grade", "squad_elo", "squad_agf", "squad_aga")
 
 
 def sort_value(r, key, extra):
@@ -364,7 +364,7 @@ def group_seeds(out, extra):
         rs = [m[0] for m in members]
         g = {"recipe": key, "n": len(rs), "runs": [r["name"] for r in rs], "seeds": [r.get("seed") for r in rs],
              "states": sorted({r["state"] for r in rs})}
-        for k in ("elo", "squad_elo", "elo_m", "agf", "aga"):
+        for k in ("elo", "squad_elo", "grade", "agf", "aga"):
             g[k], g[k + "_sd"] = _mean_sd([(r.get("player") or {}).get(k) for r in rs])
         g["estimate"], g["estimate_sd"] = _mean_sd([(r.get("elo_estimate") or {}).get("elo") for r in rs])
         rj = members[0][1].get("recipe_json")
@@ -394,7 +394,7 @@ def cmd_runs(a):
         out = [r for r in out if r["state"] == a.state]
     if a.group == "seed":
         out = group_seeds(out, extra)
-        key = a.sort if a.sort in ("elo", "squad_elo", "elo_m", "agf", "aga", "estimate", "n") else "elo"
+        key = a.sort if a.sort in ("elo", "squad_elo", "grade", "agf", "aga", "estimate", "n") else "elo"
         out = _sorted(out, key, a.asc, None)
     elif a.sort:
         out = _sorted(out, a.sort, a.asc, extra)
@@ -627,9 +627,9 @@ def cmd_ranking(a):
     r = ladder.ranking(getattr(a, "size", None) or 5)
     rows = r["rows"] if not a.league else [x for x in r["rows"] if x["league"] == a.league]
     keep = ("rank", "id", "name", "entry", "league", "kind", "elo", "lo", "hi", "games", "w", "d", "l", "agf", "aga", "agf_se", "aga_se",
-            "gf", "ga", "run", "placed", "made", "squad_of") + SQUAD_KEYS + METRIC_ELO_KEYS
+            "gf", "ga", "run", "placed", "made", "squad_of") + SQUAD_KEYS + GRADE_KEYS
     return {"protocol": r["protocol"], "size": r["size"], "matches": r["matches"], "stale": r["stale"], "last": r["last"], "rounds_off": r["off"],
-            "metric_fit": r.get("metric_fit"), "rows": [{k: x.get(k) for k in keep} for x in rows]}
+            "grades": r.get("grades"), "rows": [{k: x.get(k) for k in keep} for x in rows]}
 
 
 def cmd_ladder(a):
@@ -673,7 +673,7 @@ def cmd_players(a):
         styles = {}
     for x in rows:
         p = table.get("player:" + x["player"])
-        x["elo_5v5"] = None if not p else {k: p.get(k) for k in ("elo", "lo", "hi", "games", "placed") + SQUAD_KEYS + METRIC_ELO_KEYS}
+        x["elo_5v5"] = None if not p else {k: p.get(k) for k in ("elo", "lo", "hi", "games", "placed") + SQUAD_KEYS + GRADE_KEYS}
         x["style"] = _style_row(styles.get("player:" + x["player"]))
     return rows
 
@@ -692,9 +692,9 @@ METRIC_KEYS = ("goals", "xg", "shots", "assists", "xa", "passes_ok", "pass_pct",
 
 def cmd_metrics(a):
     """How players play (docs/match_metrics.md "Per player"): the match metrics of every player's traced pickups per 90 s of
-    play. Without --run / --player: one row per player of the size (--keys, default a compact set) with its metric Elo, most
+    play. Without --run / --player: one row per player of the size (--keys, default a compact set) with its grade, most
     matches first; with one: every metric with its 95% interval, its percentile among the size's players and their median and
-    quartiles, and its metric Elo (elo/metrics.py predicted: the Elo predicted from its play, what pushes it, the fit)."""
+    quartiles, and its grade (elo/metrics.py grades: the average, the points per part, good and poor matches)."""
     from elo import metrics, roster
     ros = roster.get()
     eid = None
@@ -713,18 +713,18 @@ def cmd_metrics(a):
             raise LabError("no traced matches of %s at %dv%d yet" % (eid, size, size),
                            "new pickups are traced as they are played; python3 -m elo metrics --size %d fills older ones" % size)
         c["style"] = _style_row(c.get("style"))
-        pred = metrics.predicted(size, ros=ros)
-        c["metric_elo"] = {**((pred.get("players") or {}).get(eid) or {}), "fit": metrics.fit_header(pred)}
+        gr = metrics.grades(size, ros=ros)
+        c["grade"] = {**(gr["players"].get(eid) or {}), "median": gr["median"]}
         return c
     p = metrics.profiles(size, ros=ros)
-    pred = metrics.predicted(size, ros=ros)
+    gr = metrics.grades(size, ros=ros)
     keys = [k for k in (a.keys.split(",") if a.keys else METRIC_KEYS) if k]
-    rows = [{"id": x["id"], "name": x["name"], "kind": x["kind"], "matches": x["matches"], **metrics.predicted_row(pred, x["id"]),
+    rows = [{"id": x["id"], "name": x["name"], "kind": x["kind"], "matches": x["matches"], **metrics.grade_row(gr, x["id"]),
              "tags": [t["label"] for t in (x.get("style") or {}).get("tags", [])],
              **{k: (x["m"].get(k) or {}).get("v") for k in keys}} for x in p["players"].values()]
     rows.sort(key=lambda r: -r["matches"])
     return {"size": size, "version": p["version"], "unit": "per 90 s of play (ratios in %)", "min_matches": p["min_matches"],
-            "metric_fit": metrics.fit_header(pred), "keys": keys, "medians": {k: p["ref"].get(k, {}).get("med") for k in keys}, "rows": rows}
+            "grades": metrics.grade_header(gr), "keys": keys, "medians": {k: p["ref"].get(k, {}).get("med") for k in keys}, "rows": rows}
 
 
 def cmd_schema(_a):
@@ -749,7 +749,7 @@ def parser():
     p = sub.add_parser("runs")
     p.add_argument("--state")
     p.add_argument("--where", help='SQL condition over run_view (every run column and setting), e.g. "w_wall > 0 and seed = 11"')
-    p.add_argument("--sort", help="elo | elo_m (metric Elo) | agf | aga | estimate | a run column | a setting (default order: as started)")
+    p.add_argument("--sort", help="elo | squad_elo | grade | agf | aga | estimate | a run column | a setting (default order: as started)")
     p.add_argument("--asc", action="store_true", help="ascending (default: descending)")
     p.add_argument("--group", choices=["seed"], help="seed: one row per recipe, mean ± sd over its seeds")
     p.add_argument("--limit", type=int)

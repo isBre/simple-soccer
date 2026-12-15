@@ -277,12 +277,12 @@ def rmetrics_add(rid, version, size, play_ticks, row, heat=None, source="live", 
 
 
 def rmetrics_rows(size, version, conn=None):
-    """[{"ranked", "play_ticks", "row", "heat", "source"}] of the played (or quit) ranked matches of a size, oldest first."""
+    """[{"ranked", "play_ticks", "row", "heat", "source", "gf", "ga"}] of the played (or quit) ranked matches of a size, oldest first."""
     def f(c):
-        q = ("SELECT m.ranked, m.play_ticks, m.row, m.heat, m.source FROM rmetrics m JOIN ranked r ON r.id = m.ranked "
+        q = ("SELECT m.ranked, m.play_ticks, m.row, m.heat, m.source, r.gf, r.ga FROM rmetrics m JOIN ranked r ON r.id = m.ranked "
              "WHERE m.size = ? AND m.version = ? AND r.status IN ('played', 'quit') ORDER BY m.ranked")
         return [{"ranked": r[0], "play_ticks": r[1], "row": json.loads(r[2]), "heat": json.loads(r[3]) if r[3] else None,
-                 "source": r[4]} for r in c.execute(q, (int(size), int(version)))]
+                 "source": r[4], "gf": r[5], "ga": r[6]} for r in c.execute(q, (int(size), int(version)))]
     return _with(conn, f)
 
 

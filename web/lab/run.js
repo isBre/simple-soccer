@@ -41,7 +41,7 @@ function runSummary(d) {
   const kp = `<div class="kpis">
     ${kpi(e && e.player_name ? `Single Elo <span class="muted">${esc(e.player_name)}</span>` : "Single Elo", e ? eloText(e.elo, (e.hi - e.lo) / 2) : "–", e ? (e.placed ? `#${e.rank} of the players · ${e.games} pickups · ${e.w}–${e.d}–${e.l}` : `placing: ${e.games} pickups`) : "no player yet (its best checkpoint becomes one when it finishes)")}
     ${kpi(`<span title="${esc("the Elo of a team of copies of its player (N at NvN), from its matches against every other player's squad. Squads play squads only; the average squad of a rule-based player is 1500. Its own scale: never compared with the single Elo")}">Squad Elo</span>`, e && e.squad_elo != null && e.squad_games ? eloText(e.squad_elo, (e.squad_hi - e.squad_lo) / 2) : "–", e && e.squad_elo != null && e.squad_games ? `${e.squad_games} team games${e.squad_placed ? "" : " · placing"}${e.squad_agf != null ? ` · GF ${f(e.squad_agf)} GA ${f(e.squad_aga)}` : ""}` : "comes when its player is placed")}
-    ${kpi(`Metric Elo <span class="muted" title="its Elo predicted from how it plays (elo/metrics.py): supports reading the Elo, never replaces it">from its play</span>`, e && e.elo_m != null ? eloText(e.elo_m, (e.elo_m_hi - e.elo_m_lo) / 2) : "–", e && e.elo_m != null ? `<a href="#/run/${encodeURIComponent(d.run)}/play">why →</a> · ± its own traced matches` : "comes with 30 traced pickups")}
+    ${kpi(`<span title="how well its player plays on average, as in soccer: 3 to 10, everyone starts a match at 6.0 (elo/metrics.py grades). Measured mostly against players near its level; the Elo judges">Grade</span>`, gradeText(e), e && e.grade != null ? `<a href="#/run/${encodeURIComponent(d.run)}/play">why →</a> · average of ${e.grade_n} pickups` : "comes with 30 traced pickups")}
     ${kpi(`Estimated Elo <span class="muted">${est ? "u" + est.update : ""}</span>`, est ? eloText(est.elo, 1.96 * est.se, true) : "–", est ? `${est.games} games · ${est.w}–${est.d}–${est.l}` : "comes with every check")}
     ${kpi("vs start net", dStart != null ? sgn(dStart, 0) : "–", se ? `${esc(se.name)} ${se.estimate ? "~" : ""}${f(se.elo, 0)}${se.estimate ? " (estimate u0)" : ""}` : "start net not rated", tone(dStart))}
     ${kpi("Goals scored", g ? f(g.gf) : "–", g ? goalSub(g.gf_se) : "")}
@@ -99,7 +99,7 @@ function runEvaluation(d) {
 // ---------- PLAYER ----------
 // how the run's player plays (elo/metrics.py card: the match metrics of its traced pickups, per 90 s of play, each with its
 // percentile among every player of the size with enough traced matches), docs/lab_design.md "Percentile row" and "Pitch heatmap":
-// who it is (tags, style, players it plays like), its Elo and metric Elo, the key stats the Game's player page leads with, every
+// who it is (tags, style, players it plays like), its Elo and grade, the key stats the Game's player page leads with, every
 // metric as a percentile row by group (a click opens its density strip with the five strongest players as marks), and where it
 // stands (one heatmap from its pickups) next to its style numbers
 const TOP_COLORS = ["--c5", "--c1", "--c3", "--c4", "--c2"];
@@ -210,7 +210,7 @@ function runPlayer(d) {
   const styleRows = c.metrics.filter((m) => STYLE_GROUPS.includes(m.group) && m.v != null).map((m) => row(m, tagOf[m.key])).join("");
   const legend = top.map((t, i) => `<span class="bh-k"><i style="background:${css(TOP_COLORS[i])}"></i>${t.run ? `<a href="#/run/${encodeURIComponent(t.run)}">${esc(t.name)}</a>` : esc(t.name)} <span class="muted small">${t.elo}</span></span>`).join("");
   const scale = `per 90 s of play (one rated match) · percentile among the ${n} players with ${c.min_matches}+ traced pickups`;
-  return `<div class="pp">${head}${metricCard(p, c)}
+  return `<div class="pp">${head}${ratingCard(p, c)}
     ${c.shown ? "" : `<p class="neg small">Fewer than ${c.min_matches} traced pickups: the numbers are still rough.</p>`}
     <section class="card">${cardHead("Key stats", `<span class="muted small">${scale} · the ten the Game's player page shows</span>`)}<div class="pr-cols">${keys.map((m) => row(m, tagOf[m.key], "prk:")).join("")}</div></section>
     <section class="card">${cardHead("Every metric", '<span class="muted small">band: the middle half of the players · tick: the median · right is better · click a row for its spread</span>')}
@@ -229,19 +229,19 @@ function wherePlays(p, c, byKey, styleRows) {
     <div class="grid pp-where"><div class="s6">${pitchHtml}</div><div class="s6"><h3 class="pr-gh"><span>Style</span><span>no better side</span></h3>${styleRows}
       <p class="muted small">Its tags come from these and the rows above: top fifth of the players on their numbers.</p></div></div></section>`;
 }
-// the KPI row: its Elo and its squad's (they judge the run), its metric Elo (elo/metrics.py predicted: the Elo predicted from how it plays, muted,
-// never alone), their difference and the sample; under it the three metrics that move the metric Elo most from the median player
-function metricCard(p, c) {
-  const m = p.metric || {}, fit = m.fit, has = !m.error && fit && m.elo_m != null;
-  const why = m.error ? `Metric Elo: ${esc(m.error)}` : !fit ? `No metric Elo at ${c.size}v${c.size}: ${esc(m.reason || "no fit yet")}.` : m.elo_m == null ? "Metric Elo: from 30 traced pickups." : "";
-  const push = (m.push || []).map((x) => `<span class="chip" title="${esc(x.label)}: ${f(x.v, 2)} per 90 s (or average) against the median player's ${f(x.med, 2)}"><b class="${tone(x.elo)}">${sgn(x.elo, 0)}</b> ${esc(x.label)}</span>`).join(" ");
+// the KPI row: its Elo and its squad's (they judge the run), its grade (elo/metrics.py grades: how well it plays on average, 3 to 10
+// as in soccer), how often it plays a good or a poor match, and the sample; under it the points each kind of action gives it
+function ratingCard(p, c) {
+  const m = p.rating || {}, g = m.grade || {}, has = !m.error && g.grade != null;
+  const why = m.error ? `Grade: ${esc(m.error)}` : !has ? `Grade: from ${g.min_matches || 30} graded pickups (${g.grade_n || 0} so far).` : "";
+  const parts = (g.parts || []).map((x) => `<span class="chip"><b class="${tone(x.v)}">${sgn(x.v, 2)}</b> ${esc(x.label)}</span>`).join(" ");
   return `<div class="kpis">
     ${kpi("Single Elo", m.elo != null ? eloText(m.elo, (m.hi - m.lo) / 2) : "–", m.placed ? "pickups near its level" : "placing")}
     ${kpi("Squad Elo", m.squad_elo != null && m.squad_games ? eloText(m.squad_elo, (m.squad_hi - m.squad_lo) / 2) : "–", m.squad_elo != null ? `a team of copies of it · ${m.squad_games} team games` : "a team of copies of it")}
-    ${kpi("Metric Elo", has ? `<span class="muted">${eloText(m.elo_m, (m.elo_m_hi - m.elo_m_lo) / 2)}</span>` : "–", has ? `<span title="a ridge fit of the Elo of every player with ${fit.min_matches}+ traced pickups at ${c.size}v${c.size} on its metrics per 90 s; leave-one-out over ${fit.players} players, split-half reliability ${f(fit.split_half, 2)}">from its play · R² ${f(fit.r2_loo, 2)} · ±${f(fit.rmse_loo, 0)} rmse</span>` : "from its play")}
-    ${kpi("Elo − metric Elo", has && m.elo != null ? sgn(m.elo - m.elo_m, 0) : "–", "+ : it wins more than its play says")}
+    ${kpi("Grade", gradeText(g), has ? `${g.grade_n} pickups · median ${f(g.median, 2)}` : "how well it plays on average")}
+    ${kpi("Good / poor matches", has ? `${f(100 * g.good, 0)}% / ${f(100 * g.poor, 0)}%` : "–", has ? `7 or more / below 5.5 · best ${f(g.best, 1)}` : "7 or more / below 5.5")}
     ${kpi("Sample", `${c.matches}`, `traced pickups · ${f(c.minutes, 0)} min · metrics v${c.version}`)}</div>
-    ${push ? `<p class="small pp-push">Moves its metric Elo most from the median player: ${push} <a class="muted" href="#/docs/docs__match_metrics.md">what is the metric Elo?</a></p>` : why ? `<p class="muted small">${why}</p>` : ""}`;
+    ${parts && has ? `<p class="small pp-push">From 6.00 to ${f(g.grade, 2)}, per match: ${parts} <a class="muted" href="#/docs/docs__match_metrics.md">how is it graded?</a></p>` : why ? `<p class="muted small">${why}</p>` : ""}`;
 }
 // ---------- SETUP ----------
 // how the run was trained (dashboard.training_setup), as four tables: what the net sees, what it can do, what it is rewarded for,

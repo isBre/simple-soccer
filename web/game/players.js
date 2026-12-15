@@ -205,6 +205,16 @@ export function heatPitch(h) {
     <rect x="0" y="${(H - box) / 2}" width="${bw}" height="${box}"/><rect x="${W - bw}" y="${(H - box) / 2}" width="${bw}" height="${box}"/></g>`;
   return `<svg class="pl-heat" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where it plays: a heatmap of its time on the pitch, attacking right">${g}</svg>`;
 }
+// the grade of a card (elo/metrics.py grades or outside_grade): its average match, 3 to 10 with 6.0 to start, and the points each kind
+// of action gives it per match; nothing without one
+function gradeBlock(g, of = "its") {
+  if (!g || g.grade == null) return "";
+  const pts = (v) => (v < -0.005 ? "−" : v > 0.005 ? "+" : "") + Math.abs(v).toFixed(2);
+  const pm = g.grade_n > 1 ? ` ± ${((g.grade_hi - g.grade_lo) / 2).toFixed(2)}` : "";
+  return `<div class="pl-grade"><b>${g.grade.toFixed(2)}</b><span>Average grade${pm}<small>${g.grade_n} graded match${g.grade_n === 1 ? "" : "es"} · ${Math.round(100 * g.good)}% at 7 or more · best ${g.best.toFixed(1)}</small></span></div>
+    <div class="pl-chips pl-gparts">${g.parts.map((x) => `<span class="pl-chip" title="points per match">${esc(x.label)} ${pts(x.v)}</span>`).join("")}</div>
+    <p class="g-caption">Graded as in soccer: 6 to start each match, good actions add, mistakes subtract. It compares ${of} play with the others on the pitch, not strength: that is the Elo.</p>`;
+}
 // the stat card into `host` (a .gp-card): c = a card (elo/metrics.py card or outside_card), words = {title, from (where the
 // numbers come from), few (said while there are too few matches for a comparison)}
 export function statsCard(host, c, words) {
@@ -213,7 +223,7 @@ export function statsCard(host, c, words) {
   const tabs = STAT_TABS.filter(([k]) => rows(k).length);
   let tab = "key";
   const draw = () => {
-    host.innerHTML = `<h2>${esc(words.title)}</h2>
+    host.innerHTML = `<h2>${esc(words.title)}</h2>${gradeBlock(c.grade, words.of)}
       <p class="g-caption">Per 90 s of play (one rated match), ${esc(words.from)}.${c.shown ? ` The bar: where it stands among the ${c.size}v${c.size} players, full is best; the notch is the middle player.` : " " + esc(words.few)}</p>
       <div class="pl-seg pl-stattabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? "on" : ""}" aria-selected="${k === tab}">${esc(l || k)}</button>`).join("")}</div>
       <div class="pl-prs">${rows(tab).map((m) => statRow(m, c.shown)).join("")}</div>
@@ -325,7 +335,7 @@ export async function youPage(size) {
   fillArt(v);
   tilt($(".pc", v));
   if (c) {
-    statsCard($("#pl-play", v), c, { title: `In your ranked matches · ${n}v${n}`, from: `from your ${c.matches} ranked match${c.matches === 1 ? "" : "es"} (${c.minutes} min of play), on a random side`,
+    statsCard($("#pl-play", v), c, { title: `In your ranked matches · ${n}v${n}`, from: `from your ${c.matches} ranked match${c.matches === 1 ? "" : "es"} (${c.minutes} min of play), on a random side`, of: "your",
       few: `Your percentiles show from ${c.min_matches} ranked matches.` });
     heatBlock($("#pl-heat", v), c, "Where you play", "Your");
   }

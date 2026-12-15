@@ -1,5 +1,5 @@
 """Values of single actions: expected goals of a shot and the impact of a pass (the pass value feeds the RL rewards and the
-stats). There are no player grades: a player's strength is measured by its Elo (lab/ladder.py)."""
+stats). A player's grade, as in soccer, comes from the match metrics instead (soccer/metrics/grade.py); its strength is its Elo (elo/)."""
 import math
 
 from .vec import clamp

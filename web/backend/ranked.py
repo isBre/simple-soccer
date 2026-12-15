@@ -256,6 +256,7 @@ def you(size=None):
                                 min_matches=YOU_MIN_MATCHES) if mine else None
     if card is not None:
         card["heat"] = metrics.heat_of(x["heat"] for x in mine)
+        card["grade"] = metrics.outside_grade(size, [(x["row"], x["gf"], x["ga"]) for x in mine if x["gf"] is not None and x["ga"] is not None])
     return {"size": size, "sizes": sizes, "card": card, "min_matches": YOU_MIN_MATCHES}
 
 
