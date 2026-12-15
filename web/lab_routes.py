@@ -1,57 +1,15 @@
 """The Lab's HTTP side of the web app (web/app.py subclasses Handler and starts the helpers): the routes of the Lab's JSON API
 (lab/dashboard.py builds every answer and lists the routes), the static pages, and what runs beside the server:
-  Live.listen()       receives the live demo match (UDP JSON on 127.0.0.1:7310, sent by lab/live.py) for /api/live
   health_sampler()    a health line every 10 s (lab/health_log.py) while no other sampler writes logs/health.log
-  follow_live()       the live demo match (lab/live.py) of this machine's current run while no one else (the runner's --viewer) plays it
 There is NO login: use it on a trusted network only."""
-import glob
 import json
 import mimetypes
 import os
-import socket
-import threading
-import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
 
 from lab import dashboard as d
 from lab import lab  # lab/lab.py: the agent CLI; /api/v1 serves the same functions
-
-
-class Live:
-    """Latest match state from the viewer (UDP JSON packets): 'meta' (pitch, kits, players) and 'frame' (positions)."""
-    cond = threading.Condition()
-    meta = None
-    frame = None
-    seq = 0
-    meta_seq = 0
-    received = 0.0
-    bound = False                 # this server receives the stream (another one on this machine may hold the port)
-
-    @classmethod
-    def listen(cls, port=7310):
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            sock.bind(("127.0.0.1", port))
-        except OSError:
-            print("live demo: port %d is taken (another web app on this machine shows it)" % port, flush=True)
-            return
-        cls.bound = True
-        while True:
-            data = sock.recv(65535)
-            try:
-                kind = json.loads(data).get("k")
-            except ValueError:
-                continue
-            with cls.cond:
-                if kind == "m":
-                    cls.meta = data
-                    cls.meta_seq += 1
-                else:
-                    cls.frame = data
-                    cls.seq += 1
-                cls.received = time.time()
-                cls.cond.notify_all()
 
 
 def health_sampler():
@@ -61,57 +19,6 @@ def health_sampler():
         health_log.sample(only_if_quiet=True)
     except Exception as e:                                       # never takes the server down
         print("health sampler stopped: %r" % e, flush=True)
-
-
-_live_child = None               # the lab/live.py this server started (follow_live), if any
-
-
-def stop_live():
-    """Stops the live demo match this server started (before it restarts itself: a new server starts its own)."""
-    p = _live_child
-    if p is not None and p.poll() is None:
-        p.terminate()
-        try:
-            p.wait(10)
-        except Exception:
-            p.kill()
-
-
-def follow_live(every=10):
-    """The live demo match (lab/live.py) of this machine's current run: the running experiment, else the most recently updated one
-    (lab/tracker.py viewer_target). Only while no other lab/live.py runs (the runner's --viewer owns it while it trains: started
-    and paused by it and by lab/thermal_guard.py); this one steps back as soon as another appears. Only the server that receives the
-    stream (Live.bound) plays it."""
-    import subprocess
-    from lab import tracker
-    global _live_child
-    own, cur = None, None
-    while True:
-        _live_child = own
-        time.sleep(every)
-        if not Live.bound:
-            continue
-        if own is not None and own.poll() is not None:          # ours ended (crashed or was stopped): start it again below
-            own = cur = None
-        try:
-            pids = subprocess.run(["pgrep", "-f", "lab/live.py"], capture_output=True, text=True).stdout.split()
-        except OSError:
-            continue
-        others = [p for p in pids if own is None or int(p) != own.pid]
-        tag, model = tracker.viewer_target()
-        if tag and not (os.path.exists(os.path.join(d.ROOT, model)) or glob.glob(os.path.join(d.ROOT, "out_5v5", "ckpt", tag + "_u*.json"))):
-            tag = None                                           # its nets are not on this machine (an imported run)
-        if own is not None and (others or tag != cur):
-            own.terminate()
-            try:
-                own.wait(10)
-            except subprocess.TimeoutExpired:
-                own.kill()
-            own = cur = None
-        if own is None and not others and tag:
-            own, cur = tracker.viewer_window(tag, model), tag
-            _live_child = own
-            print("live demo: follows %s (pid %d)" % (tag, own.pid), flush=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -139,8 +46,6 @@ class Handler(BaseHTTPRequestHandler):
                 from urllib.parse import parse_qsl
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
                 return self.send(json.dumps(d.runs_where(q.get("q", "")), default=str).encode(), "application/json")
-            if path == "/api/live":
-                return self.live()
             if path == "/api/docs":
                 return self.send(json.dumps({"docs": [{k: v for k, v in x.items() if k != "file"} for x in d.doc_list()]}).encode(), "application/json")
             if path.startswith("/api/docs/"):
@@ -187,8 +92,8 @@ class Handler(BaseHTTPRequestHandler):
                 except KeyError:
                     return self.send(json.dumps({"error": "unknown kind"}).encode(), "application/json", 404)
                 return self.send(json.dumps(c, default=float).encode(), "application/json")
-            if path == "/api/live/opponents":
-                return self.send(json.dumps({"opponents": d.live_opponents(), "selected": d.live_selected(), "mode": d.live_mode()}).encode(), "application/json")
+            if path in ("/api/replays", "/api/replays/players", "/api/replays/match"):
+                return self.replays(path)
             if path == "/api/health":
                 from urllib.parse import parse_qsl
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
@@ -204,8 +109,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps({"error": repr(e)}).encode(), "application/json", 500)
 
     def do_POST(self):
-        """The writes, same-origin only (a page on another site cannot trigger them): the live opponent and mode, and a label of
-        the Moments page (local/data.db labels, soccer/game/datadb.py)."""
+        """The only write, same-origin only (a page on another site cannot trigger it): a label of the Moments page (local/data.db
+        labels, soccer/game/datadb.py)."""
         path = unquote(self.path.split("?")[0])
         host, origin = self.headers.get("Host", ""), self.headers.get("Origin", "")
         if path == "/api/moments/label":
@@ -217,27 +122,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(json.dumps(moments.label(body)).encode(), "application/json")
             except (ValueError, TypeError):
                 return self.send(json.dumps({"error": "bad label"}).encode(), "application/json", 400)
-        if path == "/api/live/mode":
-            try:
-                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)) or b"{}")
-            except ValueError:
-                body = {}
-            mode = "puzzle" if body.get("mode") == "puzzle" else "match"
-            if origin and origin.split("://")[-1] != host:
-                return self.send(json.dumps({"error": "not allowed"}).encode(), "application/json", 403)
-            json.dump({"mode": mode}, open(d.LIVE_MODE + ".tmp", "w"))
-            os.replace(d.LIVE_MODE + ".tmp", d.LIVE_MODE)
-            return self.send(json.dumps({"mode": mode}).encode(), "application/json")
-        if path != "/api/live/opponent" or (origin and origin.split("://")[-1] != host):
-            return self.send(json.dumps({"error": "not allowed"}).encode(), "application/json", 403)
-        try:
-            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)) or b"{}")
-            sel = d.live_select(str(body.get("id", "")))
-        except (ValueError, OSError):
-            sel = None
-        if sel is None:
-            return self.send(json.dumps({"error": "unknown opponent"}).encode(), "application/json", 400)
-        return self.send(json.dumps({"selected": sel["id"], "label": sel["label"]}).encode(), "application/json")
+        return self.send(json.dumps({"error": "not allowed"}).encode(), "application/json", 403)
 
     def api_v1(self, path, qs):
         """/api/v1/<command>[/<positional>...]?option=value -> lab/lab.py <command> ... (read-only commands only)."""
@@ -268,35 +153,24 @@ class Handler(BaseHTTPRequestHandler):
             body, code = {"error": e.error, "hint": e.hint}, 404
         return self.send(json.dumps(body, default=str).encode(), "application/json", code)
 
-    def live(self):
-        """Server-sent events: the latest meta (when it changes) and every frame, at most 30 per second."""
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Accel-Buffering", "no")
-        self.end_headers()
-        seen, seen_meta, last_beat = -1, -1, time.time()
+    def replays(self, path):
+        """The Replays page (lab/replays.py): who can be watched, a player's matches, one match played again."""
+        from urllib.parse import parse_qsl
+        from lab import replays
+        q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
         try:
-            while True:
-                with Live.cond:
-                    Live.cond.wait_for(lambda: Live.seq != seen or Live.meta_seq != seen_meta, timeout=2.0)
-                    meta, frame, mseq, fseq, rec = Live.meta, Live.frame, Live.meta_seq, Live.seq, Live.received
-                out = b""
-                if meta is not None and mseq != seen_meta:
-                    out += b"event: meta\ndata: " + meta + b"\n\n"
-                    seen_meta = mseq
-                if frame is not None and fseq != seen:
-                    out += b"data: " + frame + b"\n\n"
-                    seen = fseq
-                if not out and time.time() - last_beat > 2.0:
-                    out = b"event: idle\ndata: %d\n\n" % int(time.time() - rec if rec else -1)       # also tells the page how old the last frame is
-                if out:
-                    self.wfile.write(out)
-                    self.wfile.flush()
-                    last_beat = time.time()
-                time.sleep(1 / 30)
-        except (BrokenPipeError, ConnectionResetError, OSError):
-            return
+            if path == "/api/replays/players":
+                body = json.dumps(replays.players()).encode()
+            elif path == "/api/replays/match":
+                body = replays.match(q.get("kind", "squad"), int(q.get("id", "")), q.get("player", ""))
+            else:
+                body = json.dumps(replays.matches(q.get("player", ""), int(q.get("size", 5)), q.get("kind", "squad"),
+                                                  q.get("result", "all"), int(q.get("page", 0)))).encode()
+            return self.send(body, "application/json")
+        except ValueError:
+            return self.send(json.dumps({"error": "a number is expected"}).encode(), "application/json", 400)
+        except replays.ReplayError as e:
+            return self.send(json.dumps({"error": str(e)}).encode(), "application/json", 404)
 
     def log_message(self, *args):
         pass

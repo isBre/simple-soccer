@@ -1,9 +1,9 @@
 """Which checkpoints a run still needs (out_5v5/ckpt, never pushed). A run writes <tag>_u<N>.json / .pt / .train_state every
 ckpt_every updates; after it, almost none of them is read again:
 
-  a finished run (state done) keeps   <tag>_best.json / .pt (its player's net, `best:<run>` starts, the Live opponents), the
-                                      checkpoint named in logs/<tag>_best.json (rl/export_team.py) and its last <tag>_u<N>.json
-                                      (the Live page of the newest run); its other u<N> files and every .train_state go
+  a finished run (state done) keeps   <tag>_best.json / .pt (its player's net, `best:<run>` starts), the
+                                      checkpoint named in logs/<tag>_best.json (rl/export_team.py) and its last <tag>_u<N>.json;
+                                      its other u<N> files and every .train_state go
   any other run that is not running   keeps its weights (it may be resumed or looked at) and only its newest .train_state
   a running run                       is left alone (rl/selfplay.py drops its older .train_state itself)
   pinned, never removed               every checkpoint a spec names (start, teacher, teacher2, opp_models, baseline, fast_ref; in

@@ -3,7 +3,7 @@ Pillow image); make_video.py strings them together.
 
   title       a chapter card: tag, big title, a line under it
   text        a heading and bullets that appear one by one
-  match       one match: a brain against a brain, from a kickoff or puzzle rounds (the Live page's), optional Elo chart beside it
+  match       one match: a brain against a brain, from a kickoff or puzzle rounds, optional Elo chart beside it
   grid        the same puzzle played at the same time by up to 6 brains (who learned what, side by side)
   recording   your own play (local/recordings): the player you control gets a ring and "YOU"
   elo_curve   the estimated Elo of runs over training, drawing itself

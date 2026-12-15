@@ -1,7 +1,7 @@
 """Thermal guard for a fanless laptop, two steps:
 
 - **ease off**: when macOS reports heavy thermal pressure (level --heavy, default 2: the CPU is being slowed hard) for --heavy_s
-  seconds, it moves the experiment runner and everything it started (training, env workers, evaluations, estimates, live match)
+  seconds, it moves the experiment runner and everything it started (training, env workers, evaluations, estimates)
   to the efficiency cores (background mode, as `taskpolicy -b -p PID`) and keeps them there until the pressure has been at
   --calm or below (1, moderate) for --calm_s seconds; then they go back to the performance cores. The defaults (2026-12-06, the
   user's "middle setting" for running 24/7) keep the chip mostly at moderate: short stretches at heavy, short rests. Only with --qos fg (lab/run.sh's default): a runner

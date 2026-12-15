@@ -62,7 +62,7 @@ a team's view: on their bodies `intent` stays `"none"` and `is_human` `False`.
 The game paints the calls on the ground under the players for a moment when they make them (about two seconds, then they
 fade out): `ball` a dotted line to the ball, `open` a disc of space around the player, `run` a wedge ahead of it, `cover` a
 crescent on the side of its own goal. Playing, you see only your own side's calls (both sides if people play on both);
-watching (no people, the Lab's Live page), both teams'. `C`, the Quick match "More" panel and the pause card hide them. The frames carry them as `"c"` (`web/backend/session.py`), drawn by
+watching (no people, the Game's background matches), both teams'. `C`, the Quick match "More" panel and the pause card hide them. The frames carry them as `"c"` (`web/backend/session.py`), drawn by
 `web/game/render.js` `drawCalls`. That is only for the people watching; no agent sees the other team's calls.
 
 ## The agent interface

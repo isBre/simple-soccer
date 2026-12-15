@@ -43,7 +43,7 @@ Everything it writes is in `local/video/` (never pushed): the videos, a `.srt` s
 |---|---|---|
 | `title` | a chapter card | `tag`, `title`, `sub` |
 | `text` | a heading and bullets appearing one by one | `title`, `bullets` |
-| `match` | a match replayed by the engine | `home`, `away` (brains), `size`, `start` (`kickoff` or `puzzle`: rounds that end at the first goal, as the Live page's), `seed`, `want_goal` (try seeds until the home side scores), `home_team` (its shirt), `chart` (Elo curve beside it: `runs`, `labels`) |
+| `match` | a match replayed by the engine | `home`, `away` (brains), `size`, `start` (`kickoff` or `puzzle`: rounds from a random layout that end at the first goal), `seed`, `want_goal` (try seeds until the home side scores), `home_team` (its shirt), `chart` (Elo curve beside it: `runs`, `labels`) |
 | `grid` | up to 6 brains on the same puzzle at the same time | `cells` [{`home`, `label`}], `away`, `size`, `seed` |
 | `recording` | one of your matches (`local/recordings`), a ring and "YOU" on the player you control | `pick` ({`won`, `margin`, `index`: -1 newest, `opponent`} or {`file`}), `goal` (start `lead` s before your n-th goal) or `at` (seconds) |
 | `elo_curve` | estimated Elo over training, drawing itself | `runs`, `labels`, `concat` (stages one after the other) |

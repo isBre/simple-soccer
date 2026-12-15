@@ -5,7 +5,9 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
                       exp/hidden_runs.json carry "hidden" (the reason): the Runs table leaves them out unless "Show hidden" is ticked
   /api/run/<name>     one run: spec and settings, training curve, PPO health, reward terms, every evaluation, its player (how it plays, where it stands)
   /api/health         this machine's health log (temperature, thermal pressure, load, memory) of the last hours
-  /api/live           server-sent events: the live demo match of this machine's current run (relayed from UDP 127.0.0.1:7310, sent by lab/live.py)
+  /api/replays/players   who can be watched on the Replays page (lab/replays.py)
+  /api/replays?player=&size=&kind=squad|pickup&result=all|w|d|l&page=   a player's rated matches that can be played again, newest first
+  /api/replays/match?kind=&id=&player=   one of them, played again from its seed: every frame in the Game's stream format
   /results.md         the tracker's table as text
   /api/v1/<command>   the agent interface (lab/lab.py, read-only): status, runs, run/<name>, evals, best, compare?a=&b=, ablation, events?since=,
                       queue, schema; query parameters = the CLI options (e.g. /api/v1/evals?run=minimal&kind=full). See AGENTS.md.
@@ -18,13 +20,8 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/moments/label  POST {clip, kind, verdict, in_default, note}: stores the user's judgement in local/data.db (labels)
   /api/ranking        the Elo ranking (lab/ladder.py ranking(): every team of every league, rating history, recent matches)
   /api/ranking/progress  how far the ratings are from settled per size and scale, and the time the rest takes at the latest pace (elo/progress.py)
-  /api/live/opponents GET the opponents the Live page can play (rule teams, RL Team 4/5, older checkpoints) and the chosen one
-  /api/live/mode      POST {"mode": "match"|"puzzle"}: puzzle = random layout of all players and the ball, 60 s, over at the first goal
-  /api/live/opponent  POST {"id": ...}: with the mode and the Moments labels, the only writes of this server: which opponent the live demo match plays next
-                      (logs/live_opponent.json, read by lab/live.py); ids come from the list above, requests from another web site are refused
-Standard library only and no internet needed (the charts are drawn in the browser as SVG). It reads exp/ and logs/; the writes are the
-live opponent and mode, and the Moments labels.
-The helpers beside the server (live relay, health sampler, the live demo match) are in web/lab_routes.py.
+Standard library only and no internet needed (the charts are drawn in the browser as SVG). It reads exp/ and logs/; the only
+write is a label of the Moments page. The health sampler that runs beside the server is in web/lab_routes.py.
 There is NO login: use it on a trusted network only.
 
   python3 web/app.py [--port 8080]
@@ -478,11 +475,6 @@ def doc_list():
     return out
 
 
-LIVE_SEL = os.path.join(ROOT, "logs", "live_opponent.json")
-LIVE_MODE = os.path.join(ROOT, "logs", "live_mode.json")
-NET_LABELS = {"rl_5v5_arena_v4": "RL Team 4", "rl_5v5_arena_v5": "RL Team 5"}
-
-
 def dataset_view():
     """The Dataset page: the analysis of local/recordings/ and, as references, the behaviour of the newest full evaluation (the net
     and the rule bots it played, same definitions)."""
@@ -499,49 +491,3 @@ def dataset_view():
     out["reference"] = None if ref is None else {"run": ref.get("run"), "update": ref.get("update"), "net": ref.get("behaviour"),
                                                  "rules": ref.get("behaviour_rule")}
     return out
-
-
-def live_opponents():
-    """Everything the demo match can play against: [{id, kind rule|net|random, label, group, team|model, ...}]."""
-    out = [{"id": "random", "kind": "random", "label": "Random (all teams and earlier runs)", "group": "Automatic"}]
-    try:
-        info = json.load(open(os.path.join(ROOT, "rl", "teams_info.json")))
-    except (OSError, ValueError):
-        info = []
-    for t in sorted(info, key=lambda t: t["id"]):        # the evaluation league's teams (its tiers are protocol groups, not strengths)
-        out.append({"id": "rule:" + t["id"], "kind": "rule", "team": t["id"], "label": t["id"].replace("_", " ").title(),
-                    "group": "Handmade teams"})
-    for name, label in NET_LABELS.items():
-        out.append({"id": "net:" + name, "kind": "net", "model": "data/models/%s.json" % name, "label": label, "group": "Earlier RL teams"})
-    nets = [("out_5v5/ckpt/t48_u100.json", "Start net t48_u100"), ("out_5v5/ckpt/jit8_best.json", "jit8 (54-number, 2.94)")]
-    for f in sorted(glob.glob(os.path.join(ROOT, "out_5v5", "ckpt", "x_*_best.json"))):
-        run = os.path.basename(f)[2:-len("_best.json")]
-        nets.append(("out_5v5/ckpt/" + os.path.basename(f), "Run %s (best)" % run))
-    for rel, label in nets:
-        if os.path.isfile(os.path.join(ROOT, rel)):
-            out.append({"id": "net:" + rel, "kind": "net", "model": rel, "label": label, "group": "Previous runs"})
-    return out
-
-
-def live_mode():
-    try:
-        return "puzzle" if json.load(open(LIVE_MODE)).get("mode") == "puzzle" else "match"
-    except (OSError, ValueError):
-        return "match"
-
-
-def live_selected():
-    try:
-        return json.load(open(LIVE_SEL)).get("id", "random")
-    except (OSError, ValueError):
-        return "random"
-
-
-def live_select(opp_id):
-    opp = next((o for o in live_opponents() if o["id"] == opp_id), None)
-    if opp is None:
-        return None
-    sel = {"id": opp["id"], "kind": opp["kind"], "label": opp["label"], "team": opp.get("team", ""), "model": opp.get("model", "")}
-    json.dump(sel, open(LIVE_SEL + ".tmp", "w"))
-    os.replace(LIVE_SEL + ".tmp", LIVE_SEL)
-    return sel

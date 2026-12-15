@@ -199,7 +199,8 @@ function runPlayer(d) {
   const like = (st.like || []).map((x) => `<a href="#/game/players/${encodeURIComponent(x.id.split(":").pop())}">${esc(x.name)}</a>`).join(", ");
   const head = `<section class="card pp-head"><div class="min0"><div class="pp-name"><h2>${esc(c.name)}</h2><span class="muted small">net · this run's player · ${c.size}v${c.size}</span></div>
       <div class="pp-style">${tagChips}${st.text ? `<span>${esc(st.text)}</span>` : st.enough === false ? '<span class="muted">its style comes with 30 traced pickups</span>' : ""}${like ? `<span class="muted">Plays like ${like}.</span>` : ""}</div></div>
-    <a class="pp-game" href="#/game/players/${encodeURIComponent(p.game_id || c.id.split(":").pop())}">Open in the Game ›</a></section>`;
+    <div class="pp-links"><a class="pp-game" href="#/replays?player=${encodeURIComponent(p.game_id)}&size=${p.size}&kind=squad">Watch its matches ›</a>
+      <a class="pp-game" href="#/game/players/${encodeURIComponent(p.game_id || c.id.split(":").pop())}">Open in the Game ›</a></div></section>`;
   const keys = (c.key_stats || []).map((k) => byKey[k]).filter((m) => m && m.v != null);
   const groupHtml = (g) => {
     const ms = c.metrics.filter((m) => m.group === g && m.v != null);
@@ -271,7 +272,7 @@ function setupActions(su) {
   const rows = (a.heads || []).map((h) => `<tr class="${h.off ? "dim" : ""}"><td class="mono">${esc(h.outputs)}</td><td><b>${esc(h.head)}</b></td><td class="wrap">${esc(h.choices)}</td><td class="wrap">${esc(h.pick)}</td></tr>`).join("");
   return `<section class="card flush s5">${cardHead("Actions", `<span class="muted small">${a.outputs} outputs · ${a.per_second ?? 30} decisions / s</span>`)}
     <table class="setup"><thead><tr><th>Outputs</th><th>Head</th><th>Choices</th><th>How it is picked</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small pad">Every player decides on its own from its own observation. Training samples every head from the net's probabilities; the Live match and the evaluations sample too.</p></section>`;
+    <p class="muted small pad">Every player decides on its own from its own observation. Training samples every head from the net's probabilities; the rated matches and the evaluations sample too.</p></section>`;
 }
 function setupRewards(su) {
   const showOff = state.open["setup-off"], rs = su.rewards || [];

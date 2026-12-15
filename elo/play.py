@@ -86,22 +86,40 @@ def play_pair(job):
     return out
 
 
+def _stored_side(entry, table):
+    """The spec of one side of a stored row: a pickup's players, or a squad ("squad:<player id>": five copies of it)."""
+    from .roster import side_spec
+    if table == "pickups":
+        return side_spec("pickup", [{"id": i} for i in entry.split(",")])
+    kind, _, pid = entry.partition(":")
+    if kind != "squad":
+        raise ValueError("only pickups and squad matches are set up again from their row, not %s" % entry)
+    return side_spec(entry, [{"id": pid}] * 5)
+
+
+def stored_match(row, table="pickups"):
+    """The match of one stored row (a dict of the pickups table, or of results when both sides are squads), at its kickoff: played
+    to the end it gives the stored score as long as its players' files are unchanged (the caller checks the shas). Returns (match,
+    the score to expect as [team 0, team 1])."""
+    from soccer.game.data import database
+    from soccer.game.players import PlayerDef
+    from soccer.game.teams import Team
+    db = database()
+    sa, sb = _stored_side(row["a"], table), _stored_side(row["b"], table)
+    if table == "pickups":
+        sa["id"], sb["id"] = "pickup_a", "pickup_b"
+    teams = {sa["id"]: _team(sa, db, PlayerDef, Team), sb["id"]: _team(sb, db, PlayerDef, Team)}
+    home, away = (sa, sb) if row["a_side"] == 0 else (sb, sa)
+    want = [row["ga"], row["gb"]] if row["a_side"] == 0 else [row["gb"], row["ga"]]
+    return _match(home, away, teams, row["size"], row["seed"], db), want
+
+
 def replay_pickup(row):
     """One stored pickup row (a dict of the pickups table) played again from its seed with a Tracer: {"id", "ok" (the stored
     score came out again), "metrics"}. Only rows whose players' files are unchanged can come out the same (elo/metrics.py
     checks the shas before)."""
-    from soccer.game.data import database
-    from soccer.game.players import PlayerDef
-    from soccer.game.teams import Team
-    from .roster import side_spec
-    db = database()
-    sa = side_spec("pickup_a", [{"id": i} for i in row["a"].split(",")])
-    sb = side_spec("pickup_b", [{"id": i} for i in row["b"].split(",")])
-    teams = {sa["id"]: _team(sa, db, PlayerDef, Team), sb["id"]: _team(sb, db, PlayerDef, Team)}
-    home, away = (sa, sb) if row["a_side"] == 0 else (sb, sa)
-    m = _match(home, away, teams, row["size"], row["seed"], db)
+    m, want = stored_match(row)
     met = _run(m, True)
-    want = [row["ga"], row["gb"]] if row["a_side"] == 0 else [row["gb"], row["ga"]]
     return {"id": row["id"], "ok": list(m.scores) == want, "metrics": met}
 
 

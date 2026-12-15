@@ -159,7 +159,7 @@ rule-based player (and the average all-rule team) of a size is pinned at 1500. E
 soccer/   the game: core/ (rules, physics, the public view), ai/ (the brains), game/ (matches, teams, tournaments)
 web/      the web app: one server for the Game and the Lab
 rl/       training and evaluation of the nets
-lab/      the experiment pipeline: queue, runner, live demo match, agent CLI
+lab/      the experiment pipeline: queue, runner, replays, agent CLI
 il/       imitation learning from your recorded play
 elo/      the ratings
 data/     pitches, players, teams, kickoff spots, shipped nets (JSON)

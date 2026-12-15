@@ -142,7 +142,7 @@ def _pitch(pm):
 
 
 def game_clip(tr, rows):
-    """The clip as the Game streams a match (web/backend/session.py meta + frames, what the Live page draws): the Game's own
+    """The clip as the Game streams a match (web/backend/session.py meta + frames, what the Replays page draws): the Game's own
     renderer plays it (web/game/render.js drawMatch), the Moments page only adds its marks on top."""
     rate = int(tr.meta.get("rate", 1))
     players = tr.meta["players"]

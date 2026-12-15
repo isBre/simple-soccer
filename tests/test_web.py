@@ -1,7 +1,7 @@
 """Smoke test of the web app (web/app.py): starts it on a free port and checks
   pages      the shell, styles and scripts are served; the Lab API answers (/api/v1/runs, /api/docs)
   lab        a run's page says how it was trained (/api/run/<name> "setup": observation blocks, action heads, grouped rewards with their
-             meaning, grouped training settings); the Lab's live demo match (lab/live.py) streams the Game's own meta and frames, so the Game's renderer draws it
+             meaning, grouped training settings)
   catalog    leagues, players, teams (line-ups of known players), pitches, formations
   team select a mixed team fields the players who can play the size; a team of 5v5 nets is refused at 3v3
   ranked     /api/game/ranked: a 2v2 draw (you on one spot, two sides of made-up teams) is kept until played; a page's changed setup
@@ -25,6 +25,8 @@
              teams and players in the catalog carry their Elo per size
   play metrics a pickup round is traced (pmetrics): goals add up to the scores, a pickup replays to the same numbers,
              /api/metrics, /api/v1/metrics, /api/game/player_metrics and the run page's "play" answer
+  replays    the Replays page (/api/replays, lab/replays.py): a stored squad match and a stored pickup play again to the stored score in
+             the Game's stream format; a row with a wrong score or a changed player is refused, the changed one not listed
   tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament; a random-teams
              tournament (draft, then two legs): its made-up teams play a match and come back in the view
   career     Become a Legend (/api/game/career): new -> your match (you are in it under your name) -> record -> the rest of the
@@ -50,7 +52,6 @@ import urllib.error
 import urllib.request
 
 from web.backend import api, session
-from lab import live as lab_live
 from soccer.game import make_config, new_game
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,6 +97,14 @@ class WS:
 def get(port, path):
     with urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=60) as r:
         return r.status, r.read()
+
+
+def status(port, path):
+    """The HTTP status of a GET, also of a refusal."""
+    try:
+        return get(port, path)[0]
+    except urllib.error.HTTPError as e:
+        return e.code
 
 
 def post(port, path, body):
@@ -189,15 +198,12 @@ def main():
         run = next((r["name"] for r in runs["data"] if r.get("net")), runs["data"][0]["name"])
         su = json.loads(get(port, "/api/run/" + run)[1]).get("setup") or {}
         rewards = {r["k"]: r for r in su.get("rewards", [])}
-        g = new_game(make_config(lab_live.OUR_TEAM, "ember", "arena", 5, 90.0, 1))
-        lm, gm = lab_live.live_meta(g, "x_test", "x_test_u100", {"team": "ember", "model": None, "label": "Ember"}, "match"), session.meta(g)
         results.append(check("lab", su.get("obs", {}).get("about") and su.get("actions", {}).get("moves") == 9 and "goals" in rewards
                              and su["obs"].get("blocks") and len(su["actions"].get("heads", [])) == 3 and su.get("reward_groups")
                              and all(t.get("group") for t in su.get("training", []))
-                             and all(r.get("help") for k, r in rewards.items() if r.get("v")) and set(gm) <= set(lm) and lm["elo"][1]["id"] == "team:ember",
-                             "%s: %s observation, %d outputs, %d reward terms on; live meta = game meta + %s" % (
-                                 run, su.get("obs", {}).get("name"), su.get("actions", {}).get("outputs", 0), sum(1 for r in rewards.values() if r.get("v")),
-                                 ", ".join(sorted(set(lm) - set(gm))))))
+                             and all(r.get("help") for k, r in rewards.items() if r.get("v")),
+                             "%s: %s observation, %d outputs, %d reward terms on" % (
+                                 run, su.get("obs", {}).get("name"), su.get("actions", {}).get("outputs", 0), sum(1 for r in rewards.values() if r.get("v")))))
 
         cat = json.loads(get(port, "/api/game/catalog")[1])
         players = {p["id"]: p for p in cat["players"]}
@@ -444,6 +450,41 @@ def main():
         results.append(check("play metrics", ok, "%d pickups traced, %d player rows, replay %s, %d players profiled, %s: %s matches; run page %s" % (
             len(by), len(pm), "same" if same else "DIFFERENT", len(mt.get("players", {})), one, pc.get("matches"),
             "no player" if not play else (play.get("error") or "%s card %s" % (play["player"], "yes" if play.get("card") else "none")))))
+
+        # the Replays page (lab/replays.py): a stored squad match and a stored pickup play again to the stored score in the Game's
+        # stream format; a row with a wrong score is refused, one whose player changed is refused and not listed
+        subprocess.run([sys.executable, "-m", "elo", "round", "--size", "3", "--pairs", "2", "--workers", "2", "--kind", "squad"],
+                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        con = sqlite3.connect(os.path.join(local_dir, "elo.db"))
+        con.row_factory = sqlite3.Row
+        said, notes = True, []
+        gm = set(session.meta(new_game(make_config("rl_team_5", "ember", "arena", 5, 90.0, 1)))) - {"duration"}
+        for kind, table in (("squad", "results"), ("pickup", "pickups")):
+            rows = [dict(r) for r in con.execute("SELECT * FROM %s WHERE size = 3 AND stalled = 0%s ORDER BY id DESC" % (
+                table, " AND a LIKE 'squad:%'" if kind == "squad" else ""))]
+            good, wrong, changed = rows[0], rows[1], rows[2]
+            who = good["b"].split(",")[-1].split(":")[-1]                 # a player of side b: the score is from its side
+            url = "/api/replays?player=%s&size=3&kind=%s" % (who, kind)
+            listed = json.loads(get(port, url)[1])
+            mine = next((x for x in listed["rows"] if x["id"] == good["id"]), {})
+            code, body = get(port, "/api/replays/match?kind=%s&id=%d&player=%s" % (kind, good["id"], who))
+            d = json.loads(body)
+            last = d["frames"][-1]
+            with con:
+                con.execute("UPDATE %s SET ga = ga + 1 WHERE id = ?" % table, (wrong["id"],))
+                con.execute("UPDATE %s SET a_sha = 'x' || a_sha WHERE id = ?" % table, (changed["id"],))
+            refused = [status(port, "/api/replays/match?kind=%s&id=%d" % (kind, r["id"])) for r in (wrong, changed)]
+            left = json.loads(get(port, "/api/replays?player=%s&size=3&kind=%s" % (changed["a"].split(",")[0].split(":")[-1], kind))[1])
+            fine = (code == 200 and (mine.get("gf"), mine.get("ga")) == (good["gb"], good["ga"]) and d["score"] == [good["gb"], good["ga"]]
+                    and [last["sc"][d["me"]], last["sc"][1 - d["me"]]] == d["score"] and last["st"] == 2 and len(d["meta"]["intents"]) == 5
+                    and all(len(f["c"]) == 6 and max(f["c"]) < 5 for f in d["frames"]) and gm <= set(d["meta"])
+                    and len(d["goals"]) == good["ga"] + good["gb"] and len(d["mine"]) == (3 if kind == "squad" else 1)
+                    and d["meta"]["teams"][d["me"]]["kit"][0] == "2f80ed" and refused == [404, 404]
+                    and changed["id"] not in [x["id"] for x in left["rows"]])
+            said = said and fine
+            notes.append("%s %d: %s, %d frames" % (kind, good["id"], "-".join(map(str, d["score"])), len(d["frames"])))
+        con.close()
+        results.append(check("replays", said, "; ".join(notes) + "; a wrong score and a changed player are refused"))
 
         d = post(port, "/api/game/tournament", {"action": "new", "league": "rules", "user": "aurora", "count": 4, "format": 1,
                                                 "pitch": "classic", "size": 3, "duration": 60})

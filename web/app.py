@@ -1,13 +1,13 @@
 """The web app: one server for both areas of the page.
 
   Game   play Simple Soccer in the browser: quick match, teams and players (with their rankings), tournaments, Become a Legend, match report (game/: the back end)
-  Lab    the experiment pipeline of this machine: runs, live demo match, comparisons, docs (lab/dashboard.py: the data, web/lab_routes.py: its routes)
+  Lab    the experiment pipeline of this machine: runs, replays of rated matches, comparisons, docs (lab/dashboard.py: the data, web/lab_routes.py: its routes)
 
   python3 web/app.py [--port 8080]       then open http://<this machine>:8080  (#/game = Game, #/ = Lab)
 
 Pages: web/index.html (shell), web/style.css, web/lab/*.js (the Lab, plain scripts), web/game.js + web/game/*.js (the Game, ES modules),
 web/game.css, web/draw.js, web/sound.js (every sound, synthesised), web/music.js (the menu songs, synthesised).
-Routes: everything of web/lab_routes.py (/api/overview, /api/v1/..., /api/live, ...), plus /api/game/... (web/backend/routes.py) and
+Routes: everything of web/lab_routes.py (/api/overview, /api/v1/..., /api/replays, ...), plus /api/game/... (web/backend/routes.py) and
 /ws/match (a live match over a WebSocket, web/backend/session.py), and the phone controller (web/phones.py): /controller?room=R (the
 page a phone opens: web/controller.html, .js, .css), /ws/pad?room=R (a phone) and /ws/pad-host?room=R (the host Game page). The game needs numpy (net teams); without it the Lab still works.
 Unless --no-helpers, it also refines this machine's ratings in the background while the machine is idle (elo/, local/elo.db), keeps
@@ -204,7 +204,7 @@ def _head(root):
 
 def _follow_code(every=15):
     """Restarts this server on the checkout's new code: when HEAD moves (a commit, a merge, a pull) and the change touches a .py
-    file, it waits until no Game match or phone controller is connected, stops its live demo match and replaces itself (same
+    file, it waits until no Game match or phone controller is connected and replaces itself (same
     command, same port). Changes to pages, scripts, styles and docs need nothing: they are read from disk on every request."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     head = _head(root)
@@ -229,10 +229,6 @@ def _follow_code(every=15):
             time.sleep(5)
         print("code: %s -> %s changed %d Python files: restarting on the new code" %
               (head[:7], new[:7], sum(f.endswith(".py") for f in files)), flush=True)
-        try:
-            lab_routes.stop_live()
-        except Exception as e:
-            print("code: could not stop the live demo match: %r" % (e,), flush=True)
         _save_warm()
         sys.stdout.flush()
         sys.stderr.flush()
@@ -243,13 +239,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = the local network can open it; 127.0.0.1 = this machine only")
-    ap.add_argument("--no-helpers", action="store_true", help="no health sampler, no live demo match, no background ratings and no restart on new code from this server (tests)")
+    ap.add_argument("--no-helpers", action="store_true", help="no health sampler, no background ratings and no restart on new code from this server (tests)")
     ap.add_argument("--no-reload", action="store_true", help="do not restart this server when the checkout gets new Python code")
     a = ap.parse_args()
-    threading.Thread(target=lab_routes.Live.listen, daemon=True).start()
     if not a.no_helpers:
         threading.Thread(target=lab_routes.health_sampler, daemon=True).start()
-        threading.Thread(target=lab_routes.follow_live, daemon=True).start()
         threading.Thread(target=_refine, daemon=True).start()
         threading.Thread(target=_warm, daemon=True, name="warm").start()
         if not a.no_reload:

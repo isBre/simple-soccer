@@ -1,6 +1,6 @@
 # Setup: one machine runs everything
 
-One machine trains, runs the experiment queue, serves the dashboard (port 8080) with the live demo match, keeps the ratings
+One machine trains, runs the experiment queue, serves the dashboard (port 8080) with replays of rated matches, keeps the ratings
 (`local/elo.db`) and the experiments (`local/exp`), and commits the code and the notebook (`docs/`). Agents and people add, move and cancel specs on it with
 `python3 lab/lab.py queue ...` (AGENTS.md). Running a training yourself, step by step: [docs/training_guide.md](../docs/training_guide.md).
 

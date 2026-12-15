@@ -122,8 +122,8 @@ export function drawParticles(ctx, M) {
   }
 }
 
-// M.viewer (the Lab's Live page and its card on Now, web/lab/live.js): no one plays, so no overlays; M.zoom "fit" shows the whole
-// pitch, a number zooms the camera that much (instead of CAM_ZOOM), M.delay = how far behind the newest frame to draw (the Lab streams 30 frames/s), M.noHud = no scorebug (a small card),
+// M.viewer (the Lab's Replays page and its card on Now, web/lab/replays.js): no one plays, so no overlays; M.zoom "fit" shows the whole
+// pitch, a number zooms the camera that much (instead of CAM_ZOOM), M.delay = how far behind the newest frame to draw (the Lab's replays have 30 frames/s), M.noHud = no scorebug (a small card),
 // M.waitText = what to say before the first frame, M.overlay(ctx, m, a, b, L, f) = extra marks drawn on the pitch over the players
 // (world coordinates; the Lab's Moments page rings the player of the event it asks about)
 export function drawMatch(M, ts) {
@@ -417,7 +417,7 @@ export function drawScorebug(ctx, M, m, f) {
 // "cover" = a crescent on the side of its own goal. A call is a moment, not a state: when a player starts one it fades in, stays
 // CALL_SHOW ms and fades out; a call it already made in the last CALL_AGAIN ms (bots flicker between calls) shows nothing again.
 // Playing: only the people's own side(s); watching: both. C / Quick match "More" / the pause card hide them (prefs.calls); the
-// small Live card (M.noHud) has none.
+// small replay card (M.noHud) has none.
 const CALL_COL = { ball: "#ffd54a", open: "#62d26f", run: "#4fc3f7", cover: "#ba8cff" };
 const CALL_WORD = { ball: "on ball", open: "free", run: "running", cover: "cover" };
 const CALL_IN = 150, CALL_SHOW = 1600, CALL_OUT = 600, CALL_AGAIN = 1500;

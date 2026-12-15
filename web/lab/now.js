@@ -1,5 +1,5 @@
 // The Lab (web/lab/core.js has the overview): the Now page, the Lab's home (docs/lab_design.md "Now"). A dashboard that fills the window, no scrolling:
-// the run strip (running experiment, or the last finished one), then its Elo chart, the live match and the machine, then the ratings
+// the run strip (running experiment, or the last finished one), then its Elo chart, a replay of the latest finished run and the machine, then the ratings
 // (players, teams and checkpoints kept apart) and the timeline of the last 24 h.
 "use strict";
 
@@ -13,7 +13,7 @@ function viewNow() {
     <div class="grid">
       <section class="card s5">${cardHead("Estimated Elo" + (focus ? " · " + esc(focus) : ""), focus ? `<a href="#/run/${encodeURIComponent(focus)}">run →</a>` : "")}
         ${d && !d.error ? estChart(d, "fill", "now") : '<div class="empty chart-empty fill">Nothing trained yet</div>'}</section>
-      ${liveCard()}
+      ${replayCard()}
       ${machineCard(o)}
     </div>
     <div class="grid">${ratingsCard(focus)}${timelineCard(o)}</div></div>`;
@@ -72,9 +72,7 @@ function stagesLine(o, row) {
   return `<span class="stages"><span class="muted">${esc(row.curriculum)}</span>${items.join("")}</span>`;
 }
 
-// ---------- the live match (drawn by web/lab/live.js) and the machine ----------
-const liveCard = () => `<a class="card s4 live-card" href="#/live" title="Open the live match">${cardHead("Live", '<span class="muted small">open →</span>')}
-  <div class="lc-view"><canvas data-live="card"></canvas></div><div id="lc-foot" class="lc-foot"></div></a>`;
+// ---------- the machine (the match card before it: web/lab/replays.js) ----------
 function machineCard(o) {
   const mc = o.status.machine, th = powerState(mc), cores = mc.cores || 4, rb = o.status.last_reboot, mem = mc.last_sample != null ? mc.mem_free_mb : null;
   const hl = (o.health || []).filter((r) => r.t && r.t.includes("T"));

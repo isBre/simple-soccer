@@ -147,7 +147,7 @@ def _engine():
 def play(home, away="none", size=5, seed=1, start="kickoff", seconds=20.0, until_goal=False, home_team=None, away_team=None,
          temperature=1.0, after_goal=1.5):
     """One clip: `home` (team 0, attacks right) against `away`, from a kickoff or a puzzle layout (Match.puzzle_layout(seed), the
-    Live page's), for `seconds` or (until_goal) until `after_goal` s after the first goal. Cached; returns a Trace."""
+    Game's Puzzle), for `seconds` or (until_goal) until `after_goal` s after the first goal. Cached; returns a Trace."""
     spec = {"v": 3, "home": _fingerprint(home), "away": _fingerprint(away), "size": size, "seed": seed, "start": start,
             "seconds": round(float(seconds), 2), "until_goal": bool(until_goal), "home_team": home_team, "away_team": away_team,
             "temperature": temperature, "after_goal": after_goal, "engine": _engine(), "kit": NET_KIT}
@@ -194,7 +194,7 @@ def play(home, away="none", size=5, seed=1, start="kickoff", seconds=20.0, until
 
 def rounds(home, away="none", size=5, seed=1, seconds=20.0, round_s=12.0, **kw):
     """Puzzle rounds one after the other (seed, seed+1, ...), each over at its first goal or after round_s seconds, until
-    `seconds` of footage: what the Live page's puzzle mode shows. Returns [Trace]."""
+    `seconds` of footage: puzzle after puzzle. Returns [Trace]."""
     out, total, s = [], 0.0, seed
     while total < seconds - 0.05:
         t = play(home, away, size, s, "puzzle", min(round_s, seconds - total + 1.5), until_goal=True, **kw)

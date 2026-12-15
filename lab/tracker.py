@@ -523,32 +523,6 @@ def json_of(path):
     return os.path.relpath(os.path.abspath(os.path.join(ROOT, p)), ROOT)
 
 
-def viewer_cmd(tag, model):
-    """The live demo match of a run: lab/live.py (the runner's --viewer and the web app's follow_live start it)."""
-    import sys
-    return [sys.executable, os.path.join(ROOT, "lab", "live.py"), "--tag", tag, "--start", model]
-
-
-def viewer_window(tag, model):
-    return subprocess.Popen(viewer_cmd(tag, model), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def viewer_target():
-    """(tag, start model) the live demo should show: the running experiment, else the most recently updated one.
-    (None, None) when there is none."""
-    import glob
-    best = None
-    for f in glob.glob(os.path.join(EXP, "runs", "*", "status.json")):
-        try:
-            st = json.load(open(f))
-            key = (st.get("state") == "running", os.path.getmtime(f))
-            if st.get("tag") and (best is None or key > best[0]):
-                best = (key, st["tag"], json_of(st["spec"]["start"]))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-    return (best[1], best[2]) if best else (None, None)
-
-
 def write_markdown():
     rows = load_results()
     run_dir = os.path.join(EXP, "runs")

@@ -73,4 +73,4 @@ queues the next specs. It follows the standing decisions ([notebook/decisions.md
 goals, ...). Without an agent, a person does the same by hand ([training_guide.md](training_guide.md)).
 
 ## Status
-Built and running (`lab/run.sh`). The live demo match is played by the runner (`--viewer`) or, when the runner does not, by the web app (`lab/live.py`).
+Built and running (`lab/run.sh`). The Lab's Replays page shows rated matches again (`lab/replays.py`).

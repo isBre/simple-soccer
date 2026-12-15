@@ -140,7 +140,7 @@ window.addEventListener("hashchange", () => {                          // a page
   ui.at = performance.now(); Sound.ui(depth(location.hash) < depth(from) ? "back" : "select");
 });
 
-// viewer: the Lab's live demo match is the Game's stream (lab/live.py), drawn by the same renderer (web/lab/live.js)
+// viewer: the Lab's replays (web/lab/replays.js, moments.js, dataset.js) come in the Game's stream format and are drawn by the same renderer
 const viewer = { prepareMeta: (M, m) => prepareMeta(M, m, false), drawMatch, onGoal };
 window.Game = { show, stopMatch, viewer, state: () => G, redraw: () => G.match && drawMatch(G.match, performance.now()), padStep };   // state, redraw, padStep: for tests
 window.dispatchEvent(new Event("game-ready"));

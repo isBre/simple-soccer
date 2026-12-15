@@ -3,7 +3,7 @@ on that file, and `pgrep -f rl/eval_checkpoint.py` killed a check someone ran by
 
   logs/runner.pid      the runner (lab/exp_runner.py): written when it starts, removed when it ends
   logs/jobs/<pgid>     each process group the runner starts (the trainer with its env workers and its Elo estimates, a full
-                       evaluation, the live match): started with its own session, so one killpg ends it and all its children
+                       evaluation): started with its own session, so one killpg ends it and all its children
 
 A recorded PID counts only while a process with that PID still runs the recorded command (a PID is reused after a reboot).
 Standard library only (lab/thermal_guard.py and lab/run.sh use it before anything else is imported)."""

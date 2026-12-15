@@ -46,8 +46,8 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   view; `tests/test_view.py` enforces the rule.
 - The game is `soccer/` in three layers (`docs/architecture.md`): `soccer/core/` (rules, physics, the public view; every player is a
   seat and any brain plugs in), `soccer/ai/` (rule-based and net brains) and `soccer/game/` (a match between teams:
-  `soccer.game.new_match(make_config(...))`); training (`rl/env.py`) and evaluations (`rl/evaluate.py`) and the Live demo match
-  (`lab/live.py`) run on it. The web app (`web/app.py`, port 8080) has two areas: Game (the playable game, back end
+  `soccer.game.new_match(make_config(...))`); training (`rl/env.py`), evaluations (`rl/evaluate.py`) and the Lab's replays of
+  rated matches (`lab/replays.py`) run on it. The web app (`web/app.py`, port 8080) has two areas: Game (the playable game, back end
   `web/backend/`) and Lab (this pipeline's dashboard). There is no Godot any more; `python3 tests/run_all.py` runs
   the regression tests (`docs/architecture.md` "Tests"; re-record `tests/golden/` with `--update` only for an intended change of behaviour).
 
@@ -167,7 +167,7 @@ repository owner's identity (the one of the existing commits) and a `Co-Authored
 (`.githooks/`, `docs/architecture.md` "Tests") runs the tests before a push that changes code; pushes of docs only are not held up.
 A committed team (`data/teams`) may field only committed players whose nets are committed (`python3 tools/migrate_local.py --check`).
 
-## Live demo match
-The Live page plays the newest checkpoint of this machine's current run (started by the web app when the runner does not) against a **random opponent per match** (all handmade rule teams, RL Team 4/5, t48_u100, jit8 and the
-best checkpoint of every `x_*` run, i.e. every run's player). The Live page also has a **puzzle mode** (random layout of all players and the ball, 60 s, over at the first goal; `POST /api/live/mode`). The dropdown on the page pins one opponent (`POST /api/live/opponent`, same-origin only, the dashboard's only
-write besides the mode and the Moments labels; state in `logs/live_opponent.json`). Agents do not need it.
+## Replays of rated matches
+The Lab's Replays page (`#/replays`) and the match card on Now show rated matches of this machine, played again from their seed (`lab/replays.py`, `GET /api/replays`, `GET /api/replays/match`): a player's
+squad matches and pickups, only those whose players' files are unchanged and that end with the stored score again. Read-only; nothing runs in the background. It replaced the Live demo match
+(an unrated match of the newest checkpoint against a random opponent, and its puzzle mode; `lab/live.py`) on 2026-12-15. Agents do not need it.

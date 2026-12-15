@@ -31,7 +31,7 @@ an empty pitch, or with "keep": "last"); it becomes the stage's player and is pl
 Everything is written to exp/ (see lab/tracker.py). After a reboot the runner resumes the running experiment from its last checkpoint.
 
   lab/run.sh                                         (the usual way: all cores, health sampler, thermal guard; lab/SETUP.md)
-  python3 lab/exp_runner.py --loop [--viewer]          (with the venv active, lab/SETUP.md)
+  python3 lab/exp_runner.py --loop          (with the venv active, lab/SETUP.md)
 
 While the queue is empty (--loop) it plays rounds of the Elo ranking (lab/ladder.py round: 6 pairs, 2 matches each, 3 niced
 workers, a few minutes) and looks at the queue again after each round. `touch local/refine_off` stops that (and the web
@@ -82,7 +82,7 @@ ESTIMATE_TIMEOUT = 2 * 3600     # s: an estimated Elo (~2-10 min)
 
 
 def stop_stale_workers():
-    """Leftovers of a runner that was killed: the trainer (with its env workers and its estimate), evaluations, the live match.
+    """Leftovers of a runner that was killed: the trainer (with its env workers and its estimate), evaluations.
     Only the process groups this runner recorded (lab/procs.py), never a check someone runs by hand or another checkout's."""
     procs.stop_recorded(log=log)
 
@@ -207,7 +207,7 @@ def _paused_for_check(flag):
     return d is not None and not d.get("parallel")
 
 
-def run_experiment(spec_path, viewer=False):
+def run_experiment(spec_path):
     spec = json.load(open(spec_path))
     name = spec["name"]
     tag = "x_" + name
@@ -267,15 +267,12 @@ def run_experiment(spec_path, viewer=False):
     bad_checks = st.get("bad_checks", 0)
     train_s = st.get("train_s", 0.0)
     stop_reason = st.get("stop_pending") or "budget"                # a stop decided before a runner restart still holds
-    viewers = []
     cancel_flag = os.path.join(EXP, "running", name + ".cancel")
     no_gain = st.get("no_gain", 0)
     eval_flag = os.path.join(LOGS, tag + "_eval_running.json")
     if os.path.exists(eval_flag):                                   # left by a trainer that was killed during a check
         os.remove(eval_flag)
     if start_update < upd_end and stop_reason == "budget":
-        if viewer and start_json:
-            viewers.append(procs.start(tracker.viewer_cmd(tag, start_json), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         out = open(os.path.join(LOGS, tag + ".out"), "a")
         proc = procs.start(selfplay_cmd(spec, tag, os.path.join(ROOT, start) if start else None, start_update, st.get("started")), cwd=ROOT,
                            stdout=out, stderr=subprocess.STDOUT)
@@ -288,10 +285,6 @@ def run_experiment(spec_path, viewer=False):
                 if not _paused_for_check(eval_flag):
                     train_s += now - last                                # wall time spent training (blocking checks excluded)
                 last = now
-                if viewer and viewers and viewers[-1].poll() is not None:
-                    log("viewer closed (exit %s): starting it again" % viewers[-1].returncode)
-                    procs.forget(viewers[-1].pid)
-                    viewers[-1] = procs.start(tracker.viewer_cmd(tag, start_json), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 upd, pts, n = progress(tag)
                 if pts is not None and n >= 96 and base_train is None:
                     base_train = pts
@@ -347,10 +340,6 @@ def run_experiment(spec_path, viewer=False):
                     proc.wait()
             procs.forget(proc.pid)
             out.close()
-            for p in viewers:                                          # the live match
-                procs.kill_group(p.pid, grace=5)
-                p.wait()
-                procs.forget(p.pid)
         if proc.returncode not in (0, None) and stop_reason == "budget" and last_checkpoint(tag)[0] < upd_end:
             stop_reason = "error"
             log("%s: trainer exited with code %s before the end" % (name, proc.returncode))
@@ -472,7 +461,7 @@ def ladder_round(size=None, force=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", action="store_true", help="keep waiting for new specs (the service); default: run the queue once and exit")
-    ap.add_argument("--viewer", action="store_true", help="play the live match (headless; the dashboard's Live page shows it)")
+    ap.add_argument("--viewer", action="store_true", help="ignored (it played the live demo match, removed 2026-12-15); old start commands still work")
     a = ap.parse_args()
     other = procs.read_pid(procs.RUNNER)
     if other and other != os.getpid():
@@ -508,7 +497,7 @@ def main():
                     time.sleep(60)
                 continue
             try:
-                run_experiment(spec, a.viewer)
+                run_experiment(spec)
             except Exception as e:                                 # a broken spec must not stop the queue
                 log("ERROR in %s: %r" % (spec, e))
                 name = None

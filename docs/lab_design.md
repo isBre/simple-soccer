@@ -10,7 +10,7 @@ Principles
 2. **One accent.** Green (`--accent`) means "running / selected / this run". Status colours (`--good`, `--bad`, `--warn`) only for
    meaning (better, worse, evaluating), never for decoration.
 3. **Calm, flat surfaces.** Depth from two surface levels and a 1 px line; no gradients, no shadows in dark mode.
-4. **Fits the screen.** Pages are designed for a MacBook (1280×800 to 1440×900 viewports). Now and Live fit without scrolling;
+4. **Fits the screen.** Pages are designed for a MacBook (1280×800 to 1440×900 viewports). Now and Replays fit without scrolling;
    long lists are paginated, never endless; nothing scrolls sideways.
 5. **One source per thing.** A component exists once (in `web/lab/core.js` or as a CSS class) and every page uses it.
 
@@ -55,7 +55,7 @@ card's real width), so a wide card never makes a tall chart.
 - **12-column grid**: `.grid` with spans `.s3 .s4 .s5 .s6 .s7 .s8 .s9 .s12` (below 1000 px every span is full width). Cards in one row
   stretch to the same height.
 - **Page head**: `.head` = title (+ one-line caption) on the left, the page's main controls on the right, on one line.
-- **Full-height pages** (Live): `.fit` makes the page exactly the window below the bar; its content shares that height.
+- **Full-height pages** (Replays): `.fit` makes the page exactly the window below the bar; its content shares that height.
 
 ## 3. Components (classes in `web/style.css`, builders in `web/lab/core.js`)
 
@@ -96,14 +96,14 @@ card's real width), so a wide card never makes a tall chart.
 ## 4. Pages
 | Page | Layout |
 |---|---|
-| **Now** | Fills the window like a dashboard, no scrolling. Run strip (full width: name, stage, chips, one-line notes, KPIs, progress bar with a tick per Elo check, curriculum stages, queue) → row: estimated Elo chart (s5) · Live mini card (s4) · machine (s3) → row: ratings top 5 with Players / Teams / Checkpoints (s5) · timeline + the latest events (s7); the two rows share the height left. |
-| **Live** | Full height: the match (drawn by the Game's renderer, `web/game/render.js`) and a 260 px side panel (run progress, both sides' Elo, mode, camera, opponent). |
+| **Now** | Fills the window like a dashboard, no scrolling. Run strip (full width: name, stage, chips, one-line notes, KPIs, progress bar with a tick per Elo check, curriculum stages, queue) → row: estimated Elo chart (s5) · replay card (s4: the latest finished run's squad matches) · machine (s3) → row: ratings top 5 with Players / Teams / Checkpoints (s5) · timeline + the latest events (s7); the two rows share the height left. |
+| **Replays** | Full height: the match (the Game's renderer, `web/game/render.js`) over its control bar (play, next, seek bar with a dot per goal, clock, speed, camera, a switch each for names and calls, full screen) and a 320 px side panel: player or run, size, Squad / Pickup, the match on screen, All / Won / Drawn / Lost, the list (newest first, server-paged). The followed side is blue. |
 | **Runs** | Filter bar → paginated table, the latest run first (sortable by Elo and the other columns). |
 | **Run** | Header (name, state, chips, notes clamped, a fact grid on the right) → tabs (Summary's KPIs: single Elo, squad Elo, grade, estimated Elo, vs start, goals; Evaluation: a *squad* row under the *rated* row): Summary · Training · Evaluation · Player · Setup (the old `play`, `behaviour` and `scouting` links open Player). Player: how the run's player plays, from its traced pickups (`elo/metrics.py card`, per 90 s of play: one rated match), the same structure and words as the Game's player page: a head card (name, tags with their evidence on hover, its style sentence, the players it plays like, *Open in the Game ›*) → KPI row (single Elo · squad Elo · grade · good / poor matches · the sample) with the points each part gives its grade as chips → **Key stats** (the Game's ten, `card.key_stats`, as percentile rows in two columns) → **Every metric** (percentile rows grouped Attack · Creating · Passing · Dribbling · Defending · Keeping · Work in two balanced columns; a click opens a row's density strip with the five highest-rated players as marks) → **Where it plays** (s6: one pitch heatmap · s6: the Style rows: the Position and Talk metrics, grey, with the tags they earn). Setup: four tables — Observation (s7: indices, block, numbers, contents, slots filled at this size) · Actions (s5: outputs, head, choices, sampling) · Rewards (s12: grouped terms with weight, minimal, who gets it, when, tuning settings, meaning; off terms behind a toggle) · Training (s12: grouped settings with value, Lab default, meaning). |
 | **Compare** | Run chips + add / presets → Elo and goals table (the judging numbers) → Elo and goals charts → folded full-evaluation details. |
 | **Ranking** | Title row (a link to the ratings doc, the match count at the right) → one filter bar with every control (size, entry, Ratings / Play for players, the metric group in Play, league, search) → ratings progress (s12, a progress grid: players / squads / teams × 1v1–5v5, placed and time left; `/api/ranking/progress`, `elo/progress.py`) → paginated table (players: Single Elo with its bar, Squad Elo with its bar (hollow dot), then a sortable Grade column, one caption line under the table) → rating history · latest matches. Play: the same players with their traced matches and the group's metrics per 90 s (a median row first; green / red outside the middle half of the players; dim below the reference's minimum of traced matches). |
 | **Events** | Filter bar → paginated feed with day separators. |
-| **Moments** | Head with the event kind (select), Random / Borderline and the source → row: the clip (s8: the Game's own renderer, as on Live, fed the clip in the Game's stream format; on top (`M.overlay`) the event's player ringed in yellow, touches flash white, kicks orange, the moment's marker; teams always blue (attacks right) and red; Whole pitch / Follow the ball) · the question (s4: facts, Yes / No / Unsure buttons with Y / N / U keys, a note) → row: agreement per kind (s7) · the latest labels (s5). |
+| **Moments** | Head with the event kind (select), Random / Borderline and the source → row: the clip (s8: the Game's own renderer, as on Replays, fed the clip in the Game's stream format; on top (`M.overlay`) the event's player ringed in yellow, touches flash white, kicks orange, the moment's marker; teams always blue (attacks right) and red; Whole pitch / Follow the ball) · the question (s4: facts, Yes / No / Unsure buttons with Y / N / U keys, a note) → row: agreement per kind (s7) · the latest labels (s5). |
 
 ## 5. Implementation rules
 - Colours, sizes and spacing only through the tokens; inline `style` only for computed widths and run colours.

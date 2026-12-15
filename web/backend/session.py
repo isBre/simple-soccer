@@ -29,7 +29,7 @@ Ranked: a setup with "ranked": <id> plays the stored setup of that pending ranke
 a quit (a loss); before that the draw stays pending (the same match comes back).
 
 Kickoff intro: at every kickoff the match is held for INTRO_TICKS while the page zooms in.
-The Lab's live demo match (lab/live.py) streams the same meta / frames with the same intro, drawn by the same renderer."""
+The Lab's replays (lab/moments.py game_clip, lab/replays.py) use the same meta / frames, drawn by the same renderer."""
 import math
 import random
 import time

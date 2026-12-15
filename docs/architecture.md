@@ -9,7 +9,7 @@ Each layer uses only the ones below it (`tests/test_core.py` and `tests/test_vie
 
 ```
 web/      the web app: one server (app.py) for the Game and the Lab
-lab/      experiments: queue, runner, the Lab's data, live demo match, agent CLI (lab.py)
+lab/      experiments: queue, runner, the Lab's data, replays, agent CLI (lab.py)
 rl/       training and evaluation of the nets (PPO, environment, league / head-to-head / scouting)
 il/       imitation learning from your recorded play (local/recordings/)
 elo/      the ratings: per-size Elo for players and teams, local database (python3 -m elo)
@@ -48,7 +48,7 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   options and controls, kept in `prefs.gfx`; logos and kits in `draw.js`), `lab/*.js` + `style.css` (the Lab: plain scripts loaded in order, one per page,
   `lab/core.js` helpers and charts, `lab/app.js` routing and start-up), `sound.js` / `music.js` (synthesised, no audio files).
 - `lab/` ([lab/README.md](../lab/README.md)): `exp_runner.py`, `tracker.py`, `lab.py`, `dashboard.py` (the data of the Lab's
-  API), `ladder.py` (the Lab's view of the ratings), `live.py`, `run.sh`, `health_log.py`, `thermal_guard.py`. Results and specs
+  API), `ladder.py` (the Lab's view of the ratings), `replays.py` (rated matches played again), `run.sh`, `health_log.py`, `thermal_guard.py`. Results and specs
   live in `exp/`, checkpoints in `out_5v5/`, logs in `logs/`.
 - `rl/` ([rl/README.md](../rl/README.md)): `env.py`, `client.py`, `agent.py`, `selfplay.py`, `distill.py`, `evaluate.py`,
   `eval_checkpoint.py`, `export_team.py`, `selfplay_args.py` (the training options, without torch).
@@ -175,7 +175,7 @@ where they were recorded.
   run keeps (`lab/retention.py`), the recordings index and the Moments labels (`soccer/game/datadb.py`). `test_data.py` also loads
   players from `local/players/nets` and leaves a net whose model is missing out of every size.
 - `test_web.py`: the web app serves its pages and APIs (the Lab on a temporary `local/` with one fixture run), a match played live over the WebSocket ends exactly like the same setup
-  simulated in one go, the keys move the player, a recorded match saves the right file, a tournament (also of random teams) and a career can be created and played.
+  simulated in one go, the keys move the player, a recorded match saves the right file, a stored rated match is replayed to its score (the Lab's Replays page), a tournament (also of random teams) and a career can be created and played.
 
 ## Speed
 

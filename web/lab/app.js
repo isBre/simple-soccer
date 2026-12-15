@@ -55,13 +55,14 @@ function setPulse(ok) {
 }
 
 // ---------- routing ----------
-const VIEWS = { now: () => viewNow(), live: () => viewLive(), runs: () => viewRuns(), run: (r) => viewRun(r.arg, r.tab), compare: (r) => viewCompare(r.params),
+const VIEWS = { now: () => viewNow(), replays: (r) => viewReplays(r), runs: () => viewRuns(), run: (r) => viewRun(r.arg, r.tab), compare: (r) => viewCompare(r.params),
   ranking: () => viewRanking(), events: () => viewEvents(), dataset: (r) => viewDataset(r.arg), moments: () => viewMoments(), machine: () => viewMachine(), docs: (r) => viewDocs(r.arg) };
 function route() {
   const h = location.hash.replace(/^#\/?/, ""), [path, qs] = h.split("?"), parts = path.split("/"), params = new URLSearchParams(qs || "");
   if (parts[0] === "run" && parts[1]) return { view: "run", arg: decodeURIComponent(parts[1]), tab: parts[2], params };
   if (parts[0] === "dataset" || parts[0] === "docs") return { view: parts[0], arg: parts[1] ? decodeURIComponent(parts[1]) : "", params };
   if (parts[0] === "game") return { view: "game", parts: parts.slice(1), params };
+  if (parts[0] === "live") return { view: "replays", params };              // links from before 2026-12-15
   return { view: VIEWS[parts[0]] && parts[0] !== "run" ? parts[0] : "now", params };
 }
 let lastHTML = "";
@@ -73,7 +74,7 @@ function render() {
   for (const a of document.querySelectorAll("[data-area-link]")) a.classList.toggle("on", a.dataset.areaLink === area);
   try { localStorage.setItem("area", area); } catch (e) {}
   if (area === "game") {                                    // the Game area draws itself (web/game.js)
-    stopLive();
+    stopReplays();
     const key = "game:" + r.parts.join("/");
     if (lastHTML !== key) { lastHTML = key; document.title = "Simple Soccer"; Game.show(r.parts); }
     return;
@@ -94,7 +95,7 @@ function render() {
   const view = $("#view"), active = document.activeElement, focus = active && active.dataset && active.dataset.filter !== undefined, caret = focus ? active.selectionStart : 0;
   view.innerHTML = html;
   attachCharts(view);
-  mountLive(view);
+  mountReplays(view);
   if (focus) { const i = $(`[data-filter="${active.dataset.filter}"]`) || $("[data-filter]"); if (i) { i.focus(); i.setSelectionRange(caret, caret); } }
   if (r.view === "dataset" && r.arg) startReplay(r.arg);
   if (r.view === "moments" && mo.clip && !mo.anim) startClip();
@@ -168,7 +169,7 @@ async function copySummary(name, btn) {
   } catch (err) { btn.textContent = "copy failed"; }
   setTimeout(() => (btn.textContent = "copy summary"), 1500);
 }
-window.addEventListener("hashchange", () => { if (document.body.classList.contains("live-fs") && route().view !== "live") toggleFullscreen(false); lastHTML = ""; window.scrollTo(0, 0); render(); });
+window.addEventListener("hashchange", () => { if (document.body.classList.contains("rv-fs") && route().view !== "replays") toggleFullscreen(false); lastHTML = ""; window.scrollTo(0, 0); render(); });
 
 // ---------- start-up; theme: dark unless the user picked light ----------
 function setThemeButton() { $("#theme").textContent = document.documentElement.dataset.theme === "light" ? "☾" : "☀"; }

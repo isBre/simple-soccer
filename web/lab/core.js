@@ -1,6 +1,6 @@
 // The Lab area of the web app (web/app.py): dashboard of the experiment pipeline (API: lab/dashboard.py). Polls the JSON API every 10 s.
 // It also owns the router (web/lab/app.js): #/game/... routes go to the Game area (web/game.js).
-// Routes: #/ now · #/live · #/runs · #/run/<name>[/<tab>] · #/compare?runs=a,b · #/ranking · #/events · #/dataset[/<match>] · #/machine · #/docs
+// Routes: #/ now · #/replays[?player=&size=&kind=&id=] · #/runs · #/run/<name>[/<tab>] · #/compare?runs=a,b · #/ranking · #/events · #/dataset[/<match>] · #/machine · #/docs
 // Look: docs/lab_design.md (tokens, components, page layouts). Charts are plain SVG (no libraries, no internet), drawn at the width
 // of their card. Run colours are hashed from the run name, so they never change.
 // This file: shared state, helpers and the components every page uses. The Lab is split into web/lab/*.js, plain scripts loaded in

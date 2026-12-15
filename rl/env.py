@@ -23,7 +23,7 @@ Config (configure()):
                "both_rank" = "rank|legacy"
   act          the learner's action heads (soccer/ai/nets/heads.py): "dirs9+kick" (default; "+call" with the slots
                observation) or "stick+kick(+call)"; it sets what step() reads per agent (ActSpec.wire numbers)
-  puzzle       share of match-mode episodes that are a puzzle (the Live page's: every player and the ball at random places,
+  puzzle       share of match-mode episodes that are a puzzle (every player and the ball at random places,
                Match.puzzle_layout), over at the first goal (either side, +-10 as always) or after puzzle_s seconds (a cut-off)
   replay       share of match-mode episodes restarted from a "danger" state: where the bodies and the ball were about 3 s before a
                goal of an earlier match of this environment (both sides' goals; up to REPLAY_KEEP states), over at the first goal or
@@ -386,7 +386,7 @@ class RLEnv:
             if can_drill and self.rng.randf() < self.drill:
                 self._start_drill()
             elif self.puzzle > 0.0 and self.rng.randf() < self.puzzle:
-                sim.puzzle_layout(self.rng.randi())    # the Live page's puzzle (Match.puzzle_layout)
+                sim.puzzle_layout(self.rng.randi())    # a puzzle (Match.puzzle_layout)
                 self.short, self.short_steps = "puzzle", int(self.puzzle_s * DECISIONS_PER_S)
             elif self.replay > 0.0 and self.replay_buf and self.rng.randf() < self.replay:
                 self._restore(self.replay_buf[self.rng.randi() % len(self.replay_buf)])
@@ -451,7 +451,7 @@ class RLEnv:
         self.drill_stats[kind + "_n"] = self.drill_stats.get(kind + "_n", 0) + 1
         sim = self.sim
         if kind == "free":
-            sim.puzzle_layout(self.rng.randi())        # the Live page's puzzle
+            sim.puzzle_layout(self.rng.randi())        # a puzzle
             return
         sim.kickoff_active = False
         sim.kickoff_taker = None

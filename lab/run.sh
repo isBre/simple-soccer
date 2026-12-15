@@ -31,7 +31,7 @@ PY=python3
 [ -x .venv/bin/python ] && PY=.venv/bin/python            # the installed project (lab/SETUP.md)
 if "$PY" lab/procs.py runner-alive; then echo "a runner is already running (logs/runner.pid)"; exit 1; fi
 pgrep -f lab/health_log.py >/dev/null || nohup nice -n 10 "$PY" lab/health_log.py >/dev/null 2>&1 &
-SOCCER_PROCS=3 nohup caffeinate -i "${BG[@]}" nice -n 10 "$PY" lab/exp_runner.py --viewer >> logs/runner.out 2>&1 &
+SOCCER_PROCS=3 nohup caffeinate -i "${BG[@]}" nice -n 10 "$PY" lab/exp_runner.py >> logs/runner.out 2>&1 &
 sleep 3
 nohup nice -n 5 "$PY" lab/thermal_guard.py --max "$MAX" --resume "$RESUME" --qos "$QOS" >> logs/thermal_guard.out 2>&1 &
 echo "runner started on $([ "$QOS" = bg ] && echo "the efficiency cores" || echo "all cores") (thermal guard: efficiency cores under heavy thermal pressure; pause above $MAX °C, resume at $RESUME °C)"
