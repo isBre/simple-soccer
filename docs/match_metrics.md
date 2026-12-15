@@ -135,7 +135,8 @@ its `pmetrics` rows come out the same). Until then a page says the heatmap is no
 
 Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the run page's **Player** tab
 (the key stats and every metric as percentile rows against every player of the size, a row's density strip on a click, one
-heatmap next to the style numbers), the Ranking page's **Play** view (sortable per-90 columns by group), the Game's player page
+heatmap next to the style numbers), the Ranking page's **Play** view (sortable per-90 columns by group), the Lab's **Compare** page
+(two players head to head, team play first; the higher number is bold only beyond the 95% intervals), the Game's player page
 (the same key stats and groups as the Player tab behind pill tabs, the same heatmap under "How it plays").
 `python3 -m elo metrics --status`: traced matches per size.
 

@@ -199,7 +199,7 @@ function runPlayer(d) {
   const like = (st.like || []).map((x) => `<a href="#/game/players/${encodeURIComponent(x.id.split(":").pop())}">${esc(x.name)}</a>`).join(", ");
   const head = `<section class="card pp-head"><div class="min0"><div class="pp-name"><h2>${esc(c.name)}</h2><span class="muted small">net · this run's player · ${c.size}v${c.size}</span></div>
       <div class="pp-style">${tagChips}${st.text ? `<span>${esc(st.text)}</span>` : st.enough === false ? '<span class="muted">its style comes with 30 traced pickups</span>' : ""}${like ? `<span class="muted">Plays like ${like}.</span>` : ""}</div></div>
-    <a class="pp-game" href="#/game/players/${encodeURIComponent(p.game_id || c.id.split(":").pop())}">Open in the Game ›</a></section>`;
+    <div class="pp-links"><a class="pp-game" href="#/compare?a=${encodeURIComponent(c.id.split(":").pop())}&size=${c.size}">Compare ›</a><a class="pp-game" href="#/game/players/${encodeURIComponent(p.game_id || c.id.split(":").pop())}">Open in the Game ›</a></div></section>`;
   const keys = (c.key_stats || []).map((k) => byKey[k]).filter((m) => m && m.v != null);
   const groupHtml = (g) => {
     const ms = c.metrics.filter((m) => m.group === g && m.v != null);
