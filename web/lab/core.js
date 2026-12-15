@@ -1,6 +1,6 @@
 // The Lab area of the web app (web/app.py): dashboard of the experiment pipeline (API: lab/dashboard.py). Polls the JSON API every 10 s.
 // It also owns the router (web/lab/app.js): #/game/... routes go to the Game area (web/game.js).
-// Routes: #/ now · #/replays[?player=&size=&kind=&id=] · #/runs · #/run/<name>[/<tab>] · #/compare?runs=a,b · #/ranking · #/events · #/dataset[/<match>] · #/machine · #/docs
+// Routes: #/ now · #/replays[?player=&size=&kind=&id=] · #/runs · #/run/<name>[/<tab>] · #/compare?a=<player>&b=<player>&size=N · #/ranking · #/events · #/dataset[/<match>] · #/machine · #/docs
 // Look: docs/lab_design.md (tokens, components, page layouts). Charts are plain SVG (no libraries, no internet), drawn at the width
 // of their card. Run colours are hashed from the run name, so they never change.
 // This file: shared state, helpers and the components every page uses. The Lab is split into web/lab/*.js, plain scripts loaded in
@@ -16,7 +16,7 @@ const TERM_LABEL = {
 };
 const DECISIONS_PER_MATCH = 2700;       // 30 decisions/s x 90 s: reward per agent-decision -> per player and match
 const state = { ov: null, detail: {}, health: null, lastOk: 0, firstFail: 0, sort: { key: "fin", dir: -1 }, filter: "", selected: new Set(), smooth: 0.8,
-  hidden: {}, healthHours: 12, cmpCache: {}, evalPick: {}, estPick: {}, page: {}, open: {} };
+  hidden: {}, healthHours: 12, evalPick: {}, estPick: {}, page: {}, open: {} };
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -217,22 +217,6 @@ function sparkline(pts, color, w = 110, h = 26, lo = 0, hi = 3) {
   const P = pts.map((p) => `${(2 + ((p[0] - x0) / (x1 - x0 || 1)) * (w - 4)).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${P}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
-// forest plot: rows [{label, d, se, sig, sub}] -> differences with 95% intervals around zero
-function forest(rows, unit = "pts") {
-  const ok = rows.filter((r) => r.d != null && r.se != null);
-  if (!ok.length) return '<div class="empty">Nothing to compare (needs evaluations of the same protocol)</div>';
-  const m = Math.max(0.5, ...ok.map((r) => Math.abs(r.d) + 1.96 * r.se)) * 1.1, W = 640, rowH = 30, L = 170, R = 96, H = ok.length * rowH + 26;
-  const X = (v) => L + ((v + m) / (2 * m)) * (W - L - R);
-  let g = `<line x1="${X(0)}" x2="${X(0)}" y1="4" y2="${H - 20}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
-  for (const t of niceTicks(-m, m, 6)) g += `<text class="ax" x="${X(t)}" y="${H - 4}" text-anchor="middle">${t > 0 ? "+" : ""}${fmtTick(t)}</text>`;
-  ok.forEach((r, i) => {
-    const y = 16 + i * rowH, c = r.sig === null ? "var(--muted)" : r.sig ? (r.d > 0 ? "var(--good)" : "var(--bad)") : "var(--slate)";
-    g += `<text class="fl" x="${L - 10}" y="${y + 4}" text-anchor="end">${esc(r.label)}</text>`;
-    g += `<line x1="${X(r.d - 1.96 * r.se)}" x2="${X(r.d + 1.96 * r.se)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".55"/>`;
-    g += `<circle cx="${X(r.d)}" cy="${y}" r="5.5" fill="${c}"/><text class="fv" x="${W - R + 8}" y="${y + 4}">${sgn(r.d)} ${esc(r.sub || "")}</text>`;
-  });
-  return `<div class="forest"><svg viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend"><span>difference in ${esc(unit)}, bar = 95% interval · green / red = significant</span></div></div>`;
-}
 function heatmap(hm, title) {
   const w = hm.w, h = hm.h, c = 16, W = w * c, H = h * c, mx = Math.max(...hm.v, 1), base = css("--c3");
   let g = `<rect width="${W}" height="${H}" fill="var(--panel-2)"/>`;
@@ -242,7 +226,7 @@ function heatmap(hm, title) {
   return `<figure class="heat"><figcaption><span>${esc(title)}</span><span class="muted">${esc(hm.role !== "-" ? "slot " + hm.role : "")}</span></figcaption><svg viewBox="0 0 ${W} ${H}">${g}</svg></figure>`;
 }
 
-// ---------- the run charts shared by Now, Run and Compare ----------
+// ---------- the run charts shared by Now and Run ----------
 // the estimated Elo of the run's checkpoints (lab/ladder.py estimate) with 95% intervals; dashed reference lines: the start net's
 // rating and, once placed, the run's best checkpoint in the ratings
 function estChart(d, size, key) {

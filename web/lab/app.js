@@ -9,12 +9,6 @@ function ensureDetail(name) {
   getJSON("/api/run/" + encodeURIComponent(name)).then((d) => { d._t = Date.now(); state.detail[name] = d; render(); })
     .catch(() => { state.detail[name] = { error: "Unknown run " + name, _t: Date.now() }; render(); }).finally(() => { delete pending[name]; });
 }
-function fetchCompare(run, e, ref, refUpdate, key) {
-  if (!ref || pending["c" + key]) return;
-  pending["c" + key] = true;
-  getJSON(`/api/v1/compare?a=${encodeURIComponent(run)}&b=${encodeURIComponent(ref)}&kind=${e.kind}&ua=${e.update}${refUpdate != null ? "&ub=" + refUpdate : ""}`)
-    .then((d) => { state.cmpCache[key] = d.data.difference_a_minus_b; rerender(); }).catch(() => { state.cmpCache[key] = {}; }).finally(() => { delete pending["c" + key]; });
-}
 function loadHealth() {
   if (pending._h) return;
   pending._h = true;
@@ -33,7 +27,6 @@ async function poll() {
     if (r.view === "dataset" && !r.arg) loadDataset(true);
     if (r.view === "ranking") loadRanking(true);
     if (r.view === "events") loadEvents(true);
-    if (r.view === "compare") for (const n of (r.params.get("runs") || "").split(",")) if (state.detail[n]) state.detail[n]._t = 0;
     const run = state.ov.status.runner.running;
     if (run && state.detail[run.run]) state.detail[run.run]._t = 0;
     setPulse(true);
@@ -121,10 +114,6 @@ document.addEventListener("click", (e) => {
   if (th) { const k = th.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : k === "name" || k === "state" ? 1 : -1 }; rerender(); return; }
   const rfb = t.closest("button[data-rf]");
   if (rfb) { setRunsFilter(rfb.dataset.rf, rfb.dataset.rv); return; }
-  const rm = t.closest("[data-rmrun]");
-  if (rm) { setCompareRuns(compareRuns().filter((n) => n !== rm.dataset.rmrun)); return; }
-  const cmp = t.closest("[data-cmpset]");
-  if (cmp) { setCompareRuns(cmp.dataset.cmpset.split(",")); return; }
   const cp = t.closest("[data-copy]");
   if (cp) { copySummary(cp.dataset.copy, cp); return; }
   if (t.closest("#rp-play") && ds.replay) { const R = ds.replay; if (!R.playing && R.d && R.i >= R.d.tick.length - 1) R.i = 0; R.playing = !R.playing; return; }
@@ -138,7 +127,6 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.rf !== undefined && t.tagName !== "BUTTON") { setRunsFilter(t.dataset.rf, t.type === "checkbox" ? t.checked : t.value); return; }
   if (t.dataset.pick !== undefined) { if (t.checked) state.selected.add(t.dataset.pick); else state.selected.delete(t.dataset.pick); rerender(); }
-  if (t.dataset.addrun !== undefined && t.value) { setCompareRuns(compareRuns().concat(t.value)); t.value = ""; }
   if (t.dataset.estpick !== undefined) { state.estPick[t.dataset.estpick] = +t.value; rerender(); }
   if (t.dataset.sel !== undefined) { onSeg[t.dataset.sel]?.(t.type === "checkbox" ? t.checked : t.value); return; }
   if (t.id === "picker" && t.value) { location.hash = "#/run/" + encodeURIComponent(t.value); t.value = ""; t.blur(); }
