@@ -59,6 +59,12 @@ own goals decided by where the ball was going before the defender's touch.
 **Outcomes.** The next spell that is not a deflection: a teammate's (pass completed), the kicker's own (not counted), an
 opponent's (pass failed, ball won).
 
+## While the match is played
+`soccer/metrics/live.py` finds the same passes, key passes, assists, interceptions, saves and clearances tick by tick, as soon as
+their outcome is known; training pays them with `--events live`. Over 100 matches it agrees with `analyze.py` on about 97% of the
+events (the weakest: interceptions, 92% of the analyzer's found). Its saves and clearances also say whether they count for a reward
+(stricter: the opponents must not get the ball straight back). `tests/test_metrics.py` `live_parity`, `live_rules`.
+
 ## The metrics
 
 | Metric | Definition |

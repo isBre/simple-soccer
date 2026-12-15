@@ -246,11 +246,30 @@ def validate_spec(spec, earlier=()):
     for k in list(spec.get("rewards", {})) + list(spec.get("args", {})):
         if k not in opts:
             errs.append("unknown selfplay option %r" % k)
+    args = spec.get("args") or {}
+    named = [x.strip() for k in ("lineup", "opp_squads") for x in str(args.get(k, "")).split(",") if x.strip()]
+    for x in named:                                                 # rl/selfplay.py named_net: a player id, best:<run> or a game model
+        if x == "LEARN":
+            continue
+        if x.startswith("best:"):
+            if x[5:] not in earlier and not os.path.isfile(os.path.join(ROOT, "out_5v5", "ckpt", "x_%s_best.json" % x[5:])):
+                errs.append("%r: no such run before it, nor its best checkpoint" % x)
+        elif x.endswith(".json"):
+            if not os.path.isfile(os.path.join(ROOT, x)):
+                errs.append("net %r not found" % x)
+        else:
+            from soccer.game.data import database
+            if x not in database().players:
+                errs.append("no player %r" % x)
+    if args.get("lineup"):
+        seats = str(args["lineup"]).split(",")
+        if len(seats) != size or [x.strip() for x in seats].count("LEARN") != 1:
+            errs.append("lineup needs %d seats, exactly one of them LEARN" % size)
     if spec.get("keep", "best") not in ("best", "last"):
         errs.append("keep must be \"best\" or \"last\"")
     if not 1 <= int(spec.get("updates", DEFAULTS["updates"])) <= 20000:
         errs.append("updates must be 1..20000")
-    if spec.get("control") and not (run_status(spec["control"]) or latest_any(spec["control"])):
+    if spec.get("control") and spec["control"] not in earlier and not (run_status(spec["control"]) or latest_any(spec["control"])):
         errs.append("control run %r does not exist" % spec["control"])
     return errs
 

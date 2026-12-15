@@ -51,6 +51,13 @@ without asking. Wording that a later decision replaced is listed under "Supersed
 
 ## Game rules and fairness
 - **No fixed roles.** One net drives all 5 players; the observation has no player slot or ID, so roles must come from the situation (decided 2026-11-14).
+  **Narrowed** (user, 2026-12-15: "what if we create like a keeper, then a defender then a midfielder"): a *player* may be trained for
+  one seat with its own rewards (`--lineup`). The game still has no keeper rule and no role input: the role is which net sits in the
+  seat, so the public view holds. Nothing of this is a default until it was looked at together.
+- **Goals fade while training** (user, 2026-12-15: "we should slightly reduce the goal the more we train somehow"): `--goal_for_end`, an
+  option; goals against never fade, and the end value is never 0. Being tested (`role`, `evl` runs).
+- **A role side is judged by its team Elo and head to head against 3 Emeka Villa copies**, not by squad Elo: copies of a keeper
+  are no team (user, 2026-12-15, with the plan of the role nets). Every other run is judged as before.
 - **Players and teams** (user, 2026-11-27; branch `game-players`, phase A): a **player** is a brain with a name (`data/players`: rule-based
   style + skill, Opus, or a net), every player has the same body; a **team** is an identity and a line-up of 5 players (no tactic, no formation: every player plays its own style), mixed
   line-ups allowed (`soccer/teams.py`, `soccer/ai/lineup.py`). **No keeper role** in the match (any player takes the kickoff, no saves,
@@ -99,6 +106,7 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   "open for a pass", spacing **only while our team has the ball**, kick discipline. Off: shaping, twitching, keeper-far, too-far-from-ball,
   xG for/against, win/draw bonus, tackles, goal-side, opponent-in-our-half, compactness.
 - **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: [rewards.md](../rewards.md).
+- **Allowed for role nets only** (user, 2026-12-15): a zone cost for the keeper and the defender (`--zone`), free inside the zone.
 - **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
   solution, e.g. high pressing without a keeper (2026-11-16). **Narrowed** (user, 2026-12-12, playing: "nobody is defending ...
   reward if someone is going to defend if no one is defending and it goes in a place that is reachable from the ball"): `w_cover`

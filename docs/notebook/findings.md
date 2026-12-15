@@ -74,6 +74,10 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 
 ## Net width and inputs
 - Width 256 gives no gain, tested twice: -39 (11-26), then 2098 / 2103 against 2040 / 2205 at 128 (12-07). **Refuted**.
+- **Reopened at 3v3** (2026-12-15, offline, no RL): nets of width 128 / 256 / 512 fitted to the same recorded decisions (Emeka Villa's
+  moves on the ball, rule player Yaw Boateng's off it; 816k decisions, held-out matches, two seeds each) agree with them 92.4 / 94.5 / 95.3% of the time on
+  the ball and 78.8 / 80.9 / 82.3% off it. One net holding both jobs is a little short at 128. The role nets are 256 wide; `role128_m_*` tests the
+  width in play. **Open**.
 - Rank features change nothing (11-21). **Refuted**.
 - Distilled block layouts (12-06, 12-07):
   - goals, clock and score (`io_goalsclock`) score 2108, level with the control;

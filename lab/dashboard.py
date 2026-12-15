@@ -165,6 +165,13 @@ REWARD_INFO = {
     "w_jitter": ("Discipline", "twitching", "player", "per sharp change of direction"),
     "w_block": ("Defence", "shot stopped (drill)", "team", "shot drill: our touch stops the launched shot, no goal within 2 s"),
     "w_team_goal": ("Cooperation", "goal after a pass (drill)", "team", "pass drill: a goal after a completed pass (an assist), on top of the +10"),
+    "w_goal_for": ("Result", "goal scored, scale", "team", "x the +10 of a goal of ours (the goal fade ends at goal_for_end)"),
+    "w_goal_against": ("Result", "goal conceded, scale", "team", "x the -10 of a goal against"),
+    "w_assist": ("Cooperation", "assist (real)", "player", "events live: per goal its pass led to"),
+    "w_intercept": ("Defence", "interception kept (real)", "player", "events live: per ball won from an opponent and kept"),
+    "w_save": ("Defence", "save (real)", "player", "events live: per shot into our mouth stopped, when no goal and no opponent on the ball follows"),
+    "w_clear": ("Defence", "clearance (real)", "player", "events live: per clearance no opponent gets straight back"),
+    "w_zone": ("Positioning", "outside its zone", "player", "every decision, per 200 px outside the learner's zone (at most 4 x)"),
     "w_follow": ("Positioning", "moves as the off-ball teacher", "player", "every decision, the players not nearest the ball: x the cosine between the move and the move_teacher rule player's"),
     "w_assist_goal": ("Cooperation", "goal after a pass", "team", "a goal of ours after a completed pass (the engine's assist), in matches, on top of the +10"),
     "shaping": ("Shaping", "ball shaping", "team", "every decision"),
@@ -173,7 +180,7 @@ REWARD_INFO = {
 TERM_PARAMS = {"w_space": {"space_radius": "radius px", "space_ball": "ball zone px (0 = only the carrier)", "space_always": "1 = also while defending (learner pairs), 2 = always, every teammate, 3 = the same with no exemption"}, "w_space_off": {"space_off_ball": "from the ball px"}, "w_box": {"box_wide": "ball out wide px", "box_reach": "reach px"}, "w_back": {"back_min": "behind the ball from px", "back_max": "to px"}, "w_far": {"far_radius": "radius px"}, "w_goalside": {"goalside_lane": "lane px"},
                "w_compact": {"compact_len": "length px", "compact_wid": "width px"}, "w_keeper": {"keeper_free": "free zone px"},
                "w_corner": {"corner_zone": "zone px", "corner_any": "1 = whoever put it there", "corner_ramp": "ramp s (0 = flat)", "corner_cap": "most x"},
-               "w_chase": {"chase_radius": "radius px", "chase_free": "free nearest to the ball"}, "w_follow": {"move_teacher": "teacher player", "move_free": "free nearest (our ball, theirs)"}, "w_cover": {"cover_dist": "spot px from the ball", "cover_min": "min px from the ball", "goalside_lane": "goal-side lane px"},
+               "w_chase": {"chase_radius": "radius px", "chase_free": "free nearest to the ball"}, "w_zone": {"zone": "which zone", "zone_r": "keeper zone px"}, "w_goal_for": {"goal_for_end": "at the end", "goal_fade_from": "fade from update", "goal_fade_to": "to update"}, "w_follow": {"move_teacher": "teacher player", "move_free": "free nearest (our ball, theirs)"}, "w_cover": {"cover_dist": "spot px from the ball", "cover_min": "min px from the ball", "goalside_lane": "goal-side lane px"},
                "w_xg": {"xg_cap": "cap / match"}, "w_tackle": {"def_cap": "cap / match"}}
 GROUP_PARAMS = {"Passing": {"pass_individual": "credit to the passer"}, "Cooperation": {"coop_cap": "cap / match"}}
 TRAINING_GROUPS = [("Run", ("start", "updates", "seed")),

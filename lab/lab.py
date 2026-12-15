@@ -575,7 +575,7 @@ def _queue(a):
             raise LabError("give a spec file", "python3 lab/lab.py queue %s spec.json" % a.action)
         specs = tracker.expand(json.load(open(a.arg)))         # a curriculum: one spec per stage, in order
         taken = {json.load(open(f))["name"] for f in queue_files() + glob.glob(os.path.join(EXP, "running", "*.json"))}
-        errs, earlier = [], []
+        errs, earlier = [], list(taken)                       # a spec may start from (or name in its line-up) a run that waits before it
         for spec in specs:
             errs += [("%s: %s" % (spec.get("name"), e)) if len(specs) > 1 else e for e in tracker.validate_spec(spec, earlier)]
             if spec.get("name") in taken:

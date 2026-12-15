@@ -1428,3 +1428,36 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
   swarms again once it moves its own teammates (45-56 px). Against the swarm the scaffold arms are no better than the control,
   `scf` worse on both seeds. Refuted as run: a scaffold that only executes the rule player's off-ball moves, without the net
   ever learning them. The soft copy (note 15:00) shows why the net cannot simply learn them as well.
+
+### Note 2026-12-15 23:05: a keeper, a defender and a midfielder, each its own net (user: "what if we create like a keeper, then a defender then a midfielder"; "goal drown the rest ... slightly reduce the goal the more we train"; "you have all the night to experiment")
+- Why every net swarms: one net plays every seat for the same goal reward, goals pay 9-33 a match against 0.3-1.3 for all
+  cooperation terms, and the pass terms counted touches that are no passes (3 Emeka Villa copies: 10.4 key passes a match by the
+  engine's counter, 0.5 real ones). Counting them wrong is not the cause on its own: the term is small next to goals.
+- New, off by default (`docs/rewards.md` "Real events and roles", `docs/training_guide.md` template F): `--events live`, the goal
+  fade, `--lineup` (one learner seat in a fixed side), `--opp_squads`, `--zone`, `rl/clone.py`, `rl/widen.py`.
+- Net size, offline: see findings "Net width and inputs". The role nets are 256 wide.
+- Keeper smoke (3v3, seat 0, two rule players Yaw Boateng in the other seats, against 3 Emeka Villa copies, 64 matches, 32 for
+  the first four rows; gate: 80% of the time within 250 px of our goal and fewer goals conceded than with Emeka in that seat):
+
+| keeper | start | zone cost, lr | updates | in its zone | conceded | W-D-L |
+|---|---|---|---|---|---|---|
+| Emeka Villa (the bar) | - | - | - | 32% | 1.27 | 1-17-46 |
+| k1 | `nocall_1v1` | 0.01, 1e-4 | 300 | 36% | 1.75 | 0-8-24 |
+| k3 | `nocall_1v1` | 0.03, 1e-4 | 300 | 49% | 0.84 | 4-14-14 |
+| k4 | `nocall_1v1` | 0.01, 4e-4 | 300 | 20% | 0.59 | 1-18-13 |
+| k5 | `nocall_1v1` | 0.03, 4e-4 | 300 | 23% | 1.06 | 1-12-19 |
+| k6 | clone of Yaw Boateng, 256 wide | 0.01, 3e-4 | 300 | 87% | 1.59 | 5-17-42 |
+| k7 | the same, with the goal fade | 0.01, 3e-4 | 400 / 700 | 75% / 87% | 1.12 / 0.58 | 9-15-40 / 7-35-22 |
+| **k8** | the same, with the goal fade | 0.02, 3e-4 | 300 | **92%** | **0.97** | 10-25-29 |
+
+- What it shows: the start decides. A net that learned alone keeps running to the ball whatever the zone costs (k3-k5 concede less
+  by sweeping far from goal); a clone of a rule player keeps its place and gets better at the job. k8 passes the gate (one seed; the
+  eighth setting tried, so the queue's two seeds are the real test).
+- A defender trial (zone cost 0.01, 600 updates) still stood 123 px from the ball next to Emeka: 5-40-19, crowd 59%. The queue uses 0.02.
+- Changed from the plan: keeper and defender start from clones, not from `nocall_1v1`; role nets 256 wide, so the width arm is the
+  midfielder at 128; lr 3e-4 for the role runs (one seat gives a third of the rows; at 1e-4 the KL per update was 0.001).
+- Queued (3v3, 1000 updates each): `role_{k,d,m}` seeds 7, 11; `evl`, `evlf` (one net, real events, without / with the fade) seeds
+  7, 11; `role2_*` (each again with the trained other two) seeds 7, 11; `rolenf_*` (no fade), `rolenz_*` (no zone) seed 7;
+  `role128_m` and `evlf1` (fade to +1) seeds 7, 11.
+- To read: the sides with `tools/spread.py --lineup` against 3 Emeka Villa copies (64 matches) and the rule teams (16): nearest
+  teammate 150+ px, two at the ball at most 25%, at least twice the swarm's real passes, not losing to 3 Emekas.

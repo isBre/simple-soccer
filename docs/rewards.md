@@ -50,6 +50,18 @@ Not rewards but loss terms and settings that proved essential:
 | **`w_assist_goal`** (new, 2026-12-13) | 3 | a goal after a completed pass pays this on top of the +10, in matches | the user: "passing the ball will win against the swarm". Batch `coop` |
 | **`w_back`** (new) | 0.01 | while we have the ball, our rearmost player other than the one nearest the ball earns it 150-500 px behind the ball (3+ a side) | the user, 2026-12-10: "one should wait for a pass and the other stay a bit back in the attack phase". With `w_open` 0.01 (the one waiting for a pass, from 0.003). `nsp_role`, `nsp_all` |
 
+### Real events and roles (2026-12-15, `role_*` and `evl*` runs)
+Until now the pass terms read the engine's counters, where any touch by a teammate after a kick is a pass. Three swarming copies of
+Emeka Villa, per match: 10.4 key passes by that count, 0.5 real ones; xA 2.35 against 0.14. `--events live` pays the definitions of the
+match metrics instead (`soccer/metrics/live.py`), each to the player who did it, at most `event_cap` per match.
+
+| term | pays | state |
+|---|---|---|
+| `events live` | `w_pass_ok`, `w_pass_prog`, `w_pass_fail`, `w_recv`, `w_key_pass`, `w_xa` on real passes (60+ px, controlled by the receiver) | being tested |
+| `w_assist`, `w_intercept`, `w_save`, `w_clear` | per real event; a save pays only if no goal and no opponent on the ball follows within 0.75 s, a clearance only if no opponent has it within 1 s (else both can be farmed) | being tested |
+| `w_goal_for`, `w_goal_against`, `goal_for_end` | scales of a goal scored / conceded; the first can fade while training | being tested. `nsp_g0` (goals at 0 for 400 updates) did not learn spacing, so the fade alone is not expected to |
+| `zone` + `w_zone` | a cost per decision outside the keeper's or defender's zone, growing with the distance | **Depends on the start** (keeper, 300 updates): from a 1v1 net, which always runs to the ball, 4 settings (cost 0.01-0.03, lr 1e-4 and 4e-4) left it 20-49% of the time in its zone; from a clone of a rule keeper (`rl/clone.py`) 87% at cost 0.01 and 92% at 0.02 |
+
 ## 2. Unsure (never tested alone on a stable line, or tested only inside a mix)
 Parked in `local/exp/parked/`; `xga` was retested first (2026-11-21, `anchor_xga`: worse, see section 3). The test belongs on the anchored line (start `kickstart` u600, KL on), one term per run against `anchor_ctrl`-style controls.
 | Term | Idea | What we know |

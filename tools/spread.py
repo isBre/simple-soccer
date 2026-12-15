@@ -21,6 +21,11 @@ Per player (only while the ball is in play):
   passes      completed passes of the side per match; key: key passes per match
   assisted    share of the side's goals scored after a completed pass (the engine's assist)
   gf, ga      goals per match
+  real        per match, the real events (soccer/metrics/live.py; `passes` / `key` above are the engine's counters, which call any
+              touch of a teammate after a kick a pass): passes ok / lost, progressive, key passes, assists, interceptions, saves, clearances
+--lineup A,B,C: one side with a player per seat (seat 0 at the goal) instead of copies: ids, best:<run> or .json; also prints per
+seat the real events, its mean distance to our goal, and the share of time it is inside the keeper zone (250 px of our goal).
+--jobs N: matches in N processes.
 --scaffold RULE_PLAYER: the side as the scaffold trains it (rl/env.py scaffold): our player nearest the ball is the player
 measured, the others move as RULE_PLAYER; judges what a net learned with the training wheels on. W-D-L is printed too.
 Opponents: the rule teams of data/teams in turn (their first `size` players), each match played with sides swapped; with
@@ -55,8 +60,21 @@ def _player(db, pid):
     return db.players[pid]
 
 
+def _resolve(pid):
+    """best:<run> -> that run's best game model."""
+    if pid.startswith("best:"):
+        from soccer.paths import CKPT
+        return os.path.join(CKPT, "x_%s_best.json" % pid[5:])
+    return pid
+
+
 def _side(db, Team, pid):
-    p = _player(db, pid)
+    if "," in pid:                                  # --lineup: a player per seat
+        ps = [_player(db, _resolve(x.strip())) for x in pid.split(",")]
+        t = Team({"id": "lineup", "name": "line-up", "lineup": [p.id for p in ps]})
+        t.players = ps
+        return t
+    p = _player(db, _resolve(pid))
     t = Team({"id": "spread_" + os.path.basename(pid), "name": p.name, "lineup": [p.id]})
     t.players = [p]
     return t
@@ -77,23 +95,44 @@ class _Scaffold:
         return self.own.decide(view, me) if near.uid == me.uid else r
 
 
-def measure(player_id, size=3, matches=8, seed=1, vs="", scaffold=""):
+REAL = ("pass_ok", "prog", "pass_fail", "key_pass", "assist", "intercept", "save", "clear")
+
+
+def _part(job):
+    return _play(*job)
+
+
+def measure(player_id, size=3, matches=8, seed=1, vs="", scaffold="", jobs=1):
+    if jobs > 1 and matches > 1:
+        import multiprocessing as mp
+        with mp.get_context("spawn").Pool(min(jobs, matches)) as pool:
+            parts = pool.map(_part, [(player_id, size, [i], seed, vs, scaffold) for i in range(matches)], chunksize=1)
+    else:
+        parts = [_play(player_id, size, range(matches), seed, vs, scaffold)]
+    acc = {k: sum(p[k] for p in parts) for k in parts[0]}
+    return _summary(acc, player_id, size, matches, vs, scaffold)
+
+
+def _play(player_id, size, idxs, seed, vs, scaffold):
     from soccer.game import MatchConfig, new_match
     from soccer.game.setup import database
     from soccer.game.teams import Team
     from soccer.core.public import ENDED, PLAYING
+    from soccer.metrics.live import Live
     db = database()
-    me = _player(db, player_id)
     rule_teams = [_side(db, Team, vs)] if vs else sorted(
         (t for t in db.teams.values() if t.can_play(size) and t.kinds() == ["rules"] and not t.custom), key=lambda t: t.id)
     if not rule_teams:
         raise SystemExit("no rule teams")
-    side = _side(db, Team, me.id)
+    side = _side(db, Team, player_id)
     pd = db.pitches["arena"]
     sdef = _player(db, scaffold) if scaffold else None
     acc = {k: 0.0 for k in ("w", "d", "l", "ticks", "mate", "mate100", "crowd", "corner", "att", "back", "carry", "open", "gf", "ga", "on_ball",
                             "def", "cover", "passes", "key", "goals", "assists")}
-    for i in range(matches):
+    acc.update({"real_" + k: 0 for k in REAL})
+    for q in range(size):
+        acc.update({"s%d_%s" % (q, k): 0.0 for k in REAL + ("goal_px", "home", "ball_px", "goals")})
+    for i in idxs:
         opp = rule_teams[(seed + i) % len(rule_teams)]
         us = i % 2                                  # the side of the copies
         c = MatchConfig()
@@ -109,10 +148,24 @@ def measure(player_id, size=3, matches=8, seed=1, vs="", scaffold=""):
             for p in ours:
                 p.brain, p.batch = _Scaffold(p.brain, rules.make(sdef, p.brain_seed)), None
         ad = m.attack_dir(us)
+        live, seat = Live(m), {p.uid: q for q, p in enumerate(ours)}
+        og = complex(-pd.half_w * ad, 0.0)
         while m.state != ENDED and m.tick < 90 * 60 * 4:
+            before = m.state
             m.step()
+            live.after(before)
+            for kind, uid, v in live.take():
+                if uid in seat and kind in REAL:
+                    for k in (kind,) + (("prog",) if kind == "pass_ok" and v else ()):
+                        acc["real_" + k] += 1
+                        acc["s%d_%s" % (seat[uid], k)] += 1
             if m.state != PLAYING:
                 continue
+            for q, p in enumerate(ours):
+                dg = abs(p.pos - og)
+                acc["s%d_goal_px" % q] += dg
+                acc["s%d_home" % q] += dg <= 250.0
+                acc["s%d_ball_px" % q] += abs(p.pos - m.ball.pos)
             bp = m.ball.pos
             acc["ticks"] += 1
             for p in ours:
@@ -126,7 +179,6 @@ def measure(player_id, size=3, matches=8, seed=1, vs="", scaffold=""):
             lt = m.last_touch
             if lt is not None and lt in theirs:             # they have the ball: does one of ours (not the nearest) cover?
                 acc["def"] += 1
-                og = complex(-pd.half_w * ad, 0.0)
                 near = min(ours, key=lambda b: abs(b.pos - bp))
                 db_ = abs(bp - og)
                 acc["cover"] += any(abs(b.pos - og) < db_ and _seg(b.pos, bp, og) < 120 and abs(b.pos - bp) > 100
@@ -148,6 +200,12 @@ def measure(player_id, size=3, matches=8, seed=1, vs="", scaffold=""):
         acc["gf"] += s[us]
         acc["ga"] += s[1 - us]
         acc["w" if s[us] > s[1 - us] else "d" if s[us] == s[1 - us] else "l"] += 1
+        for q, p in enumerate(ours):
+            acc["s%d_goals" % q] += p.ps.goals
+    return acc
+
+
+def _summary(acc, player_id, size, matches, vs, scaffold):
     t = max(acc["ticks"], 1)
     return {"player": player_id, "matches": matches, "mate_px": round(acc["mate"] / t), "mate100": round(acc["mate100"] / t, 2),
             "crowd": round(acc["crowd"] / t, 2), "corner": round(acc["corner"] / t, 2),
@@ -156,26 +214,37 @@ def measure(player_id, size=3, matches=8, seed=1, vs="", scaffold=""):
             "passes": round(acc["passes"] / matches, 1), "key": round(acc["key"] / matches, 2),
             "assisted": round(acc["assists"] / max(acc["goals"], 1), 2),
             "gf": round(acc["gf"] / matches, 2), "ga": round(acc["ga"] / matches, 2),
-            "wdl": "%d-%d-%d" % (acc["w"], acc["d"], acc["l"]), **({"vs": vs} if vs else {}), **({"scaffold": scaffold} if scaffold else {})}
+            "wdl": "%d-%d-%d" % (acc["w"], acc["d"], acc["l"]), "real": {k: round(acc["real_" + k] / matches, 2) for k in REAL},
+            "seats": [{**{k: round(acc["s%d_%s" % (q, k)] / matches, 2) for k in REAL + ("goals",)},
+                       **{k: round(acc["s%d_%s" % (q, k)] / t) for k in ("goal_px", "ball_px")}, "home": round(acc["s%d_home" % q] / t, 2)}
+                      for q in range(size)], **({"vs": vs} if vs else {}), **({"scaffold": scaffold} if scaffold else {})}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("players", nargs="+", help="player ids (data/players, local/players)")
+    ap.add_argument("players", nargs="*", help="player ids (data/players, local/players)")
     ap.add_argument("--size", type=int, default=3)
     ap.add_argument("--matches", type=int, default=8)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--vs", default="", help="a player id: copies of it are the opponents instead of the rule teams")
     ap.add_argument("--scaffold", default="", help="a rule player id: our players not nearest the ball move as it (the training wheels)")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--lineup", action="append", default=[], help="a side with a player per seat: A,B,C (may be given several times)")
+    ap.add_argument("--jobs", type=int, default=1, help="processes")
     a = ap.parse_args()
-    for pid in a.players:
-        r = measure(pid, a.size, a.matches, a.seed, a.vs, a.scaffold)
+    for pid in a.players + a.lineup:
+        r = measure(pid, a.size, a.matches, a.seed, a.vs, a.scaffold, a.jobs)
         print(json.dumps(r) if a.json else
               "%-22s mate %4d px  crowd %3.0f%%  on ball %.1f  open %3.0f%%  cover %3.0f%%  back %3.0f%%  corner %3.0f%%  "
               "passes %4.1f  key %.2f  assisted %3.0f%%  gf %.2f ga %.2f  W-D-L %s"
               % (pid, r["mate_px"], 100 * r["crowd"], r["on_ball"], 100 * r["open"], 100 * r["cover"], 100 * r["back"],
                  100 * r["corner"], r["passes"], r["key"], 100 * r["assisted"], r["gf"], r["ga"], r["wdl"]), flush=True)
+        if not a.json:
+            line = lambda d: "  ".join("%s %.2f" % (k, d[k]) for k in REAL)
+            print("    real: " + line(r["real"]), flush=True)
+            for q, d in enumerate(r["seats"] if pid in a.lineup else []):
+                print("    seat %d: goals %.2f  %s  | to our goal %d px, to the ball %d px, home %.0f%%" % (
+                    q, d["goals"], line(d), d["goal_px"], d["ball_px"], 100 * d["home"]), flush=True)
 
 
 if __name__ == "__main__":

@@ -155,10 +155,19 @@ def make_cfgs(args, log=None):
             "move_teacher": args.move_teacher if args.move_coef > 0 or args.move_floor > 0 or args.w_follow > 0 or args.scaffold > 0 else "",
             "scaffold": scaffold_p(args, args.start_update + 1), "scaffold_free": args.scaffold_free, "scaffold_col": args.scaffold > 0,
             "move_free": args.move_free, "w_follow": args.w_follow,
+            "events": args.events, "w_assist": args.w_assist, "w_intercept": args.w_intercept, "w_save": args.w_save, "w_clear": args.w_clear,
+            "event_cap": args.event_cap, "w_goal_for": goal_for_at(args, args.start_update + 1), "w_goal_against": args.w_goal_against,
+            "zone": args.zone, "w_zone": args.w_zone, "zone_r": args.zone_r,
+            "opp_squads": ",".join(named_net(x) for x in args.opp_squads.split(",") if x), "opp_squad_p": args.opp_squad_p,
             "chase_free": args.chase_free, "w_assist_goal": args.w_assist_goal, "coop_split": args.coop_adv > 0}
     if args.opp_mode == "none":                                    # the Nv0 stages: an empty pitch, first-goal episodes (and drills)
         return {**base, "opp": "none", "match_mode": False, "max_steps": 750}, None
     rule = {**base, "opp": pool, "mix_seats": args.mix_seats}
+    if args.lineup:                                                # one learner seat in a fixed side: no self-play group, no pickups
+        side = ",".join(x if x == "LEARN" else named_net(x) for x in (y.strip() for y in args.lineup.split(",")))
+        if log:
+            log("line-up %s: one learner seat, no self-play, no pickups" % side)
+        return {**rule, "lineup": side, "learner_col": True}, None
     if 0 <= args.opp_n < args.size:                                # 5v1 .. 5v4: fewer opponents, no self-play group, no pickups
         if log:
             log("%dv%d: %d of the rule team on the pitch (FWD, MID, DEF, GK first), no self-play, no pickups" % (args.size, args.opp_n, args.opp_n))
@@ -180,6 +189,26 @@ def make_cfgs(args, log=None):
 
 
 PICKUP = {"pool": [], "level": None}                               # the pickup pool and the level it is weighted around
+
+
+def named_net(x):
+    """A player id as it is; "best:<run>" (an earlier run's best checkpoint) or a path as the absolute path of its game model."""
+    if x.startswith("best:"):
+        x = os.path.join(CKPT, "x_%s_best.json" % x[5:])
+    if x.endswith(".json"):
+        x = x if os.path.isabs(x) else os.path.join(ROOT, x)
+        if not os.path.exists(x):
+            raise SystemExit("no such net: %s" % x)
+    return x
+
+
+def goal_for_at(args, upd):
+    """The scale of a goal scored at update upd: --w_goal_for until --goal_fade_from, then linear to --goal_for_end at
+    --goal_fade_to (the goal fade; --goal_for_end < 0: off)."""
+    a, b, t0, t1 = args.w_goal_for, args.goal_for_end, args.goal_fade_from, args.goal_fade_to
+    if b < 0 or upd <= t0:
+        return a
+    return b if upd >= t1 else a + (b - a) * (upd - t0) / max(t1 - t0, 1)
 
 
 def scaffold_p(args, upd):
@@ -450,7 +479,9 @@ def main():
     assert args.scaffold <= 0 or args.move_teacher, "--scaffold needs --move_teacher (the rule player who moves the seats)"
     assert not moving or not spec.stick, "--move_teacher: the teacher's moves are 9 directions (a stick net: not supported)"
     MV_COL = D_lay + (T_COL is not None) if moving else None    # then the move teacher's move,
-    M_COL = D_lay + (T_COL is not None) + (MV_COL is not None) if args.mix_seats > 0 or args.pickup > 0 else None   # then "the net drives this slot"
+    if args.lineup:
+        assert args.mix_seats <= 0 and args.pickup <= 0 and args.opp_n < 0, "--lineup: no --mix_seats, --pickup or --opp_n"
+    M_COL = D_lay + (T_COL is not None) + (MV_COL is not None) if args.mix_seats > 0 or args.pickup > 0 or args.lineup else None   # then "the net drives this slot"
     SC_COL = D_lay + (T_COL is not None) + (MV_COL is not None) + (M_COL is not None) if args.scaffold > 0 else None   # then "the scaffold moved this row"
     C0 = D_lay + (T_COL is not None) + (MV_COL is not None) + (M_COL is not None) + (SC_COL is not None)
     D_env = C0 + (CRITIC_DIM if args.critic == "full" else 0)
@@ -585,7 +616,13 @@ def main():
         t_start = time.time()
         ent = torch.tensor(0.0)
         scaff_now = scaffold_p(args, args.start_update + 1)
+        goal_now = goal_for_at(args, args.start_update + 1)
         for upd in range(args.start_update + 1, args.updates + 1):
+            if goal_for_at(args, upd) != goal_now:                  # the goal fade
+                goal_now = goal_for_at(args, upd)
+                er.set_goal_for(goal_now)
+                if es is not None:
+                    es.set_goal_for(goal_now)
             if SC_COL is not None and scaffold_p(args, upd) != scaff_now:      # the hand-back: from the next episodes on
                 scaff_now = scaffold_p(args, upd)
                 er.set_scaffold(scaff_now)
@@ -881,7 +918,7 @@ def main():
                     vce, vacc = human_loss(agent.actor, human[1], vi, spec)
                 bc_val = {"bc_w": bc_w, "bc_ce_val": float(vce), "bc_acc_val": float(vacc)}
             with open(os.path.join(ROOT, "logs", args.tag + "_ppo.jsonl"), "a") as pf:      # PPO health, shown by the viewer's TRAINING page
-                pf.write(json.dumps({"upd": upd, "ev": ev, "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, "move_w": move_w, **bc_val, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
+                pf.write(json.dumps({"upd": upd, "ev": ev, **({"goal_for": goal_now} if args.goal_for_end >= 0 else {}), "kl_w": kl_w, "kl2_w": kl2_w, "critic_only": critic_only, "call_w": call_w, "move_w": move_w, **bc_val, **{k: float(np.mean(v)) for k, v in health.items() if v}}) + "\n")
 
             if upd % args.log_every == 0 or upd == args.start_update + 1:
                 f = lambda d: ("%.2f(%d)" % (np.mean(d), len(d))) if d else "-"
