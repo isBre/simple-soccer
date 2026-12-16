@@ -155,7 +155,7 @@ def parser():
     ap.add_argument("--lineup", default="", help="train one seat of a fixed side: a player id, best:<run> or a game model .json per seat, LEARN for the learner's, e.g. LEARN,yaw_boateng,yaw_boateng (seat 0: the spot at the goal)")
     ap.add_argument("--opp_squads", default="", help="players (ids, best:<run>, .json) whose copies are the opponents in --opp_squad_p of the rule-group matches")
     ap.add_argument("--opp_squad_p", type=float, default=0.0, help="share of the rule-group matches against a side of copies of one of --opp_squads")
-    ap.add_argument("--zone", choices=["", "keeper", "back", "outlet"], default="", help="where the learner belongs (rl/env.py zone): keeper = near our goal, back = behind the ball as the last defender, outlet = the same while they have the ball, ahead of it while we have it")
+    ap.add_argument("--zone", choices=["", "keeper", "back", "outlet"], default="", help="where the learner belongs (rl/env.py zone): keeper = near our goal, back = behind the ball as the last defender, outlet = the same, but ahead of the ball once we have held it for a second")
     ap.add_argument("--w_zone", type=float, default=0.0, help="per decision: cost of every 200 px outside --zone (at most 4 x)")
     ap.add_argument("--zone_r", type=float, default=250.0, help="--zone keeper: px from the middle of our goal")
     ap.add_argument("--w_goal", type=float, default=1.0, help="scale of the goal reward in matches (10 per goal for, -10 against); 0 for a diagnostic run that learns only from the other terms")

@@ -7,8 +7,8 @@ simulating forward, searching). It never sees the match engine or another agent'
   in the view      the ball and every player as an anonymous body (team, line-up slot, kickoff spot and its line, position,
                    velocity, size), the last HIST frames of all of them, the match clock (tick, 60 per second), score, time
                    left, overtime, state (playing / goal celebration), the kickoff (on, whose, who takes it), the last touch
-                   (who and when), the pitch, and the physics as public constants (soccer.core.public: KICK_STRENGTH, KICK_RANGE,
-                   damping, AI_PERIOD); on your own team's bodies: what each teammate calls (`intent`, public.INTENTS,
+                   (who, when, and since when that side has had it), the pitch, and the physics as public
+                   constants (soccer.core.public: KICK_STRENGTH, KICK_RANGE, damping, AI_PERIOD); on your own team's bodies: what each teammate calls (`intent`, public.INTENTS,
                    and since when, `intent_tick`) and whether a person controls it (`is_human`)
   not in the view  who a player is (name, kind, skill: only your own, in your own agent), the match object, every other
                    agent's inside, teammates included: its plan, its memory, its random numbers, the buttons it is about to
@@ -104,6 +104,7 @@ class View:
         self.kickoff_go = m.kickoff_go if m.kickoff_team == t else None     # only the taker's own team knows when it kicks
         self.last_touch = self.bodies[m.last_touch.uid] if m.last_touch is not None else None
         self.last_touch_tick = m.last_touch_tick
+        self.touch_since = m.touch_since
         self.human_mates = [self.bodies[p.uid] for p in m.people_seats() if p.team == t]
         self._ball_hist, self._pos_hist, self._hist_idx = m.ball_hist, m.pos_hist, m.hist_idx   # the public history (recorded by the match)
         return self

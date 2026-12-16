@@ -9,10 +9,10 @@ a few critic-only updates (--vf_warmup).
 
   python3 rl/clone.py --player yaw_boateng --seat 0 --out out_5v5/ckpt/yaw_keeper_w256.pt
 
---outlet: while our side has the ball (last touch) and he is not our nearest to it, the label is a walk to the most open spot ahead of
-the ball (_outlet) instead of his own move: no rule player does that, and a net trained behind the ball did not learn it from the
-zone cost (2026-12-16). It needs the input block `touch`, added by itself.
---player may be a net player too (the same inputs, perhaps without `touch`): the clone starts from its weights and its own play is
+--outlet: once our side has held the ball for a second (the zone "outlet", rl/env.py) and he is not our nearest to it, the label is a
+walk to the most open spot ahead of the ball (_outlet) instead of his own move: no rule player does that, and a net
+trained behind the ball did not learn it from the zone cost (2026-12-16). It needs the input block `hold`, added by itself.
+--player may be a net player too (the same inputs, perhaps without `hold`): the clone starts from its weights and its own play is
 the label everywhere else, so a trained defender keeps what it knows and only its place while we have the ball changes."""
 import argparse
 import json
@@ -66,11 +66,11 @@ def _match(job):
     """One match: (features, moves, kicks) of the seat's decisions. job: seed, size, player, mates (one id, or one per seat), swarm,
     seat, obs, net's layers or None, outlet."""
     seed, size, pid, mates, swarm, seat, obs, net, outlet = job
-    from rl.env import DIRS, POSS_HOLD, dir_index
+    from rl.env import DIRS, dir_index
     from soccer.ai import rules
     from soccer.ai.nets.obs import features_blocks, parse_blocks
     from soccer.core.act import Act
-    from soccer.core.public import ENDED, PLAYING
+    from soccer.core.public import ENDED, HOLD, PLAYING, ball_held
     from soccer.game import MatchConfig, new_match
     from soccer.game.data import database
     from soccer.game.teams import Team
@@ -108,15 +108,7 @@ def _match(job):
         return Act(complex(d.real * s, d.imag), kick)
 
     class Seat:
-        batch, ours, n = None, False, 0
-
-        def possession(self, view, b):
-            """As the zone "outlet" counts it (rl/env.py): the side of the last touch, once it has held for POSS_HOLD decisions."""
-            now = view.last_touch is not None and view.last_touch.team == b.team
-            self.n = self.n + 1 if now != self.ours else 0
-            if self.n >= POSS_HOLD:
-                self.ours, self.n = now, 0
-            return self.ours
+        batch = None
 
         def decide(self, view, b):
             s = view.attack_dir(b.team)
@@ -127,7 +119,7 @@ def _match(job):
             else:                                                 # sampled moves: the copy keeps how sure the net is
                 h, k = out_of(x, layers)
                 r = walk(int(np.argmax(h[:9] + rng.gumbel(size=9))), rng.random() < k, s)
-            spot = _outlet(view, b) if outlet and self.possession(view, b) else None
+            spot = _outlet(view, b) if outlet and ball_held(view, b.team) >= HOLD else None
             if spot is not None:
                 to = spot - b.pos
                 r, k = Act(to / abs(to) if abs(to) > 25.0 else 0j, False), 0.0
@@ -166,7 +158,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--player", default="yaw_boateng", help="the rule player to clone")
     ap.add_argument("--mates", default="yaw_boateng", help="who sits in the other seats: one id, or one per seat joined by commas (the cloned seat's is ignored)")
-    ap.add_argument("--outlet", action="store_true", help="while our side has the ball, walk to an open spot ahead of it (above)")
+    ap.add_argument("--outlet", action="store_true", help="once our side has held the ball for a second, walk to an open spot ahead of it (above)")
     ap.add_argument("--swarm", default="emeka_villa,enes_arrieta", help="players whose copies are the opponents in half of the matches")
     ap.add_argument("--seat", type=int, default=0)
     ap.add_argument("--size", type=int, default=3)
@@ -182,7 +174,7 @@ def main():
     from rl.agent import Agent
     torch.manual_seed(args.seed)
     from soccer.ai.nets.obs import parse_blocks                      # noqa: F401  (a bad layout fails here)
-    obs = OBS + ("+touch" if args.outlet else "")
+    obs = OBS + ("+hold" if args.outlet else "")
     from soccer.game.data import database
     d = database().players[args.player]
     own = _layers(d.model_path) if d.kind == "net" else None

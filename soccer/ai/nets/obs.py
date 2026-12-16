@@ -15,7 +15,7 @@ The observation functions are replaced by their compiled twins (_obs.pyx: the sa
 (setup.py); SOCCER_PURE=1 keeps these. COMPILED says which runs."""
 import os
 
-from ...core.public import INTENTS
+from ...core.public import HOLD, INTENTS, ball_held
 
 LEGACY_OBS = 54                   # the ego observation at 5v5 (8n + 14, features_ego): the first RL teams
 TEAM_OBS = 46                     # role-free team observation (features_team)
@@ -273,6 +273,12 @@ def _b_touch(m, p, c):
     return [0.0 if t is None else 1.0 if t.team == p.team else -1.0]
 
 
+def _b_hold(m, p, c):
+    """How long one side has had the ball: 0 at its first touch, 1 (us) / -1 (them) from HOLD on."""
+    t = m.last_touch
+    return [0.0 if t is None else min(ball_held(m, t.team) / HOLD, 1.0) * (1.0 if t.team == p.team else -1.0)]
+
+
 # name -> (width, function, what it is). The order here is the order in the observation, whatever the order in the name.
 BLOCKS = {
     "me":       (4, _b_me, "my position and speed"),
@@ -292,7 +298,8 @@ BLOCKS = {
     "pitch":     (3, _b_pitch, "the pitch's half length, half width and goal half-width (1 each on the arena)"),
     "mates_rel": (20, _b_mates_rel, "4 teammate slots, nearest first: position relative to me (/ 400 px), speed, on the pitch"),
     "opps_rel":  (25, _b_opps_rel, "5 opponent slots, nearest first: position relative to me (/ 400 px), speed, on the pitch"),
-    "touch":     (1, _b_touch, "who touched the ball last: 1 us, -1 them, 0 nobody yet"),       # 2026-12-16, for the zone "outlet"
+    "touch":     (1, _b_touch, "who touched the ball last: 1 us, -1 them, 0 nobody yet"),       # 2026-12-16, role5_*
+    "hold":      (1, _b_hold, "how long one side has had the ball: 0 at its first touch, 1 us / -1 them from 1 s on"),   # for the zone "outlet"
 }
 # every relative block a net needs to play: nothing in it says where on the pitch I am except through walls / goals
 REL_LAYOUT = "vel+ball_rel+ball_vec+goals+walls+pitch+mates_rel+opps_rel+flags+clock+score"

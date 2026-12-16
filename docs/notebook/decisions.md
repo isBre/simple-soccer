@@ -111,7 +111,8 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   xG for/against, win/draw bonus, tackles, goal-side, opponent-in-our-half, compactness.
 - **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: [rewards.md](../rewards.md).
 - **Allowed for role nets only** (user, 2026-12-15): a zone cost for the keeper and the defender (`--zone`), free inside the zone.
-  Extended (user, 2026-12-16, "Yes, build it"): the defender's zone may move ahead of the ball while we have it (`--zone outlet`).
+  Extended (user, 2026-12-16, "Yes, build it"): the defender's zone may move ahead of the ball while we have it (`--zone outlet`). It made the side worse; one more try (user, 2026-12-16, "Yes, try it") sends it forward only
+  after we have held the ball for a second; if that fails too, the idea is dropped.
 - **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
   solution, e.g. high pressing without a keeper (2026-11-16). **Narrowed** (user, 2026-12-12, playing: "nobody is defending ...
   reward if someone is going to defend if no one is defending and it goes in a place that is reachable from the ball"): `w_cover`

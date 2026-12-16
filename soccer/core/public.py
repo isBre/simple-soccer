@@ -26,3 +26,12 @@ def quality(skill: float) -> float:
     generic skill (soccer.core.view GENERIC_*); a player's own skill stays in its own brain."""
     q = (skill - 40.0) / 55.0
     return 0.0 if q < 0.0 else (1.0 if q > 1.0 else q)
+
+
+HOLD = 60                                              # ticks (1 s) after which a side has settled on the ball (rl/env.py zone "outlet")
+
+
+def ball_held(m, team):
+    """Ticks since `team` took the ball with no touch of the other side after it; 0 while the last touch is not theirs.
+    m: a view or a match."""
+    return m.tick - m.touch_since if m.last_touch is not None and m.last_touch.team == team else 0
