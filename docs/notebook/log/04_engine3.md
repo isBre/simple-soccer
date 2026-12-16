@@ -1461,3 +1461,53 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
   `role128_m` and `evlf1` (fade to +1) seeds 7, 11.
 - To read: the sides with `tools/spread.py --lineup` against 3 Emeka Villa copies (64 matches) and the rule teams (16): nearest
   teammate 150+ px, two at the ball at most 25%, at least twice the swarm's real passes, not losing to 3 Emekas.
+
+### Review 2026-12-16 17:20: can a keeper, a defender and a midfielder play as a team? (user: "we're not able to create a proper team that doesnt swarm"; "Yes, build it"; "Yes, try it")
+3v3, 90 s, `tools/spread.py --lineup`: each side (keeper, defender, midfielder of one seed) against 3 Emeka Villa copies, 64 matches a seed,
+and against the rule teams, 16 a seed. "mate": px to the nearest teammate; "at the ball": share of play with 2+ of ours at it; passes: real
+ones completed a match. Every arm beats the rule teams (at most one draw or loss in 16, two in two sides).
+
+| side | seeds | W-D-L | goals for / against | mate | at the ball | passes |
+|---|---|---|---|---|---|---|
+| 3 Emeka Villa (mirror) | - | 14-35-15 | 0.31 / 0.36 | 43 | 70% | 1.2 |
+| `evl` one net, real events | 2 | 32-72-24 | 0.37 / 0.29 | 43 | 71% | 1.2 |
+| `evlf` the same, goals fade | 2 | 26-85-17 | 0.28 / 0.19 | 42 | 73% | 1.0 |
+| `evlf1` goals fade to +1 | 2 | 14-98-16 | 0.15 / 0.16 | 42 | 75% | 1.1 |
+| `role` round 1 | 3 | 17-128-47 | 0.10 / 0.30 | 154 | 55% | 2.4 |
+| `role128` midfielder 128 wide | 2 | 5-93-30 | 0.05 / 0.28 | 139 | 62% | 2.3 |
+| `role2` round 2, with the trained others | 3 | 14-134-44 | 0.08 / 0.25 | 177 | 48% | 2.9 |
+| `rolenf` no goal fade | 2 | 10-90-28 | 0.10 / 0.30 | 179 | 48% | 3.5 |
+| `rolenz` no zone cost | 2 | 20-63-45 | 0.20 / 0.47 | 145 | 55% | 3.3 |
+| `role3` round 3, full goal reward | 2 | 16-86-26 | 0.14 / 0.24 | 176 | 47% | 2.5 |
+| **`role4` round 4, every opponent a swarm** | 2 | **16-98-14** | 0.14 / **0.13** | **250** | **31%** | 1.9 |
+| `role5` defender ahead of the ball (0.5 s) | 2 | 6-69-53 | 0.06 / 0.49 | 182 | 51% | 2.5 |
+| `role6` the same after 1 s, `hold` input | 2 | 1-74-53 | 0.05 / 0.54 | 153 | 57% | 2.3 |
+
+`role4` trained against Emeka Villa and Enes Arrieta, so the same test against three leading squads nobody here trained against (Kaisa Gunes,
+Nikhil Friedman, Vuk Benedetti; 64 matches each, 192 a seed):
+
+| side | W-D-L s7 / s11 | goals for / against s7, s11 | mate | at the ball |
+|---|---|---|---|---|
+| `role3` | 30-113-49 / 16-143-33 | 0.19 / 0.31, 0.09 / 0.19 | 206 | 39% |
+| **`role4`** | 24-148-20 / 20-153-19 | 0.15 / 0.11, 0.11 / 0.11 | 278 | 28% |
+| `evl` | 48-108-36 / 56-94-42 | 0.41 / 0.31, 0.45 / 0.35 | 44 | 71% |
+| `evlf` | 29-115-48 / 54-104-34 | 0.25 / 0.38, 0.41 / 0.26 | 43 | 73% |
+| 3 Emeka Villa | 40-96-56 | 0.32 / 0.44 | 44 | 69% |
+
+- What it shows: **`role4` is the first trained side here that stands apart and does not lose to the swarm** (44-301-39 against squads it never met).
+  It concedes a quarter to under a half of what the swarms concede, and scores a third to a half. It is a defensive side: 78% of those matches are
+  draws, and against the rule teams it scores 2.5 a match where `role3` scores 4.3.
+- It is **not a passing side**: 1.6 / 2.2 real passes a match against Emeka Villa, where 2.4 was the aim. 2+ at the ball 34 / 28%, the aim was 25%.
+- What did it: only swarm opponents (`opp_squad_p` 1, was 0.5), **or** simply a fourth round of 1000 updates. The two were not separated.
+- The defender ahead of the ball is worse both times. With `hold` the net does tell the situations apart (100+ px ahead 19 / 15% of the time while
+  we hold the ball, 7% otherwise), and the side still concedes twice as much as `role3`. Swapping one player at a time puts it on the defender:
+  with `role3`'s defender next to `role5`'s midfielder 0.20 / 0.17 conceded, not 0.53 / 0.45. The idea is dropped, as agreed.
+- The goal fade does nothing for the role sides (`role2` against `rolenf`); it makes the one-net sides draw more. Without the zone cost the
+  keeper leaves its goal (both come out as Defenders by `style.position`) and the side concedes most of the first arms. Midfielder width 128 or 256: no difference in play.
+- Every trained midfielder is still a Ball chaser by its position badge, `role4`'s too: the side stands apart because the other two stay.
+- The clearance count is suspect: up to 18 a match by one midfielder nobody pays for it. It needs the user's labels (Lab > Moments).
+- Team Elo: "Role Team" (`local/my_teams/my_roles.json`: `role2_k_s7` Fedor Khumalo, `role4_d_s7` Lina Kara, `role4_m_s7` Wiremu Calvo) 1931 [1794-2067]
+  after 60 games (38-21-1, goals 81-3), 4th of 45 at 3v3: above every rule team (best 1689), below Villa 2414 and News 2410 (copies of one swarm net).
+- Findings changed: "Every net swarms at 3v3" (role sides), "Net width and inputs"; `docs/rewards.md` "Real events and roles"; the two open decisions on
+  roles and the goal fade. Nothing became a default.
+- Open: more rounds like `role4` or its opponents? A control (`role3` continued at `opp_squad_p` 0.5) would tell; then goals, without losing the shape.

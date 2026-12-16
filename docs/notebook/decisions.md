@@ -59,7 +59,7 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   one seat with its own rewards (`--lineup`). The game still has no keeper rule and no role input: the role is which net sits in the
   seat, so the public view holds. Nothing of this is a default until it was looked at together.
 - **Goals fade while training** (user, 2026-12-15: "we should slightly reduce the goal the more we train somehow"): `--goal_for_end`, an
-  option; goals against never fade, and the end value is never 0. Being tested (`role`, `evl` runs).
+  option; goals against never fade, and the end value is never 0. Tested (2026-12-16): no gain for role sides (findings, "A side of three role nets").
 - **A role side is judged by its team Elo and head to head against 3 Emeka Villa copies**, not by squad Elo: copies of a keeper
   are no team (user, 2026-12-15, with the plan of the role nets). Every other run is judged as before.
 - **Players and teams** (user, 2026-11-27; branch `game-players`, phase A): a **player** is a brain with a name (`data/players`: rule-based
@@ -121,7 +121,7 @@ without asking. Wording that a later decision replaced is listed under "Supersed
 - **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: [rewards.md](../rewards.md).
 - **Allowed for role nets only** (user, 2026-12-15): a zone cost for the keeper and the defender (`--zone`), free inside the zone.
   Extended (user, 2026-12-16, "Yes, build it"): the defender's zone may move ahead of the ball while we have it (`--zone outlet`). It made the side worse; one more try (user, 2026-12-16, "Yes, try it") sends it forward only
-  after we have held the ball for a second; if that fails too, the idea is dropped.
+  after we have held the ball for a second. That failed too: **dropped** (2026-12-16), the option stays.
 - **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
   solution, e.g. high pressing without a keeper (2026-11-16). **Narrowed** (user, 2026-12-12, playing: "nobody is defending ...
   reward if someone is going to defend if no one is defending and it goes in a place that is reachable from the ball"): `w_cover`

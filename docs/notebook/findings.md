@@ -76,8 +76,8 @@ Each line gives a claim, its **status**, the evidence and the Log date.
 - Width 256 gives no gain, tested twice: -39 (11-26), then 2098 / 2103 against 2040 / 2205 at 128 (12-07). **Refuted**.
 - **Reopened at 3v3** (2026-12-15, offline, no RL): nets of width 128 / 256 / 512 fitted to the same recorded decisions (Emeka Villa's
   moves on the ball, rule player Yaw Boateng's off it; 816k decisions, held-out matches, two seeds each) agree with them 92.4 / 94.5 / 95.3% of the time on
-  the ball and 78.8 / 80.9 / 82.3% off it. One net holding both jobs is a little short at 128. The role nets are 256 wide; `role128_m_*` tests the
-  width in play. **Open**.
+  the ball and 78.8 / 80.9 / 82.3% off it. One net holding both jobs is a little short at 128. The role nets are 256 wide; `role128_m_*` tested the
+  width in play (2026-12-16): a midfielder of 128 or 256 plays the same (5-93-30 and, same two seeds, 10-82-36 against the swarm). **Closed**: no gain.
 - Rank features change nothing (11-21). **Refuted**.
 - Distilled block layouts (12-06, 12-07):
   - goals, clock and score (`io_goalsclock`) score 2108, level with the control;
@@ -178,6 +178,14 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - **A copied off-ball move blurs the play on the ball** (2026-12-14, soft-copy smoke, log 15:00): copied enough to spread
     (138 px), the net loses to the rule teams; anchored enough to keep its play, it still swarms. **Likely** (150 updates,
     one seed). Open: an explicit "my rank by distance to the ball" input, to tell the two apart.
+- **A side of three role nets stands apart and holds the swarm** (2026-12-16, log 17:20; keeper, defender, midfielder, each its own net and
+  rewards, a zone cost for the first two).
+  - After four rounds, the last only against swarm sides (`role4`, 2 seeds): nearest teammate 278 px (swarms 44), 2+ at the ball 28% (70%),
+    44-301-39 against three leading squads it never trained against, conceding 0.11 a match (swarms 0.26-0.44). **Established**.
+  - It scores little (0.13 a match, the swarms 0.25-0.45), mostly draws, and passes no more than before. **Established**.
+  - Whether the swarm-only opponents or the extra 1000 updates did it: **Open**.
+  - A defender who goes ahead of the ball to receive makes the side worse, also when it can see when to go (`role5`, `role6`). **Refuted** (2 versions, 2 seeds each).
+  - Without the zone cost the keeper leaves its goal; fading the goal reward changes nothing for role sides. **Likely** (2 seeds each).
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
   - From scratch, 80% drills (or shaping 0.5 alone) keep a 1v0 net from ever learning to score within 400-800 updates; the old
     1v0 recipe (no drills, shaping 1) scores 95% by u200, and a scorer keeps scoring under 80% drills. **Likely** (one seed).
