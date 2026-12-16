@@ -324,6 +324,7 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 /* the other game pages (teams, new tournament, tournament hub): same look as the team select */
 .gp { max-width: 1280px; margin: 0 auto; padding: 0 20px 32px; font-size: 14px; }
 .gp .ks-top { padding: 10px 0; }
+.gp-card[hidden] { display: none; }
 .gp-card { background: var(--g-panel); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .gp-card > h2 { font-size: 16px; font-weight: 600; margin: 0; color: var(--g-text); }
 .gp-hero { --kc: #888; position: relative; overflow: hidden; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -523,47 +524,80 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
   .pl-tile b { font-size: 26px; }
 }
 
-/* the sticker card (Panini style): a frame in the team's colours, a big Elo, the face, a name banner */
-.pc { --c1: #e56e56; --c2: #ffffff; --fx: 30%; --fy: 20%; position: relative; width: 300px; aspect-ratio: 5 / 7; border-radius: 18px; padding: 10px; flex: none;
-  background: linear-gradient(150deg, var(--c1), color-mix(in srgb, var(--c1) 55%, #000)); box-shadow: 0 18px 40px rgba(0, 0, 0, .45), inset 0 0 0 2px rgba(255, 255, 255, .25);
-  transition: transform .15s ease-out; transform-style: preserve-3d; }
-.pc-in { position: relative; height: 100%; border-radius: 11px; overflow: hidden; display: flex; flex-direction: column;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c2) 85%, #fff) 0%, color-mix(in srgb, var(--c2) 60%, var(--c1)) 100%); border: 3px solid rgba(255, 255, 255, .9); }
-.pc-foil { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; mix-blend-mode: overlay; opacity: .55;
-  background: radial-gradient(circle at var(--fx) var(--fy), rgba(255, 255, 255, .7), transparent 45%),
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 14px, rgba(255, 255, 255, .12) 14px 16px); }
-.pc-top { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 12px; }
-.pc-elo { display: flex; flex-direction: column; align-items: center; line-height: 1; padding: 8px 10px 7px; border-radius: 10px; background: rgba(10, 14, 20, .82); color: #fff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
-.pc-elo b { font-size: 46px; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--g-accent); }
-.pc-elo b.new { font-size: 28px; padding: 6px 0 2px; }
-.pc-elo small { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; margin-top: 4px; }
-.pc-elo i { font-style: normal; font-size: 11px; opacity: .7; margin-top: 2px; }
-.pc-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 130px; padding: 5px 9px; border-radius: 99px; background: rgba(10, 14, 20, .82); color: #fff;
-  font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; text-align: right; }
-.pc-face { flex: 1; display: grid; place-items: end center; overflow: hidden; }
-.pc-face canvas { display: block; width: 100% !important; height: auto !important; aspect-ratio: 1; }
-.pc-name { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; padding: 6px 10px 5px; margin-top: -4px;
-  background: var(--c1); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); border-top: 3px solid rgba(255, 255, 255, .9); }
-.pc-name span { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }
-.pc-name b { font-size: 24px; font-weight: 900; letter-spacing: .03em; text-transform: uppercase; line-height: 1.05; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pc-foot { display: flex; align-items: center; justify-content: space-around; gap: 8px; padding: 7px 10px 9px; background: rgba(10, 14, 20, .85); color: #fff; }
-.pc-foot span { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
-.pc-foot small { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; opacity: .65; }
-.pc-foot b { font-size: 14px; font-weight: 800; }
-.pc-crest { flex-direction: row !important; }
-.pc.small { width: 170px; border-radius: 12px; padding: 6px; }
-.pc.small .pc-in { border-width: 2px; border-radius: 8px; }
-.pc.small .pc-foil { border-radius: 12px; }
-.pc.small .pc-top { padding: 6px; }
-.pc.small .pc-elo { padding: 5px 7px; border-radius: 7px; }
-.pc.small .pc-elo b { font-size: 26px; }
-.pc.small .pc-elo small { font-size: 8px; }
-.pc.small .pc-tag { font-size: 8.5px; padding: 3px 6px; }
-.pc.small .pc-name b { font-size: 15px; }
-.pc.small .pc-name span { font-size: 9px; }
-.pc.small .pc-foot { padding: 4px 6px 6px; }
-.pc.small .pc-foot b { font-size: 11px; }
+/* the player card, "Night edition" (web/game/card.js): near black, the face on a glow in the club's colour. Every length is in em, a 30th of
+   the card's width (--w), so the three sizes are one design; small print never goes under 11 px. Metal (--m, --edge) only with a tier */
+.pc { --w: 300px; --m: #f3f1ec; --dim: #a9b2c0; --rule: #5b6676; --edge: #465061; --stripe: #6f7f95; --pad: .15em; --fx: 50%; position: relative; display: block; flex: none; width: var(--w); aspect-ratio: 5 / 7;
+  font: 600 calc(var(--w) / 30) / 1 "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", var(--g-font); color: #f3f1ec; text-decoration: none; transition: transform .15s ease-out; transform-style: preserve-3d; }
+.pc.mid { --w: 216px; }
+.pc.small { --w: 160px; }
+.pc.gold { --m: #ffd95e; --dim: var(--m); --rule: var(--m); --pad: .85em; --edge: linear-gradient(135deg, #fff3c4, #d9a528 22%, #fff0b0 42%, #b57f14 62%, #ffe486 82%, #a8740f); }
+.pc.silver { --m: #dfe6ee; --dim: var(--m); --rule: var(--m); --pad: .85em; --edge: linear-gradient(135deg, #fff, #9aa5b4 22%, #f4f7fa 42%, #7c8797 62%, #e6ebf1 82%, #78838f); }
+.pc.bronze { --m: #eda878; --dim: var(--m); --rule: var(--m); --pad: .85em; --edge: linear-gradient(135deg, #ffd9b8, #a8622f 22%, #f3b98c 42%, #84481f 62%, #e5a373 82%, #7a421c); }
+.pc-turn { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3, .7, .3, 1); }
+.pc.turned .pc-turn { transform: rotateY(180deg); }
+.pc-side { position: absolute; inset: 0; padding: var(--pad); border-radius: 2.1em; background: var(--edge); backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 1.4em 3em rgba(0, 0, 0, .45); overflow: hidden; }
+.pc.small .pc-side { box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+.pc-back { transform: rotateY(180deg); }
+.pc-bg { position: absolute; inset: var(--pad); border-radius: calc(2.1em - var(--pad) * .8); background:
+  linear-gradient(124deg, transparent 24%, color-mix(in srgb, var(--stripe) 24%, transparent) 24.3% 31%, transparent 31.3% 63%, color-mix(in srgb, var(--stripe) 24%, transparent) 63.3% 70%, transparent 70.3%),
+  radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--glow) 48%, #0d1118), #0d1118 64%) #0d1118; }
+.pc:is(.gold, .silver, .bronze) { --glow: var(--m) !important; --stripe: var(--m); }
+.pc-back .pc-bg { background: linear-gradient(124deg, transparent 24%, color-mix(in srgb, var(--stripe) 14%, transparent) 24.3% 31%, transparent 31.3% 63%, color-mix(in srgb, var(--stripe) 14%, transparent) 63.3% 70%, transparent 70.3%) #0d1118; }
+.pc-face { position: absolute; left: 50%; top: 4.6em; width: 25.8em; height: 25.8em; margin-left: -12.9em; }
+.pc-face > * { display: block; width: 100% !important; height: 100% !important; }
+.pc-fade { position: absolute; left: var(--pad); right: var(--pad); bottom: var(--pad); height: 13.2em; --r: calc(2.1em - var(--pad) * .8); border-radius: 0 0 var(--r) var(--r); background: linear-gradient(transparent, #0d1118 25%); }
+.pc-top { position: absolute; left: 1.9em; top: 1.9em; display: flex; flex-direction: column; align-items: flex-start; }
+.pc-top b { font-weight: 800; color: var(--m); font-variant-numeric: tabular-nums; letter-spacing: -.01em; text-transform: uppercase; }
+.pc-top small { font-size: max(11px, 1.45em); letter-spacing: .06em; margin-top: .4em; color: var(--dim); }
+.pc-top .pc-lab { text-transform: uppercase; color: inherit; }
+.pc-crest { position: absolute; right: 1.7em; top: 1.7em; }
+.pc-crest > * { display: block; }
+.pc-sign { position: absolute; right: 1.6em; top: 22.5em; white-space: nowrap; transform: rotate(-9deg); font-family: "Snell Roundhand", "Segoe Script", "Brush Script MT", cursive; font-weight: 700; line-height: 1.3; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
+.pc-name { position: absolute; left: var(--pad); right: var(--pad); bottom: 1.9em; text-align: center; text-transform: uppercase; }
+.pc-name span { display: block; font-size: 1.7em; letter-spacing: .2em; padding: 0 1.5em 0 1.7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-name b { display: block; font-weight: 800; color: var(--m); margin: .08em 0 .18em; white-space: nowrap; overflow: hidden; line-height: 1.05; }
+.pc-name em { display: flex; align-items: center; gap: .6em; padding: 0 .9em; font-style: normal; font-size: max(11px, 1.5em); letter-spacing: .08em; color: var(--dim); white-space: nowrap; }
+.pc:has(.pc-flip) .pc-name em { padding: 0 2.6em; }              /* room for the turn button */
+.pc-name em::before, .pc-name em::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+.pc.small .pc-name span { display: none; }
+.pc-sweep { display: none; }
+.pc:is(.gold, .silver, .bronze):not(.small) .pc-sweep { display: block; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light;
+  background: linear-gradient(115deg, transparent calc(var(--fx) - 22%), rgba(255, 255, 255, .75) var(--fx), transparent calc(var(--fx) + 22%)); }
+.pc-flip { position: absolute; right: 1.1em; bottom: 1.1em; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .1); color: var(--dim); cursor: pointer; }
+.pc-flip:hover { background: rgba(255, 255, 255, .2); }
+.pc-flip:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 2px; }
+.pc:has(.pc-flip) { cursor: pointer; }
+.pc-bhead { position: absolute; left: 2em; right: 2em; top: 1.8em; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+.pc-bhead b { font-weight: 800; text-transform: uppercase; color: var(--m); white-space: nowrap; }
+.pc-bhead small { font-size: max(11px, 1.45em); letter-spacing: .06em; color: var(--dim); }
+.pc-body { --g-accent: var(--m); --g-panel2: #1a212c; position: absolute; left: 2em; right: 2em; top: 5.4em; bottom: 1.6em; display: flex; flex-direction: column; gap: 1em; font-size: max(11px, 1.35em); }
+.pc.mid .pc-body { font-size: 12.5px; }
+.pc-body .pl-heat { width: 70%; margin: 0 auto; flex: none; }
+.pc-bars { display: flex; flex-direction: column; gap: .5em; }
+.pc-bars > div { display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr 3.6em; align-items: center; gap: .7em; white-space: nowrap; }
+.pc-bars > div > i { height: .4em; border-radius: 1em; background: #2a3341; overflow: hidden; }
+.pc-bars i i { display: block; height: 100%; background: var(--m); }
+.pc-bars em { font-style: normal; text-align: right; color: var(--dim); }
+.pc-few, .pc-like { margin: 0; line-height: 1.3; }
+.pc-few, .pc-like span { color: #a9b2c0; }
+.pc-tiles { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .6em .5em; margin-top: auto; white-space: nowrap; padding: .8em 2.4em 0 0; border-top: 1px solid rgba(255, 255, 255, .14); }
+.pc-tiles b { display: block; font-size: 1.15em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pc-tiles small { font-size: max(11px, .8em); color: #a9b2c0; }
+.pc-rows > div { display: flex; justify-content: space-between; align-items: center; padding: .52em 0; font-size: 1.15em; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.pc-rows > div:last-child { border-bottom: 0; }
+.pc-rows b { font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { .pc, .pc-turn { transition: none; } }
+/* the album (#/game/players): small cards, the faces drawn as they scroll into view */
+.pl-album { display: grid; grid-template-columns: repeat(auto-fill, 160px); gap: 18px 16px; justify-content: space-between; }
+.pl-album > .gh-empty { grid-column: 1 / -1; }
+.pl-album .pc { content-visibility: auto; contain-intrinsic-size: 160px 224px; }
+.pl-album .pc:hover { transform: translateY(-4px); }
+.pl-album .pc:focus-visible { outline: 3px solid var(--g-accent); outline-offset: 3px; border-radius: 12px; }
+.pl-sel { font: inherit; font-size: 14px; color: var(--g-text); background: var(--g-panel); border: 1px solid var(--g-line); border-radius: 8px; padding: 7px 10px; }
+.pl-sel:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+.pl-count { margin: 0 0 14px; }
+.pl-count b { color: var(--g-text); }
+@media (max-width: 480px) { .pl-album { grid-template-columns: repeat(auto-fill, 146px); gap: 14px 10px; justify-content: space-evenly; } .pl-album .pc { --w: 146px; contain-intrinsic-size: 146px 204px; } }
 .pl-you { margin: -4px 0 14px; font-size: 14px; color: color-mix(in srgb, var(--g-text) 85%, transparent); }
 .pl-you .you-pill { margin-left: 0; }
 .pl-you b { color: var(--g-accent); }
@@ -637,7 +671,7 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .gt-actions { display: flex; flex-direction: column; gap: 8px; align-self: flex-end; flex: none; }
 @media (max-width: 860px) { .bd-grid { grid-template-columns: 1fr; } .bd-name { font-size: 28px; } .pl-bar { grid-template-columns: 100px 1fr; }
   .pl-pr { grid-template-columns: minmax(0, 1fr) 90px 1fr; } .pl-pr > em { display: none; } }
-.ks-btn2.gt-edit { display: inline-grid; place-items: center; text-decoration: none; }
+.ks-btn2.gt-edit, a.ks-btn2 { display: inline-grid; place-items: center; text-decoration: none; }
 .elo-sizes { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; font-size: 14px; color: var(--g-text); }   /* Elo per team size */
 .elo-sz small { color: var(--g-muted); font-size: 12px; margin: 0 3px; }
 .elo-sz b { font-weight: 650; }
@@ -682,11 +716,20 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .lg-field > span { font-size: 12.5px; color: var(--g-muted); }
 .lg-field .pl-q { width: 100%; font-size: 17px; padding: 10px 12px; }
 .lg-field .ks-btn2 { align-self: flex-start; }
-.lg-traits { display: flex; flex-wrap: wrap; gap: 6px; }
-.lg-trait { display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px 10px; border-radius: 8px; background: var(--g-panel2); font-size: 13px; color: var(--g-muted); }
-.lg-trait span { margin-right: 6px; }
-.lg-trait button { font: inherit; width: 26px; height: 26px; border: 0; border-radius: 6px; background: var(--g-panel3); color: var(--g-text); cursor: pointer; }
-.lg-trait button:hover { background: var(--g-line); }
+/* the face picker (web/game/season.js facePicker): a tab per trait, every choice drawn on your own face */
+.lg-traits { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.lg-traits .pl-seg { background: var(--g-panel2); }
+.lg-looks { display: flex; flex-wrap: wrap; gap: 8px; min-height: 140px; align-content: flex-start; }
+.lg-looks button { padding: 2px; border: 2px solid transparent; border-radius: 14px; background: none; cursor: pointer; height: 68px; }
+.lg-looks canvas { display: block; border-radius: 10px; }
+.lg-looks button:hover { border-color: var(--g-line); }
+.lg-looks button.on { border-color: var(--g-accent); }
+.lg-looks button:focus-visible { outline: 2px solid var(--g-text); outline-offset: 1px; }
+.lg-card-opts { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: flex-end; }
+.lg-card-opts .lg-field { flex: none; }
+.lg-card-opts .pl-q { width: 110px; min-width: 0; flex: none; }
+.lg-check { display: inline-flex; align-items: center; gap: 8px; padding: 11px 0; font-size: 15px; cursor: pointer; }
+.lg-check input { width: 18px; height: 18px; accent-color: var(--g-accent); }
 .lg-segs { display: flex; flex-direction: column; gap: 14px; }
 .lg-segs .ks-seg { flex-direction: column; align-items: flex-start; }
 .lg-head { gap: 26px; align-items: center; }
@@ -738,7 +781,6 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .lg-offer small { color: var(--g-muted); font-size: 12.5px; }
 /* Become a Coach (web/game/coach.js): on top of the lg-* styles of Become a Legend */
 .lg-meter.bad b { background: var(--g-bad); }
-.pc.small.co-card .pc-elo b { font-size: 19px; }                /* a price, not a rating: €1.25M */
 .co-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .co-chips span { display: flex; flex-direction: column; padding: 6px 12px; border-radius: 9px; background: rgba(0, 0, 0, .28); line-height: 1.2; }
 .co-chips small { font-size: 11px; color: var(--g-muted); }
@@ -822,7 +864,7 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 .co-pp .ks-go:disabled { opacity: .45; cursor: default; }
 @media (max-width: 860px) {
   .lg-new { grid-template-columns: 1fr; justify-items: center; }
-  .lg-head .pc.small { display: none; }
+  .lg-head .pc { display: none; }
   .lg-meter { grid-template-columns: auto 100px auto; }
   .lg-ladder { grid-template-columns: repeat(3, 1fr); }
   .gp-tabs { overflow-x: auto; scrollbar-width: none; }      /* many tabs (Become a Coach): the row scrolls, not the page */

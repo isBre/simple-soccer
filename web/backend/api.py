@@ -214,15 +214,25 @@ def brain_label(p):
     return "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind)
 
 
-def player_info(p, elo=None, styles=None):
-    """A player for the page: who it is, its Elo, how it plays (the style its match statistics give: its position, tags, a sentence, the players
+def card_numbers():
+    """{player id: the number on its card} (soccer/game/cardnumbers.py); empty when the file cannot be read (cards without a number)."""
+    from soccer.game import cardnumbers
+    try:
+        return cardnumbers.numbers(players().values())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print("game: card numbers unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
+        return {}
+
+
+def player_info(p, elo=None, styles=None, number=None):
+    """A player for the page: who it is, its card number, its Elo, how it plays (the style its match statistics give: its position, tags, a sentence, the players
     it plays like), what drives it (the brain and its recipe: an algorithm and its settings, or a net), how it was made, the sizes it
     can play. Every kind of player alike: no strength but the Elo, no style but the measured one."""
     from soccer.ai.rules import ALGORITHMS
     alg = ALGORITHMS.get(p.algorithm) if p.kind == "rules" else None
     st = (styles or {}).get(p.id) or {}
     rs = _ratings((elo or {}).get("player:" + p.id))
-    return {"id": p.id, "name": p.name, "kind": p.kind, "kind_label": "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind),
+    return {"id": p.id, "name": p.name, "number": number, "kind": p.kind, "kind_label": "Neural net (imitation)" if p.league == "il" else KIND_LABEL.get(p.kind, p.kind),
             "league": p.league, "brain": brain_label(p), "algorithm": p.algorithm if alg else "",
             "settings": {k: p.settings.get(k, d) for k, (d, _) in alg.SETTINGS.items()} if alg else {},
             "description": p.description if p.kind != "rules" else "",
@@ -319,10 +329,10 @@ def players_algorithms():
 def catalog():
     db = database()
     pitches = sorted(db.pitches.values(), key=lambda p: p.half_w)
-    elo, styles = elo_table(), style_table()
+    elo, styles, numbers = elo_table(), style_table(), card_numbers()
     return {"leagues": [{**lg, "count": sum(1 for t in teams().values() if t.league == lg["id"])} for lg in LEAGUES],
             "teams": [team_info(t, elo) for t in team_list() if all(p.available for p in t.players)],   # a net not here: left out
-            "players": [player_info(p, elo, styles) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
+            "players": [player_info(p, elo, styles, numbers.get(p.id)) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
             "pitches": [{"id": p.id, "name": p.name, "sizes": p.sizes, "recommended": int(p.sizes[-1]) if p.sizes else 3,
                          "half_w": p.half_w, "half_h": p.half_h, "goal_half": p.goal_half,
                          "colors": {k: str(p.raw.get("colors", {}).get(k, d)).lstrip("#")

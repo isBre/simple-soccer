@@ -70,7 +70,7 @@ controller: LT / RT and the right stick), Enter kicks off.
   (five random players each); one leg or **home and away** (a two-leg tie goes on aggregate, then away goals, then a golden-goal
   replay); one-leg knockout draws go to golden-goal overtime. It is kept in the browser and continues where you left it; New
   tournament starts another.
-- **Become a Legend**: a career of one player you make (name, face, role) and play yourself in your club's line-up: four divisions
+- **Become a Legend**: a career of one player you make (name, face, hair, headwear, accessories, shirt number, signature, role) and play yourself in your club's line-up: four divisions
   of eight (the league teams, or 32 random teams made up for the career), home-and-away seasons, promotion and relegation, match
   ratings, reputation, transfer offers and a legend ladder.
 - **Become a Coach**: run a club from the bench: pick the starting five, watch the match or simulate it, and build the squad with a
@@ -79,8 +79,9 @@ controller: LT / RT and the right stick), Enter kicks off.
   ratings, how much is known about him (his measured match metrics before the first match) and the level he earned them at. Bid in
   the transfer windows (one raise per player, part-exchange allowed), sign free agents any time, sell to clubs that bid for your
   in-form players; TV money, prizes and wages; a board with a target every season that can sack you; a coaching ladder.
-- **Teams, Players**: every player with a face and a sticker card (Elo, position, style tags, how it plays and was made, its training run),
-  and the player ranking of each team size; every team, and the team ranking of each size.
+- **Teams, Players**: every player with a face and a card: its Elo, position and permanent number (#0001, #0002, ... in the order they were
+  made), gold from 2300 Elo, silver from 2000, bronze from 1700, its numbers on the back; its page says how it plays and was made.
+  The Players page is the album of all of them, to filter and sort per team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on
   this machine only (`local/my_teams/`).
 - **Local multiplayer**: every device (the keyboard, each controller and each phone) picks a side and what it controls on the

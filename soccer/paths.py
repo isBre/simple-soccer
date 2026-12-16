@@ -8,6 +8,7 @@ not in git"):
   local/exp/                the Lab's experiments: queue, running, done, parked, failed, runs/<name>/status.json, results.jsonl,
                             elo_estimates.jsonl (+ estimate_matches.jsonl), audit.jsonl, hidden_runs.json, results.md, runner.log
   local/players/nets/       the players made from Lab runs (lab/players.py), their nets in local/models/
+  local/players/numbers.json  the number on each player's card, by creation order, never reused (soccer/game/cardnumbers.py)
   local/recordings/         the user's recorded play (soccer/game/recorder.py)
   local/my_teams/           the teams built in the game          local/traces/   match traces (soccer/metrics)
   local/cache/web_warm.pkl  the web app's ratings caches, kept across its restart on new code (elo/stale.py save / load)

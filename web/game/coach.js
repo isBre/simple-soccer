@@ -10,7 +10,7 @@ import { play } from "./match.js";
 import { seg } from "./quick.js";
 import { showReport } from "./report.js";
 import { withTemp } from "./tournament.js";
-import { stickerCard, tilt } from "./players.js";
+import { cardRows, stickerCard, wireCard } from "./card.js";
 import { MINUTES } from "./legend.js";
 import { actor, champions, divisionsGrid, facePicker, fixtureLine, nameOf, ordinal, randomFace, ratingPill, standings, stat, store, team, zoneCaption } from "./season.js";
 
@@ -41,9 +41,9 @@ function spark(vals, w = 120, h = 30) {
   return `<svg class="co-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? "var(--g-good)" : "var(--g-bad)"}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 // a player's face in the shirt of his club in this career (free agents: a plain shirt, not the colours of their kind)
-const face = (c, pid, px) => {
+const face = (c, pid, px, cls = "", bare = false) => {
   const pl = c.players[pid], base = G.playerById[pid] || { id: pid };
-  return Draw.faceTagSpec(Draw.playerFace({ ...base, kind: prefs.coachKinds ? pl.kind : "", teams: pl.club ? [pl.club] : [] }, G.byId), px);
+  return Draw.faceTagSpec({ ...Draw.playerFace({ ...base, kind: prefs.coachKinds ? pl.kind : "", teams: pl.club ? [pl.club] : [] }, G.byId), bare }, px, cls);
 };
 const coachSpec = (c, club) => Draw.faceSpec("coach:" + c.coach.name, club ? { c1: club.colors[0], c2: club.colors[1], pattern: club.kit } : { c1: "1d1d1f", c2: "ffd54a" }, c.coach.face || {});
 
@@ -63,14 +63,14 @@ export function coachNew() {
         Every match of every division is played in full, so a matchday takes a few seconds.</p>
         <div class="gn-foot"><span class="g-caption" id="cn-err"></span><button type="button" class="ks-go" id="cn-go">Start my career</button></div>
       </section></div>`, [["Enter", "start"], ["Esc", "menu"]]));
+  const specOf = (f) => coachSpec({ coach: { name: "new", face: f } }, null);
   const card = () => {
-    const spec = coachSpec({ coach: { name: "new", face: s.face } }, null);
-    $("#cn-card", v).innerHTML = stickerCard({ name: s.name || "Your Name", faceHtml: Draw.faceTagSpec(spec, 236, "pc-facecv"), elo: null, eloLabel: "a new career",
-      tag: "<span>Coach</span>", team: null, foot: '<span><small>Title</small><b>Rookie Coach</b></span><span><small>Division</small><b>Fourth</b></span>', c1: spec.c1, c2: spec.c2 });
-    fillArt($("#cn-card", v)); tilt($("#cn-card .pc", v));
+    const spec = { ...specOf(s.face), bare: true };
+    $("#cn-card", v).innerHTML = stickerCard({ name: s.name || "Your Name", faceHtml: Draw.faceTagSpec(spec, 264, "pc-facecv"), elo: null, eloLabel: "a new career", number: 0, tag: "Coach", c1: spec.c1, c2: spec.c2 });
+    fillArt($("#cn-card", v)); wireCard($("#cn-card .pc", v));
   };
   $("#cn-name", v).oninput = (e) => { s.name = e.target.value; prefs.coachName = s.name; savePrefs(); card(); };
-  $("#cn-roll", v).onclick = () => { s.face = randomFace(); card(); };
+  $("#cn-roll", v).onclick = () => { s.face = randomFace(); card(); picks(); };
   $("#cn-segs", v).append(seg("Match length (minutes)", MINUTES.map(String), MINUTES.indexOf(s.minutes), (i) => { s.minutes = MINUTES[i]; prefs.coachMinutes = s.minutes; savePrefs(); }).el);
   async function start() {
     if (G.busy) return;
@@ -87,7 +87,8 @@ export function coachNew() {
   }
   $("#cn-go", v).onclick = start;
   $("#cn-name", v).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });
-  facePicker($("#cn-traits", v), s, card); card();
+  const picks = facePicker($("#cn-traits", v), s, specOf, card);
+  card();
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const inField = document.activeElement?.tagName === "INPUT";
@@ -125,9 +126,11 @@ function render(c, vw) {
     const dot = i === 1 && c.bids.length ? c.bids.length : i === 2 && vw.can_buy ? "●" : "";
     return `<button type="button" role="tab" data-tab="${i}" class="${i === st.tab ? "on" : ""}" aria-selected="${i === st.tab}">${x}${dot ? ` <b class="lg-dot">${dot}</b>` : ""}</button>`;
   }).join("");
-  const spec = coachSpec(c, c.sacked || c.retired ? null : club);
-  const me = stickerCard({ name: c.coach.name, faceHtml: Draw.faceTagSpec(spec, 150, "pc-facecv"), elo: money(vw.money), eloLabel: "BUDGET", tag: "<span>Coach</span>",
-    team: c.sacked || c.retired ? null : club, foot: `<span><small>Squad worth</small><b>${money(vw.worth)}</b></span>`, c1: spec.c1, c2: spec.c2, cls: "small co-card" });
+  const spec = { ...coachSpec(c, c.sacked || c.retired ? null : club), bare: true };
+  const me = stickerCard({ name: c.coach.name, faceHtml: Draw.faceTagSpec(spec, 190, "pc-facecv"), elo: money(vw.money), eloLabel: "budget", number: 0, tag: "Coach",
+    team: c.sacked || c.retired ? null : club, c1: spec.c1, c2: spec.c2, cls: "mid",
+    back: cardRows([["Squad worth", money(vw.worth)], ["Wages a season", money(vw.wages)], ["Title", vw.title], ["Points", c.points], ["Seasons", c.history.length + (c.season_over ? 0 : 1)],
+      ["Trophies", c.trophies.filter((t) => t.what !== "Sacked").length]]) });
   const where = c.retired ? "retired" : c.sacked ? `sacked by <b>${esc(club.name)}</b>` : `Coach of <b>${esc(club.name)}</b>`;
   const v = mount(shell(`<section class="gp-hero row lg-head" style="--kc:#${club.colors[0]}"><div class="ks-mark" aria-hidden="true"></div>${me}
       <div class="gt-info"><div class="gp-pill">Season ${c.season} · ${esc(vw.division_name)}${c.season_over ? " · season over" : ` · ${esc(vw.round_name)} of ${vw.rounds}`}</div>
@@ -143,7 +146,7 @@ function render(c, vw) {
   const body = $("#co-body", v);
   body.innerHTML = [matchDay, squadTab, marketTab, tableTab, (cc, w) => divisionsGrid(cc.club, w), clubTab][st.tab](c, vw);
   fillArt(v);
-  tilt($(".lg-head .pc", v));
+  wireCard($(".lg-head .pc", v));
   const tab = (i) => { st.tab = (i + TABS.length) % TABS.length; st.more = false; render(c, vw); };
   for (const b of v.querySelectorAll("[data-tab]")) { b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = () => tab(Number(b.dataset.tab)); }
   for (const b of v.querySelectorAll("[data-go-tab]")) b.onclick = () => tab(Number(b.dataset.goTab));
@@ -256,10 +259,9 @@ function squadTab(c, vw) {
     const pl = c.players[pid], p = vw.players[pid], starter = numOf(c, pid);
     const bids = c.bids.filter((b) => b.player === pid);
     const paid = pl.paid != null ? `<small>Signed for ${money(pl.paid)} · ${signed(pl.value - pl.paid)}</small>` : "";
-    const card = stickerCard({ name: pl.name, faceHtml: face(c, pid, 150), elo: money(pl.value), eloLabel: "VALUE", tag: `<span>${starter ? "No. " + starter : "Bench"}</span>`,
-      team: team(c.club), foot: `<span><small>Form</small><b>${p.form.toFixed(1)}</b></span><span><small>Goals</small><b>${pl.season.goals}</b></span><span><small>Apps</small><b>${pl.season.apps}</b></span>`,
-      c1: team(c.club).colors[0], c2: team(c.club).colors[1], cls: "small co-card" });
-    return `<div class="co-sq">${card}<div class="co-sq-info">${spark(pl.trend)}<div class="co-sq-line">${arrow(change(pl))}<small>wage ${money(pl.wage)} a season</small></div>${paid}
+    const card = stickerCard({ name: pl.name, faceHtml: face(c, pid, 140, "pc-facecv", true), elo: money(pl.value), number: G.playerById[pid]?.number, tag: starter ? "Starter " + starter : "Bench",
+      team: team(c.club), c1: team(c.club).colors[0], c2: team(c.club).colors[1], cls: "small" });
+    return `<div class="co-sq">${card}<div class="co-sq-info">${spark(pl.trend)}<div class="co-sq-line">${arrow(change(pl))}<small>wage ${money(pl.wage)} a season</small></div><small>Form ${p.form.toFixed(1)} · ${pl.season.goals} goal${pl.season.goals === 1 ? "" : "s"} in ${pl.season.apps} match${pl.season.apps === 1 ? "" : "es"}</small>${paid}
       ${pl.unproven ? '<small class="co-tag">Unproven: little known about him yet</small>' : ""}${prefs.coachKinds ? `<small>${esc(KIND[pl.kind] || pl.kind)}</small>` : ""}
       ${bids.map((b) => `<div class="co-bid"><span>${Draw.logoTag(b.club, 22)}<b>${nameOf(b.club)}</b> offers <b>${money(b.amount)}</b></span>
         <span><button type="button" class="ks-btn2" data-decline="${esc(pid)}">No</button><button type="button" class="ks-go" data-sell="${esc(b.id)}" ${vw.squad.length > vw.squad_min ? "" : "disabled"}>Sell</button></span>
