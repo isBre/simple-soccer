@@ -131,7 +131,7 @@ reactions (aim errors, perception delay) that is never shown and never used as s
 
 A **team** is an identity (name, colours, kit, crest) and a **line-up** of 5 players in order; a match of N per side fields the
 first N who can play that size. Line-ups may mix rule-based and net players. There are five leagues: the **Rule Based League** (16
-teams), the **Reinforcement Learning League** (RL Team 1-5, Net Lab and The Swarm, five ball chasers: the team to beat), the **Imitation Learning League** (nets trained on the
+teams), the **Reinforcement Learning League** (RL Team 1-5, Net Lab, Deep Roots, Goal Rush, The Weavers and The Swarm, five ball chasers: the team to beat), the **Imitation Learning League** (nets trained on the
 user's own recorded play, `il/`: Imitation Team), the **Mixed League** (18 teams) and **My Teams**.
 
 **Fair information.** Every player decides from the same **public view** (`soccer/core/view.py`): what a spectator could see (the

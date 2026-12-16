@@ -73,7 +73,7 @@ def main():
     ok &= check("world: unique players", len(squads) == len(set(squads)) == 120 and not set(squads) & set(c["free"])
                 and len(c["free"]) == 20 and all(c["players"][p]["club"] == t for t, s in c["squads"].items() for p in s))
     ok &= check("divisions by pool size", [len(d) for d in c["divisions"]] == [6] * 4 and co.per_division(256) == 8
-                and co.per_division(127) == 6, str([len(d) for d in c["divisions"]]))
+                and co.per_division(127) == 6 and co.per_division(161) == 6, str([len(d) for d in c["divisions"]]))
     worth = [sum(co.squad_worth(c, t) for t in ids) / len(ids) for ids in c["divisions"]]
     ok &= check("divisions by squad worth", worth == sorted(worth, reverse=True) and c["club"] in c["divisions"][3][-3:])
     ok &= check("season", len(c["rounds"]) == 10 and all(len(r["fixtures"]) == 12 for r in c["rounds"]))

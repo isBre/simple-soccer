@@ -1,0 +1,14 @@
+{
+ "id": "edvin_carlsen",
+ "name": "Edvin Carlsen",
+ "kind": "net",
+ "model": "models/x_e3_puzzle_best.json",
+ "description": "Neural net from the Lab run e3_puzzle (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-06",
+  "lab": true,
+  "run": "e3_puzzle",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

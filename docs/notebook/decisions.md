@@ -87,7 +87,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   ball chaser ... help me brain storm"): no other new team of `data/teams` fields one. Eight draft mixed teams with one chaser each, among
   themselves (112 matches of 90 s, 5v5): 0.92 goals per match, 52% draws, 41% 0-0; the same teams with a positional net in that seat:
   1.69, 31%, 14%. The Swarm (five chasers) takes 98% of the points against old and new teams and is meant as the team to beat. New
-  teams are checked with `tools/league_check.py` (limits in its header). The 16 rule teams stay as they are: they are the fixed
+  teams are checked with `tools/league_check.py` (limits in its header). **Only teams that play differently are shipped**: of eight drafts
+  of five positional nets each, five could not be told from each other or from Net Lab by their play profile (48 matches each, distance
+  0.8-1.6 where 1 is noise; the strong 5v5 nets differ mainly in how far forward they stand), so the Reinforcement League got three:
+  Deep Roots, Goal Rush and The Weavers. The 16 rule teams stay as they are: they are the fixed
   evaluation league.
 
 ## Inputs and outputs

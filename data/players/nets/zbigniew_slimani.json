@@ -1,0 +1,14 @@
+{
+ "id": "zbigniew_slimani",
+ "name": "Zbigniew Slimani",
+ "kind": "net",
+ "model": "models/x_crit_boxx_best.json",
+ "description": "Neural net from the Lab run crit_boxx (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-08",
+  "lab": true,
+  "run": "crit_boxx",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}
