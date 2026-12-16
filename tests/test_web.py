@@ -10,6 +10,8 @@
              is ignored (the server plays the stored one); a quit before the clock runs leaves it pending; played to the end, the
              server stores the result and your Elo of that size, traces the match and stores what you did (/api/game/you: your
              card with 1 match and its heatmap); the next draw is a new one
+  puzzle     a puzzle round played over the WebSocket with Record off is in /api/game/puzzle, once, seen from the person's side; a page's
+             made-up session length is not stored
   live       a match played over the WebSocket (/ws/match, at 8x speed) ends with the same result as the same setup simulated
              in one go (web/backend/api.py play): the live path and the simulation are the same match
   calls      every frame of it carries every player's call ("c", indexes of meta "intents", drawn at the sides by the game): the
@@ -132,10 +134,10 @@ def _rated_first(rows):
     return rows[:len(rated)] == rated and all(rated[i]["elo"] >= rated[i + 1]["elo"] for i in range(len(rated) - 1))
 
 
-def ws_result(port, setup):
-    """The result of a whole match played over the WebSocket at 8x speed."""
+def ws_result(port, setup, **more):
+    """The result of a whole match played over the WebSocket at 8x speed (more: other fields of the first message)."""
     ws = WS(port)
-    ws.send({"setup": setup})
+    ws.send({"setup": setup, **more})
     ws.recv()
     ws.send({"speed": 8})
     while True:
@@ -235,6 +237,17 @@ def main():
         results.append(check("team select", refused and names == {"Lars Holm", "Viktor Lund", "Mateo Alonso"} and all(t["sizes"] == [5] for t in nets_only)
                              and len(described) == len(players) and all("plays" in t and "elo" in t for t in cat["teams"]),
                              "%d players with a brain and a style (no skill, no archetype label), %d teams rated, 3v3 all_stars fields %s" % (len(described), len(rated), ", ".join(sorted(names)))))
+
+        empty = json.loads(get(port, "/api/game/puzzle")[1])
+        pz = {"home": "cobalt", "away": "ember", "pitch": "arena", "size": 5, "duration": 6.0, "seed": 4, "control": "single", "human_team": 1, "record": False, "session": "test", "round": 1}
+        r1 = ws_result(port, {**pz, "length": 600}, puzzle=11)
+        ws_result(port, {**pz, "round": 2, "length": 7}, puzzle=12)
+        ph = json.loads(get(port, "/api/game/puzzle")[1])
+        rounds = ph["sessions"][0]["rounds"] if ph["sessions"] else []
+        want = "W" if r1["scores"][1] > r1["scores"][0] else "L" if r1["scores"][1] < r1["scores"][0] else "D"
+        results.append(check("puzzle", empty["sessions"] == [] and len(ph["sessions"]) == 1 and len(rounds) == 2 and rounds[0]["o"] == want and rounds[0]["me"] == r1["teams"][1]
+                             and ph["sessions"][0]["total"] == 600 and not ph["sessions"][0]["finished"] and ph["totals"]["rounds"] == 2,
+                             "2 rounds kept, %d points" % ph["totals"]["pts"]))
 
         # Ranked (web/backend/ranked.py): a draw near your Elo, kept until it is played; the server plays its own copy of the setup
         # and stores the result; a quit before the clock runs leaves the draw pending

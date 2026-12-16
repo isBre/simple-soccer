@@ -1,23 +1,25 @@
 // The Game (web/game.js has the overview): the players. A player is a brain with a name (a rule-based algorithm and its settings,
 // or a trained net); teams are line-ups of players (data/players, data/teams; README "Players and teams"). Every player decides
 // alone, and every kind is shown alike: its strength is its Elo, its style the position and tags its match statistics earn (soccer/metrics/style.py).
-// The list (#/game/players/size/<n>) is an album: one small card per player who can play that size (card.js: Elo from random pickup
-// sides there, this machine's ratings, elo/; its metal, its number), filtered and sorted from the bar on top; the faces are drawn as
-// they scroll into view. The sortable table of the same ratings is the Lab's Ranking page; teams are on teams.js teamRanking.
+// The list (#/game/players/size/<n>) is a sticker album: an open book, two pages of eight stickers (one page in a narrow window), a
+// small card per player who can play that size (card.js: Elo from random pickup sides there, this machine's ratings, elo/; its metal, its
+// number). A section per metal (gold, silver, bronze, base), each starting a new page, with a tab on the book's edge; the filters and
+// the search fill the book again. The sortable table of the same ratings is the Lab's Ranking page; teams are on teams.js teamRanking.
 // One player (#/game/players/<id>) is its large card, whose back has its numbers, then how it plays (position, tags with their evidence, a
 // generated sentence, the players it plays like), its brain and how it was made, where it plays (one heatmap from its rated matches) and
 // what it does in them (its match metrics per 90 s, with a bar for where it stands among the players of that size: the same rows as the
 // Lab's Player tab).
 // You (#/game/players/you[/n]) get the same page from your Ranked matches (web/backend/ranked.py you), and a card in the album at your Elo.
 import { TIERS, cardBars, cardNo, cardTiles, stickerCard, tierOf, wireCard } from "./card.js";
-import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell, table } from "./core.js";
+import { $, G, KIND_SHORT, api, dash, esc, fillArt, go, mount, pager, prefs, savePrefs, table, wireTabs } from "./core.js";
+import { dropdown } from "./quick.js";
 
 export const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"], ["il", "Imitation"]];   // lab: nets made from the Lab's runs (origin.lab); il: imitation of the user's play
 const isIL = (p) => p.league === "il";
 const isLab = (p) => p.kind === "net" && !!(p.origin || {}).lab && !isIL(p);
 export const inKind = (p, kind) => !kind || (kind === "lab" ? isLab(p) : kind === "il" ? isIL(p) : p.kind === kind && !(kind === "net" && (isLab(p) || isIL(p))));
 export const SIZES = [1, 2, 3, 4, 5];
-const state = { kind: "", pos: "", tier: "", q: "", sort: "elo" };             // the album's filters, kept while the page is open
+const state = { kind: "", pos: "", q: "", sort: "elo", size: 0, at: "" };     // the album's filters and where it was open (a section and its page), kept while the app is open
 export const ALBUM_SORT = {
   elo: ["Highest Elo", (a, b) => !a.games - !b.games || b.elo - a.elo], number: ["Card number", (a, b) => a.number - b.number],
   newest: ["Newest", (a, b) => b.number - a.number], name: ["Name", (a, b) => a.name.localeCompare(b.name)],
@@ -72,12 +74,6 @@ export function cardRow(ids, under, opts = {}, cls = "") {
   const ps = ids.map((id) => G.playerById[id]).filter(Boolean);
   return `<div class="cr ${cls}"><div class="cr-in">${ps.map((p, i) => `<div class="cr-c">${playerCard(p, { px: 170, ...opts })}${under(p, i)}</div>`).join("")}</div></div>`;
 }
-// draws the faces and crests of the cards in `host` as they scroll into view; called again after a repaint (the old cards are let go)
-export function lazyArt(host, sel = ".pc") {
-  host.lazySeen?.disconnect();
-  const seen = host.lazySeen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); fillArt(e.target); } }, { rootMargin: "500px" });
-  for (const c of host.querySelectorAll(sel)) seen.observe(c);
-}
 
 // ---------- a sortable ranking table (players here, teams in teams.js) ----------
 // st.sort = {key, dir}; a click on a column header sorts by it (again: the other way); unrated rows sort as no value (last)
@@ -118,70 +114,115 @@ export async function ratingsOf(size) {
 }
 export const sizeOk = (n) => (SIZES.includes(n) ? n : 5);
 
-// ---------- the album: every player who can play a size as a small card, with its Elo there ----------
+// ---------- the album: every player who can play a size as a sticker, with its Elo there ----------
+const PER = 8;                                                       // stickers on a page (four by two)
+const SECTIONS = [...TIERS.map(([k, l, at]) => [k, l, `Elo ${at} and up`]), ["", "Base", "Under 1700, or not placed yet"]];
+// the book's pages: every section starts a new page, its last page is filled up with empty places
+function bookOf(rows) {
+  const pages = [];
+  for (const [tier, label, hint] of SECTIONS) {
+    const xs = rows.filter((r) => r.tier === tier), n = Math.ceil(xs.length / PER);
+    for (let k = 0; k < n; k++) pages.push({ tier, label, hint, k, n, of: xs.length, rows: xs.slice(k * PER, (k + 1) * PER) });
+  }
+  return pages;
+}
 export async function playersList(size) {
   size = sizeOk(size || prefs.rankSize);
   prefs.rankSize = size; savePrefs();
   history.replaceState(null, "", "#/game/players/size/" + size);
+  if (state.size !== size) Object.assign(state, { size, at: "" });
   G.rk = {};                                                          // fresh ratings on every visit (the server keeps refining them)
-  const select = (id, label, items) => `<select class="pl-sel" id="${id}" aria-label="${label}">${items.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>`;
-  const v = mount(shell(`<section class="gp-hero row pl-head"><div class="gt-info"><div class="gp-pill">Players · ${size}v${size}</div><h1 class="gt-name">Every player</h1>
-      <p class="gt-plays">A rule-based brain or a trained net, with the same body and the same view of the match. Elo comes from pickup
-      matches on random sides, played on this computer (${size} per side); the average rule-based player is 1500.
-      ${TIERS.map(([, l, at]) => `${l} from ${at}`).join(", ")}. The number on a card is the order the players were made in.</p></div>
-      <a class="ks-go gt-play pl-build" href="#/game/build">Build a team</a></section>
-    <div class="pl-filters"><div class="pl-seg" id="pl-size" role="radiogroup" aria-label="Team size">${SIZES.map((n) => `<button type="button" role="radio" aria-checked="${n === size}" data-n="${n}" class="${n === size ? "on" : ""}">${n}v${n}</button>`).join("")}</div>
-      <input id="pl-q" class="pl-q" type="search" placeholder="Name, style or number" aria-label="Search players" value="${esc(state.q)}">
-      ${select("pl-tier", "Tier", [["", "Any tier"], ...TIERS.map(([k, l]) => [k, l]), ["none", "No tier"]])}
-      ${size > 1 ? select("pl-pos", "Position", [["", "Any position"], ...POSITIONS]) : ""}
-      ${select("pl-kind", "Brain", [["", "Any brain"], ...KINDS.slice(1)])}
-      ${select("pl-sort", "Sort by", Object.entries(ALBUM_SORT).map(([k, [l]]) => [k, l]))}</div>
-    <p class="g-caption pl-count"><b id="pl-count" aria-live="polite"></b> <span id="pl-meta"></span></p>
-    <p class="pl-you" id="pl-you" hidden></p>
-    <div class="pl-album" id="pl-album"><p class="gh-empty">Loading the ratings…</p></div>`, [["1-5", "size"], ["/", "search"], ["Esc", "menu"]]));
-  v.querySelectorAll("#pl-size button").forEach((b) => (b.onclick = () => go("#/game/players/size/" + b.dataset.n)));
+  const v = mount(dash("Players", `<div class="al-book" id="al-book"><div class="ds-empty">Opening the album…</div></div><nav class="al-tabs" id="al-tabs" aria-label="Sections"></nav><div class="al-foot" id="al-foot"></div>`, {
+    tabs: SIZES.map((n) => `${n}v${n}`), tab: size - 1, cls: "al", keys: [["← →", "turn the page"], ["1-5", "size"], ["/", "search"], ["Esc", "menu"]],
+    right: `<input id="pl-q" class="pl-q" type="search" placeholder="Name, style, number" aria-label="Search players" value="${esc(state.q)}"><span id="al-dd" class="al-dd"></span><a class="ks-go" href="#/game/build">Build a team</a>` }));
+  wireTabs(v, (i) => go("#/game/players/size/" + (i + 1)));
+  const refill = (k) => (x) => { state[k] = x; fill(true); };
+  const lists = [...(size > 1 ? [dropdown([["", "Any position"], ...POSITIONS], state.pos, refill("pos"), "Position")] : []),
+    dropdown([["", "Any brain"], ...KINDS.slice(1)], state.kind, refill("kind"), "Brain"), dropdown(Object.entries(ALBUM_SORT).map(([k, [l]]) => [k, l]), state.sort, refill("sort"), "Sort by")];
+  $("#al-dd", v).append(...lists.map((l) => l.el));
+  const book = $("#al-book", v), narrow = matchMedia("(max-width: 1000px), (max-height: 600px)");
+  const pg = pager((d) => turn(d));
+  $("#al-foot", v).append(pg.el);
   let rk = null;
   try { rk = await ratingsOf(size); }
   catch (e) { rk = { players: [], matches: 0, error: e.message }; }
-  if (!v.isConnected) return;
+  if (!v.isConnected || !book.isConnected) return;
   const byPlayer = Object.fromEntries((rk.players || []).map((r) => [r.player, r]));
   const all = G.cat.players.filter((p) => p.sizes.includes(size)).map((p) => {
     const r = byPlayer[p.id] || { games: 0 };
     return { ...r, p, name: p.name, number: p.number ?? 1e9, tier: tierOf(r),
       text: `${p.name} ${tagText({ position: r.position, tags: p.tags })} ${p.brain} ${cardNo(p.number)}`.toLowerCase() };
   });
-  $("#pl-meta", v).textContent = rk.error ? "· The ratings could not be read: " + rk.error
-    : rk.matches ? `· ${(rk.pickups ?? rk.matches).toLocaleString()} pickup matches, last ${rk.last ? rk.last.replace("T", " ") : "–"}` : "· No ratings yet: run python3 -m elo init";
-  // you (Ranked, web/game/ranked.js): your card among theirs, at your Elo of this size (never part of their ratings)
-  let me = null;
-  const cardOf = (r) => (r.you ? youCard(r, size) : playerCard(r.p, { size, rating: r, position: r.position || null }));
-  const paint = () => {
-    const pos = size > 1 ? state.pos : "", q = state.q.trim().toLowerCase(), tierOk = (t) => !state.tier || (t || "none") === state.tier;   // 1v1: nobody has a position without teammates
-    const rows = all.filter((r) => (!pos || r.position?.id === pos) && inKind(r.p, state.kind) && tierOk(r.tier) && (!q || r.text.includes(q)));
-    const yr = me && me.games ? { ...me, you: true, name: "You", number: 0, tier: tierOf(me) } : null;
-    if (yr && !state.kind && !pos && tierOk(yr.tier) && (!q || "you ranked #0000".includes(q))) rows.push(yr);
-    rows.sort((a, b) => ALBUM_SORT[state.sort][1](a, b) || a.name.localeCompare(b.name));
-    $("#pl-count", v).textContent = `${rows.length} card${rows.length === 1 ? "" : "s"}`;
-    const host = $("#pl-album", v);
-    host.innerHTML = rows.map(cardOf).join("") || '<p class="gh-empty">No player matches. Change a filter or the search.</p>';
-    lazyArt(host);
-  };
-  api("/api/game/ranked").then((st) => {
-    me = st.sizes[String(size)];
-    const el = $("#pl-you", v);
-    if (!v.isConnected || !el) return;
-    if (me && me.games) paint();
-    else { el.innerHTML = `<span class="you-pill">You</span> No ranked ${size}v${size} match yet: <a href="#/game/ranked">play Ranked</a> to get your card in this album.`; el.hidden = false; }
-  }).catch(() => {});
-  for (const k of ["tier", "pos", "kind", "sort"]) {
-    const el = $("#pl-" + k, v);
-    if (el) { el.value = state[k]; el.onchange = () => { state[k] = el.value; paint(); }; }
+  let me = null, pages = [], at = 0;                                   // at: the left page (an even number while two are open)
+  const step = () => (narrow.matches ? 1 : 2);
+  const sticker = (r) => `<div class="al-st">${r.you ? youCard(r, size) : playerCard(r.p, { size, rating: r, position: r.position || null })}<span>${esc(r.name)}</span></div>`;
+  // one page as an element; side: "l" or "r" (where it lies)
+  function pageEl(i, side) {
+    const p = pages[i], el = document.createElement("section");
+    el.className = `al-page ${side} ${p ? p.tier || "base" : "blank"}`;
+    if (!p) { el.innerHTML = pages.length || i % 2 ? "" : '<div class="ds-empty">No player matches</div>'; return el; }
+    el.innerHTML = `<header><b>${p.label}</b><span title="${p.hint}">${p.k * PER + 1}–${p.k * PER + p.rows.length} of ${p.of}</span></header>
+      <div class="al-grid">${p.rows.map(sticker).join("")}${'<div class="al-st"><i class="al-empty"></i><span></span></div>'.repeat(PER - p.rows.length)}</div><footer>${i + 1}</footer>`;
+    return fillArt(el);
   }
-  $("#pl-q", v).oninput = (e) => { state.q = e.target.value; paint(); };
-  paint();
+  // turning: the page in between swings over the spine (to its edge, then the next one from its edge), the others lie still. A second
+  // turn while one is running ends the first at once
+  let running = [];
+  const settle = () => { const r = running; running = []; for (const f of r) f(); };
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function open(to, d) {
+    settle();
+    const two = step() === 2, old = [...book.querySelectorAll(".al-page")];
+    at = Math.max(0, Math.min(to, Math.max(0, pages.length - 1))); if (two) at -= at % 2;
+    const now = two ? [pageEl(at, "l"), pageEl(at + 1, "r")] : [pageEl(at, "r")];
+    if (pages[at]) state.at = `${pages[at].tier}/${pages[at].k}`;
+    if (!d || still || old.length !== now.length) { book.replaceChildren(...now); label(); return; }
+    book.append(...now);
+    label();
+    const rot = (deg) => `perspective(3200px) rotateY(${deg}deg)`;
+    // the page that goes up (of the old ones) and the page that comes down (of the new ones)
+    const up = d > 0 ? old[old.length - 1] : old[0], down = d > 0 ? now[0] : now[now.length - 1];
+    for (const el of old) el.style.zIndex = 2; for (const el of now) el.style.zIndex = 1;
+    let moves;
+    if (two) { up.style.zIndex = 3; down.style.zIndex = 4; const s = d > 0 ? -90 : 90;
+      moves = [up.animate([{ transform: rot(0), opacity: 1, easing: "ease-in", offset: 0 }, { transform: rot(s), opacity: 1, offset: 0.5 }, { transform: rot(s), opacity: 0, offset: 0.5 }, { transform: rot(s), opacity: 0, offset: 1 }], { duration: 440, fill: "both" }),
+        down.animate([{ transform: rot(-s), opacity: 0, offset: 0 }, { transform: rot(-s), opacity: 0, offset: 0.5 }, { transform: rot(-s), opacity: 1, easing: "ease-out", offset: 0.5 }, { transform: rot(0), opacity: 1, offset: 1 }], { duration: 440, fill: "both" })]; }
+    else { const el = d > 0 ? up : down; el.style.zIndex = 4; moves = [el.animate(d > 0 ? [{ transform: rot(0) }, { transform: rot(-90) }] : [{ transform: rot(-90) }, { transform: rot(0) }], { duration: 300, easing: "ease-in-out", fill: "both" })]; }
+    const end = () => { for (const m of moves) m.cancel(); for (const el of old) el.remove(); for (const el of now) el.style.zIndex = ""; };
+    running = [end];
+    Promise.all(moves.map((m) => m.finished)).then(() => { if (running[0] === end) settle(); }, () => {});
+  }
+  function label() {
+    const n = pages.length, two = step() === 2;
+    pg.set(at, n - (two ? 1 : 0), two && n > 1 ? `Pages ${at + 1}–${Math.min(n, at + 2)} of ${n}` : "");
+    pg.el.querySelector("button:last-child").disabled = at + step() >= n;
+    const cur = pages[at]?.tier, host = $("#al-tabs", v);
+    host.innerHTML = SECTIONS.map(([k, l, hint]) => { const i = pages.findIndex((p) => p.tier === k);
+      return `<button type="button" class="${k || "base"}${i >= 0 && (k === cur || (two && pages[at + 1]?.tier === k)) ? " on" : ""}" data-i="${i}" title="${hint}" ${i < 0 ? "disabled" : ""}><b>${l}</b><small>${i < 0 ? 0 : pages[i].of}</small></button>`; }).join("");
+    for (const b of host.children) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { const i = +b.dataset.i; open(i, Math.sign((two ? i - (i % 2) : i) - at)); }; }
+  }
+  const turn = (d) => { const to = at + d * step(); if (to >= 0 && to < pages.length) open(to, d); };
+  // the rows behind the book: the filters and the search, you among them at your Elo (Ranked, web/game/ranked.js; never part of their ratings)
+  function fill(first) {
+    const pos = size > 1 ? state.pos : "", q = state.q.trim().toLowerCase();                          // 1v1: nobody has a position without teammates
+    const rows = all.filter((r) => (!pos || r.position?.id === pos) && inKind(r.p, state.kind) && (!q || r.text.includes(q)));
+    if (me && me.games && !state.kind && !pos && (!q || "you ranked #0000".includes(q))) rows.push({ ...me, you: true, name: "You", number: 0, tier: tierOf(me) });
+    rows.sort((a, b) => ALBUM_SORT[state.sort][1](a, b) || a.name.localeCompare(b.name));
+    pages = bookOf(rows);
+    open(first ? 0 : Math.max(0, pages.findIndex((p) => `${p.tier}/${p.k}` === state.at)), 0);
+  }
+  $("#pl-q", v).oninput = (e) => { state.q = e.target.value; fill(true); };
+  narrow.onchange = () => { if (book.isConnected) open(at, 0); };
+  fill(false);
+  api("/api/game/ranked").then((st) => { me = st.sizes[String(size)]; if (book.isConnected && me && me.games && !running.length) fill(false); }).catch(() => {});
+  let x0 = null;                                                       // a swipe turns the page
+  book.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  book.addEventListener("touchend", (e) => { const d = x0 == null ? 0 : e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 60) turn(d < 0 ? 1 : -1); }, { passive: true });
   G.keyHandler = (e, down) => {
-    if (!down || e.repeat) return;
-    const inField = ["INPUT", "SELECT"].includes(document.activeElement?.tagName);
+    if (!down) return;
+    const inField = document.activeElement?.tagName === "INPUT", d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    if (d && !inField) { e.preventDefault(); turn(d); return; }
+    if (e.repeat) return;
     if (e.key === "Escape") { if (inField) document.activeElement.blur(); else go("#/game"); }
     else if (e.key === "/" && !inField) { e.preventDefault(); $("#pl-q", v).focus(); }
     else if (!inField && e.key >= "1" && e.key <= "5") go("#/game/players/size/" + e.key);
@@ -207,7 +248,7 @@ function cardBack(c, like, r, facts = []) {
     .sort((a, b) => b.dir_pct - a.dir_pct).slice(0, 5) : [];
   return `${c?.heat?.all ? heatPitch(c.heat) : ""}${best.length ? cardBars(best.map((m) => [m.label, m.dir_pct])) : '<p class="pc-few">Too few matches yet to compare its numbers with the other players.</p>'}
     ${like?.length ? `<p class="pc-like"><span>Plays like</span> ${esc(like.map((x) => x.name).join(", "))}</p>` : ""}
-    ${cardTiles([["Games", r?.games || 0], ["W-D-L", r?.games ? `${r.w}-${r.d}-${r.l}` : "–"], ...facts, ["Scored", r?.games ? r2(r.agf) : "–"], ["Conceded", r?.games ? r2(r.aga) : "–"]])}`;
+    ${cardTiles([["Games", r?.games || 0], ["W-D-L", r?.w != null ? `${r.w}-${r.d}-${r.l}` : "–"], ...facts, ["Scored", r?.games ? r2(r.agf) : "–"], ["Conceded", r?.games ? r2(r.aga) : "–"]])}`;
 }
 // what a player does in rated matches (elo/metrics.py card through /api/game/player_metrics), the same rows as the Lab's Player
 // tab in the Game's look: the ten key stats first, every group behind a pill. A row: the label, the number per 90 s (a ratio with
@@ -243,9 +284,8 @@ function gradeBlock(g, of = "its") {
   if (!g || g.grade == null) return "";
   const pts = (v) => (v < -0.005 ? "−" : v > 0.005 ? "+" : "") + Math.abs(v).toFixed(2);
   const pm = g.grade_n > 1 ? ` ± ${((g.grade_hi - g.grade_lo) / 2).toFixed(2)}` : "";
-  return `<div class="pl-grade"><b>${g.grade.toFixed(2)}</b><span>Average grade${pm}<small>${g.grade_n} graded match${g.grade_n === 1 ? "" : "es"} · ${Math.round(100 * g.good)}% at 7 or more · best ${g.best.toFixed(1)}</small></span></div>
-    <div class="pl-chips pl-gparts">${g.parts.map((x) => `<span class="pl-chip" title="points per match">${esc(x.label)} ${pts(x.v)}</span>`).join("")}</div>
-    <p class="g-caption">Graded as in soccer: 6 to start each match, good actions add, mistakes subtract. It compares ${of} play with the others on the pitch, not strength: that is the Elo.</p>`;
+  return `<div class="pl-grade" title="Graded as in soccer: 6 to start each match, good actions add, mistakes subtract. It compares ${of} play with the others on the pitch, not strength: that is the Elo."><b>${g.grade.toFixed(2)}</b><span>Average grade${pm}<small>${g.grade_n} graded match${g.grade_n === 1 ? "" : "es"} · ${Math.round(100 * g.good)}% at 7 or more · best ${g.best.toFixed(1)}</small></span></div>
+    <div class="pl-chips pl-gparts">${g.parts.map((x) => `<span class="pl-chip" title="points per match">${esc(x.label)} ${pts(x.v)}</span>`).join("")}</div>`;
 }
 // the stat card into `host` (a .gp-card): c = a card (elo/metrics.py card or outside_card), words = {title, from (where the
 // numbers come from), few (said while there are too few matches for a comparison)}
@@ -255,20 +295,17 @@ export function statsCard(host, c, words) {
   const tabs = STAT_TABS.filter(([k]) => rows(k).length);
   let tab = "key";
   const draw = () => {
-    host.innerHTML = `<h2>${esc(words.title)}</h2>${gradeBlock(c.grade, words.of)}
-      <p class="g-caption">Per 90 s of play (one rated match), ${esc(words.from)}.${c.shown ? ` The bar: where it stands among the ${c.size}v${c.size} players, full is best; the notch is the middle player.` : " " + esc(words.few)}</p>
+    host.innerHTML = `<h2 title="Per 90 s of play (one rated match), ${esc(words.from)}. The bar: where it stands among the ${c.size}v${c.size} players, full is best; the notch is the middle player.">${esc(words.title)}<span class="sp"></span><small>${c.shown ? "per 90 s" : esc(words.few)}</small></h2>${gradeBlock(c.grade, words.of)}
       <div class="pl-seg pl-stattabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? "on" : ""}" aria-selected="${k === tab}">${esc(l || k)}</button>`).join("")}</div>
-      <div class="pl-prs">${rows(tab).map((m) => statRow(m, c.shown)).join("")}</div>
-      ${tab === "style" ? '<p class="g-caption">Style numbers have no better side: the bar is how high it is. The tags come from these and the others.</p>' : ""}`;
+      <div class="pl-prs slim ds-grow ds-scroll"${tab === "style" ? ' title="Style numbers have no better side: the bar is how high it is"' : ""}>${rows(tab).map((m) => statRow(m, c.shown)).join("")}</div>`;
     for (const b of host.querySelectorAll("[data-tab]")) b.onclick = () => { tab = b.dataset.tab; draw(); };
   };
   draw();
-  host.hidden = false;
 }
 // "Where it plays" into `host`: the heatmap of a card (c.heat), or nothing
 export function heatBlock(host, c, title, who) {
   if (!host || !c.heat || !c.heat.all) return;
-  host.innerHTML = `<h3 class="pl-h3">${esc(title)}</h3>${heatPitch(c.heat)}<p class="g-caption">${esc(who)} time on the pitch in ${c.heat.matches} ${c.size}v${c.size} match${c.heat.matches === 1 ? "" : "es"}, attacking right.</p>`;
+  host.innerHTML = `<h3 class="pl-h3" title="${esc(who)} time on the pitch in ${c.heat.matches} ${c.size}v${c.size} match${c.heat.matches === 1 ? "" : "es"}, attacking right">${esc(title)}</h3>${heatPitch(c.heat)}`;
   host.hidden = false;
 }
 async function playStats(v, id, size) {
@@ -280,12 +317,21 @@ async function playStats(v, id, size) {
   const bk = $(".pc-body", v);
   if (bk && bk.isConnected) bk.innerHTML = cardBack(c, p.like, r, playerFacts(p));
   const host = $("#pl-play", v);
-  if (!c || !host || !host.isConnected) return;
-  statsCard(host, c, { title: `In rated matches · ${c.size}v${c.size}`, from: `from ${c.matches} pickup match${c.matches === 1 ? "" : "es"} with random teammates`,
+  if (!host || !host.isConnected) return;
+  if (!c) { host.innerHTML = '<div class="ds-empty">No rated match measured yet</div>'; return; }
+  statsCard(host, c, { title: `Rated matches · ${c.size}v${c.size}`, from: `from ${c.matches} pickup match${c.matches === 1 ? "" : "es"} with random teammates`,
     few: "Too few matches yet for a comparison." });
   heatBlock($("#pl-heat", v), c, "Where it plays", "Its");
 }
 const playerFacts = (p) => [["Made", madeText((p.origin || {}).made)]];
+// the sections of a player's page: the card stays, the parts of the other one hide
+function partTabs(v) {
+  $(".ds-body", v).classList.add("pl-dash");
+  wireTabs(v, (k) => {
+    for (const b of v.querySelectorAll(".ds-tabs [data-tab]")) { const on = +b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }
+    for (const el of v.querySelectorAll("[data-part]")) el.hidden = +el.dataset.part !== k;
+  });
+}
 export function playerPage(id) {
   const p = G.playerById[id];
   if (!p) { go("#/game/players"); return; }
@@ -302,27 +348,23 @@ export function playerPage(id) {
       <small>${n}v${n}</small>${r && r.games ? `<b>${r.elo}</b><span>±${r.pm}${r.placed ? "" : " · prov."}</span>` : `<b class="none">–</b><span>${can ? "unrated" : "does not play"}</span>`}</a>`;
   }).join("");
   const style = p.style_ready
-    ? `<p class="gt-plays">${esc(p.style)}</p>${styleRows(p, "its")}
-      ${p.like.length ? `<p class="g-caption">Plays like ${p.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}.</p>` : ""}
-      <p class="g-caption">From its rated ${p.style_size}v${p.style_size} matches, compared with every player of that size: ${STYLE_NOTE}</p>`
-    : '<p class="g-caption">Not enough rated matches yet: its style is measured from the pickups it plays (a position, tags, a description and the players it plays like).</p>';
+    ? `<p class="gt-plays" title="From its rated ${p.style_size}v${p.style_size} matches, compared with every player of that size: ${STYLE_NOTE}">${esc(p.style)}</p>${styleRows(p, "its")}
+      ${p.like.length ? `<p class="g-caption">Plays like ${p.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}</p>` : ""}`
+    : '<p class="g-caption">Not enough rated matches yet</p>';
   const top = p.position || (p.tags || [])[0];
   const card = stickerCard({ name: p.name, faceHtml: cardFace(p, 264), elo: h?.elo, eloLabel: h ? `Elo ${h.size}v${h.size}` : "not rated yet", number: p.number, tier: tierOf(h),
     tag: top ? top.label : KIND_SHORT[p.kind] || p.kind, team: main, c1: kit.c1, c2: kit.c2, back: cardBack(null, p.like, h, playerFacts(p)) });
-  const v = mount(shell(`<div class="pl-page">
-      <div class="pl-left">${card}<button type="button" class="ks-btn2 pl-buildbtn" id="pl-build">Build a team with ${esc(p.name.split(" ")[0])}</button></div>
-      <div class="pl-right">
-        <div class="gt-info"><div class="gp-pill">${esc(p.kind_label)}</div><h1 class="gt-name">${esc(p.name)}</h1>${chipRow(p)}</div>
-        <div class="pl-tiles">${tiles}</div>
-        ${o.run ? `<a class="pl-run" href="#/run/${encodeURIComponent(o.run)}"><span><small>Trained in the Lab</small><b>${esc(o.run)}</b></span><span class="go">Open the training run ›</span></a>` : ""}
-        <div class="pl-cols"><div class="pl-col"><section class="gp-card"><h2>How it plays</h2>${style}<div id="pl-heat" hidden></div></section>
-        <section class="gp-card"><h2>Brain: ${esc(p.brain.charAt(0).toLowerCase() + p.brain.slice(1))}</h2>${al ? `<p class="g-caption">The recipe of its decisions: ${esc(al.description.charAt(0).toLowerCase() + al.description.slice(1))} Its settings:</p>${bars}` : '<p class="g-caption">A net has no hand-written algorithm: it plays as it was trained.' + (p.sizes.length < 5 ? " Its observation only fits 5 per side." : "") + "</p>"}</section></div>
-        <div class="pl-col"><section class="gp-card" id="pl-play" hidden></section>
-        <section class="gp-card"><h2>Plays for</h2>${teams.length ? `<div class="pl-teams">${teams.map((t) => `<a class="pl-team" href="#/game/teams/${encodeURIComponent(t.id)}">${Draw.logoTag(t.id, 34)}<span>${esc(t.name)}<small>${esc(t.league_name)} · ×${t.lineup.filter((x) => x === p.id).length}</small></span></a>`).join("")}</div>`
-          : '<p class="gh-empty">No team fields this player yet: build one.</p>'}</section>
-        ${origin ? `<section class="gp-card"><h2>How it was made</h2>${origin}</section>` : ""}
-        ${p.description ? `<p class="pl-notes">${esc(p.description)}</p>` : ""}</div></div>
-      </div></div>`, [["Enter", "build a team with this player"], ["Esc", "back"]]));
+  const v = mount(dash(p.name, `<div class="pl-left">${card}</div>
+      <div class="ds-col" data-part="0"><div class="pl-tiles">${tiles}</div><section class="gp-card ds-grow"><h2>How it plays</h2><div class="ds-grow ds-scroll pl-how">${chipRow(p)}${style}<div id="pl-heat" hidden></div></div></section></div>
+      <section class="gp-card" id="pl-play" data-part="0"><div class="ds-empty">Reading its matches…</div></section>
+      <section class="gp-card" data-part="1" hidden><h2>Brain: ${esc(p.brain)}</h2><div class="ds-grow ds-scroll pl-how">${al ? `<p class="gt-plays">${esc(al.description)}</p>${bars}` : '<p class="gt-plays">A net: it plays as it was trained.' + (p.sizes.length < 5 ? " Its observation only fits 5 per side." : "") + "</p>"}
+        ${p.description ? `<p class="pl-notes">${esc(p.description)}</p>` : ""}</div></section>
+      <div class="ds-col" data-part="1" hidden><section class="gp-card ds-grow"><h2>Plays for</h2><div class="ds-grow ds-scroll">${teams.length ? `<div class="pl-teams">${teams.map((t) => `<a class="pl-team" href="#/game/teams/${encodeURIComponent(t.id)}">${Draw.logoTag(t.id, 34)}<span>${esc(t.name)}<small>${esc(t.league_name)} · ×${t.lineup.filter((x) => x === p.id).length}</small></span></a>`).join("")}</div>`
+          : '<div class="ds-empty">No team yet</div>'}</div></section>
+        ${origin ? `<section class="gp-card"><h2>How it was made</h2>${origin}</section>` : ""}</div>`, {
+    tabs: ["Profile", "Brain and teams"], cls: "pl", back: ["#/game/players", "Players"], keys: [["Enter", "build a team with this player"], ["Esc", "back"]],
+    right: `<span class="gp-pill">${esc(p.kind_label)}</span>${o.run ? `<a class="ks-btn2" href="#/run/${encodeURIComponent(o.run)}" title="Trained in the Lab: ${esc(o.run)}">Training run</a>` : ""}<button type="button" class="ks-go" id="pl-build">Build a team with ${esc(p.name.split(" ")[0])}</button>` }));
+  partTabs(v);
   wireCard($(".pc", v));
   playStats(v, p.id, h?.size);
   const build = () => { G.builderSeed = p.id; go("#/game/build"); };
@@ -341,12 +383,13 @@ export function playerPage(id) {
 export const YOU_COLORS = { c1: "ffd54a", c2: "1d1d1f" };
 export const youFace = (px, cls = "pl-face", bare = false) => Draw.faceTagSpec(Draw.faceSpec("you", YOU_COLORS, { bare }), px, cls);
 export async function youPage(size) {
-  const v = mount(shell(`<div class="pl-page"><div class="pl-left" id="you-left"></div><div class="pl-right" id="you-right"><p class="g-caption">Loading your matches…</p></div></div>`,
-    [["1-5", "size"], ["Enter", "play ranked"], ["Esc", "back"]]));
+  const v = mount(dash("You", `<div class="pl-left" id="you-left"></div><div class="ds-col" id="you-mid"><div class="ds-empty">Loading your matches…</div></div><section class="gp-card" id="pl-play"></section>`,
+    { cls: "pl", back: ["#/game/players", "Players"], keys: [["1-5", "size"], ["Enter", "play ranked"], ["Esc", "back"]], right: '<span class="gp-pill" id="you-stand" hidden></span><a class="ks-go" href="#/game/ranked">Play ranked</a>' }));
+  $(".ds-body", v).classList.add("pl-dash");
   let d;
   try { d = await api("/api/game/you" + (SIZES.includes(size) ? "?size=" + size : "")); }
-  catch (e) { $("#you-right", v).innerHTML = `<p class="g-error">Your matches could not be read: ${esc(e.message)}</p>`; return; }
-  if (!v.isConnected) return;
+  catch (e) { $("#you-mid", v).innerHTML = `<p class="g-error">Your matches could not be read: ${esc(e.message)}</p>`; return; }
+  if (!v.isConnected || !$("#you-mid", v)) return;
   const n = d.size, r = d.sizes[String(n)], c = d.card, st = c && c.shown && c.style && c.style.enough ? c.style : null;
   history.replaceState(null, "", "#/game/players/you/" + n);
   const tiles = SIZES.map((k) => {
@@ -356,22 +399,17 @@ export async function youPage(size) {
   }).join("");
   const top = st && (st.position || st.tags[0]);
   $("#you-left", v).innerHTML = stickerCard({ name: "You", faceHtml: youFace(264, "pc-facecv", true), elo: r.games ? r.elo : null, eloLabel: r.games ? `Elo ${n}v${n}` : "not rated yet", number: 0, tier: tierOf(r),
-    tag: top ? top.label : "Person", back: cardBack(c, st?.like, r), ...YOU_COLORS })
-    + `<a class="ks-btn2 pl-buildbtn" href="#/game/ranked">Play ranked</a>`;
+    tag: top ? top.label : "Person", back: cardBack(c, st?.like, r), ...YOU_COLORS });
   const style = st
-    ? `<p class="gt-plays">${esc(st.text)}</p>${styleRows(st, "your")}
-      ${st.like.length ? `<p class="g-caption">You play like ${st.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}.</p>` : ""}
-      <p class="g-caption">From your ranked ${n}v${n} matches, compared with every player of that size: ${STYLE_NOTE}</p>`
-    : `<p class="g-caption">${c ? `${c.matches} of ${c.min_matches} ranked ${n}v${n} matches measured: your style (a position, tags, a description, the players you play like) shows from ${c.min_matches}.` : `No ranked ${n}v${n} match measured yet.`} Your matches are measured by the same code as the players' pickups.</p>`;
-  $("#you-right", v).innerHTML = `<div class="gt-info"><div class="gp-pill">You · from your ranked matches</div><h1 class="gt-name">You</h1>${chipRow(st)}</div>
-    <div class="pl-tiles">${tiles}</div>
-    <p class="pl-you" id="you-stand" hidden></p>
-    <div class="pl-cols"><div class="pl-col"><section class="gp-card"><h2>How you play</h2>${style}<div id="pl-heat" hidden></div></section></div>
-    <div class="pl-col"><section class="gp-card" id="pl-play" hidden></section></div></div>`;
+    ? `${chipRow(st)}<p class="gt-plays" title="From your ranked ${n}v${n} matches, compared with every player of that size: ${STYLE_NOTE}">${esc(st.text)}</p>${styleRows(st, "your")}
+      ${st.like.length ? `<p class="g-caption">You play like ${st.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}</p>` : ""}`
+    : `<p class="g-caption">${c ? `${c.matches} of ${c.min_matches} ranked ${n}v${n} matches measured: your style shows from ${c.min_matches}` : `No ranked ${n}v${n} match measured yet`}</p>`;
+  $("#you-mid", v).innerHTML = `<div class="pl-tiles">${tiles}</div><section class="gp-card ds-grow"><h2>How you play</h2><div class="ds-grow ds-scroll pl-how">${style}<div id="pl-heat" hidden></div></div></section>`;
+  if (!c) $("#pl-play", v).innerHTML = '<div class="ds-empty">No ranked match measured yet</div>';
   fillArt(v);
   wireCard($(".pc", v));
   if (c) {
-    statsCard($("#pl-play", v), c, { title: `In your ranked matches · ${n}v${n}`, from: `from your ${c.matches} ranked match${c.matches === 1 ? "" : "es"} (${c.minutes} min of play), on a random side`, of: "your",
+    statsCard($("#pl-play", v), c, { title: `Ranked matches · ${n}v${n}`, from: `from your ${c.matches} ranked match${c.matches === 1 ? "" : "es"} (${c.minutes} min of play), on a random side`, of: "your",
       few: `Your percentiles show from ${c.min_matches} ranked matches.` });
     heatBlock($("#pl-heat", v), c, "Where you play", "Your");
   }
@@ -379,7 +417,7 @@ export async function youPage(size) {
     const el = $("#you-stand", v);
     if (!el || !el.isConnected) return;
     const rated = (rk.players || []).filter((x) => x.games), above = rated.filter((x) => x.elo > r.elo).length;
-    el.innerHTML = `<span class="you-pill">You</span> #${above + 1} of ${rated.length + 1} at ${n}v${n} by Elo. <a href="#/game/players/size/${n}">The ${n}v${n} ranking</a>`;
+    el.textContent = `#${above + 1} of ${rated.length + 1} at ${n}v${n}`;
     el.hidden = false;
   }).catch(() => {});
   G.keyHandler = (e, down) => {

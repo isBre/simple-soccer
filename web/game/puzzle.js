@@ -1,51 +1,139 @@
 // The Game (web/game.js has the overview): puzzle mode.
-import { $, G, btn, card, go, header, mount, prefs, savePrefs, shell, table, teamCell } from "./core.js";
+import { $, G, api, dash, esc, fillArt, go, mount, pagedGrid, prefs, savePrefs, wireTabs } from "./core.js";
 import { match, play, stopMatch } from "./match.js";
-import { menu } from "./menu.js";
 import { recToggle, seg } from "./quick.js";
 import { ACC, FONT, clockText, roundRect, text } from "./render.js";
-import { teams } from "./teams.js";
 
 // ---------- puzzle: rounds of at most 1 minute from a random layout, random teams every round, until the session time is used ----------
 // Every round: two random teams (any league), random sides, every player and the ball at random places (web/backend/session.py), over at
 // the first goal. Points: you score first 3, nobody scores in 60 s 1, they score first 0. Recorded for the dataset when "Record my
-// play" is on (one file per round, grouped by session on the Lab's Dataset page).
+// play" is on (one file per round, grouped by session on the Lab's Dataset page). Every finished round is also kept in the puzzle
+// history (GET /api/game/puzzle, soccer/game/datadb.py puzzles), which feeds this page's numbers and its History section.
 export const PZ_LENGTHS = [300, 600, 900];
 export const PZ_BEST = "soccer.puzzleBest";
 export const pzBest = () => { try { return JSON.parse(localStorage.getItem(PZ_BEST) || "{}"); } catch (e) { return {}; } };
 export const pzPlayed = (pz) => pz.rounds.reduce((s, r) => s + r.secs, 0);
-export function puzzlePage() {
+// the medals of a session, by its length: the points of bronze, silver and gold
+export const MEDALS = { 300: [12, 17, 22], 600: [25, 35, 45], 900: [37, 52, 67] };
+const MEDAL = ["", "bronze", "silver", "gold"];
+export const medalOf = (total, pts) => MEDAL[(MEDALS[total] || []).filter((x) => pts >= x).length];
+const medalSvg = (m, px = 44) => `<svg class="pz-medal ${m}" width="${px}" height="${px}" viewBox="0 0 44 44" role="img" aria-label="${m || "no"} medal">
+  <path d="M13 2h7l4 13h-7zM31 2h-7l-4 13h7z" fill="var(--mi)" opacity=".85"/><circle cx="22" cy="27" r="15" fill="var(--mc)"/><circle cx="22" cy="27" r="11" fill="var(--mi)"/>
+  <path d="M22 18.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="var(--mc)"/></svg>`;
+// what a score of a session still misses: "6 more for silver"
+const nextMedal = (total, pts) => { const k = (MEDALS[total] || []).findIndex((x) => (pts ?? -1) < x); return k < 0 ? "" : `${MEDALS[total][k] - (pts || 0)} more for ${MEDAL[k + 1]}`; };
+const day = (t) => { const d = new Date(t); return isNaN(d) ? "–" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
+const dots = (R) => `<span class="pz-dots" title="Green: you scored, grey: no goal, red: they scored">${R.map((r) => `<i class="${r.o}"></i>`).join("")}</span>`;
+const sessionRow = (s) => `<div class="ds-row"><span class="n">${day(s.t)}</span><span class="n">${s.total ? s.total / 60 + " min" : ""}</span>${dots(s.rounds)}
+  ${s.finished ? "" : "<small>stopped</small>"}${medalSvg(s.finished ? medalOf(s.total, s.pts) : "", 24)}<b class="p">${s.pts}</b></div>`;
+const kpi = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
+const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "–");
+const totalsHtml = (t) => `<div class="ds-kpis">${kpi(t.rounds, "Rounds")}${kpi(pct(t.w, t.rounds), "You scored")}${kpi(t.goal_secs != null ? t.goal_secs.toFixed(1) + " s" : "–", "Time to score")}${kpi(t.rounds ? (t.pts / t.rounds).toFixed(2) : "–", "Points a round")}</div>`;
+
+// a random situation on a pitch, easing to another one every few seconds (it stands still with reduced motion); stops with its canvas
+function situation(cv) {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, teams = G.cat.teams, rnd = (a, b) => a + Math.random() * (b - a);
+  const layout = () => { const at = []; while (at.length < 11) { const p = [rnd(0.07, 0.93), rnd(0.1, 0.9)]; if (at.every((q) => Math.hypot((q[0] - p[0]) * 1.8, q[1] - p[1]) > 0.13)) at.push(p); } return at; };
+  const sides = () => { const a = teams[Math.floor(Math.random() * teams.length)]; let b = a; for (let k = 0; k < 30 && (b === a || Draw.dist(Draw.rgb(a.colors[0]), Draw.rgb(b.colors[0])) < 0.35); k++) b = teams[Math.floor(Math.random() * teams.length)]; return [a, b]; };
+  let from = layout(), to = from, kits = sides(), me = Math.floor(Math.random() * 5), t0 = performance.now();
+  const draw = (now) => {
+    if (!cv.isConnected) return;
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    if (!still && now - t0 > 4200) { from = to; to = layout(); kits = sides(); me = Math.floor(Math.random() * 5); t0 = now; }
+    const x = cv.getContext("2d"), k = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - k, 3);
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = 12;
+    for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? "#284631" : "#24402c"; x.fillRect((i * W) / n, 0, W / n + 1, H); }
+    const m = 14, bw = W * 0.12, bh = H * 0.56, R = Math.max(11, Math.min(W, H) * 0.042);
+    x.strokeStyle = "rgba(255,255,255,.3)"; x.lineWidth = 2;
+    x.strokeRect(m, m, W - 2 * m, H - 2 * m);
+    x.beginPath(); x.moveTo(W / 2, m); x.lineTo(W / 2, H - m); x.moveTo(W / 2 + H * 0.16, H / 2); x.arc(W / 2, H / 2, H * 0.16, 0, 7); x.stroke();
+    x.strokeRect(m, (H - bh) / 2, bw, bh); x.strokeRect(W - m - bw, (H - bh) / 2, bw, bh);
+    x.fillStyle = "rgba(255,255,255,.75)"; x.fillRect(m - 4, H * 0.38, 5, H * 0.24); x.fillRect(W - m - 1, H * 0.38, 5, H * 0.24);
+    const at = to.map((p, i) => [(from[i][0] + (p[0] - from[i][0]) * e) * W, (from[i][1] + (p[1] - from[i][1]) * e) * H]);
+    at.slice(0, 10).forEach(([px, py], i) => {
+      const c = kits[i < 5 ? 0 : 1];
+      x.fillStyle = "rgba(0,0,0,.28)"; x.beginPath(); x.ellipse(px, py + R * 0.75, R, R * 0.5, 0, 0, 7); x.fill();
+      Draw.kit(x, px, py, R, "#" + c.colors[0], "#" + c.colors[1], c.kit);
+      x.lineWidth = i === me ? 3.5 : 1.5; x.strokeStyle = i === me ? "#ffd54a" : "rgba(0,0,0,.55)"; x.beginPath(); x.arc(px, py, R + (i === me ? 3 : 0), 0, 7); x.stroke();
+    });
+    const [bx, by] = at[10];
+    x.fillStyle = "#fff"; x.strokeStyle = "#111"; x.lineWidth = 1.5; x.beginPath(); x.arc(bx, by, R * 0.48, 0, 7); x.fill(); x.stroke();
+    if (!still) requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  if (still) new ResizeObserver(() => draw(performance.now())).observe(cv);
+}
+
+export async function puzzlePage(section) {
   const pz = G.pz;
   if (pz && pz.done) return puzzleSummary(pz);
-  const best = pzBest();
-  const st = { control: prefs.pzControl ?? 0, len: prefs.pzLen ?? 1 };
-  const v = mount(shell(`<div class="gn pz">
-      <section class="gp-card"><h2>Puzzle</h2><p class="pz-intro">Rounds of at most one minute: two random teams, every player and the ball at a random place, over at the first goal. Keep going until the time is up.</p>
-        <div class="pz-pts"><div><b>3</b>you score first</div><div><b>1</b>nobody scores in 60 s</div><div><b>0</b>they score first</div></div>
-        <p class="g-caption">Each round starts from a different situation (attacking, defending, or the last one back), which makes it good data for the models: keep "Record" on.</p>
-        <p class="g-caption">Best: ${PZ_LENGTHS.map((l) => `${l / 60} min <b>${best[l] != null ? best[l] : "–"}</b>`).join(" &nbsp;·&nbsp; ")}</p></section>
-      <section class="gp-card gn-form"><h2>Session</h2><div class="gn-fields" id="pz-left"></div>
-        <div class="gn-foot"><span class="g-caption">One player is picked at random each round</span><button type="button" class="ks-go" id="pz-go">Start</button></div></section></div>`,
-    [["Enter", "start"], ["Esc", "menu"]]));
-  const ctl = seg("Control", ["One player", "Whole team"], Math.min(1, st.control), (i) => { st.control = i; prefs.pzControl = i; savePrefs(); });
-  const len = seg("Length (minutes)", PZ_LENGTHS.map((l) => String(l / 60)), st.len, (i) => { st.len = i; prefs.pzLen = i; savePrefs(); });
-  $("#pz-left", v).append(ctl.el, len.el, recToggle());
+  const hist = section === "history";
+  const st = { control: Math.min(1, prefs.pzControl ?? 0), len: Math.max(0, Math.min(2, prefs.pzLen ?? 1)) };
+  let best = pzBest();
+  const v = mount(dash("Puzzle", hist ? `<section class="gp-card"><h2>All your rounds</h2><div id="pz-totals"></div></section>
+        <section class="gp-card"><h2>Sessions</h2><div class="ds-grow pz-last" id="pz-list"></div><div id="pz-foot"></div></section>`
+    : `<div class="ds-col"><div class="pz-pitch ds-grow"><canvas aria-hidden="true"></canvas>
+          <div class="pz-rules"><span><b style="--c:var(--g-good)">3</b>You score first</span><span><b style="--c:#cfd6e0">1</b>No goal in 60 s</span><span><b style="--c:var(--g-bad)">0</b>They score first</span></div></div>
+          <div class="pz-modes" id="pz-modes" role="radiogroup" aria-label="Session"></div></div>
+        <div class="ds-col"><section class="gp-card" id="pz-all"><h2>All your rounds</h2><div id="pz-totals"></div></section>
+          <section class="gp-card ds-grow"><h2>Last sessions<span class="sp"></span><a class="pl-link" href="#/game/puzzle/history">All</a></h2><div class="ds-grow pz-last" id="pz-list"></div></section>
+          <div class="pz-set" id="pz-set"></div><button type="button" class="ks-go pz-go" id="pz-go">Start</button></div>`,
+    { tabs: ["Play", "History"], tab: hist ? 1 : 0, cls: "pz", keys: hist ? [["← →", "page"], ["Esc", "menu"]] : [["← →", "length"], ["Enter", "start"], ["Esc", "menu"]] }));
+  $(".ds-body", v).classList.add(hist ? "pz-hist" : "pz-play");
+  wireTabs(v, (i) => go("#/game/puzzle" + (i ? "/history" : "")));
+  const modes = () => {
+    const box = $("#pz-modes", v);
+    if (!box) return;
+    box.innerHTML = PZ_LENGTHS.map((l, i) => { const b = best[l], next = nextMedal(l, b);
+      return `<button type="button" role="radio" aria-checked="${i === st.len}" class="pz-mode${i === st.len ? " on" : ""}" data-i="${i}" title="Bronze ${MEDALS[l][0]}, silver ${MEDALS[l][1]}, gold ${MEDALS[l][2]} points">${medalSvg(b != null ? medalOf(l, b) : "")}
+        <span><b>${l / 60} min</b><small>${b != null ? `Best ${b}` : "Not played yet"}${next ? " · " + next : ""}</small></span></button>`; }).join("");
+    for (const b of box.children) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => pick(Number(b.dataset.i)); }
+  };
+  const pick = (i) => { st.len = Math.max(0, Math.min(2, i)); prefs.pzLen = st.len; savePrefs(); modes(); };
   const start = () => {
     G.pz = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), total: PZ_LENGTHS[st.len], control: ["single", "team"][st.control], rounds: [], done: false };
     nextRound();
   };
-  $("#pz-go", v).onclick = start;
+  let list = null;
+  if (!hist) {
+    modes();
+    situation($(".pz-pitch canvas", v));
+    $("#pz-set", v).append(seg("You control", ["One player", "The team"], st.control, (i) => { st.control = i; prefs.pzControl = i; savePrefs(); }).el, recToggle());
+    $("#pz-go", v).onclick = start;
+  }
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
+    const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (e.key === "Escape") go("#/game");
-    else if (e.key === "Enter" && document.activeElement?.tagName !== "BUTTON") { e.preventDefault(); start(); }
+    else if (d && hist) list?.turn(d);
+    else if (d) { e.preventDefault(); pick(st.len + d); }
+    else if (!hist && e.key === "Enter" && document.activeElement?.tagName !== "BUTTON" && document.activeElement?.tagName !== "A") { e.preventDefault(); start(); }
   };
+  let h;
+  try { h = await api("/api/game/puzzle"); }
+  catch (e) { h = { error: e.message, sessions: [], best: {}, totals: { rounds: 0 } }; }
+  if (!v.isConnected || !$("#pz-list", v)) return;
+  for (const l of PZ_LENGTHS) if (h.best[l] != null) best[l] = Math.max(best[l] ?? 0, h.best[l]);    // a best from another browser, or from before this one was cleared
+  modes();
+  const t = h.totals, full = (o) => h.sessions.filter((s) => s.finished && medalOf(s.total, s.pts) === o).length;
+  $("#pz-totals", v).innerHTML = totalsHtml(t) + (hist && t.rounds ? `<div class="pz-more"><div class="pz-bar" role="img" aria-label="${t.w} scored, ${t.d} without a goal, ${t.l} conceded"><i style="--c:var(--g-good);flex:${t.w}"></i><i style="--c:#5b6577;flex:${t.d}"></i><i style="--c:var(--g-bad);flex:${t.l}"></i></div>
+      <div class="pl-kv"><span>You scored first</span><b>${t.w}</b></div><div class="pl-kv"><span>No goal</span><b>${t.d}</b></div><div class="pl-kv"><span>They scored first</span><b>${t.l}</b></div>
+      <div class="pl-kv"><span>Fastest goal</span><b>${t.fastest != null ? t.fastest.toFixed(1) + " s" : "–"}</b></div></div>
+      <div class="pz-tally">${["gold", "silver", "bronze"].map((m) => `<span>${medalSvg(m, 40)}<b>${full(m)}</b></span>`).join("")}</div>` : "");
+  const host = $("#pz-list", v);
+  if (!h.sessions.length) { host.innerHTML = `<div class="ds-empty">${h.error ? "Could not read your sessions: " + esc(h.error) : "No session yet"}</div>`; return; }
+  const draw = (xs) => { host.innerHTML = xs.map(sessionRow).join(""); };
+  const foot = hist ? $("#pz-foot", v) : document.createElement("div");
+  list = pagedGrid(host, foot, draw, { row: 38 });
+  list.set(h.sessions);
 }
 export function nextRound() {
   const pz = G.pz, all = G.cat.teams;
   const a = Math.floor(Math.random() * all.length); let b = Math.floor(Math.random() * (all.length - 1)); if (b >= a) b += 1;
   const setup = { home: all[a].id, away: all[b].id, pitch: "arena", size: 5, duration: 60, seed: Math.floor(Math.random() * 2147483647), control: pz.control,
-    human_team: Math.random() < 0.5 ? 0 : 1, allow_draw: true, player: "random", record: prefs.record, session: pz.id, round: pz.rounds.length + 1 };
+    human_team: Math.random() < 0.5 ? 0 : 1, allow_draw: true, player: "random", record: prefs.record, session: pz.id, round: pz.rounds.length + 1, length: pz.total };
   const p = { setup, puzzle: Math.floor(Math.random() * 2147483647), session: pz, done: (res) => roundOver(res, setup), quit: () => { pz.done = true; pz.quit = true; finishPuzzle(); } };
   if (location.hash === "#/game/match") { stopMatch(); G.pending = p; match(p); }
   else play(p);
@@ -65,22 +153,34 @@ export function finishPuzzle() {
   if (location.hash === "#/game/puzzle") puzzlePage(); else go("#/game/puzzle");
 }
 export function puzzleSummary(pz) {
-  const R = pz.rounds, score = R.reduce((s, r) => s + r.pts, 0), n = R.length, cnt = (o) => R.filter((r) => r.outcome === o).length;
-  const wins = R.filter((r) => r.outcome === "W"), avgWin = wins.length ? wins.reduce((s, r) => s + r.secs, 0) / wins.length : null;
-  const team = (id) => G.byId[id] || { id, name: id };
-  const rows = R.map((r, i) => { const me = team(r.h === 0 ? r.home : r.away), them = team(r.h === 0 ? r.away : r.home);
-    return { cells: [{ text: i + 1, color: "var(--g-muted)" }, teamCell(me, me.name), teamCell(them, them.name), { text: r.outcome === "W" ? "you scored" : r.outcome === "L" ? "they scored" : "no goal", color: r.outcome === "W" ? "var(--g-good)" : r.outcome === "L" ? "var(--g-bad)" : "var(--g-muted)" }, `${r.secs.toFixed(1)} s`, { text: `+${r.pts}`, color: "var(--g-accent)" }] }; });
-  const v = mount(`<div class="g-page">${header(pz.quit ? "Puzzle - stopped early" : "Puzzle - final score", `${pz.total / 60} minute session · ${n} rounds · ${Math.round(pzPlayed(pz))} s played`)}
-    <div class="g-card g-center" style="padding:24px"><div style="font-size:84px;line-height:1;color:var(--g-accent);font-weight:600">${score}</div><div style="font-size:20px;margin-top:6px">points${pz.newBest ? ' &nbsp;<span class="g-accent">NEW BEST</span>' : ""}</div>
-      <div class="g-row" style="justify-content:center;gap:36px;margin-top:18px;font-size:20px"><span><b>${cnt("W")}</b> won</span><span><b>${cnt("D")}</b> no goal</span><span><b>${cnt("L")}</b> lost</span>
-      <span>goals <b>${R.reduce((s, r) => s + r.gf, 0)}–${R.reduce((s, r) => s + r.ga, 0)}</b></span><span>points / round <b>${n ? (score / n).toFixed(2) : "–"}</b></span><span>time to score <b>${avgWin != null ? avgWin.toFixed(1) + " s" : "–"}</b></span></div></div>
-    ${n ? table([{ t: "#", w: 44 }, { t: "You" }, { t: "Opponent" }, { t: "Round" }, { t: "Time", w: 90, a: "r" }, { t: "Pts", w: 70, a: "r" }], rows) : ""}
-    <div class="g-buttons">${btn("Menu", 'id="pz-menu" style="width:140px"', "ghost big")}<span class="g-spacer"></span>${btn("Play again&nbsp;&nbsp;(Enter)", 'id="pz-again" style="width:260px"', "primary big")}</div></div>`);
-  const again = () => { G.pz = null; puzzlePage(); };
-  $("#pz-menu", v).onclick = () => { G.pz = null; go("#/game"); };
-  $("#pz-again", v).onclick = again;
-  window.scrollTo(0, 0);
-  G.keyHandler = (e, down) => { if (!down || e.repeat) return; if (e.key === "Enter") { e.preventDefault(); again(); } else if (e.key === "Escape") { G.pz = null; go("#/game"); } };
+  const R = pz.rounds, score = R.reduce((s, r) => s + r.pts, 0), n = R.length, wins = R.filter((r) => r.outcome === "W");
+  const medal = pz.quit ? "" : medalOf(pz.total, score), next = nextMedal(pz.total, score), team = (id) => G.byId[id] || { id, name: id };
+  const WORD = { W: "You scored", L: "They scored", D: "No goal" }, COL = { W: "var(--g-good)", L: "var(--g-bad)", D: "var(--g-muted)" };
+  const v = mount(dash("Puzzle", `<section class="gp-card pz-final">${medalSvg(medal, 120)}<div class="pz-score">${score}</div>
+        <b>${pz.quit ? "Stopped early" : medal ? medal[0].toUpperCase() + medal.slice(1) + " medal" : "No medal"}${pz.newBest ? ' <span class="you-pill">New best</span>' : ""}</b>
+        <span class="g-caption">${pz.total / 60} min${pz.quit || !next ? "" : " · " + next}</span>
+        <div class="ds-kpis">${kpi(n, "Rounds")}${kpi(pct(wins.length, n), "You scored")}${kpi(wins.length ? (wins.reduce((s, r) => s + r.secs, 0) / wins.length).toFixed(1) + " s" : "–", "Time to score")}${kpi(n ? (score / n).toFixed(2) : "–", "Points a round")}</div>
+        <div class="pz-acts"><button type="button" class="ks-btn2" id="pz-menu">Puzzle</button><button type="button" class="ks-go" id="pz-again">Play again</button></div></section>
+      <section class="gp-card"><h2>Rounds</h2><div class="ds-grow" id="pz-rounds"></div><div id="pz-foot"></div></section>`, { keys: [["Enter", "play again"], ["← →", "page"], ["Esc", "back"]], back: ["#/game", "Menu"], cls: "pz" }));
+  $(".ds-body", v).classList.add("pz-end");
+  const host = $("#pz-rounds", v);
+  const list = pagedGrid(host, $("#pz-foot", v), (xs) => {
+    host.innerHTML = xs.map(([r, i]) => { const me = team(r.h === 0 ? r.home : r.away), them = team(r.h === 0 ? r.away : r.home);
+      return `<div class="ds-row"><span class="n">${i + 1}</span>${Draw.logoTag(me.id, 24)}<span class="t">${esc(me.name)}</span><small>vs</small>${Draw.logoTag(them.id, 24)}<span class="t">${esc(them.name)}</span>
+        <span style="width:96px;color:${COL[r.outcome]}">${WORD[r.outcome]}</span><small style="width:52px;text-align:right">${r.secs.toFixed(1)} s</small><b style="width:30px;text-align:right">+${r.pts}</b></div>`; }).join("") || '<div class="ds-empty">No round finished</div>';
+    fillArt(host);
+  }, { row: 34 });
+  list.set(R.map((r, i) => [r, i]));
+  const leave = () => { G.pz = null; puzzlePage(); };
+  $("#pz-menu", v).onclick = leave;
+  $("#pz-again", v).onclick = () => { const t = pz.total, c = pz.control; G.pz = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), total: t, control: c, rounds: [], done: false }; nextRound(); };
+  $(".ds-back", v).onclick = () => { G.pz = null; };
+  G.keyHandler = (e, down) => {
+    if (!down || e.repeat) return;
+    if (e.key === "Enter" && document.activeElement?.tagName !== "BUTTON") { e.preventDefault(); $("#pz-again", v).click(); }
+    else if (e.key === "Escape") leave();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") list.turn(e.key === "ArrowLeft" ? -1 : 1);
+  };
 }
 export function drawPuzzleHud(ctx, M, f, W, H, intro) {
   const n = M.p.session.rounds.length + 1;

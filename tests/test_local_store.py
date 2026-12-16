@@ -9,6 +9,8 @@
              it); the ratings' roster (elo/roster.py) sees a new run player in local/players/nets and its net in local/models
   datadb     soccer/game/datadb.py: labels in and out in the page's shape, an old labels.jsonl imported once, a recording indexed,
              left out with use = 0 and dropped from the index when its file is gone
+  puzzles    the Puzzle page's history (datadb.py puzzles): the rounds recorded before the table are copied in once, the score from the
+             person's side; a round is stored once; points, finished sessions and the best of each length
 
   python3 tests/test_local_store.py"""
 import json
@@ -190,6 +192,42 @@ def test_datadb(root):
     return check("datadb", not bad, "; ".join(bad) or "labels, import once, a recording indexed, left out, removed")
 
 
+def test_puzzles(root):
+    from soccer.game import datadb
+    bad = []
+    conn = datadb.connect(os.path.join(root, "local", "puzzles.db"))
+
+    def rec(name, session, k, human, score, secs, complete=1):
+        meta = {"setup": {"session": session, "round": k}, "result": {"puzzle": {"end": "goal", "seconds": secs}}}
+        conn.execute("INSERT INTO recordings (file, recorded_at, home, away, human_team, control, score, complete, puzzle, meta) VALUES (?, ?, 'ember', 'tide', ?, 'single', ?, ?, 1, ?)",
+                     (name, "2026-11-20T10:%02d:00" % k, human, json.dumps(score), complete, json.dumps(meta)))
+    for k in range(1, 7):                                  # six rounds of a minute: a 5 minute session, played to its end
+        rec("a%d" % k, "old", k, 1 if k == 1 else 0, [0, 1] if k < 3 else [0, 0], 52.0 if k < 3 else 60.0)
+    rec("b1", "cut", 1, 0, [1, 0], 4.0)                    # left after one round
+    rec("b2", "cut", 2, 0, [1, 0], 4.0, complete=0)        # a round that was not finished does not count
+    conn.commit()
+    n1, n2 = datadb.puzzle_import(conn), datadb.puzzle_import(conn)
+    if (n1, n2) != (7, 0):
+        bad.append("copied %d, then %d" % (n1, n2))
+    new = {"session": "new", "round": 1, "t": "2026-12-16T10:00:00", "me": "tide", "opp": "ember", "control": "team", "gf": 1, "ga": 0, "secs": 2.5, "total": 600, "source": "live"}
+    if not datadb.puzzle_add(new, conn) or datadb.puzzle_add({**new, "gf": 0}, conn):
+        bad.append("a round is not stored exactly once")
+    st = datadb.puzzle_stats(conn)
+    s = {x["id"]: x for x in st["sessions"]}
+    if [x["id"] for x in st["sessions"]][0] != "new" or len(s) != 3:
+        bad.append("sessions %s" % list(s))
+    old = s["old"]                                         # round 1 seen from the away side: won; round 2 from home: lost; four draws
+    if [x["o"] for x in old["rounds"]] != list("WLDDDD") or old["pts"] != 7 or old["rounds"][0]["me"] != "tide" or not old["finished"] or old["total"] != 300:
+        bad.append("old session %s" % {k: old[k] for k in ("pts", "total", "finished")})
+    if s["cut"]["finished"] or s["new"]["finished"] or st["best"] != {"300": 7}:
+        bad.append("best %s" % st["best"])
+    t = st["totals"]
+    if (t["rounds"], t["w"], t["d"], t["l"], t["pts"], t["fastest"], t["goal_secs"]) != (8, 3, 4, 1, 13, 2.5, 19.5):
+        bad.append("totals %s" % t)
+    conn.close()
+    return check("puzzles", not bad, "; ".join(bad) or "old rounds copied once, a round stored once, points, finished sessions, best")
+
+
 def test_files(root):
     from soccer import fileio
     bad = []
@@ -215,7 +253,7 @@ def test_files(root):
 def main():
     root = make_root()
     try:
-        results = [test_labdb(root), test_split(root), test_retention(root), test_files(root), test_datadb(root)]
+        results = [test_labdb(root), test_split(root), test_retention(root), test_files(root), test_datadb(root), test_puzzles(root)]
     finally:
         shutil.rmtree(root, ignore_errors=True)
     ok = all(results)
