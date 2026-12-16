@@ -1553,3 +1553,26 @@ Nikhil Friedman, Vuk Benedetti; 64 matches each, 192 a seed):
     swarm opponents did it. In between or the seeds apart: not settled.
   - Round 7 is better than `role4` only if it scores more (over 0.13 a match against the unseen swarms) and still concedes at most about 0.15, 230+ px apart.
 
+### Note 2026-12-16 20:00: thirty more role runs for the night (user: "spam some training with the same concept we have time")
+3v3, 1000 updates each, seeds 7 and 11 unless said; every opponent a swarm side unless said; each arm changes one thing. Same tests and pass marks
+as the note of 19:20; the bar is `role4`, or `role7` if that is better.
+
+| arm | what changes | from | the question |
+|---|---|---|---|
+| `role8g_m` | the midfielder's goals pay 3 times | `role4` | more than 0.13 goals a match, still at most 0.15 conceded? |
+| `role8p_m` | its completed and forward passes pay 3 times | `role4` | 2.4+ real passes a match, and not just safe ones? |
+| `role8f_m`, `_d` | a forward in the third seat, a copy of the rule-based forward Renzo Barbieri | `role4` | does it stay up, and score? |
+| `role8v_m`, `_d` | six swarm sides as opponents, not two | `role4` | better against swarms it never met? |
+| `role3`, `role4`, `role4c`, seed 23 | nothing: the third seed | `role2` | does the control's answer hold? |
+| `role8k_k` | the keeper, trained last in round 2 | `role7` | fewer goals conceded? |
+| `role9_k`, `_d`, `_m` | swarms only from round 1, full goal reward | the clones | is the long way (four rounds) needed? |
+| `role10_m`, `_d` | round 7 once more | `role7` | where does it stop? |
+
+- With this many arms some will look good by luck: an arm counts only if both seeds agree, and the best one is tested again on new match seeds
+  before it goes into the Game.
+- Kept unseen for the tests: Kaisa Gunes, Nikhil Friedman, Vuk Benedetti. `role8v` trains against Emeka Villa, Enes Arrieta, Folke Faure, Laszlo Lozano,
+  Yuri Vukovic and Fabricio Balogun.
+- The forward's clone (`rl/clone.py --player renzo_barbieri --seat 2 --mates fedor_khumalo,lina_kara,yaw_boateng`): same move 62% on held-out
+  play; untrained it stands 544 px from the ball, the side 303 px apart, 0-12-4 against 3 Emeka Villa copies (16 matches).
+- `tools/spread.py` has Compass United among its rule teams since 17:12, so `role4` is played again next to the new sides.
+
