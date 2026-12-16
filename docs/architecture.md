@@ -170,6 +170,8 @@ where they were recorded.
 - `test_career.py`: Become a Legend: the divisions, a season's fixtures, match ratings, promotion and relegation, offers.
 - `test_coach.py`: Become a Coach: unique squads and free agents, divisions by pool size, prices from performances only (never
   Elo), bids, part-exchange, a seller replacing a player, squad limits, money, promotion and relegation, the board's sacking.
+- `test_builder.py`: teams built in the game: saved with every crest and kit choice (each has a drawing in `web/draw.js`), edited, refused,
+  deleted; a net's input size is read once while its file is unchanged (what makes a save fast).
 - `test_cardnumbers.py`: the number on a player's card (`soccer/game/cardnumbers.py`): creation order, unchanged on later reads, a
   new player gets the next one, a deleted player's is not reused, two first reads at once agree.
 - `test_local_store.py`: this machine's data outside git (`soccer/paths.py`): the tracking database (`lab/labdb.py`: incremental

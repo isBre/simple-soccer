@@ -1,6 +1,6 @@
 // Drawing shared by the game pages: colours, team logos and kits, star ratings.
-// Logos are procedural: {shape: shield|circle|hex|diamond, pattern: solid|stripes|halves|chevron|band|quarters,
-// symbol: none|star|bolt|crown|ring|cross, c1, c2, c3}.
+// Logos are procedural: {shape, pattern, symbol, c1, c2, c3, text}: every choice is in web/backend/api.py CREST; "text" is what the
+// symbol "initials" writes. A logo that exists keeps its look: add choices, never redraw one.
 "use strict";
 
 const Draw = (() => {
@@ -22,8 +22,40 @@ const Draw = (() => {
   }
 
   // ---------- logos ----------
+  const around = (n, rx, ry = rx, r2 = 1) => Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / n, k = i % 2 ? r2 : 1; return [Math.cos(a) * rx * k, Math.sin(a) * ry * k]; });
+  // points along quadratic curves: [x, y] or [control x, control y, x, y], mirrored on the vertical axis (the right half, from the top)
+  function curved(right) {
+    const out = []; let [px, py] = right[0]; out.push([px, py]);
+    for (const p of right.slice(1)) {
+      if (p.length === 2) out.push(p);
+      else for (let i = 1; i <= 10; i++) { const t = i / 10, u = 1 - t; out.push([u * u * px + 2 * u * t * p[0] + t * t * p[2], u * u * py + 2 * u * t * p[1] + t * t * p[3]]); }
+      [px, py] = p.slice(-2);
+    }
+    return out.concat(out.slice().reverse().map(([x, y]) => [-x, y]));
+  }
+  const SHAPES = {
+    classic: curved([[0, -0.88], [0.88, -0.88], [0.88, -0.05], [0.88, 0.62, 0, 1]]), swiss: curved([[0, -0.98], [0.36, -0.58, 0.88, -0.74], [0.98, 0.5, 0, 1]]),
+    oval: around(44, 0.8, 1), octagon: [[-0.42, -0.96], [0.42, -0.96], [0.96, -0.42], [0.96, 0.42], [0.42, 0.96], [-0.42, 0.96], [-0.96, 0.42], [-0.96, -0.42]],
+    pennant: [[-0.84, -0.92], [0.84, -0.92], [0.84, 0.42], [0, 1], [-0.84, 0.42]], seal: around(36, 1, 1, 0.88),
+  };
+  // symbols as SVG paths in a 24 x 24 square (holes: even-odd)
+  const SYMBOLS = {
+    ball: "M12 1A11 11 0 1 0 12 23A11 11 0 1 0 12 1ZM12 7L17 10.6L15 16.5H9L7 10.6ZM10.6 2.6H13.4L12 4.2ZM20.4 8.2L21.4 11.4L19.4 10.8ZM18.6 18.8L16.2 20.6L16.8 18.4ZM7.8 20.6L5.4 18.8L7.2 18.4ZM2.6 11.4L3.6 8.2L4.6 10.8Z",
+    flame: "M12 1C13 7 19 9 19 15.5A7 7 0 0 1 5 15.5C5 12 8 11 8 7C10 8 11 10 11 11C12 8 12 5 12 1Z",
+    moon: "M15 2A10.5 10.5 0 1 0 22 16A9 9 0 0 1 15 2Z",
+    sun: "M" + around(24, 11, 11, 0.64).map(([x, y]) => `${(12 + x).toFixed(2)} ${(12 + y).toFixed(2)}`).join("L") + "Z",
+    mountain: "M1 20L9 4L13 12L15.5 8.5L23 20Z", wave: "M1 14C4 5 11 4 14 8C9 9 10 14 14 15C18 16 21 14 23 12V21H1Z",
+    tree: "M12 1L18 9H15L20 17H13.5V23H10.5V17H4L9 9H6Z", leaf: "M4 18C2 8 9 2 22 2C22 15 15 21 7 19L4 23L2 22Z",
+    heart: "M12 22C4 16 1 12 1 8A5.5 5.5 0 0 1 12 6A5.5 5.5 0 0 1 23 8C23 12 20 16 12 22Z", gem: "M6 3H18L23 10L12 22L1 10Z",
+    wings: "M12 10L23 3C22 11 18 15 14 15L12 21L10 15C6 15 2 11 1 3Z", sword: "M12 0L14.2 4V15H19V17.5H13.4V23H10.6V17.5H5V15H9.8V4Z",
+    skull: "M12 1C5 1 2 6 2 11C2 14 4 16 7 17V22H17V17C20 16 22 14 22 11C22 6 19 1 12 1ZM8 9A2.3 2.3 0 1 1 8 13.6A2.3 2.3 0 1 1 8 9ZM16 9A2.3 2.3 0 1 1 16 13.6A2.3 2.3 0 1 1 16 9Z",
+    paw: "M12 12C8 12 5 16 5 19C5 22 9 22 12 21C15 22 19 22 19 19C19 16 16 12 12 12ZM3.5 7A2.4 3 0 1 0 3.5 13A2.4 3 0 1 0 3.5 7ZM8.7 2A2.4 3 0 1 0 8.7 8A2.4 3 0 1 0 8.7 2ZM15.3 2A2.4 3 0 1 0 15.3 8A2.4 3 0 1 0 15.3 2ZM20.5 7A2.4 3 0 1 0 20.5 13A2.4 3 0 1 0 20.5 7Z",
+    fox: "M2 2L8 7H16L22 2L21 13L12 22L3 13ZM8 11L10.5 13.5H7.5ZM16 11L13.5 13.5H16.5Z",
+    anchor: "M12 1A3.2 3.2 0 0 0 10.7 7V18C8 17.5 6 16 5.5 14H7.5L4 10L1 14.5H3C4 19.5 7.5 22.5 12 23C16.5 22.5 20 19.5 21 14.5H23L20 10L16.5 14H18.5C18 16 16 17.5 13.3 18V7A3.2 3.2 0 0 0 12 1Z",
+  };
   function shapePoints(shape, cx, cy, s) {
     const pts = [];
+    if (SHAPES[shape]) return SHAPES[shape].map(([x, y]) => [cx + x * s, cy + y * s]);
     if (shape === "circle") for (let i = 0; i < 40; i++) { const a = (2 * Math.PI * i) / 40; pts.push([cx + Math.cos(a) * s, cy + Math.sin(a) * s]); }
     else if (shape === "hex") for (let i = 0; i < 6; i++) { const a = (2 * Math.PI * i) / 6 + Math.PI / 6; pts.push([cx + Math.cos(a) * s, cy + Math.sin(a) * s]); }
     else if (shape === "diamond") for (const [x, y] of [[0, -1], [0.8, 0], [0, 1], [-0.8, 0]]) pts.push([cx + x * s, cy + y * s]);
@@ -38,6 +70,12 @@ const Draw = (() => {
       case "band": return [rect(cx, cy, s, -1.2, -0.22, 1.2, 0.22)];
       case "quarters": return [rect(cx, cy, s, -1.2, -1.2, 0, 0), rect(cx, cy, s, 0, 0, 1.2, 1.2)];
       case "chevron": return [[[-1.2, 0], [0, -0.55], [1.2, 0], [1.2, 0.4], [0, -0.15], [-1.2, 0.4]].map(([x, y]) => [cx + x * s, cy + y * s])];
+      case "pinstripes": return [-0.8, -0.44, -0.08, 0.28, 0.64].map((x) => rect(cx, cy, s, x, -1.2, x + 0.16, 1.2));
+      case "hoops": return [-0.62, -0.02, 0.58].map((y) => rect(cx, cy, s, -1.2, y, 1.2, y + 0.3));
+      case "sash": return [[[-1.2, -1.1], [-1.2, -0.45], [1.2, 1.1], [1.2, 0.45]].map(([x, y]) => [cx + x * s, cy + y * s])];
+      case "split": return [[[1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]].map(([x, y]) => [cx + x * s, cy + y * s])];
+      case "checks": { const out = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2 === 0) out.push(rect(cx, cy, s, -1 + i * 0.4, -1 + j * 0.4, -0.6 + i * 0.4, -0.6 + j * 0.4)); return out; }
+      case "rays": return Array.from({ length: 8 }, (_, i) => [0, 1].map((k) => ((i + k / 2) * Math.PI) / 4).map((a) => [cx + 1.7 * s * Math.cos(a), cy + 1.7 * s * Math.sin(a)]).concat([[cx, cy]]));
       default: return [];
     }
   }
@@ -46,7 +84,19 @@ const Draw = (() => {
     path(ctx, pts); ctx.fillStyle = fill; ctx.fill();
     ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.stroke();
   }
-  function symbol(ctx, cx, cy, s, sym, col) {
+  function symbol(ctx, cx, cy, s, sym, col, text) {
+    if (SYMBOLS[sym]) {
+      const k = (s * 1.1) / 12, p = new Path2D(SYMBOLS[sym]);
+      ctx.save(); ctx.translate(cx - 12 * k, cy - 12 * k); ctx.scale(k, k);
+      ctx.fillStyle = col; ctx.fill(p, "evenodd"); ctx.lineJoin = "round"; ctx.lineWidth = Math.min(1.2, 1.2 / k); ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.stroke(p);
+      ctx.restore(); return;
+    }
+    if (sym === "initials") {
+      const t = String(text || "").slice(0, 4) || "FC", px = s * [1.9, 1.7, 1.35, 1.05][t.length - 1];
+      ctx.save(); ctx.font = `800 ${px}px "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
+      ctx.lineWidth = Math.max(1.5, px * 0.12); ctx.strokeStyle = "rgba(0,0,0,0.65)"; ctx.strokeText(t, cx, cy + px * 0.36); ctx.fillStyle = col; ctx.fillText(t, cx, cy + px * 0.36);
+      ctx.restore(); return;
+    }
     const P = (list) => list.map(([x, y]) => [cx + x * s, cy + y * s]);
     switch (sym) {
       case "star": { const pts = []; for (let i = 0; i < 10; i++) { const r = i % 2 === 0 ? s : s * 0.42, a = -Math.PI / 2 + (2 * Math.PI * i) / 10; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } fillOutlined(ctx, pts, col); break; }
@@ -66,7 +116,7 @@ const Draw = (() => {
     ctx.save(); path(ctx, shape); ctx.clip();
     for (const pp of patternPolys(spec.pattern || "solid", cx, cy, s)) { path(ctx, pp); ctx.fillStyle = c2; ctx.fill(); }
     ctx.restore();
-    symbol(ctx, cx, cy - s * 0.02, s * 0.42, spec.symbol || "none", c3);
+    symbol(ctx, cx, cy - s * 0.02, s * 0.42, spec.symbol || "none", c3, spec.text);
     path(ctx, shape); ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1.5, s * 0.07); ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.stroke();
   }
   // a <canvas> with a team logo of `px` CSS pixels (sharp on high-density screens)

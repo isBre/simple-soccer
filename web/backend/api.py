@@ -31,8 +31,10 @@ LEAGUES = [{"id": "rules", "name": "Rule Based League"}, {"id": "rl", "name": "R
            {"id": "mixed", "name": "Mixed League"}, {"id": sd.MY_LEAGUE, "name": "My Teams"}]
 # what a team built in the game can be made of (web/draw.js draws every one of them)
 KITS = ("solid", "stripes", "halves", "hoops", "band", "chevron")
-CREST = {"shape": ("shield", "circle", "hex", "diamond"), "pattern": ("solid", "stripes", "halves", "band", "quarters", "chevron"),
-         "symbol": ("star", "bolt", "crown", "ring", "cross", "none")}
+CREST = {"shape": ("shield", "circle", "hex", "diamond", "classic", "swiss", "oval", "octagon", "pennant", "seal"),
+         "pattern": ("solid", "stripes", "halves", "band", "quarters", "chevron", "pinstripes", "hoops", "sash", "split", "checks", "rays"),
+         "symbol": ("star", "bolt", "crown", "ring", "cross", "none", "initials", "ball", "flame", "moon", "sun", "mountain", "wave", "tree",
+                    "leaf", "heart", "gem", "wings", "sword", "skull", "paw", "fox", "anchor")}   # initials: the short name, in logo["text"]
 LINEUP = 5
 CONTROL = {"none": sc.NONE, "single": sc.SINGLE, "team": sc.TEAM}
 KIND_LABEL = {"rules": "Rule-based", "net": "Neural net (RL)"}
@@ -381,6 +383,8 @@ def save_team(d):
             raise Invalid("unknown crest %s %r" % (k, v))
         logo[k] = v
     logo.update({"c1": c1, "c2": c2, "c3": _hexcol(lg.get("c3", "ffffff"), "the crest symbol colour")})
+    if logo["symbol"] == "initials":
+        logo["text"] = short
     lineup = [str(x) for x in d.get("lineup") or []]
     if len(lineup) != LINEUP:
         raise Invalid("a line-up has %d players" % LINEUP)
@@ -388,11 +392,13 @@ def save_team(d):
     if bad:
         raise Invalid("unknown players: %s" % ", ".join(bad))
     tid = str(d.get("id") or "")
+    rated = False                                                             # its ratings still count: an edit that keeps the line-up
     made = datetime.date.today().isoformat()
     if tid:
         if tid not in db.teams or not db.teams[tid].custom:
             raise Invalid("only teams built in the game can be changed (copy %s to make your own)" % tid)
         made = db.teams[tid].made or made                                     # an edit keeps the day it was created
+        rated = db.teams[tid].lineup_ids == lineup
     else:
         base = tid = "my_" + _slug(name)
         k = 2
@@ -408,7 +414,7 @@ def save_team(d):
         f.write("\n")
     os.replace(tmp, os.path.join(folder, tid + ".json"))
     sd.reload()
-    return team_info(database().teams[tid])
+    return team_info(database().teams[tid], None if rated else {})             # a new line-up has no ratings: do not make the save wait for them
 
 
 def delete_team(tid):
@@ -515,9 +521,10 @@ def random_identity(rng, names=()):
     c1 = rng.choice(RANDOM_COLORS)
     c2 = rng.choice([c for c in RANDOM_COLORS if _color_dist(c, c1) > 0.45])
     c3 = "ffffff" if _color_dist(c1, "ffffff") > 0.6 else "1d1d1f"
-    return {"name": name, "short": noun[:3].upper(), "colors": {"primary": c1, "secondary": c2}, "kit": rng.choice(KITS),
+    short = noun[:3].upper()
+    return {"name": name, "short": short, "colors": {"primary": c1, "secondary": c2}, "kit": rng.choice(KITS),
             "logo": {"shape": rng.choice(CREST["shape"]), "pattern": rng.choice(CREST["pattern"]), "symbol": rng.choice(CREST["symbol"]),
-                     "c1": c1, "c2": c2, "c3": c3}}
+                     "c1": c1, "c2": c2, "c3": c3, "text": short}}
 
 
 def random_teams(n, size, rng=None, taken=(), deal=False):

@@ -19,20 +19,26 @@ function glowOf(...cols) {
 const fit = (text, most, width) => `font-size:${Math.min(most, width / (0.58 * Math.max(1, [...String(text)].length))).toFixed(2)}em`;
 const TURN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></svg>';
 
-// cls: "" (300 px), "mid" (a career's page) or "small" (the album, the Coach's squad). faceHtml: a face without its background (spec.bare).
-// tag: the line under the name; sign: a signature across the photo; href: the whole card is a link; back: the HTML of its other side
-export function stickerCard({ name, faceHtml, elo, eloLabel = "", number, tier = "", tag = "", team, c1, c2, cls = "", back = "", sign = "", href = "" }) {
+// cls: "" (300 px), "mid" (a career's page, Ranked) or "small" (the album, the Coach's squad; in a .cr row as wide as a fifth of it). faceHtml: a face without its background (spec.bare).
+// tag: the line under the name; sign: a signature across the photo; href: the whole card is a link; back: the HTML of its other side;
+// button: the whole card is a button (the team builder), attrs: more attributes; deal: it has a plain back to be turned from (.deal)
+export function stickerCard({ name, faceHtml, elo, eloLabel = "", number, tier = "", tag = "", team, c1, c2, cls = "", back = "", sign = "", href = "", button = false, attrs = "", deal = false }) {
   const parts = String(name).trim().split(/\s+/), last = parts.length > 1 ? parts.pop() : parts[0], first = parts.length && parts[0] !== last ? parts.join(" ") : "";
-  const top = elo ?? "New", el = href ? "a" : "div";
-  return `<${el} class="pc ${cls} ${tier}" style="--glow:${glowOf(c1, c2)}"${href ? ` href="${href}"` : ""}><div class="pc-turn">
+  const top = elo ?? "New", el = href ? "a" : button ? "button" : "div";
+  return `<${el} class="pc ${cls} ${tier}" style="--glow:${glowOf(c1, c2)}"${href ? ` href="${href}"` : button ? ' type="button"' : ""} ${attrs}><div class="pc-turn">
     <div class="pc-side pc-front"><i class="pc-bg"></i><div class="pc-face">${faceHtml}</div><i class="pc-fade"></i>
       <div class="pc-top"><b style="${fit(top, 4.4, 15)}">${esc(top)}</b>${eloLabel ? `<small class="pc-lab">${esc(eloLabel)}</small>` : ""}<small>${cardNo(number)}</small></div>
-      ${team ? `<div class="pc-crest">${Draw.logoTag(team.id, cls === "small" ? 24 : 36)}</div>` : ""}
+      ${team ? `<div class="pc-crest">${Draw.logoTag(team.id, /\bsmall\b/.test(cls) ? 24 : 36)}</div>` : ""}
       ${sign ? `<div class="pc-sign" aria-hidden="true"><span style="${fit(sign, 3.4, 14)}">${esc(sign)}</span></div>` : ""}
       <div class="pc-name">${first ? `<span>${esc(first)}</span>` : ""}<b style="${fit(last, 4.7, 26)}">${esc(last)}</b><em>${esc(tag)}</em></div><i class="pc-sweep"></i></div>
-    ${back ? `<div class="pc-side pc-back" inert><i class="pc-bg"></i><div class="pc-bhead"><b style="${fit(last, 2.8, 19)}">${esc(last)}</b><small>${cardNo(number)}</small></div><div class="pc-body">${back}</div></div>` : ""}</div>
+    ${back ? `<div class="pc-side pc-back" inert><i class="pc-bg"></i><div class="pc-bhead"><b style="${fit(last, 2.8, 19)}">${esc(last)}</b><small>${cardNo(number)}</small></div><div class="pc-body">${back}</div></div>` : deal ? DOWN : ""}</div>
     ${back ? `<button type="button" class="pc-flip" aria-pressed="false" aria-label="Turn the card" title="Turn the card">${TURN}</button>` : ""}</${el}>`;
 }
+
+// a card face down (a ranked match before its draw), and a line-up of one player `n` times: its card with the others fanned behind it
+const DOWN = '<div class="pc-side pc-back pc-down" aria-hidden="true"><i class="pc-bg"></i><i class="pc-ball"></i></div>';
+export const cardDown = (cls = "small") => `<div class="pc ${cls}" aria-hidden="true">${DOWN}</div>`;
+export const cardFan = (html, n) => `<div class="pc-fan"><i></i><i></i>${html}<b class="pc-times">×${n}</b></div>`;
 
 // the parts of a back: label - value rows, small label / value tiles, and bars of how many players one is better than
 export const cardRows = (rows) => `<div class="pc-rows">${rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;

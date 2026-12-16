@@ -110,6 +110,7 @@ async function playMine(c) {
   play({ setup: { ...fx.setup, record: !!prefs.record }, quit: () => go("#/game/legend"), done: async (res) => {
     try { const d = await api("/api/game/career", { action: "record", c, index: fx.index, result: res }); saveC(d.c); }
     catch (e) { alert("The result could not be recorded: " + e.message); }
+    res.face = youSpec(c.you, team(c.club));                       // your card in the report
     showReport(res, "#/game/legend");
   } });
 }

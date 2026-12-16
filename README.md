@@ -82,7 +82,8 @@ controller: LT / RT and the right stick), Enter kicks off.
 - **Teams, Players**: every player with a face and a card: its Elo, position and permanent number (#0001, #0002, ... in the order they were
   made), gold from 2300 Elo, silver from 2000, bronze from 1700, its numbers on the back; its page says how it plays and was made.
   The Players page is the album of all of them, to filter and sort per team size; every team, and the team ranking of each size.
-- **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on
+- **Build a team**: pick five player cards for the five slots of your line-up (click, drag or keys), a name, colours, a kit and a crest
+  (10 shapes, 12 patterns, 22 symbols with your initials among them, or an idea made in your colours). Your teams form the **My Teams** league, kept on
   this machine only (`local/my_teams/`).
 - **Local multiplayer**: every device (the keyboard, each controller and each phone) picks a side and what it controls on the
   Quick match screen, up to 10 people (5v5 with every seat a person). Opponents may each control a whole team or one player;

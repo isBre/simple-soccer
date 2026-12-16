@@ -28,6 +28,18 @@ import sys
 KINDS = ("rules", "net")
 LEAGUES = ("rules", "rl", "il")   # how a player was made: handmade rules, reinforcement learning, imitation learning (the user's play)
 DEFAULT_SKILL = 70             # a rule-based brain's precision when its settings do not say (the generic player, soccer/core/view.py)
+_N_IN = {}                     # (model file, mtime_ns, bytes) -> input size: kept when the game data is reloaded (a team was saved), read again when the file changes
+
+
+def model_inputs(path):
+    """Input size of a game-model JSON. Reading every net takes seconds, so an unchanged file is read once per process."""
+    st = os.stat(path)
+    key = (path, st.st_mtime_ns, st.st_size)
+    n = _N_IN.get(key)
+    if n is None:
+        with open(path) as f:
+            n = _N_IN[key] = int(json.load(f)["sizes"][0])
+    return n
 
 
 def player_dir(root, kind, algorithm=""):
@@ -82,8 +94,7 @@ class PlayerDef:
             return None
         if self._n_in is None:
             try:
-                with open(self.model_path) as f:
-                    self._n_in = int(json.load(f)["sizes"][0])
+                self._n_in = model_inputs(self.model_path)
             except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
                 self._missing = True
                 print("data: player %s plays no size (model %s: %s)" % (self.id, self.model, type(e).__name__), file=sys.stderr)
