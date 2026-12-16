@@ -1,6 +1,6 @@
 // The Lab (web/lab/core.js has the overview): the Ranking page: this machine's ratings of one team size (elo/, local/elo.db;
 // lab/ladder.py ranking; docs/ratings.md). Two separate ratings, never one list: players (their Elo in pickup sides of players near
-// their level; every finished run is a net player, linked to its run) and teams (their own Elo, from team matches only; every
+// their level; every finished run is a net player; the name opens its page in the Game, the Method column its run) and teams (their own Elo, from team matches only; every
 // player also plays as a squad, copies of it, against other squads only: a player's row shows its squad Elo next to its single
 // Elo, filled dot for the single Elo, hollow for the squad's). The players' Play view: how
 // they play, the match metrics of their traced pickups per 90 s (elo/metrics.py, /api/metrics), one group of metrics at a time.
@@ -14,10 +14,16 @@ const rk = { data: null, t: 0, league: "all", size: 5, what: "player", q: "", pl
 const PLAY_GROUPS_RK = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
 // the sortable columns: the value a row is sorted by (null sorts last either way) and the first direction of a click (1 up, -1 down)
 const RK_SORT = {
-  rank: [(r) => r.rank, 1], name: [(r) => r.name.toLowerCase(), 1], league: [(r) => r.league, 1], made: [(r) => r.made, -1],
+  rank: [(r) => r.rank, 1], name: [(r) => r.name.toLowerCase(), 1], method: [(r) => rkMethod(r).toLowerCase() || null, 1], league: [(r) => r.league, 1], made: [(r) => r.made, -1],
   elo: [(r) => r.elo, -1], grade: [(r) => r.grade, -1], squad: [(r) => r.squad_elo, -1], games: [(r) => r.games, -1], wdl: [(r) => (r.games ? (r.w + r.d / 2) / r.games : null), -1],
   gf: [(r) => (r.games ? r.agf : null), -1], ga: [(r) => (r.games ? r.aga : null), 1], gd: [(r) => (r.games && r.agf != null ? r.agf - r.aga : null), -1],
 };
+// a player's method, what its brain is: the Lab run a net came from (without one, its model file), a rule-based player's algorithm
+const rkMethod = (r) => r.run || (r.kind === "net" ? (r.model || "net").split("/").pop().replace(/\.json$/, "") : r.kind === "rules" ? (r.algorithm || "rule-based").replace(/_/g, " ") : "");
+const methodCell = (r) => `<td title="${esc(r.kind === "rules" ? "rule-based algorithm" : r.model || "")}">${r.run ? runLink(r.run) : `<span class="muted">${esc(rkMethod(r))}</span>`}</td>`;
+const METHOD_TIP = "what the player's brain is: the training run of a net (its model file when it has no run), the algorithm of a rule-based player";
+// a player's name opens its page in the Game
+const rkPlayerLink = (r) => `<a class="rk-name" href="#/game/players/${encodeURIComponent(r.id.split(":").pop())}" title="${esc(r.name)}: its page in the Game">${esc(r.name)}</a>`;
 const rkPlayVal = (r, k) => rk.play?.players?.[r.id]?.v?.[k] ?? null;
 function rkSortOf(key) {
   if (key.startsWith("m:")) { const m = (rk.play?.metrics || []).find((x) => x.key === key.slice(2)); return [(r) => rkPlayVal(r, key.slice(2)), m && m.better === "lower" ? 1 : -1]; }
@@ -108,13 +114,13 @@ function viewRanking() {
   if (playing) loadPlay();
   const group = d.rows.filter((r) => r.entry === rk.what).map((r, i) => ({ ...r, rank: i + 1 }));     // ranked within its own list
   const q = rk.q.trim().toLowerCase();
-  const rows = rkSorted(group).filter((r) => (rk.league === "all" || r.league === rk.league) && (!rk.placed || r.placed) && (!q || r.name.toLowerCase().includes(q)));
+  const rows = rkSorted(group).filter((r) => (rk.league === "all" || r.league === rk.league) && (!rk.placed || r.placed) && (!q || r.name.toLowerCase().includes(q) || (r.entry === "player" && rkMethod(r).toLowerCase().includes(q))));
   const played = group.filter((r) => r.games), noun = WHAT.find((w) => w[0] === rk.what);
   const controls = `${seg("rkwhat", WHAT.map(([k, l]) => [k, l, d.rows.filter((r) => r.entry === k).length]), rk.what)}
       ${rk.what === "player" ? seg("rkview", [["ratings", "Ratings"], ["play", "Play"]], rk.view) : ""}
       ${playing ? seg("rkgroup", PLAY_GROUPS_RK.map((g) => [g, g]), rk.group) : ""}
       ${seg("rkleague", LEAGUES.filter(([k]) => k === "all" || group.some((r) => r.league === k)).map(([k, l]) => [k, l, group.filter((r) => k === "all" || r.league === k).length]), rk.league)}
-      <input class="search" placeholder="Search a name…" value="${esc(rk.q)}" data-filter="rksearch">
+      <input class="search" placeholder="${rk.what === "player" ? "Search a player or method…" : "Search a name…"}" value="${esc(rk.q)}" data-filter="rksearch">
       <label class="fchk ${rk.placed ? "on" : ""}"><input type="checkbox" data-sel="rkplaced" ${rk.placed ? "checked" : ""}> Placed only</label>`;
   const count = `<span class="fcount">${(rk.what === "player" ? d.pickups : d.team_matches ?? d.matches).toLocaleString()} ${rk.what === "player" ? "pickups" : "team matches"}${d.stale ? ` · ${d.stale.toLocaleString()} no longer count` : ""} · last ${d.last ? esc(ago(d.last)) : "–"}${d.off ? " · rounds off" : ""}</span>`;
   const pg = pager("rank", rows, 25);
@@ -130,14 +136,14 @@ function viewRanking() {
   const bar = mkBar((r) => r.elo, (r) => r.lo, (r) => r.hi, (r) => r.placed);
   const sqVal = (r) => (r.squad_elo != null && r.squad_games ? r.squad_elo : null);
   const sqBar = mkBar(sqVal, (r) => r.squad_elo - 1.96 * r.squad_se, (r) => r.squad_elo + 1.96 * r.squad_se, (r) => r.squad_placed);
-  const sub = (r) => r.entry === "player" ? (r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based") : r.sub === "mixed" ? "mixed" : r.sub === "net" ? "nets" : "";
-  const body = pg.rows.map((r) => `<tr class="${r.placed ? "" : "dim"}"><td class="r muted">${r.rank}</td><td title="${esc(r.kind === "rules" ? "handmade AI" : r.model || "")}"><b>${esc(r.name)}</b> <span class="muted small">${sub(r)}</span></td><td>${leagueChip(r.league)}</td><td class="nowrap small">${madeText(r.made)}</td>
+  const sub = (r) => r.sub === "mixed" ? "mixed" : r.sub === "net" ? "nets" : "";
+  const body = pg.rows.map((r) => `<tr class="${r.placed ? "" : "dim"}"><td class="r muted">${r.rank}</td>${scol ? `<td>${rkPlayerLink(r)}</td>${methodCell(r)}` : `<td><b>${esc(r.name)}</b> <span class="muted small">${sub(r)}</span></td>`}<td>${leagueChip(r.league)}</td><td class="nowrap small">${madeText(r.made)}</td>
     <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td>${bar(r)}</td>${scol ? `<td class="r sqcol" title="${esc(`its squad: ${r.squad_games || 0} team games`)}">${sqVal(r) != null ? `${eloText(r.squad_elo, 1.96 * r.squad_se)}${r.squad_placed ? "" : ' <span class="small muted">placing</span>'}` : '<span class="muted">–</span>'}</td><td>${sqBar(r, true)}</td>` : ""}${gcol ? `<td class="r nowrap" title="${esc(`${r.grade_n || 0} graded pickups`)}">${gradeText(r)}</td>` : ""}<td class="r">${r.games}${r.placed ? "" : ' <span class="small muted">placing</span>'}</td>
     <td class="r nowrap">${r.w}–${r.d}–${r.l}</td><td class="r">${r.games && r.agf != null ? f(r.agf) : "–"}</td><td class="r">${r.games && r.aga != null ? f(r.aga) : "–"}</td><td class="r ${tone(r.agf - r.aga)}">${r.games && r.agf != null ? sgn(r.agf - r.aga) : "–"}</td></tr>`).join("");
   const th = (key, label, cls = "", tip = "") => `<th class="sort ${cls}" data-seg="rksort" data-val="${key}"${tip ? ` title="${esc(tip)}"` : ""}>${label}${rk.sort.key === key ? (rk.sort.dir > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", `${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span>`)}${th("league", "League")}${th("made", "Created", "", `the day this ${noun[2].toLowerCase()} was created${rk.what === "player" ? " (a net player: the day its run finished)" : ""}`)}${th("elo", scol ? "Single Elo" : "Elo", "r", scol ? "the player alone among others: pickup sides of players drawn near its level (the average rule-based player is 1500)" : "")}<th></th>${scol ? th("squad", "Squad Elo", "r sqcol", "the Elo of a team of copies of this player (N at NvN), from its matches against every other player's squad. Squads play squads only; the average squad of a rule-based player is 1500. Its own scale: never compared with the single Elo") + "<th></th>" : ""}${gcol ? th("grade", "Grade", "r", `how well it plays on average, as in soccer: every pickup is graded from 3 to 10 (everyone starts at 6.0, good actions add, mistakes subtract); ± is the 95% interval. From ${gr.min_matches} pickups; the median player has ${f(gr.median, 2)}. Measured mostly among players near its own level: not a strength.`) : ""}${th("games", "Games", "r")}${th("wdl", "W–D–L", "r", "sorted by points per game (a draw is half a win)")}
+  const table = `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", `${noun[2]} <span class="muted small">${played.length} rated · ${esc(eloKind(rk.what))}</span>`)}${scol ? th("method", "Method", "", METHOD_TIP) : ""}${th("league", "League")}${th("made", "Created", "", `the day this ${noun[2].toLowerCase()} was created${rk.what === "player" ? " (a net player: the day its run finished)" : ""}`)}${th("elo", scol ? "Single Elo" : "Elo", "r", scol ? "the player alone among others: pickup sides of players drawn near its level (the average rule-based player is 1500)" : "")}<th></th>${scol ? th("squad", "Squad Elo", "r sqcol", "the Elo of a team of copies of this player (N at NvN), from its matches against every other player's squad. Squads play squads only; the average squad of a rule-based player is 1500. Its own scale: never compared with the single Elo") + "<th></th>" : ""}${gcol ? th("grade", "Grade", "r", `how well it plays on average, as in soccer: every pickup is graded from 3 to 10 (everyone starts at 6.0, good actions add, mistakes subtract); ± is the 95% interval. From ${gr.min_matches} pickups; the median player has ${f(gr.median, 2)}. Measured mostly among players near its own level: not a strength.`) : ""}${th("games", "Games", "r")}${th("wdl", "W–D–L", "r", "sorted by points per game (a draw is half a win)")}
     ${th("gf", "GF", "r", rk.what === "player" ? "goals scored per 90 s match by a side of this player and average players against a side of average players (adjusted for who was played)" : "goals scored per 90 s match against the average team (adjusted for who was played)")}${th("ga", "GA", "r", "goals conceded per 90 s match, adjusted the same way")}${th("gd", "GD", "r")}</tr></thead>
-    <tbody>${body || `<tr><td colspan="${11 + (gcol ? 1 : 0) + (scol ? 2 : 0)}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
+    <tbody>${body || `<tr><td colspan="${11 + (gcol ? 1 : 0) + (scol ? 3 : 0)}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
     ${gcol ? `<p class="muted small pad">Grade: how well a player plays on average, 3 to 10 with 6.0 to start, as in soccer (<a href="#/docs/docs__match_metrics.md">how it is computed</a>). It is measured mostly against players near its own level, like an average in its own league: the Elo says who is stronger.</p>` : ""}</section>`;
   // history: the rating after each round, for the top 8 of the filtered list
   const top = rows.filter((r) => r.games).sort((a, b) => a.rank - b.rank).slice(0, 8);      // by Elo, whatever the table's order
@@ -165,12 +171,12 @@ function playTable(rows, noun) {
   };
   const body = pg.rows.map((r) => {
     const t = P.players[r.id]?.matches || 0;
-    return `<tr class="${t >= P.min_matches ? "" : "dim"}"><td class="r muted">${r.rank}</td><td><b>${esc(r.name)}</b> <span class="muted small">${r.kind === "net" ? (r.run ? `net · ${runLink(r.run)}` : "net") : "rule-based"}</span></td><td>${leagueChip(r.league)}</td>
+    return `<tr class="${t >= P.min_matches ? "" : "dim"}"><td class="r muted">${r.rank}</td><td>${rkPlayerLink(r)}</td>${methodCell(r)}<td>${leagueChip(r.league)}</td>
       <td class="r">${eloText(r.elo, 1.96 * r.se)}</td><td class="r">${t || '<span class="muted">–</span>'}</td>${ms.map((m) => cell(r, m)).join("")}</tr>`;
   }).join("");
-  const med = `<tr class="muted small"><td></td><td>median of the players</td><td></td><td></td><td></td>${ms.map((m) => `<td class="r">${P.ref[m.key] ? f(P.ref[m.key].med, m.dec) : "–"}</td>`).join("")}</tr>`;
-  return `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", noun[2])}${th("league", "League")}${th("elo", "Elo", "r")}${th("traced", "Traced", "r", "pickups traced (the match metrics), of its current file")}
+  const med = `<tr class="muted small"><td></td><td>median of the players</td><td></td><td></td><td></td><td></td>${ms.map((m) => `<td class="r">${P.ref[m.key] ? f(P.ref[m.key].med, m.dec) : "–"}</td>`).join("")}</tr>`;
+  return `<section class="card flush s12 sticky"><table class="rank"><thead><tr>${th("rank", "#", "r", "rank by Elo")}${th("name", noun[2])}${th("method", "Method", "", METHOD_TIP)}${th("league", "League")}${th("elo", "Elo", "r")}${th("traced", "Traced", "r", "pickups traced (the match metrics), of its current file")}
     ${ms.map((m) => th("m:" + m.key, esc(m.label), "r", "per 90 s of play" + (m.better ? ` · better ${m.better}` : " · style"))).join("")}</tr></thead>
-    <tbody>${med}${body || `<tr><td colspan="${5 + ms.length}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
+    <tbody>${med}${body || `<tr><td colspan="${6 + ms.length}" class="muted">nothing matches</td></tr>`}</tbody></table>${pg.html}
     <p class="muted small pad">Per 90 s of play, metrics v${P.version} (<a href="#/docs/docs__match_metrics.md">definitions</a>). Dim: fewer than ${P.min_matches} traced matches. New pickups are traced as they are played; <span class="mono">python3 -m elo metrics</span> fills older ones.</p></section>`;
 }

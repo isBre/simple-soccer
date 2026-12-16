@@ -218,7 +218,7 @@ python3 -m elo metrics --size 5
 Ranking page's progress card). `roster` lists who is rated (sizes, file hashes, aliases), `refine` runs the background loop in a terminal, `metrics` replays
 stored pickups until every player has 150 traced matches (`--status`: how many there are; new pickups are traced anyway). The game shows the
 player ranking on its Players page (`#/game/players/size/<size>`), the team ranking on Teams (`#/game/teams/ranking/<size>`) and every team's and player's Elo per size; the Lab's
-**Ranking** page shows the players (with the run each Lab net came from) and the teams of a size (`python3 lab/lab.py ranking --size 5`).
+**Ranking** page shows the players (the name opens the player's page in the Game; the Method column says what its brain is: the run a Lab net came from, or a rule-based player's algorithm) and the teams of a size (`python3 lab/lab.py ranking --size 5`).
 
 ## Reading the numbers
 

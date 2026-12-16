@@ -43,8 +43,10 @@ async function show(parts) {
   Sound.crowdOff();
   const [a, b] = parts;
   if (a === "sounds") Music.stop(0.4); else if (!(a === "match" && G.pending)) Music.play();
+  const at = location.hash;
   try { await catalog(); }
   catch (e) { mount(`<div class="g-page">${header("Simple Soccer")}<p class="g-error">The game server is not available: ${esc(e.message)}</p></div>`); return; }
+  if (location.hash !== at) return;                         // left while the catalog loaded: the page there now stays
   if (a === "sounds") return soundsPage();
   if (a === "quick") return teamSelect();
   if (a === "ranked") return rankedPage();

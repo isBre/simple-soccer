@@ -420,6 +420,7 @@ def main():
         lists = [[r for r in rows if r["entry"] == k] for k in ("player", "team")]       # two separate scales, each ranked on its own
         ok = rk.get("size") == 3 and rk.get("matches") == 12 and len(rows) >= 21 and {"rules", "team"} <= kinds \
             and all(r["lo"] <= r["elo"] <= r["hi"] for r in rows) and all(lst for lst in lists) \
+            and all(bool(r["algorithm"]) == (r["kind"] == "rules") for r in rows) \
             and all([r["rank"] for r in lst] == list(range(1, len(lst) + 1)) for lst in lists) \
             and all(lst[i]["elo"] >= lst[i + 1]["elo"] for lst in lists for i in range(len(lst) - 1)) \
             and len(gr["players"]) >= 20 and gr["teams"] and _rated_first(gr["players"]) and _rated_first(gr["teams"]) \
