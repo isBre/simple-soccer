@@ -4,6 +4,7 @@
 import { $, CHEV, CONTROLS, G, api, fillArt, btn, card, eloText, esc, go, header, leagueTeams, loadT, mount, overlay, pitchOf, playerLink, playsText, prefs, savePrefs, saveT, shell, table, teamCell, view } from "./core.js";
 import { match, play } from "./match.js";
 import { menu } from "./menu.js";
+import { cardRow } from "./players.js";
 import { SIZES, drawReel, listPick, playControls, prefIdx, seg, youPill } from "./quick.js";
 import { text } from "./render.js";
 import { showReport } from "./report.js";
@@ -26,7 +27,7 @@ export function tourNew() {
   const v = mount(shell(`<div class="gn">
       <section class="gp-hero" id="n-hero"><div class="ks-mark" aria-hidden="true"></div><div class="ks-role"><span class="ks-who you">You</span><span>Your team</span></div>
         <div class="ks-pick"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button><span class="ks-reel"></span><button type="button" class="ks-chev" data-d="1" aria-label="Next team" tabindex="-1">${CHEV(1)}</button></div>
-        <div class="ks-name"></div><div class="ks-elo"></div><p class="ks-plays"></p></section>
+        <div class="ks-name"></div><div class="ks-elo"></div><p class="ks-plays"></p><div class="gn-cards" id="n-cards"></div></section>
       <section class="gp-card gn-form"><h2>New tournament</h2><div class="gn-fields" id="n-form"></div>
         <div class="gn-foot"><span class="g-caption" id="n-sum"></span><button type="button" class="ks-go" id="n-go">Start tournament</button></div></section></div>`,
     [["← →", "your team"], ["R", "random team"], ["Enter", "start"], ["Esc", "menu"]]));
@@ -81,9 +82,11 @@ export function tourNew() {
       $(".ks-mark", hero).replaceChildren(Draw.logoCanvas(t.logo, 620));
       $(".ks-name", hero).textContent = t.name;
       $(".ks-elo", hero).textContent = "Random team · made for this tournament";
-      $(".ks-plays", hero).textContent = t.plays;
+      $("#n-cards", hero).innerHTML = cardRow(t.lineup, () => "", { team: t }); $(".ks-plays", hero).textContent = "";
+      fillArt($("#n-cards", hero));
       return;
     }
+    $("#n-cards", hero).replaceChildren();
     const list = pools[li].teams;
     hero.style.setProperty("--kc", "#" + team.colors[0]);
     drawReel($(".ks-reel", hero), list, team, d, (off) => step(off));

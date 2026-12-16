@@ -2,13 +2,15 @@
 // Every match is a rated pickup: you on one spot of a random side, the others drawn near your Elo from every player of that size
 // (a net made by a run takes part as soon as it is promoted), 3 minutes in the arena. Your Elo is fitted against everyone's current
 // ratings held fixed; it never moves theirs. A drawn match waits until it is played (no reroll); leaving it after the kickoff is a loss.
-// Under it: where you stand among the players of that size (the ones just above and below your Elo) and how you play (your key
+// Your card at that size is on the left; the match on the right is two rows of cards, face down until it is drawn (then dealt and turned
+// over). Under it: where you stand among the players of that size (you and the four nearest your Elo) and how you play (your key
 // stats from your ranked matches, measured like the players' own; the whole card is your player page, #/game/players/you).
+import { cardDown } from "./card.js";
 import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell } from "./core.js";
 import { play } from "./match.js";
 import { recToggle } from "./quick.js";
 import { showReport } from "./report.js";
-import { chipRow, ratingsOf, statRow, youFace } from "./players.js";
+import { chipRow, playerCard, ratingsOf, statRow, youCard } from "./players.js";
 
 const SIZES = [1, 2, 3, 4, 5];
 const elo = (r) => (r && r.games ? String(r.elo) : "–");
@@ -35,32 +37,34 @@ function lastLine(r) {
   return `<p class="rnk-last">Last match: <b>${res} ${h.gf}–${h.ga}</b> · Elo ${prev == null ? "" : Math.round(prev) + " → "}<b>${Math.round(h.elo)}</b>${d == null ? "" : ` <span class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d}</span>`}</p>`;
 }
 
-const playerRow = (p, me) => (p.you
-  ? `<li class="you"><span class="rnk-pn">You</span><span class="rnk-tags"></span><span class="rnk-pe">${me}</span></li>`
-  : `<li><span class="rnk-pn">${G.playerById[p.id] ? `<a class="pl-link" href="#/game/players/${encodeURIComponent(p.id)}">${esc(p.name)}</a>` : esc(p.name)}</span>
-      <span class="rnk-tags"><i class="rnk-kind ${p.kind}">${esc(KIND_SHORT[p.kind] || p.kind)}</i>${p.new ? '<i class="rnk-new" title="A new player, or not placed yet at this size">New</i>' : ""}</span>
-      <span class="rnk-pe">${p.elo ?? "–"}<small>${p.placed ? "" : " ±" + p.pm}</small></span></li>`);
-
-function previewHtml(d, me) {
-  return `<div class="rnk-vs">${d.preview.map((s) => `<div class="rnk-side${s.you ? " mine" : ""}" style="--kc:#${s.info.colors[0]}">
+// both sides as rows of cards in their shirts. `r`: your rating at size n; `deal`: just drawn, so the cards are dealt face down and turned over
+const under = (p) => `<span>${esc(KIND_SHORT[p.kind] || p.kind)}${p.new ? ' · <b class="rnk-new" title="A new player, or not placed yet at this size">New</b>' : ""}</span>`;
+function previewHtml(d, r, n, deal) {
+  let i = 0;
+  const one = (p, team) => {
+    const known = G.playerById[p.id], rating = { games: p.elo == null ? 0 : 1, elo: p.elo, pm: p.pm, placed: p.placed }, at = `<div class="cr-c${p.you ? " you" : ""}" style="--i:${i++}">`;
+    if (p.you) return `${at}${youCard(r, n, { team, cls: "small mine", deal, px: 170 })}You</div>`;
+    return `${at}${known ? playerCard(known, { size: n, rating, team, deal, px: 170 }) : cardDown()}${known ? under(p) : esc(p.name)}</div>`;
+  };
+  return `<div class="rnk-vs${deal ? " deal" : ""}">${d.preview.map((s) => `<div class="rnk-side" style="--kc:#${s.info.colors[0]}">
       <div class="rnk-team">${Draw.logoTag(s.info.id, 30)}<b>${esc(s.info.name)}</b>${s.you ? '<span class="you-pill">Your side</span>' : ""}</div>
-      <ul>${s.players.map((p) => playerRow(p, me)).join("")}</ul></div>`).join('<span class="rnk-x">vs</span>')}</div>`;
+      <div class="cr"><div class="cr-in">${s.players.map((p) => one(p, s.info)).join("")}</div></div></div>`).join('<span class="rnk-x">vs</span>')}</div>`;
 }
+// before the draw: both sides face down
+const downHtml = (n) => `<div class="rnk-vs">${[0, 1].map(() => `<div class="rnk-side"><div class="cr"><div class="cr-in">${`<div class="cr-c">${cardDown()}</div>`.repeat(n)}</div></div></div>`).join('<span class="rnk-x">vs</span>')}</div>`;
 
-// you among the rated players of a size: the four players nearest your Elo (the places below yours move down by one)
+// you among the rated players of a size: you and the four players nearest your Elo (the places below yours move down by one)
 function standing(rk, r, n) {
   if (!r.games) return `<p class="g-caption">Play a ranked ${n}v${n} match to find your place among the players of that size.</p>`;
   const rated = (rk.players || []).filter((x) => x.games).sort((a, b) => b.elo - a.elo);
   const above = rated.filter((x) => x.elo > r.elo).length;
-  const row = (x, at) => `<li><span class="rnk-at">#${at}</span><span class="rnk-pn">${G.playerById[x.player] ? `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.player)}">${esc(x.name)}</a>` : esc(x.name)}</span>
-      <span class="rnk-tags"><i class="rnk-kind ${x.kind}">${esc(KIND_SHORT[x.kind] || x.kind)}</i></span><span class="rnk-pe">${x.elo}<small> ±${x.pm}</small></span></li>`;
+  const one = (x, at) => { const p = G.playerById[x.player]; return p ? `<div class="cr-c">${playerCard(p, { size: n, rating: x, position: x.position || null, px: 170 })}<span><b>#${at}</b> · ± ${x.pm}</span></div>` : ""; };
   const from = Math.max(0, Math.min(above - 2, rated.length - 4));       // the four players nearest your place (two either side when there are)
-  const lis = rated.slice(from, above).map((x, i) => row(x, from + i + 1)).join("")
-    + `<li class="you"><span class="rnk-at">#${above + 1}</span><span class="rnk-pn"><a class="pl-link" href="#/game/players/you/${n}">You</a></span><span class="rnk-tags"></span><span class="rnk-pe">${r.elo}<small> ±${r.pm}</small></span></li>`
-    + rated.slice(above, from + 4).map((x, i) => row(x, above + i + 2)).join("");
   return `<div class="rnk-big rnk-place">#${above + 1}<small>of ${rated.length + 1}</small></div>
-    <ul class="rnk-list">${lis}</ul>
-    <p class="g-caption">By Elo among the rated ${n}v${n} players; your matches never change theirs. <a class="pl-link" href="#/game/players/size/${n}">The whole ranking ›</a></p>`;
+    <div class="cr"><div class="cr-in">${rated.slice(from, above).map((x, i) => one(x, from + i + 1)).join("")}
+      <div class="cr-c you">${youCard(r, n, { cls: "small mine", px: 170 })}<span><b>#${above + 1}</b> · ± ${r.pm}</span></div>
+      ${rated.slice(above, from + 4).map((x, i) => one(x, above + i + 2)).join("")}</div></div>
+    <p class="g-caption">By Elo among the rated ${n}v${n} players; your matches never change theirs. <a class="pl-link" href="#/game/players/size/${n}">Every player ›</a></p>`;
 }
 
 // your key stats of a size (elo/metrics.py outside_card through /api/game/you): the rows of a player page
@@ -83,26 +87,27 @@ export async function rankedPage() {
   let size = SIZES.includes(prefs.rankedSize) ? prefs.rankedSize : st.last_size || 1;
   let drawn = null, busy = false;
   const box = $(".rk", v);
-  function paint() {
+  function paint(deal = false) {
     const r = st.sizes[String(size)];
-    box.innerHTML = `<section class="gp-card rnk-intro"><h2>Ranked</h2>
-        <p>Find out your Elo. Every match puts you on one spot of a random side; your teammates and opponents are players near your level, rule-based players and the nets the Lab has made (a new one joins as soon as its run ends). ${st.rules.seconds % 60 ? st.rules.seconds + " s" : st.rules.seconds / 60 + " minutes"} in the arena, one Elo per size, on the same scale as the players' ratings, which your matches never change.</p>
-        <div class="rnk-sizes" role="radiogroup" aria-label="Size">${SIZES.map((n) => {
-          const x = st.sizes[String(n)];
-          return `<button type="button" role="radio" aria-checked="${n === size}" class="rnk-size${n === size ? " on" : ""}" data-n="${n}">
-            <small>${n}v${n}</small><b>${elo(x)}</b><span>${x.games ? `± ${x.pm} · ${x.w}-${x.d}-${x.l}` : "Not rated yet"}</span>
-            <em>${x.placed ? "Placed" : `≈ ${x.to_go} more to ±200`}</em></button>`;
-        }).join("")}</div></section>
-      <div class="rnk-grid">
-        <section class="gp-card rnk-me"><h2>Your ${size}v${size} Elo</h2>
-          <div class="rnk-big">${elo(r)}${r.games ? `<small>± ${r.pm}</small>` : ""}</div>
-          <p class="g-caption">${r.games ? `${r.games} match${r.games > 1 ? "es" : ""} · ${r.w} won, ${r.d} drawn, ${r.l} lost${r.placed ? " · placed" : ` · about ${r.to_go} more until ±200`}`
+    box.innerHTML = `<section class="rnk-intro"><h1 class="gh-title">Ranked</h1>
+        <p>You on one spot of a random side, among players near your level; ${st.rules.seconds % 60 ? st.rules.seconds + " s" : st.rules.seconds / 60 + " minutes"} in the arena. One Elo per size, on the players' own scale; your matches never change theirs.</p></section>
+      <div class="rnk-sizes" role="radiogroup" aria-label="Size">${SIZES.map((n) => {
+        const x = st.sizes[String(n)];
+        return `<button type="button" role="radio" aria-checked="${n === size}" class="rnk-size${n === size ? " on" : ""}" data-n="${n}">
+          <small>${n}v${n}</small><b>${elo(x)}</b><span>${x.games ? `± ${x.pm} · ${x.w}-${x.d}-${x.l}` : "Not rated yet"}</span>
+          <em>${x.placed ? "Placed" : `≈ ${x.to_go} more to ±200`}</em></button>`;
+      }).join("")}</div>
+      <div class="rnk-top">
+        <section class="gp-card rnk-me"><h2>Your ${size}v${size} card</h2>
+          ${youCard(r, size, { cls: "mid", px: 190 })}
+          <p class="g-caption">${r.games ? `<b>± ${r.pm}</b> · ${r.games} match${r.games > 1 ? "es" : ""} · ${r.w} won, ${r.d} drawn, ${r.l} lost${r.placed ? " · placed" : ` · about ${r.to_go} more until ±200`}`
             : `About ${r.to_go} matches until ±200: one player is 1/${size} of a side, so bigger sizes take longer.`}${r.stale ? ` · ${r.stale} older match${r.stale > 1 ? "es" : ""} no longer count (a player changed)` : ""}</p>
           ${spark(r.history)}${lastLine(r)}</section>
-        <section class="gp-card rnk-next"><h2>${drawn ? "Your match" : "Next match"}</h2>
-          ${drawn ? previewHtml(drawn, r.games ? r.elo : "–") : `<p class="rnk-hint">${r.pending ? "A match is already drawn for this size: it waits until you play it." : `A ${size}v${size} pickup with players near ${r.games ? "your Elo" : "1500, the average rule-based player"}.`}</p>`}
-          <div class="rnk-bar"><span id="rnk-rec"></span><button type="button" class="ks-go" id="rnk-go"${busy ? " disabled" : ""}>${drawn ? "Kick off" : busy ? "Drawing…" : r.pending ? "Show the match" : "Find match"}</button></div>
-          ${drawn ? '<p class="g-caption">Leaving after the kickoff counts as a loss. Your keyboard and every controller move you.</p>' : ""}</section></div>
+        <section class="gp-card rnk-next"><div class="rnk-bar"><h2>${drawn ? "Your match" : "Next match"}</h2><span id="rnk-rec"></span>
+            <button type="button" class="ks-go" id="rnk-go"${busy ? " disabled" : ""}>${drawn ? "Kick off" : busy ? "Drawing…" : r.pending ? "Show the match" : "Find match"}</button></div>
+          ${drawn ? previewHtml(drawn, r, size, deal) : downHtml(size)}
+          <p class="g-caption">${drawn ? "Leaving after the kickoff counts as a loss. Your keyboard and every controller move you."
+            : r.pending ? "A match is already drawn for this size: it waits until you play it." : `A ${size}v${size} pickup with players near ${r.games ? "your Elo" : "1500, the average rule-based player"}.`}</p></section></div>
       <div class="rnk-grid">
         <section class="gp-card rnk-stand"><h2>Where you stand · ${size}v${size}</h2><div id="rnk-stand"><p class="g-caption">Loading the ratings…</p></div></section>
         <section class="gp-card rnk-play"><h2>How you play · ${size}v${size}</h2><div id="rnk-play"><p class="g-caption">Measuring your matches…</p></div></section></div>`;
@@ -135,7 +140,7 @@ export async function rankedPage() {
     try { drawn = await api("/api/game/ranked", { size }); st.sizes[String(size)].pending = true; }
     catch (e) { alert("Could not draw a match: " + e.message); }
     busy = false;
-    if (v.isConnected) { for (const s of drawn?.preview || []) G.byId[s.info.id] = s.info; paint(); }
+    if (v.isConnected) { for (const s of drawn?.preview || []) G.byId[s.info.id] = s.info; paint(true); }
   }
   function kickoff() {
     for (const s of drawn.preview) G.byId[s.info.id] = s.info;               // the match report finds the made-up sides

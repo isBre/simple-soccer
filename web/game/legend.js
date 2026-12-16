@@ -1,6 +1,7 @@
 // The Game (web/game.js has the overview): Become a Legend, a career of one player (soccer/game/career.py; POST /api/game/career).
-// #/game/legend/new: your name, face (web/draw.js face traits), role, and the world: the league teams or 32 random teams made up
-// for the career (five random players each, like a random-teams tournament; registered in G.byId while the career is shown). #/game/legend: the hub, your sticker card and club on top,
+// #/game/legend/new: your name, face (the picker of season.js), shirt number and signature (on your card only), role, and the world:
+// the league teams or 32 random teams made up for the career (five random players each, like a random-teams tournament; registered
+// in G.byId while the career is shown). #/game/legend: the hub, your card (card.js, the career's numbers on its back) and club on top,
 // tabs: Match day (play your match or let the AI play it; the rest of the matchday is simulated), Table (your division: the top 2 go
 // up, the bottom 2 down), Divisions, Career (seasons, trophies, the legend ladder), Transfers (the offers of an open window).
 // The career is kept in this browser (localStorage "soccer.career"), like a tournament.
@@ -9,7 +10,7 @@ import { play } from "./match.js";
 import { seg } from "./quick.js";
 import { showReport } from "./report.js";
 import { withTemp } from "./tournament.js";
-import { stickerCard, tilt } from "./players.js";
+import { cardRows, stickerCard, wireCard } from "./card.js";
 import { actor, champions, divisionsGrid, facePicker, fixtureLine, nameOf, ordinal, randomFace, ratingPill, standings, stat, store, team, zoneCaption } from "./season.js";
 
 const { load: loadC, save: saveC } = store("soccer.career");
@@ -21,18 +22,20 @@ const st = { tab: 0 };
 
 // your face: the traits you picked, the shirt of your club
 export const youSpec = (you, club) => Draw.faceSpec("you:" + you.name, club ? { c1: club.colors[0], c2: club.colors[1], pattern: club.kit } : { c1: "ffd54a", c2: "1d1d1f" }, you.face || {});
-function youCard(c, vw, cls = "") {
-  const club = team(c.club), me = c.me;
-  const spec = youSpec(c.you, club);
-  const foot = `<span><small>Goals</small><b>${me.goals}</b></span><span><small>Apps</small><b>${me.apps}</b></span>${cls ? "" : `<span><small>Title</small><b>${esc(vw.title)}</b></span>`}`;
-  return stickerCard({ name: c.you.name, faceHtml: Draw.faceTagSpec(spec, cls ? 150 : 236, "pc-facecv"), elo: vw.avg != null ? vw.avg.toFixed(1) : null,
-    eloLabel: vw.avg != null ? "AVG RATING" : "no matches yet", tag: `<span>${esc(vw.role)}</span>`, team: club, foot, c1: spec.c1, c2: spec.c2, cls });
+// matches, goals and assists of the whole career, this season too
+const totals = (c) => c.history.concat(c.season_over ? [] : [c.me]).reduce((a, h) => ({ apps: a.apps + h.apps, goals: a.goals + h.goals, assists: a.assists + h.assists }), { apps: 0, goals: 0, assists: 0 });
+function youCard(c, vw) {
+  const club = team(c.club), spec = { ...youSpec(c.you, club), bare: true }, tot = totals(c);
+  const back = cardRows([["Matches", tot.apps], ["Goals", tot.goals], ["Assists", tot.assists], ["This season", `${c.me.goals} goal${c.me.goals === 1 ? "" : "s"} in ${c.me.apps}`],
+    ["Title", vw.title], ["Seasons", c.history.length + (c.season_over ? 0 : 1)], ["Trophies", c.trophies.length]]);
+  return stickerCard({ name: c.you.name, faceHtml: Draw.faceTagSpec(spec, 190, "pc-facecv"), elo: vw.avg != null ? vw.avg.toFixed(1) : null, eloLabel: vw.avg != null ? "avg rating" : "no matches yet",
+    number: 0, tag: vw.role, team: club, c1: spec.c1, c2: spec.c2, sign: spec.sign ? c.you.name : "", cls: "mid", back });
 }
 
 // ---------- a new career: name, face, role, match length ----------
 export function legendNew() {
   const s = { name: prefs.legendName || "", role: prefs.legendRole || "fwd", minutes: MINUTES.includes(prefs.legendMinutes) ? prefs.legendMinutes : 2,
-    face: randomFace(), random: !!prefs.legendRandom };
+    face: { ...randomFace(), num: prefs.legendNum ?? 10, sign: prefs.legendSign ?? true }, random: !!prefs.legendRandom };
   const v = mount(shell(`<div class="lg-new">
       <div class="lg-new-card" id="ln-card"></div>
       <section class="gp-card lg-new-form"><div class="gp-pill">Become a Legend</div><h1 class="gt-name">Your player</h1>
@@ -40,17 +43,23 @@ export function legendNew() {
         transfer offers when you play well. You start at a small club of the Fourth Division.</p>
         <label class="lg-field"><span>Name</span><input id="ln-name" class="pl-q" maxlength="32" placeholder="Your player's name" value="${esc(s.name)}"></label>
         <div class="lg-field"><span>Face</span><div class="lg-traits" id="ln-traits"></div><button type="button" class="ks-btn2" id="ln-roll">↻ Another face</button></div>
+        <div class="lg-card-opts"><label class="lg-field"><span>Shirt number (1 to 99, on your card)</span><input id="ln-num" class="pl-q" type="number" inputmode="numeric" min="1" max="99" value="${s.face.num || ""}"></label>
+          <label class="lg-check"><input id="ln-sign" type="checkbox" ${s.face.sign ? "checked" : ""}> Sign my card</label></div>
         <div id="ln-segs" class="lg-segs"></div>
         <div class="gn-foot"><span class="g-caption" id="ln-err"></span><button type="button" class="ks-go" id="ln-go">Start my career</button></div>
       </section></div>`, [["Enter", "start"], ["Esc", "menu"]]));
+  const specOf = (f) => Draw.faceSpec("you", { c1: "ffd54a", c2: "1d1d1f" }, f);
   const card = () => {
-    const spec = Draw.faceSpec("you", { c1: "ffd54a", c2: "1d1d1f" }, s.face);
-    $("#ln-card", v).innerHTML = stickerCard({ name: s.name || "Your Name", faceHtml: Draw.faceTagSpec(spec, 236, "pc-facecv"), elo: null, eloLabel: "a new career",
-      tag: `<span>${esc(ROLES.find((r) => r[0] === s.role)[1])}</span>`, team: null, foot: '<span><small>Title</small><b>Rookie</b></span><span><small>Division</small><b>Fourth</b></span>', c1: spec.c1, c2: spec.c2 });
-    fillArt($("#ln-card", v)); tilt($("#ln-card .pc", v));
+    const spec = { ...specOf(s.face), bare: true };
+    $("#ln-card", v).innerHTML = stickerCard({ name: s.name || "Your Name", faceHtml: Draw.faceTagSpec(spec, 264, "pc-facecv"), elo: null, eloLabel: "a new career", number: 0,
+      tag: ROLES.find((r) => r[0] === s.role)[1], c1: spec.c1, c2: spec.c2, sign: s.face.sign ? s.name.trim() : "" });
+    fillArt($("#ln-card", v)); wireCard($("#ln-card .pc", v));
   };
   $("#ln-name", v).oninput = (e) => { s.name = e.target.value; prefs.legendName = s.name; savePrefs(); card(); };
-  $("#ln-roll", v).onclick = () => { s.face = randomFace(); card(); };
+  $("#ln-roll", v).onclick = () => { s.face = { ...randomFace(), num: s.face.num, sign: s.face.sign }; card(); picks(); };
+  $("#ln-num", v).oninput = (e) => { const n = Number(e.target.value); s.face.num = Number.isInteger(n) && n >= 1 && n <= 99 ? n : 0; prefs.legendNum = s.face.num; savePrefs(); card(); };
+  $("#ln-num", v).onchange = (e) => { e.target.value = s.face.num || ""; };
+  $("#ln-sign", v).onchange = (e) => { s.face.sign = e.target.checked; prefs.legendSign = s.face.sign; savePrefs(); card(); };
   const segs = $("#ln-segs", v);
   segs.append(seg("Role", ROLES.map((r) => r[1]), Math.max(0, ROLES.findIndex((r) => r[0] === s.role)), (i) => { s.role = ROLES[i][0]; prefs.legendRole = s.role; savePrefs(); card(); }).el,
     seg("Match length (minutes)", MINUTES.map(String), MINUTES.indexOf(s.minutes), (i) => { s.minutes = MINUTES[i]; prefs.legendMinutes = s.minutes; savePrefs(); }).el,
@@ -73,7 +82,8 @@ export function legendNew() {
   }
   $("#ln-go", v).onclick = start;
   $("#ln-name", v).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });   // inputs keep their keys (web/game.js)
-  facePicker($("#ln-traits", v), s, card); card();
+  const picks = facePicker($("#ln-traits", v), s, specOf, card);
+  card();
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const inField = document.activeElement?.tagName === "INPUT";
@@ -100,6 +110,7 @@ async function playMine(c) {
   play({ setup: { ...fx.setup, record: !!prefs.record }, quit: () => go("#/game/legend"), done: async (res) => {
     try { const d = await api("/api/game/career", { action: "record", c, index: fx.index, result: res }); saveC(d.c); }
     catch (e) { alert("The result could not be recorded: " + e.message); }
+    res.face = youSpec(c.you, team(c.club));                       // your card in the report
     showReport(res, "#/game/legend");
   } });
 }
@@ -109,7 +120,7 @@ function render(c, vw) {
   const [ladderNow, ladderNext] = [c.legend, vw.next_title];
   const tabs = TABS.map((x, i) => `<button type="button" role="tab" data-tab="${i}" class="${i === st.tab ? "on" : ""}" aria-selected="${i === st.tab}">${x}${i === 4 && c.offers.length ? ` <b class="lg-dot">${c.offers.length}</b>` : ""}</button>`).join("");
   const v = mount(shell(`<section class="gp-hero row lg-head" style="--kc:#${club.colors[0]}"><div class="ks-mark" aria-hidden="true"></div>
-      ${youCard(c, vw, "small")}
+      ${youCard(c, vw)}
       <div class="gt-info"><div class="gp-pill">Season ${c.season} · ${esc(vw.division_name)}${c.season_over ? " · season over" : ` · ${esc(vw.round_name)} of ${vw.rounds}`}</div>
         <h1 class="gt-name">${esc(c.you.name)}</h1>
         <div class="lg-club">${Draw.logoTag(club.id, 30)}<span>${esc(vw.role)} at <b>${esc(club.name)}</b>${c.retired ? " · retired" : ` · contract ${Math.max(0, c.contract)} season${c.contract === 1 ? "" : "s"}`}</span></div>
@@ -120,7 +131,7 @@ function render(c, vw) {
   const body = $("#lg-body", v);
   body.innerHTML = [matchDay, tableTab, divisionsTab, careerTab, transfersTab][st.tab](c, vw);
   fillArt(v);
-  tilt($(".lg-head .pc", v));
+  wireCard($(".lg-head .pc", v));
   const tab = (i) => { st.tab = (i + TABS.length) % TABS.length; render(c, vw); };
   for (const b of v.querySelectorAll("[data-tab]")) { b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = () => tab(Number(b.dataset.tab)); }
   $("#lg-play", v)?.addEventListener("click", () => playMine(c));
@@ -179,7 +190,7 @@ const divisionsTab = (c, vw) => divisionsGrid(c.club, vw);
 function careerTab(c, vw) {
   const all = c.history.concat(c.season_over ? [] : [{ season: c.season, club: c.club, div: vw.division, pos: null, apps: c.me.apps, goals: c.me.goals, assists: c.me.assists,
     avg: vw.avg, note: "now", awards: [] }]);
-  const tot = all.reduce((a, h) => ({ apps: a.apps + h.apps, goals: a.goals + h.goals, assists: a.assists + h.assists }), { apps: 0, goals: 0, assists: 0 });
+  const tot = totals(c);
   const rows = all.slice().reverse().map((h) => ({ hl: h.note === "now", cells: [h.season, `<span class="teamcell">${Draw.logoTag(h.club, 22)}${nameOf(h.club)}</span>`,
     { text: vw.divisions[h.div], color: "var(--g-muted)" }, h.pos ? ordinal(h.pos) : "–", h.apps, h.goals, h.assists, h.avg ? ratingPill(h.avg) : "–",
     { text: h.note === "now" ? "playing" : [h.note, ...(h.awards || [])].filter(Boolean).join(", ") || "–", color: "var(--g-muted)" }] }));

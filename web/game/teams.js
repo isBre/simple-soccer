@@ -1,10 +1,8 @@
 // The Game (web/game.js has the overview): teams and their players.
-import { $, G, fillArt, eloSizes, eloText, esc, go, leagueTeams, mount, playerLink, playsText, prefs, savePrefs, shell, table, whoDrives } from "./core.js";
-import { RANK_COLS, SIZES, badge, rankCells, rankTable, ratingsOf, sizeOk, sortRows, tagChips } from "./players.js";
-import { match, play } from "./match.js";
-import { menu } from "./menu.js";
+import { cardFan } from "./card.js";
+import { $, G, KIND_SHORT, fillArt, eloSizes, eloText, esc, go, leagueTeams, mount, playsText, prefs, savePrefs, shell, sizesText, whoDrives } from "./core.js";
+import { RANK_COLS, SIZES, cardRow, chipRow, playerCard, rankCells, rankTable, ratingsOf, sizeOk, sortRows } from "./players.js";
 import { closeLists, listPick } from "./quick.js";
-import { text } from "./render.js";
 
 // ---------- the team ranking (#/game/teams/ranking/<size>): each team's own Elo from its matches against other teams ----------
 const rst = { sort: { key: "rank", dir: 1 } };
@@ -43,6 +41,16 @@ export async function teamRanking(size) {
   paint();
 }
 
+// the line-up as cards in the team's shirt, under each its brain and the sizes it plays; five copies of one player are one fanned card
+// next to how that player plays
+function lineup(t) {
+  const under = (p) => `<span><b>${esc(KIND_SHORT[p.kind])}</b> · ${esc(sizesText(p.sizes))}</span>`, p = G.playerById[t.lineup[0]];
+  if (!p || t.lineup.some((id) => id !== p.id)) return cardRow(t.lineup, under, { team: t });
+  return `<div class="gt-solo"><div class="cr-c">${cardFan(playerCard(p, { team: t, px: 180 }), t.lineup.length)}${under(p)}</div>
+    <div class="gt-info"><h3 class="gh-title"><a class="pl-link" href="#/game/players/${encodeURIComponent(p.id)}">${esc(p.name)}</a></h3>${chipRow(p)}
+      ${p.style_ready ? `<p class="gt-plays">${esc(p.style)}</p>` : `<p class="g-caption">Not enough rated matches yet to say how it plays.</p>`}<div class="elo-sizes">${eloSizes(p)}</div></div></div>`;
+}
+
 // ---------- teams: one league at a time (strongest first), the picked team in its colours with its line-up ----------
 export function teams(id) {
   const L = G.cat.leagues;
@@ -70,28 +78,20 @@ export function teams(id) {
     history.replaceState(null, "", "#/game/teams/" + encodeURIComponent(t.id));
     for (const b of v.querySelectorAll("[data-team]")) b.classList.toggle("on", b.dataset.team === t.id);
     v.querySelector(`[data-team="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: "nearest" });
-    // the line-up: each player once, with how many slots it fills
-    const counts = {};
-    t.lineup.forEach((id) => { counts[id] = (counts[id] || 0) + 1; });
-    const cols = [{ t: "", w: 46 }, { t: "Player" }, { t: "Type", w: 130 }, { t: "Style", w: 250 }, { t: "Elo", w: 70, a: "r" }, { t: "Slots", w: 60, a: "r" }, { t: "Sizes", w: 90, a: "r" }];
-    const prow = Object.keys(counts).map((id) => G.playerById[id]).filter(Boolean).map((p) => ({
-      cells: [badge(p, 30), playerLink(p.id, p.name), { text: p.kind_label, color: "var(--g-muted)" },
-        tagChips(p) || { text: "–", color: "var(--g-muted)" }, p.elo ?? { text: "unrated", color: "var(--g-muted)" }, "×" + counts[p.id],
-        { text: p.sizes.length === 5 ? "all" : p.sizes.map((n) => n + "v" + n).join(" "), color: "var(--g-muted)" }] }));
     const d = $("#t-detail", v);
     d.innerHTML = `<section class="gp-hero row" style="--kc:#${t.colors[0]}"><div class="ks-mark" aria-hidden="true"></div><span class="gt-crest"></span>
         <div class="gt-info"><div class="gp-pill">${esc(t.league_name)}</div><h1 class="gt-name">${esc(t.name)}</h1><div class="ks-elo">${esc(eloText(t))}</div><div class="elo-sizes">${eloSizes(t)}</div>
         <p class="gt-plays">${esc(playsText(t))}</p><div class="gt-who">${esc(whoDrives(t))}</div></div>
         <div class="gt-actions"><button type="button" class="ks-go gt-play" id="t-play">Quick match</button>
           <a class="ks-btn2 gt-edit" href="#/game/build/${encodeURIComponent(t.id)}${t.custom ? "" : "/copy"}">${t.custom ? "Edit team" : "Copy and edit"}</a></div></section>
-      <section class="gp-card"><h2>Line-up</h2>${table(cols, prow)}
-        <div class="g-caption">Every player has the same body and the same view of the match. Style: the position and the tags its rated matches earn; Elo: the player's own, from pickups with random sides (a different scale from the team's). A match of N per side fields the first N of the line-up who can play that size. Click a player for who it is and how it was made.</div></section>`;
+      <section class="gp-card"><h2>Line-up</h2>${lineup(t)}
+        <div class="g-caption">The Elo on a card is the player's own at 5v5, from pickups on random sides: a different scale from the team's. A match of N per side fields the first N of the line-up who can play that size. Click a card for who it is and how it was made.</div></section>`;
     $(".ks-mark", d).append(Draw.logoCanvas(t.logo, 560));
     $(".gt-crest", d).append(Draw.logoCanvas(t.logo, 150));
     fillArt(d);                                                   // the line-up's faces
     $("#t-play", d).onclick = () => playWith(t);
   }
-  const stepTeam = (d) => { const l = list(), k = l.indexOf(team); showTeam(l[(k + d + l.length) % l.length]); };
+  const stepTeam = (d) => { const l = list(), k = l.findIndex((x) => x.id === team.id); showTeam(l[(k + d + l.length) % l.length]); };
   fillList(); showTeam(team);
   G.keyHandler = (e, down) => {
     if (!down) return;

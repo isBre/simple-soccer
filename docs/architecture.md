@@ -36,7 +36,7 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   switching), `play.py` (`new_match` / `new_game`), `data.py` + `players.py` + `teams.py` (the JSON under `data/`),
   `tournament.py` (fixtures, standings, statistics; one leg or two), `career.py` (Become a Legend: divisions, seasons, ratings,
   transfers; its league core is shared), `coach.py` (Become a Coach: unique squads, performance prices, the transfer market, money,
-  the board), `recorder.py` (your play as a dataset).
+  the board), `recorder.py` (your play as a dataset), `cardnumbers.py` (the permanent number on each player's card).
 - `soccer/metrics/` (numpy; imports the core's `public` and `rating` only): the match metrics, what each player did in a match
   from a trace of it (positions and touches): `trace.py`, `reach.py`, `analyze.py`, `defs.py` ([match_metrics.md](match_metrics.md)).
 - `web/`: `app.py` (the server, standard library only: static files, `/api/game/...`, `/ws/match` and the Lab's API),
@@ -170,6 +170,10 @@ where they were recorded.
 - `test_career.py`: Become a Legend: the divisions, a season's fixtures, match ratings, promotion and relegation, offers.
 - `test_coach.py`: Become a Coach: unique squads and free agents, divisions by pool size, prices from performances only (never
   Elo), bids, part-exchange, a seller replacing a player, squad limits, money, promotion and relegation, the board's sacking.
+- `test_builder.py`: teams built in the game: saved with every crest and kit choice (each has a drawing in `web/draw.js`), edited, refused,
+  deleted; a net's input size is read once while its file is unchanged (what makes a save fast).
+- `test_cardnumbers.py`: the number on a player's card (`soccer/game/cardnumbers.py`): creation order, unchanged on later reads, a
+  new player gets the next one, a deleted player's is not reused, two first reads at once agree.
 - `test_local_store.py`: this machine's data outside git (`soccer/paths.py`): the tracking database (`lab/labdb.py`: incremental
   sync, `--where`, seed groups, a rewritten file, rebuild), the estimates split from their matches, which checkpoints a finished
   run keeps (`lab/retention.py`), the recordings index and the Moments labels (`soccer/game/datadb.py`). `test_data.py` also loads

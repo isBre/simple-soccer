@@ -30,12 +30,24 @@ export async function api(path, body) {
 }
 export async function catalog(fresh = false) {
   if (!G.cat || fresh) {
-    G.cat = await api("/api/game/catalog");
-    G.byId = {}; G.playerById = {};
+    const cat = await api("/api/game/catalog"), known = new Set((G.cat?.teams || []).map((t) => t.id));
+    G.byId = Object.fromEntries(Object.entries(G.byId).filter(([id]) => !known.has(id)));   // made-up sides on the page (ranked, tournament, career) stay
+    G.cat = cat; G.playerById = {};
     for (const t of G.cat.teams) G.byId[t.id] = t;
     for (const p of G.cat.players) G.playerById[p.id] = p;
   }
   return G.cat;
+}
+// a team just saved (`t`) or deleted (`goneId`) in the builder: into the loaded catalog at once, so its page opens without waiting;
+// the whole catalog (order, ratings) is read again behind it
+export function putTeam(t, goneId = "") {
+  const id = t ? t.id : goneId, C = G.cat;
+  C.teams = C.teams.filter((x) => x.id !== id);
+  delete G.byId[id];
+  if (t) { C.teams.push(t); G.byId[id] = t; }
+  for (const l of C.leagues) l.count = leagueTeams(l.id).length;
+  for (const p of C.players) { p.teams = p.teams.filter((x) => x !== id); if (t && t.lineup.includes(p.id)) { p.teams.push(id); p.teams.sort(); } }
+  catalog(true).catch(() => {});
 }
 // a player's name as a link to its page (players removed since the page loaded: plain text)
 export const playerLink = (id, name) => (G.playerById[id] ? `<a class="pl-link" href="#/game/players/${encodeURIComponent(id)}">${esc(name ?? G.playerById[id].name)}</a>` : esc(name ?? id));
@@ -81,4 +93,4 @@ export const eloSizes = (t) => [1, 2, 3, 4, 5].filter((n) => !t.sizes || t.sizes
 export const playsText = (t) => t.plays || "Play style not measured yet (python3 tools/team_profiles.py).";
 export const whoDrives = (t) => (t.net ? `Every player is the same trained net (${t.league === "il" ? "imitation of your recorded play" : "reinforcement learning"}); it plays 5v5 only.`
   : t.kinds.length > 1 ? "A mixed line-up: " + t.kinds.map((k) => ({ rules: "rule-based", net: "net" })[k]).join(", ") + " players."
-  : "Driven by the handmade AI.");
+  : t.kinds[0] === "net" ? "Every player is a trained net." : "Driven by the handmade AI.");

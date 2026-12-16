@@ -262,6 +262,8 @@ pre { background: var(--panel-2); border-radius: 8px; padding: 10px; overflow-x:
 .tip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .spark { display: block; }
 .rkbar { display: block; }
+.rk-name { font-weight: 700; color: var(--ink); }
+.rk-name:hover { color: var(--c1); }
 .rp .rp-in { display: grid; grid-template-columns: 200px 1fr; gap: var(--sp-4); align-items: start; padding: 4px 0 0; }
 .rp .rp-sum { display: grid; gap: var(--sp-2); }
 .rp .rp-sum .kpi { padding: 8px 12px; }

@@ -13,19 +13,41 @@ export const store = (key) => ({
   save: (c) => { try { localStorage.setItem(key, JSON.stringify(c)); } catch (e) {} },
 });
 
-// ---------- a face of your own (web/draw.js face traits): the traits you step through, and a random new face ----------
-const TRAITS = [["skin", "Skin", () => Draw.SKINS], ["hair", "Hair", () => Draw.FACE.hair], ["hairCol", "Hair colour", () => Draw.HAIRS],
-  ["beard", "Beard", () => ["none", "stubble", "full", "moustache", "goatee"]], ["eyes", "Eyes", () => Draw.FACE.eyes], ["mouth", "Mouth", () => Draw.FACE.mouth],
-  ["brows", "Brows", () => Draw.FACE.brows]];
-const TRAIT_KEYS = ["skin", "hair", "hairCol", "eyes", "mouth", "beard", "brows", "band", "bg", "freckles"];
-export const randomFace = () => { const spec = Draw.faceSpec("face:" + Math.random()); return Object.fromEntries(TRAIT_KEYS.map((k) => [k, spec[k]])); };
-// the ‹ › buttons of every trait inside `el`; a click changes s.face and calls onChange
-export function facePicker(el, s, onChange) {
-  el.innerHTML = TRAITS.map(([k, label]) => `<div class="lg-trait"><span>${label}</span><button type="button" data-k="${k}" data-d="-1" aria-label="${label}: previous">‹</button><button type="button" data-k="${k}" data-d="1" aria-label="${label}: next">›</button></div>`).join("");
-  for (const b of el.querySelectorAll("button")) b.onclick = () => {
-    const [, , list] = TRAITS.find((t) => t[0] === b.dataset.k), l = list(), k = l.indexOf(s.face[b.dataset.k]);
-    s.face[b.dataset.k] = l[((k < 0 ? 0 : k) + Number(b.dataset.d) + l.length) % l.length]; onChange();
+// ---------- a face of your own (web/draw.js face traits): every choice of a trait drawn on your own face, and a random new face ----------
+const NAMES = { spacebuns: "Space buns", paint: "Face paint", strip: "Nose strip", o: "Surprised", side: "Side parting", wide: "Wide open", full: "Full beard" };
+const label = (v) => NAMES[v] || v.charAt(0).toUpperCase() + v.slice(1);
+const nth = (what) => (v, i) => `${what} ${i + 1}`;
+const TRAITS = [["hair", "Hair", () => Draw.FACE.hair], ["hairCol", "Hair colour", () => [...Draw.HAIRS, ...Draw.FUN_HAIRS], nth("Hair colour")], ["skin", "Skin", () => Draw.SKINS, nth("Skin")],
+  ["hat", "Headwear", () => Draw.FACE.hat], ["acc", "Accessory", () => Draw.FACE.acc], ["beard", "Beard", () => Draw.FACE.beard],
+  ["eyes", "Eyes", () => Draw.FACE.eyes], ["mouth", "Mouth", () => Draw.FACE.mouth], ["brows", "Brows", () => Draw.FACE.brows]];
+const TRAIT_KEYS = ["skin", "hair", "hairCol", "eyes", "mouth", "beard", "brows", "bg", "freckles"];
+const any = (l) => l[Math.floor(Math.random() * l.length)];
+// any hair there is, and now and then something on the head or the face (band: only the game's own players have that headband)
+export function randomFace() {
+  const spec = Draw.faceSpec("face:" + Math.random());
+  return { ...Object.fromEntries(TRAIT_KEYS.map((k) => [k, spec[k]])), band: false, hair: any(Draw.FACE.hair),
+    hat: Math.random() < 0.2 ? any(Draw.FACE.hat) : "none", acc: Math.random() < 0.25 ? any(Draw.FACE.acc) : "none" };
+}
+// the picker inside `el`: a tab per trait over its choices, each drawn on your face (specOf: your traits -> the face in its shirt); a
+// click changes s.face and calls onChange. Picking a hairstyle takes off a hat that would hide it. Returns its redraw (after a new face)
+export function facePicker(el, s, specOf, onChange) {
+  let tab = 0;
+  const hides = (f) => f.hat && !["none", "headband"].includes(f.hat);
+  const withTrait = (k, val, show = false) => ({ ...s.face, [k]: val, ...((k === "hair" || (show && k === "hairCol")) && hides(s.face) ? { hat: "none" } : {}) });
+  const draw = (focus = "") => {
+    const [key, name, list, nameOfChoice = label] = TRAITS[tab], now = s.face[key] || "none";
+    el.innerHTML = `<div class="pl-seg" role="tablist" aria-label="Your face">${TRAITS.map(([, l], i) => `<button type="button" role="tab" aria-selected="${i === tab}" class="${i === tab ? "on" : ""}" data-tab="${i}">${l}</button>`).join("")}</div>
+      <div class="lg-looks" role="group" aria-label="${name}">${list().map((c, i) => `<button type="button" data-c="${i}" class="${c === now ? "on" : ""}" aria-pressed="${c === now}" aria-label="${nameOfChoice(c, i)}" title="${nameOfChoice(c, i)}"></button>`).join("")}</div>`;
+    el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = Number(b.dataset.tab); draw(`[data-tab="${tab}"]`); }));
+    el.querySelectorAll("[data-c]").forEach((b) => {
+      const c = list()[Number(b.dataset.c)];
+      b.append(Draw.faceCanvas({ ...specOf(withTrait(key, c, true)), num: 0 }, 60));
+      b.onclick = () => { s.face = withTrait(key, c); onChange(); draw(`[data-c="${b.dataset.c}"]`); };
+    });
+    if (focus) $(focus, el)?.focus();
   };
+  draw();
+  return draw;
 }
 
 // ---------- the league ----------

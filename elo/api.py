@@ -70,6 +70,7 @@ def row(e, r, g):
     origin = (e.players[0].origin or {}) if e.unit and e.players else {}
     return {"id": e.id, "name": e.name, "entry": e.kind, "kind": e.sub if e.unit else "team", "sub": e.sub, "league": e.league,
             "model": e.model, "run": origin.get("run") if e.sub == "net" else None,
+            "algorithm": e.players[0].algorithm if e.unit and e.players and e.sub == "rules" else None,
             "made": (origin.get("made") if e.unit else getattr(e.team, "made", "")) or None, "sizes": e.sizes(), "placed": r["placed"],
             "games": r["games"], "w": r["w"], "d": r["d"], "l": r["l"],
             "elo": r["elo"], "se": r["se"], "lo": r["lo"], "hi": r["hi"], "bonus": None,

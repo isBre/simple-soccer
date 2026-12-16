@@ -1,7 +1,6 @@
 // The Game (web/game.js has the overview): the match report.
-import { $, G, esc, go, mount, playerLink, shell, table } from "./core.js";
-import { match } from "./match.js";
-import { text } from "./render.js";
+import { $, G, KIND_SHORT, esc, go, mount, playerLink, shell, table } from "./core.js";
+import { playerCard, youCard } from "./players.js";
 
 // ---------- match report ----------
 export function showReport(result, cont) { G.report = { result, cont }; G.pending = null; go("#/game/report"); }
@@ -32,12 +31,22 @@ export function report(res, cont) {
   const ptable = (team) => table(cols, res.players.filter((p) => p.team === team).map((p) => ({
     cells: [{ text: p.slot + 1, color: "var(--g-muted)" }, playerLink(p.id, p.name), p.goals, p.assists, `${p.shots_on_target}/${p.shots}`, `${p.passes_ok}/${p.passes_ok + p.passes_failed}`,
       p.key_passes, p.tackles, p.interceptions, p.dribbles, p.blocks] })));
+  // both line-ups as cards in their shirts at the Elo of the match's size, with goals and assists (a person: their ranked Elo, if ranked)
+  const size = Math.max(...[0, 1].map((t) => res.players.filter((p) => p.team === t).length));
+  const many = (n, one) => (n ? `<b>${n} ${one}${n > 1 ? "s" : ""}</b>` : "");
+  const one = (x) => {
+    const p = G.playerById[x.id], team = T[x.team].kit === undefined ? null : T[x.team], o = { team, px: 170 };
+    return `<div class="cr-c">${p ? playerCard(p, { size, ...o }) : youCard(rk ? { games: 1, elo: rk.after, placed: rk.pm <= 200 } : null, size, { ...o, name: x.name, cls: "small mine", tag: rk ? "You" : "Person", ...(rk ? {} : { spec: res.face, elo: "", eloLabel: "", href: "" }) })}
+      <span>${[many(x.goals, "goal"), many(x.assists, "assist")].filter(Boolean).join(" · ") || (p ? KIND_SHORT[p.kind] : "You")}</span></div>`;
+  };
+  const sideCards = (t) => `<section class="gp-card"><h2 class="rp-th"><span class="rp-tcrest" data-t="${t}"></span>${esc(T[t].name)}</h2><div class="cr"><div class="cr-in">${res.players.filter((p) => p.team === t).map(one).join("")}</div></div></section>`;
   const v = mount(shell(`<section class="rp-head" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}">
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[0].name)}</div><div class="rp-goals">${scorers(0)}</div></div>
       <div class="rp-mid"><div class="rp-score">${res.scores[0]} – ${res.scores[1]}</div><div class="rp-note">${esc(note)}</div>${rkLine}<button type="button" class="ks-go" id="r-go">Continue</button></div>
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[1].name)}</div><div class="rp-goals">${scorers(1)}</div></div></section>
+    <div class="rp-two">${sideCards(0)}${sideCards(1)}</div>
     <div class="rp-grid"><section class="gp-card rp-stats" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}"><h2>Match stats</h2>${stats}</section></div>
-    ${[0, 1].map((t) => `<section class="gp-card"><h2 class="rp-th"><span class="rp-tcrest" data-t="${t}"></span>${esc(T[t].name)} · players</h2>${ptable(t)}</section>`).join("")}`,
+    <div class="rp-two tables">${[0, 1].map((t) => `<section class="gp-card"><h2 class="rp-th"><span class="rp-tcrest" data-t="${t}"></span>${esc(T[t].name)} · players</h2>${ptable(t)}</section>`).join("")}</div>`,
     [["Enter", "continue"]], "rp"));
   v.querySelectorAll(".rp-crest").forEach((el, t) => el.append(Draw.logoCanvas(T[t].logo, 88)));
   v.querySelectorAll(".rp-tcrest").forEach((el) => el.append(Draw.logoCanvas(T[Number(el.dataset.t)].logo, 24)));

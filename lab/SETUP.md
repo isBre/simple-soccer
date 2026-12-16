@@ -24,6 +24,7 @@ records stays here, never pushed (`soccer/paths.py`; decided 2026-12-05):
 | `local/lab.db` | the tracking database: runs, settings, curves, evaluations, estimates, checkpoints (`lab/labdb.py`; an index, `lab.py db rebuild` remakes it) |
 | `local/elo.db` | the ratings (`docs/ratings.md`) |
 | `local/players/nets/`, `local/models/` | the players made from runs and their nets (`lab/players.py`; a model path `local:models/...`) |
+| `local/players/numbers.json` | the number on each player's card in the Game (`soccer/game/cardnumbers.py`): given once, never reused, so keep it |
 | `local/recordings/`, `local/data.db` | the recorded play (`.npz`) with its index, and the Moments labels (`soccer/game/datadb.py`) |
 | `local/my_teams/`, `local/traces/` | the teams built in the game, match traces |
 | `logs/`, `out_5v5/` | training logs and checkpoints (pruned when a run is done, see below) |
