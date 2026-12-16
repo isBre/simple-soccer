@@ -1,0 +1,28 @@
+{
+  "id": "the_swarm",
+  "name": "The Swarm",
+  "short": "SWA",
+  "colors": {
+    "primary": "111111",
+    "secondary": "ffc400"
+  },
+  "kit": "hoops",
+  "logo": {
+    "shape": "hex",
+    "pattern": "hoops",
+    "symbol": "skull",
+    "c1": "ffc400",
+    "c2": "111111",
+    "c3": "ffffff"
+  },
+  "lineup": [
+    "enes_arrieta",
+    "unai_kahale",
+    "sem_ivanov",
+    "juma_benes",
+    "noe_koskinen"
+  ],
+  "league": "rl",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

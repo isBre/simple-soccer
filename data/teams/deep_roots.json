@@ -1,0 +1,28 @@
+{
+  "id": "deep_roots",
+  "name": "Deep Roots",
+  "short": "DRO",
+  "colors": {
+    "primary": "3f2a56",
+    "secondary": "8fe3b0"
+  },
+  "kit": "stripes",
+  "logo": {
+    "shape": "oval",
+    "pattern": "halves",
+    "symbol": "tree",
+    "c1": "8fe3b0",
+    "c2": "6cc794",
+    "c3": "3f2a56"
+  },
+  "lineup": [
+    "bjarne_eklund",
+    "maja_hedlund",
+    "edvin_carlsen",
+    "luan_schaefer",
+    "felix_thiel"
+  ],
+  "league": "rl",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

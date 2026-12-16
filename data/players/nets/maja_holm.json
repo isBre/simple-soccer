@@ -1,0 +1,14 @@
+{
+ "id": "maja_holm",
+ "name": "Maja Holm",
+ "kind": "net",
+ "model": "models/x_b256_corner_best.json",
+ "description": "Neural net from the Lab run b256_corner (5v5, from out_5v5/ckpt/x_kickstart_best.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "b256_corner",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

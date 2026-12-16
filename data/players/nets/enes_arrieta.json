@@ -1,0 +1,14 @@
+{
+ "id": "enes_arrieta",
+ "name": "Enes Arrieta",
+ "kind": "net",
+ "model": "models/x_nc3_g2_s11_best.json",
+ "description": "Neural net from the Lab run nc3_g2_s11 (3v3, from best:nocall_3v3).",
+ "origin": {
+  "made": "2026-12-11",
+  "lab": true,
+  "run": "nc3_g2_s11",
+  "size": 3,
+  "start": "best:nocall_3v3"
+ }
+}

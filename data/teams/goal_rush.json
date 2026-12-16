@@ -1,0 +1,28 @@
+{
+  "id": "goal_rush",
+  "name": "Goal Rush",
+  "short": "GRU",
+  "colors": {
+    "primary": "ff4d00",
+    "secondary": "fff3c4"
+  },
+  "kit": "chevron",
+  "logo": {
+    "shape": "swiss",
+    "pattern": "rays",
+    "symbol": "flame",
+    "c1": "ff4d00",
+    "c2": "d63a00",
+    "c3": "fff3c4"
+  },
+  "lineup": [
+    "oskar_quist",
+    "zbigniew_slimani",
+    "driss_shala",
+    "valon_popov",
+    "bjarne_zimmer"
+  ],
+  "league": "rl",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

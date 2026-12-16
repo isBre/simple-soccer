@@ -1,0 +1,28 @@
+{
+  "id": "tall_timber",
+  "name": "Tall Timber",
+  "short": "TTI",
+  "colors": {
+    "primary": "5a3d28",
+    "secondary": "cfe3a8"
+  },
+  "kit": "stripes",
+  "logo": {
+    "shape": "pennant",
+    "pattern": "split",
+    "symbol": "tree",
+    "c1": "cfe3a8",
+    "c2": "a9c777",
+    "c3": "3b2716"
+  },
+  "lineup": [
+    "omar_haddad",
+    "isak_olsen",
+    "tobias_ulvaeus",
+    "caio_nakamura",
+    "hakim_walter"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

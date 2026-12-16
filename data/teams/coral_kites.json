@@ -1,0 +1,28 @@
+{
+  "id": "coral_kites",
+  "name": "Coral Kites",
+  "short": "CKI",
+  "colors": {
+    "primary": "ff7f6b",
+    "secondary": "fff1e0"
+  },
+  "kit": "chevron",
+  "logo": {
+    "shape": "swiss",
+    "pattern": "sash",
+    "symbol": "wings",
+    "c1": "ff7f6b",
+    "c2": "fff1e0",
+    "c3": "7a2233"
+  },
+  "lineup": [
+    "bastian_jensen",
+    "signe_graf",
+    "sven_hansen",
+    "adil_benali",
+    "liam_becker"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

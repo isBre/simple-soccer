@@ -83,11 +83,16 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The grade (how well a player plays on average, 3 to 10) is about ±0.05 at 5v5; it describes, the Elo judges (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Last (2026-12-14, log 16:40).** Batch `scf`, the training wheels (a rule player moves the off-ball seats, then hands them
+**Last (2026-12-16, log 17:20).** Role nets at 3v3: a keeper, a defender and a midfielder, each its own net and rewards. After a fourth round
+against swarm sides only (`role4`) they are the first trained side that stands apart (278 px, the swarms 44) and does not lose to the swarm:
+44-301-39 against three leading squads it never met, 0.11 conceded a match. It scores little and passes no more than before. Sending the
+defender ahead of the ball failed twice and is dropped. "Role Team" in the Game: team Elo 1931 [1794-2067], below the swarm teams (2410). Nothing is a default yet.
+
+**Before (2026-12-14, log 16:40).** Batch `scf`, the training wheels (a rule player moves the off-ball seats, then hands them
 back): every net far above the rule players, none passes more into the spread, all swarm again after the hand-back (45-56 px),
 no better than the control. The soft copy of the off-ball moves (log 15:00) trades the spread against the play on the ball.
 
-**Before (2026-12-13, log 23:50).** Batch `coop` (a cooperative agent, 2v2 -> 3v3 from `nocall_1v1`): every 3v3 net is far
+**Before that (2026-12-13, log 23:50).** Batch `coop` (a cooperative agent, 2v2 -> 3v3 from `nocall_1v1`): every 3v3 net is far
 above the rule players (squad 2013-2278 vs at most 1701, player 2246-2400 vs at most 1741), but none spreads out: the swarm stays
 (nearest teammate 60-69 px, 2+ at the ball 49-62%; rule dribbler 314 px, 10%). The team-play terms on their own advantage collapse
 late; in the one reward with a growing corner penalty (`coopk`) crowding falls a little (49-51% vs 58-62%) and the cover rises

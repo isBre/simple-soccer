@@ -97,8 +97,9 @@ def _new_player(info, prior):
 # ------------------------------------------------------------------ the world
 
 def per_division(n_players):
-    """Clubs per division the pool of players fills (5 each, a few left over as free agents)."""
-    per = min(PER_MAX, (n_players - FREE_MIN) // (SIZE * len(DIVISIONS)))
+    """Clubs per division the pool of players fills (5 each, a few left over as free agents). An even number: with an odd one a club,
+    maybe yours, would sit out every matchday."""
+    per = min(PER_MAX, (n_players - FREE_MIN) // (SIZE * len(DIVISIONS))) // 2 * 2
     if per < PER_MIN:
         raise ValueError("a coach career needs at least %d players that can play 5v5" % (PER_MIN * SIZE * len(DIVISIONS) + FREE_MIN))
     return per

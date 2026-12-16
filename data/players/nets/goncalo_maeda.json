@@ -1,0 +1,14 @@
+{
+ "id": "goncalo_maeda",
+ "name": "Goncalo Maeda",
+ "kind": "net",
+ "model": "models/x_gen3_cm_s11_best.json",
+ "description": "Neural net from the Lab run gen3_cm_s11 (5v5, from best:crit_marathon).",
+ "origin": {
+  "made": "2026-12-08",
+  "lab": true,
+  "run": "gen3_cm_s11",
+  "size": 5,
+  "start": "best:crit_marathon"
+ }
+}

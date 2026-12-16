@@ -1,0 +1,14 @@
+{
+ "id": "rocco_bianchi",
+ "name": "Rocco Bianchi",
+ "kind": "net",
+ "model": "models/x_crit_box_hi_best.json",
+ "description": "Neural net from the Lab run crit_box_hi (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-07",
+  "lab": true,
+  "run": "crit_box_hi",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "id": "astrid_hedlund",
+ "name": "Astrid Hedlund",
+ "kind": "net",
+ "model": "models/x_wide_b256_best.json",
+ "description": "Neural net from the Lab run wide_b256 (5v5, from out_5v5/ckpt/x_wide_kickstart_best.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "wide_b256",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_wide_kickstart_best.pt"
+ }
+}

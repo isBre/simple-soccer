@@ -1,0 +1,14 @@
+{
+ "id": "felix_thiel",
+ "name": "Felix Thiel",
+ "kind": "net",
+ "model": "models/x_e3_pickup_s11_best.json",
+ "description": "Neural net from the Lab run e3_pickup_s11 (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-06",
+  "lab": true,
+  "run": "e3_pickup_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

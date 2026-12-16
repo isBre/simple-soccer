@@ -1,0 +1,28 @@
+{
+  "id": "lucky_thirteen",
+  "name": "Lucky Thirteen",
+  "short": "L13",
+  "colors": {
+    "primary": "0f7a4a",
+    "secondary": "f5d547"
+  },
+  "kit": "halves",
+  "logo": {
+    "shape": "diamond",
+    "pattern": "checks",
+    "symbol": "leaf",
+    "c1": "0f7a4a",
+    "c2": "0b5c38",
+    "c3": "f5d547"
+  },
+  "lineup": [
+    "niels_aaberg",
+    "bastian_weber",
+    "yonas_vega",
+    "tobias_marsh",
+    "ingrid_keller"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

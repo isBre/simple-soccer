@@ -1,0 +1,14 @@
+{
+ "id": "driss_shala",
+ "name": "Driss Shala",
+ "kind": "net",
+ "model": "models/x_crit_marathon_best.json",
+ "description": "Neural net from the Lab run crit_marathon (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-07",
+  "lab": true,
+  "run": "crit_marathon",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

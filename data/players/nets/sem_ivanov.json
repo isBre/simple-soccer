@@ -1,0 +1,14 @@
+{
+ "id": "sem_ivanov",
+ "name": "Sem Ivanov",
+ "kind": "net",
+ "model": "models/x_nc3_lr1_best.json",
+ "description": "Neural net from the Lab run nc3_lr1 (3v3, from best:nc3_g2).",
+ "origin": {
+  "made": "2026-12-12",
+  "lab": true,
+  "run": "nc3_lr1",
+  "size": 3,
+  "start": "best:nc3_g2"
+ }
+}

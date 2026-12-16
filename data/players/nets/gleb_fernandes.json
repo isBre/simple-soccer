@@ -1,0 +1,14 @@
+{
+ "id": "gleb_fernandes",
+ "name": "Gleb Fernandes",
+ "kind": "net",
+ "model": "models/x_crit_k05_s23_best.json",
+ "description": "Neural net from the Lab run crit_k05_s23 (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-08",
+  "lab": true,
+  "run": "crit_k05_s23",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}
