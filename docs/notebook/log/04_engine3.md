@@ -1576,3 +1576,35 @@ as the note of 19:20; the bar is `role4`, or `role7` if that is better.
   play; untrained it stands 544 px from the ball, the side 303 px apart, 0-12-4 against 3 Emeka Villa copies (16 matches).
 - `tools/spread.py` has Compass United among its rule teams since 17:12, so `role4` is played again next to the new sides.
 
+### Review 2026-12-16 22:00: the swarm opponents did it, and round 7 is better again (the note of 19:20)
+Same matches as the review of 17:20 (seed 1; `role3` and `role4` repeat to the match), the keeper always `role2_k`:
+
+| side | against | W-D-L s7 / s11 | goals for / against s7, s11 | mate | at the ball |
+|---|---|---|---|---|---|
+| `role3` | Emeka Villa | 16-86-26 together | 0.14 / 0.24 together | 176 | 47% |
+| `role4c` (control) | Emeka Villa | 4-40-20 / 2-45-17 | 0.08 / 0.39, 0.09 / 0.36 | 176 | 48% |
+| `role4` | Emeka Villa | 10-46-8 / 6-52-6 | 0.16 / 0.14, 0.11 / 0.11 | 250 | 31% |
+| **`role7`** | Emeka Villa | 12-46-6 / 10-49-5 | 0.23 / 0.12, 0.25 / 0.16 | 256 | 32% |
+| `role3` | three unseen | 30-113-49 / 16-143-33 | 0.19 / 0.31, 0.09 / 0.19 | 206 | 39% |
+| `role4c` (control) | three unseen | 25-138-29 / 20-140-32 | 0.15 / 0.17, 0.13 / 0.19 | 203 | 43% |
+| `role4` | three unseen | 24-148-20 / 20-153-19 | 0.15 / 0.11, 0.11 / 0.11 | 278 | 28% |
+| **`role7`** | three unseen | **57-125-10** / 22-155-15 | **0.36 / 0.08**, 0.14 / 0.09 | 288 | 26% |
+
+Again on new match seeds (seed 5000), because the seed 7 side was picked after seeing it:
+
+| side | three unseen | goals | Emeka Villa | goals |
+|---|---|---|---|---|
+| **`role7` s7** | **55-126-11** | **0.38 / 0.10** | 15-46-3 | 0.27 / 0.08 |
+| `role7` s11 | 30-148-14 | 0.19 / 0.09 | 10-50-4 | 0.22 / 0.12 |
+| `role4` s7 | 19-150-23 | 0.14 / 0.15 | 7-50-7 | 0.11 / 0.11 |
+| `evl_s11` (our best swarm against these three) | 52-107-33 | 0.43 / 0.27 | 12-31-21 | 0.33 / 0.52 |
+
+- **Control: the swarm opponents did it.** 1000 more updates against the old mix leave the side where `role3` was: 166-209 px apart, and it
+  concedes 0.38 against Emeka Villa (`role4` 0.13), 0.18 against the unseen three (`role4` 0.11). Both seeds.
+- **Round 7 passes its mark**: more goals on both seeds in both tests, still 0.08-0.10 conceded, 280-300 px apart. Seed 7 gains a lot (0.15 to
+  0.36), seed 11 little (0.11 to 0.14, and 0.19 on the new matches).
+- `role7` s7 wins about as often as our best swarm net and loses a third as often: the first side here that stands apart and is the better
+  side against the swarm.
+- It still does not pass: 1.0 (s7) and 2.0 (s11) real passes a match. The goals come from the third seat alone, 78-88 px from the ball.
+- Against the rule teams all stay unbeaten (16 a side, at most one draw; `role4` s7 10-6-0); `role4c` scores 4.3-4.8 a match there, the swarm-trained sides 1.4-2.5.
+

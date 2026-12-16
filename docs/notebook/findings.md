@@ -183,7 +183,8 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - After four rounds, the last only against swarm sides (`role4`, 2 seeds): nearest teammate 278 px (swarms 44), 2+ at the ball 28% (70%),
     44-301-39 against three leading squads it never trained against, conceding 0.11 a match (swarms 0.26-0.44). **Established**.
   - It scores little (0.13 a match, the swarms 0.25-0.45), mostly draws, and passes no more than before. **Established**.
-  - Whether the swarm-only opponents or the extra 1000 updates did it: **Open**.
+  - The swarm-only opponents did it, not the extra updates: `role4c`, as long against half rule teams, stays at 203 px and concedes 0.18 (2 seeds, log 22:00). **Established**.
+  - The same recipe once more (`role7`) scores more and concedes as little; seed 7 112-251-21 against the unseen three over two tests (0.37 / 0.09). **Likely** (both seeds better, seed 11 only a little).
   - A defender who goes ahead of the ball to receive makes the side worse, also when it can see when to go (`role5`, `role6`). **Refuted** (2 versions, 2 seeds each).
   - Without the zone cost the keeper leaves its goal; fading the goal reward changes nothing for role sides. **Likely** (2 seeds each).
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
