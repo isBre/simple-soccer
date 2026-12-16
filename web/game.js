@@ -3,7 +3,7 @@
 // every tick over a WebSocket, this page draws it and sends the keyboard (or a controller, game/pad.js) back. Local multiplayer:
 // the quick match shows who plays where (game/seats.js: a chip per keyboard, controller and phone); each device then moves its own
 // person. A phone on the same network becomes a controller by scanning the QR code on the quick match (game/phone.js, web/phones.py).
-// Routes: #/game · #/game/quick · #/game/ranked (your own Elo, game/ranked.js) · #/game/puzzle · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /you[/<size>] | /size/<size>]
+// Routes: #/game · #/game/quick · #/game/ranked[/stats] (your own Elo, game/ranked.js) · #/game/puzzle[/history] · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id> | /you[/<size>] | /size/<size>]
 //         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
 //         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
 //         · #/game/coach[/new] (Become a Coach) · #/game/options[/graphics | /match | /controls] · #/game/match · #/game/report
@@ -49,9 +49,9 @@ async function show(parts) {
   if (location.hash !== at) return;                         // left while the catalog loaded: the page there now stays
   if (a === "sounds") return soundsPage();
   if (a === "quick") return teamSelect();
-  if (a === "ranked") return rankedPage();
+  if (a === "ranked") return rankedPage(b);
   if (a === "options") return optionsPage(b);
-  if (a === "puzzle") return puzzlePage();
+  if (a === "puzzle") return puzzlePage(b);
   if (a === "teams" && b === "ranking") return teamRanking(Number(parts[2]));
   if (a === "teams") return teams(b ? decodeURIComponent(b) : "");
   if (a === "players" && b === "size") return playersList(Number(parts[2]));

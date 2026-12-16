@@ -45,13 +45,16 @@ export const cardRows = (rows) => `<div class="pc-rows">${rows.map(([k, v]) => `
 export const cardTiles = (rows) => `<div class="pc-tiles">${rows.map(([k, v]) => `<div><b>${esc(v)}</b><small>${esc(k)}</small></div>`).join("")}</div>`;
 export const cardBars = (rows) => `<div class="pc-bars">${rows.map(([k, pct]) => `<div><span>${esc(k)}</span><i><i style="width:${Math.max(3, pct)}%"></i></i><em>top ${Math.max(1, 100 - pct)}%</em></div>`).join("")}</div>`;
 
-// a light tilt that follows the pointer (not with reduced motion); a card with a back turns on its button or a click anywhere on it
+// a light tilt that follows the pointer (not with reduced motion); a card with a back turns on its button or a click anywhere on it. The
+// turn (web/game.css .pc-turn) goes edge-on, swaps the two sides and comes back: only one side exists at a time, so no browser has to hide
+// the far one (Safari drew the mirrored back, or half of a side, for a moment)
 export function wireCard(card) {
   if (!card) return;
   const flip = $(".pc-flip", card);
   if (flip) {
     const turn = () => {
       const on = card.classList.toggle("turned");
+      card.classList.add("moved");
       flip.setAttribute("aria-pressed", String(on));
       $(".pc-front", card).inert = on; $(".pc-back", card).inert = !on;
     };

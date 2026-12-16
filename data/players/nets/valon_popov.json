@@ -1,0 +1,14 @@
+{
+ "id": "valon_popov",
+ "name": "Valon Popov",
+ "kind": "net",
+ "model": "models/x_crit_k02_best.json",
+ "description": "Neural net from the Lab run crit_k02 (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-09",
+  "lab": true,
+  "run": "crit_k02",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

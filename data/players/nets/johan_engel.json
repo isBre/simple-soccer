@@ -1,0 +1,14 @@
+{
+ "id": "johan_engel",
+ "name": "Johan Engel",
+ "kind": "net",
+ "model": "models/x_klconst_now_best.json",
+ "description": "Neural net from the Lab run klconst_now (5v5, from out_5v5/ckpt/team46_long.pt).",
+ "origin": {
+  "made": "2026-12-02",
+  "lab": true,
+  "run": "klconst_now",
+  "size": 5,
+  "start": "out_5v5/ckpt/team46_long.pt"
+ }
+}

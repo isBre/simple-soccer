@@ -1,0 +1,28 @@
+{
+  "id": "night_watch",
+  "name": "Night Watch",
+  "short": "NWA",
+  "colors": {
+    "primary": "1b2440",
+    "secondary": "c9d4f2"
+  },
+  "kit": "halves",
+  "logo": {
+    "shape": "classic",
+    "pattern": "split",
+    "symbol": "moon",
+    "c1": "1b2440",
+    "c2": "2f3f73",
+    "c3": "f4e9b0"
+  },
+  "lineup": [
+    "stefan_varga",
+    "tomasz_kowal",
+    "felix_hedlund",
+    "nikolai_orlov",
+    "otavio_igwe"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

@@ -120,6 +120,23 @@ def frame(g, intro, events, clock=0):
             "in": intro, "b": [round(m.ball.pos.real, 2), round(m.ball.pos.imag, 2)], "p": pos, "h": flags, "c": calls, "ev": events}
 
 
+def keep_puzzle(setup, g, result):
+    """Stores a finished puzzle round for the Puzzle page's history (soccer/game/datadb.py puzzles), also with Record off."""
+    h = g.cfg.human_team
+    if not setup.get("session") or h not in (0, 1):
+        return
+    try:
+        from soccer.game import datadb
+        total = setup.get("length")
+        datadb.puzzle_import()                                    # first, or a round recorded now would be copied as an old one
+        datadb.puzzle_add({"session": str(setup["session"])[:40], "round": int(setup.get("round") or 1), "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                           "me": result["teams"][h], "opp": result["teams"][1 - h], "control": setup.get("control"), "gf": int(result["scores"][h]),
+                           "ga": int(result["scores"][1 - h]), "secs": result["puzzle"]["seconds"],
+                           "total": total if total in datadb.PUZZLE_LENGTHS else None, "source": "live"})
+    except Exception as e:                                        # noqa: BLE001  the round goes on without its history
+        print("puzzle: could not store the round (%s: %s)" % (type(e).__name__, e), flush=True)
+
+
 def run(ws):
     """Plays one match on an accepted WebSocket until it closes. A recorded match is saved when it ends, or when the page quits
     or disconnects (if long enough)."""
@@ -248,6 +265,7 @@ def _run(ws, rec, ranked):
                 result["humans"] = [{"team": h.team, "mode": h.mode, "played": list(h.played)} for h in ppl.humans]
             if puzzle:
                 result["puzzle"] = {"end": "goal" if goal_end is not None else "time", "seconds": round(m.elapsed(), 2)}
+                keep_puzzle(first["setup"], g, result)
             if ranked.get("id") is not None:
                 try:
                     from web.backend import ranked as rk

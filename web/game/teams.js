@@ -1,23 +1,24 @@
-// The Game (web/game.js has the overview): teams and their players.
-import { cardFan } from "./card.js";
-import { $, G, KIND_SHORT, fillArt, eloSizes, eloText, esc, go, leagueTeams, mount, playsText, prefs, savePrefs, shell, sizesText, whoDrives } from "./core.js";
-import { RANK_COLS, SIZES, cardRow, chipRow, playerCard, rankCells, rankTable, ratingsOf, sizeOk, sortRows } from "./players.js";
-import { closeLists, listPick } from "./quick.js";
+// The Game (web/game.js has the overview): the teams, a dashboard with two sections. Clubs (#/game/teams/<id>): the list of a league in
+// pages, the picked club in its colours with its five on a pitch, and its numbers at one size (rank, matches won, goals, its Elo at every
+// size, the clubs closest to it); a click on a size shows the numbers there. Ranking (#/game/teams/ranking/<size>): every team by its own
+// Elo. A team's Elo comes only from its own matches against other teams on this computer, never from its players' ratings.
+import { $, G, dash, fillArt, eloText, esc, go, leagueTeams, mount, pagedGrid, playsText, prefs, savePrefs, whoDrives, wireTabs } from "./core.js";
+import { RANK_COLS, SIZES, playerCard, rankCells, rankTable, ratingsOf, sizeOk, sortRows } from "./players.js";
+import { closeLists, dropdown } from "./quick.js";
 
-// ---------- the team ranking (#/game/teams/ranking/<size>): each team's own Elo from its matches against other teams ----------
+const TABS = ["Clubs", "Ranking"], SCALE = "From its own matches against other teams on this computer: the average all-rule team is 1500. A different scale from the Elo of its players";
+const toTab = (i) => go(i ? "#/game/teams/ranking" : "#/game/teams");
+
+// ---------- the team ranking: each team's own Elo from its matches against other teams ----------
 const rst = { sort: { key: "rank", dir: 1 } };
 export async function teamRanking(size) {
   size = sizeOk(size || prefs.rankSize);
   prefs.rankSize = size; savePrefs();
   history.replaceState(null, "", "#/game/teams/ranking/" + size);
   G.rk = {};
-  const v = mount(shell(`<section class="gp-hero row rk-head"><div class="gt-info"><div class="gp-pill">Teams · ${size}v${size}</div><h1 class="gt-name">Team ranking</h1>
-      <p class="gt-plays">A team's Elo comes only from its own matches against other teams on this computer (${size} per side, arena, 90 s), never from its
-      players' ratings: the average all-rule team is 1500, and ± is the 95% range. Player Elo is a separate scale (Players).</p></div>
-      <a class="ks-btn2" href="#/game/teams">All teams ›</a></section>
-    <div class="pl-filters"><div class="pl-seg" id="rk-size">${SIZES.map((n) => `<button type="button" data-n="${n}" class="${n === size ? "on" : ""}">${n}v${n}</button>`).join("")}</div>
-      <span class="g-caption" id="rk-meta"></span></div>
-    <section class="gp-card" id="rk-table"><p class="gh-empty">Loading the ratings…</p></section>`, [["1-5", "size"], ["Esc", "teams"]]));
+  const v = mount(dash("Teams", '<section class="gp-card"><div class="ds-grow ds-scroll" id="rk-table"><div class="ds-empty">Loading the ratings…</div></div></section>', { tabs: TABS, tab: 1, cls: "tm", keys: [["1-5", "size"], ["Esc", "clubs"]],
+    right: `<span class="g-caption" id="rk-meta" title="${SCALE}"></span><div class="pl-seg" id="rk-size">${SIZES.map((n) => `<button type="button" data-n="${n}" class="${n === size ? "on" : ""}">${n}v${n}</button>`).join("")}</div>` }));
+  wireTabs(v, toTab);
   v.querySelectorAll("#rk-size button").forEach((b) => (b.onclick = () => go("#/game/teams/ranking/" + b.dataset.n)));
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
@@ -28,7 +29,7 @@ export async function teamRanking(size) {
   try { d = await ratingsOf(size); }
   catch (e) { $("#rk-table", v).innerHTML = `<p class="g-bad">The ratings could not be read: ${esc(e.message)}</p>`; return; }
   if (!v.isConnected) return;
-  $("#rk-meta", v).textContent = d.matches ? `${(d.team_matches ?? d.matches).toLocaleString()} team matches · last ${d.last ? d.last.replace("T", " ") : "–"}` : "No ratings yet: run python3 -m elo init";
+  $("#rk-meta", v).textContent = d.matches ? `${(d.team_matches ?? d.matches).toLocaleString()} matches` : "No ratings yet: run python3 -m elo init";
   const rated = new Set(d.teams.map((r) => r.team));
   const rows = d.teams.filter((r) => G.byId[r.team]).concat(G.cat.teams.filter((t) => !rated.has(t.id) && t.sizes.includes(size))
     .map((t) => ({ team: t.id, name: t.name, games: 0, w: 0, d: 0, l: 0 })));
@@ -41,63 +42,72 @@ export async function teamRanking(size) {
   paint();
 }
 
-// the line-up as cards in the team's shirt, under each its brain and the sizes it plays; five copies of one player are one fanned card
-// next to how that player plays
-function lineup(t) {
-  const under = (p) => `<span><b>${esc(KIND_SHORT[p.kind])}</b> · ${esc(sizesText(p.sizes))}</span>`, p = G.playerById[t.lineup[0]];
-  if (!p || t.lineup.some((id) => id !== p.id)) return cardRow(t.lineup, under, { team: t });
-  return `<div class="gt-solo"><div class="cr-c">${cardFan(playerCard(p, { team: t, px: 180 }), t.lineup.length)}${under(p)}</div>
-    <div class="gt-info"><h3 class="gh-title"><a class="pl-link" href="#/game/players/${encodeURIComponent(p.id)}">${esc(p.name)}</a></h3>${chipRow(p)}
-      ${p.style_ready ? `<p class="gt-plays">${esc(p.style)}</p>` : `<p class="g-caption">Not enough rated matches yet to say how it plays.</p>`}<div class="elo-sizes">${eloSizes(p)}</div></div></div>`;
-}
-
-// ---------- teams: one league at a time (strongest first), the picked team in its colours with its line-up ----------
+// ---------- the clubs ----------
 export function teams(id) {
   const L = G.cat.leagues;
-  let team = G.byId[id] || G.cat.teams[0];
-  let li = Math.max(0, L.findIndex((l) => l.id === team.league));
-  const list = () => leagueTeams(L[li].id);
-  const v = mount(shell(`<div class="gt"><div class="gt-side"><a class="gt-rank" href="#/game/teams/ranking">Team ranking<span>Elo ›</span></a><div class="gt-lgpick" id="t-lg"></div><nav class="gt-list" id="t-list" aria-label="Teams"></nav></div><div class="gt-detail" id="t-detail"></div></div>`,
-    [["↑ ↓", "team"], ["← →", "league"], ["Enter", "quick match with it"], ["Esc", "menu"]]));
-  const lg = listPick(L.map((l) => ({ label: l.name, count: l.count })), li, (k) => { li = k; fillList(); showTeam(list()[0]); });
+  let team = G.byId[id] || G.cat.teams[0], league = team.league, size = 5, list = null;
+  if (!L.some((l) => l.id === league)) league = L[0].id;
+  const v = mount(dash("Teams", `<section class="gp-card tm-side"><div id="t-lg"></div><nav class="ds-grow ds-rows" id="t-list" aria-label="Teams"></nav><div id="t-foot"></div></section>
+      <section class="tm-club" id="t-club"></section><div class="ds-col" id="t-stats"></div>`, { tabs: TABS, tab: 0, cls: "tm", right: '<a class="ks-btn2" href="#/game/build">Build a team</a>',
+    keys: [["↑ ↓", "club"], ["← →", "league"], ["1-5", "its numbers at a size"], ["Enter", "quick match with it"], ["Esc", "menu"]] }));
+  $(".ds-body", v).classList.add("tm-grid");
+  wireTabs(v, toTab);
+  const clubs = () => leagueTeams(league);
+  const lg = dropdown(L.map((l) => [l.id, `${l.name} (${l.count})`]), league, (k) => { league = k; show(clubs()[0]); }, "League");
   $("#t-lg", v).append(lg.el);
-  function fillList() {
-    const nav = $("#t-list", v);
-    nav.innerHTML = list().map((t, i) => `<button type="button" class="gt-row" data-team="${esc(t.id)}" style="--kc:#${t.colors[0]}"><span class="k">${i + 1}</span>${Draw.logoTag(t.id, 26)}<span class="n">${esc(t.name)}</span><span class="e">${t.elo ?? "–"}</span></button>`).join("");
-    fillArt(nav);
-    for (const b of nav.querySelectorAll("[data-team]")) {
-      b.addEventListener("mousedown", (e) => e.preventDefault());
-      b.addEventListener("click", () => showTeam(G.byId[b.dataset.team]));
-    }
-  }
-  const league = (d) => { li = (li + d + L.length) % L.length; lg.set(li); fillList(); showTeam(list()[0]); };
+  list = pagedGrid($("#t-list", v), $("#t-foot", v), (ts, host) => {
+    host.innerHTML = ts.map((t) => `<button type="button" class="ds-row tm-row${t.id === team.id ? " on" : ""}" data-team="${esc(t.id)}" style="--kc:#${t.colors[0]}"><span class="n">${clubs().indexOf(t) + 1}</span>${Draw.logoTag(t.id, 26)}<span class="t">${esc(t.name)}</span><b>${t.elo ?? "–"}</b></button>`).join("");
+    fillArt(host);
+    for (const b of host.querySelectorAll("[data-team]")) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => show(G.byId[b.dataset.team]); }
+  }, { row: 40 });
   const playWith = (t) => { prefs.sides = [t.id, (prefs.sides || [])[1] && prefs.sides[1] !== t.id ? prefs.sides[1] : G.cat.teams.find((x) => x.id !== t.id).id]; savePrefs(); go("#/game/quick"); };
-  function showTeam(t) {
+  function show(t) {
     if (!t) return;
     team = t;
     history.replaceState(null, "", "#/game/teams/" + encodeURIComponent(t.id));
-    for (const b of v.querySelectorAll("[data-team]")) b.classList.toggle("on", b.dataset.team === t.id);
-    v.querySelector(`[data-team="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: "nearest" });
-    const d = $("#t-detail", v);
-    d.innerHTML = `<section class="gp-hero row" style="--kc:#${t.colors[0]}"><div class="ks-mark" aria-hidden="true"></div><span class="gt-crest"></span>
-        <div class="gt-info"><div class="gp-pill">${esc(t.league_name)}</div><h1 class="gt-name">${esc(t.name)}</h1><div class="ks-elo">${esc(eloText(t))}</div><div class="elo-sizes">${eloSizes(t)}</div>
-        <p class="gt-plays">${esc(playsText(t))}</p><div class="gt-who">${esc(whoDrives(t))}</div></div>
-        <div class="gt-actions"><button type="button" class="ks-go gt-play" id="t-play">Quick match</button>
-          <a class="ks-btn2 gt-edit" href="#/game/build/${encodeURIComponent(t.id)}${t.custom ? "" : "/copy"}">${t.custom ? "Edit team" : "Copy and edit"}</a></div></section>
-      <section class="gp-card"><h2>Line-up</h2>${lineup(t)}
-        <div class="g-caption">The Elo on a card is the player's own at 5v5, from pickups on random sides: a different scale from the team's. A match of N per side fields the first N of the line-up who can play that size. Click a card for who it is and how it was made.</div></section>`;
-    $(".ks-mark", d).append(Draw.logoCanvas(t.logo, 560));
-    $(".gt-crest", d).append(Draw.logoCanvas(t.logo, 150));
-    fillArt(d);                                                   // the line-up's faces
-    $("#t-play", d).onclick = () => playWith(t);
+    if (!leagueTeams(league).includes(t)) { league = t.league; lg.set(league); }
+    if (!(t.ratings?.[String(size)]?.games)) size = 5;
+    list.set(clubs(), clubs().indexOf(t));
+    const five = t.lineup.map((x) => G.playerById[x]).filter(Boolean), card = (p) => playerCard(p, { team: t, px: 170 });
+    const el = $("#t-club", v);
+    el.style.setProperty("--kc", "#" + t.colors[0]);
+    el.innerHTML = `<header class="tm-head"><span class="po-mark">${Draw.logoTag(t.id, 380)}</span><span class="tm-crest">${Draw.logoTag(t.id, 92)}</span>
+        <div><small>${esc(t.league_name)}</small><b title="${esc(`${playsText(t)} ${whoDrives(t)}`)}">${esc(t.name)}</b><span title="${SCALE}">${esc(eloText(t))}</span></div>
+        <div class="tm-acts"><button type="button" class="ks-go" id="t-play">Quick match</button><a class="ks-btn2" href="#/game/build/${encodeURIComponent(t.id)}${t.custom ? "" : "/copy"}">${t.custom ? "Edit team" : "Copy and edit"}</a></div></header>
+      <div class="co-pitch tm-pitch ds-grow"><svg class="co-lines" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="M1 1h98v58H1zM50 1v58M1 18h12v24H1M99 18H87v24h12"/><ellipse cx="50" cy="30" rx="9" ry="12"/></svg>
+        ${[five.slice(0, 3), five.slice(3)].map((ps) => `<div class="co-line">${ps.map((p) => `<div class="co-slot">${card(p)}</div>`).join("")}</div>`).join("")}</div>`;
+    fillArt(el);
+    $("#t-play", v).onclick = () => playWith(t);
+    stats();
   }
-  const stepTeam = (d) => { const l = list(), k = l.findIndex((x) => x.id === team.id); showTeam(l[(k + d + l.length) % l.length]); };
-  fillList(); showTeam(team);
+  // the numbers on the right: at `size`, from the ratings of this computer
+  async function stats() {
+    const host = $("#t-stats", v), t = team, n = size;
+    let d = null, err = "";
+    try { d = await ratingsOf(n); } catch (e) { err = e.message; }
+    if (!host.isConnected || t !== team || n !== size) return;
+    const r = d?.teams.find((x) => x.team === t.id && x.games), ranked = (d?.teams || []).filter((x) => x.games && G.byId[x.team]);
+    const pct = r ? Math.round((100 * r.w) / r.games) : 0, elos = SIZES.map((k) => t.ratings?.[String(k)]).map((x) => (x?.games ? x.elo : null)), known = elos.filter((x) => x != null), lo = Math.min(...known, 1300) - 100, hi = Math.max(...known, 1700);
+    const at = ranked.findIndex((x) => x.team === t.id), near = at < 0 ? [] : ranked.slice(Math.max(0, Math.min(at - 2, ranked.length - 5)), Math.max(5, at + 3));
+    host.innerHTML = `<section class="gp-card"><h2>At ${n}v${n}<span class="sp"></span>${r ? `<small>${r.games} matches</small>` : ""}</h2>${r ? `<div class="ds-kpis tm-kpis"><div><b>${r.rank}<small> / ${ranked.length}</small></b><small>Rank</small></div><div><b>${pct}%</b><small>Won</small></div>
+          <div title="A match, against an average team"><b>${r.agf?.toFixed(1) ?? "–"}</b><small>Goals scored</small></div><div title="A match, against an average team"><b>${r.aga?.toFixed(1) ?? "–"}</b><small>Goals conceded</small></div></div>
+        <div class="tm-wdl" title="${r.w} won, ${r.d} drawn, ${r.l} lost">${[["w", r.w], ["d", r.d], ["l", r.l]].map(([k, x]) => (x ? `<i class="${k}" style="flex:${x}">${x}</i>` : "")).join("")}</div>` : `<div class="ds-empty">${err ? esc(err) : "No rated matches yet"}</div>`}</section>
+      <section class="gp-card"><h2>Elo by size</h2><div>${SIZES.map((k, i) => `<button type="button" class="tm-size${k === n ? " on" : ""}" data-size="${k}" ${elos[i] == null ? "disabled" : ""}><span>${k}v${k}</span><i><b style="width:${elos[i] == null ? 0 : (100 * (elos[i] - lo)) / (hi - lo)}%"></b></i><em>${elos[i] ?? "–"}</em></button>`).join("")}</div></section>
+      <section class="gp-card ds-grow"><h2>Closest rivals</h2><div class="ds-grow ds-scroll">${near.map((x) => `<button type="button" class="ds-row tm-row${x.team === t.id ? " me" : ""}" data-team="${esc(x.team)}"><span class="n">${x.rank}</span>${Draw.logoTag(x.team, 24)}<span class="t">${esc(x.name)}</span><b>${Math.round(x.elo)}</b></button>`).join("") || '<div class="ds-empty">Not ranked yet</div>'}</div></section>`;
+    fillArt(host);
+    for (const b of host.querySelectorAll("button")) b.onmousedown = (e) => e.preventDefault();
+    for (const b of host.querySelectorAll("[data-size]")) b.onclick = () => { size = Number(b.dataset.size); stats(); };
+    for (const b of host.querySelectorAll("[data-team]")) b.onclick = () => show(G.byId[b.dataset.team]);
+  }
+  G.rk = {};
+  show(team);
+  const step = (d) => { const l = clubs(), k = l.findIndex((x) => x.id === team.id); show(l[(k + d + l.length) % l.length]); };
   G.keyHandler = (e, down) => {
     if (!down) return;
     if (e.key === "Escape" && !e.repeat) go("#/game");
     else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); playWith(team); }
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); stepTeam(e.key === "ArrowUp" ? -1 : 1); }
-    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.repeat) { e.preventDefault(); closeLists(); league(e.key === "ArrowLeft" ? -1 : 1); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); }
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.repeat) { e.preventDefault(); closeLists(); const k = L.findIndex((l) => l.id === league); league = L[(k + (e.key === "ArrowLeft" ? -1 : 1) + L.length) % L.length].id; lg.set(league); show(clubs()[0]); }
+    else if (e.key >= "1" && e.key <= "5" && team.ratings?.[e.key]?.games) { size = Number(e.key); stats(); }
   };
 }

@@ -1,0 +1,14 @@
+{
+ "id": "noe_koskinen",
+ "name": "Noe Koskinen",
+ "kind": "net",
+ "model": "models/x_nc5_b2_best.json",
+ "description": "Neural net from the Lab run nc5_b2 (5v5, from best:nc5_b).",
+ "origin": {
+  "made": "2026-12-12",
+  "lab": true,
+  "run": "nc5_b2",
+  "size": 5,
+  "start": "best:nc5_b"
+ }
+}

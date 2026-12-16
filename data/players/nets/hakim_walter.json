@@ -1,0 +1,14 @@
+{
+ "id": "hakim_walter",
+ "name": "Hakim Walter",
+ "kind": "net",
+ "model": "models/x_tchr_top_s23_best.json",
+ "description": "Neural net from the Lab run tchr_top_s23 (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-08",
+  "lab": true,
+  "run": "tchr_top_s23",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

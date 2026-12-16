@@ -1,0 +1,14 @@
+{
+ "id": "beppe_kuipers",
+ "name": "Beppe Kuipers",
+ "kind": "net",
+ "model": "models/x_relctl_s31_1v1_best.json",
+ "description": "Neural net from the Lab run relctl_s31_1v1 (1v1, from best:relctl_s31_1v0).",
+ "origin": {
+  "made": "2026-12-13",
+  "lab": true,
+  "run": "relctl_s31_1v1",
+  "size": 1,
+  "start": "best:relctl_s31_1v0"
+ }
+}

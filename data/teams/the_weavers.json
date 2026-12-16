@@ -1,0 +1,28 @@
+{
+  "id": "the_weavers",
+  "name": "The Weavers",
+  "short": "WEA",
+  "colors": {
+    "primary": "1d6f8f",
+    "secondary": "ffb6a3"
+  },
+  "kit": "hoops",
+  "logo": {
+    "shape": "seal",
+    "pattern": "checks",
+    "symbol": "ring",
+    "c1": "1d6f8f",
+    "c2": "175a74",
+    "c3": "ffb6a3"
+  },
+  "lineup": [
+    "maja_holm",
+    "dag_olsen",
+    "goncalo_maeda",
+    "rocco_bianchi",
+    "beppe_kuipers"
+  ],
+  "league": "rl",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

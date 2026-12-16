@@ -1,0 +1,14 @@
+{
+ "id": "ales_makela",
+ "name": "Ales Makela",
+ "kind": "net",
+ "model": "models/x_gen3_cm_best.json",
+ "description": "Neural net from the Lab run gen3_cm (5v5, from best:crit_marathon).",
+ "origin": {
+  "made": "2026-12-08",
+  "lab": true,
+  "run": "gen3_cm",
+  "size": 5,
+  "start": "best:crit_marathon"
+ }
+}

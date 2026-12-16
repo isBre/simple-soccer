@@ -61,7 +61,8 @@ The page opens a WebSocket (`/ws/match`) and sends the match setup (teams, pitch
 local multiplayer match). The server builds the match on the core and plays it in real time: 60 ticks a second, each one sent to
 the page (positions, score, clock, goal and kickoff state, goal events, the calls); the page sends the keys back when they change.
 At every kickoff the match is held for 130 ticks while the camera zooms in. After the final whistle the server sends the result,
-which the report shows. Tournament rounds are simulated in one request (`/api/game/tournament`, all cores).
+which the report shows. Tournament rounds are simulated in one request (`/api/game/tournament`, all cores). A finished puzzle round is
+stored by the server, also with Record off (`local/data.db` table `puzzles`, `soccer/game/datadb.py`); `/api/game/puzzle` is the history.
 
 - **Local multiplayer**: `soccer/game/humans.py` `Human` (one per person: side, mode, slot, controlled player, keys) and
   `check_humans` (the rules: two or more people on a side play one player each, never the same one); the setup's `"humans"` list

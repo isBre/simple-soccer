@@ -1,0 +1,28 @@
+{
+  "id": "grey_herons",
+  "name": "Grey Herons",
+  "short": "GHE",
+  "colors": {
+    "primary": "9aa7b0",
+    "secondary": "24323d"
+  },
+  "kit": "band",
+  "logo": {
+    "shape": "classic",
+    "pattern": "chevron",
+    "symbol": "wave",
+    "c1": "24323d",
+    "c2": "3d5261",
+    "c3": "dfe7ec"
+  },
+  "lineup": [
+    "marco_bellini",
+    "emre_berger",
+    "carlos_halvorsen",
+    "aroha_testa",
+    "johan_engel"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

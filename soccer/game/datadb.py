@@ -9,6 +9,9 @@
   ranked       the user's ranked matches (the Game's Ranked page, elo/ranked.py): the size, the drawn sides (player ids and
                their brain shas, comma-joined), the person's side and spot, the score, `status` pending (drawn, not played
                yet: at most one per size) | played | quit (left after the kickoff: a loss), the engine, the Elo before / after
+  puzzles      the user's Puzzle rounds (the Game's Puzzle page), one row per finished round, recorded or not: the session and the
+               number of the round in it, the teams, the score seen from the person's side, whether a goal ended it, its seconds,
+               and `total`, the session's length in seconds. The rounds recorded before this table are copied in once
   rmetrics     what the person did in each ranked match (soccer/metrics, the same numbers the ratings' pickups store for every
                player in local/elo.db pmetrics): the analysed row of the seat "you" as JSON, its position grid, the play ticks,
                the metrics version, and where it came from (live: traced while played; recording: analysed from its recording)
@@ -38,6 +41,8 @@ CREATE TABLE IF NOT EXISTS ranked (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT 
 CREATE INDEX IF NOT EXISTS ranked_size ON ranked(size, status);
 CREATE TABLE IF NOT EXISTS rmetrics (ranked INTEGER NOT NULL, version INTEGER NOT NULL, size INTEGER NOT NULL, play_ticks INTEGER,
   row TEXT NOT NULL, heat TEXT, source TEXT, t TEXT, PRIMARY KEY (ranked, version));
+CREATE TABLE IF NOT EXISTS puzzles (session TEXT NOT NULL, round INTEGER NOT NULL, t TEXT, me TEXT, opp TEXT, control TEXT,
+  gf INTEGER NOT NULL, ga INTEGER NOT NULL, secs REAL NOT NULL, total INTEGER, source TEXT, PRIMARY KEY (session, round));
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 _lock = threading.Lock()
@@ -293,6 +298,76 @@ def rmetrics_missing(version, conn=None):
              "WHERE r.status IN ('played', 'quit') AND NOT EXISTS (SELECT 1 FROM rmetrics m WHERE m.ranked = r.id AND m.version = ?) "
              "ORDER BY r.id")
         return [(r[0], r[1]) for r in c.execute(q, (int(version),))]
+    return _with(conn, f)
+
+
+# ---------------------------------------------------------------- puzzle rounds
+PUZZLE_SECONDS = 60                # a round lasts at most this long (web/game/puzzle.js)
+PUZZLE_LENGTHS = (300, 600, 900)   # the sessions' lengths
+PUZZLE_KEYS = ("session", "round", "t", "me", "opp", "control", "gf", "ga", "secs", "total", "source")
+
+
+def puzzle_add(row, conn=None):
+    """Stores a finished puzzle round (a dict of PUZZLE_KEYS); a round stored before stays as it was. True if it is new."""
+    def f(c):
+        with _lock, c:
+            return c.execute("INSERT OR IGNORE INTO puzzles (%s) VALUES (%s)" % (", ".join(PUZZLE_KEYS), ", ".join("?" * len(PUZZLE_KEYS))),
+                             tuple(row.get(k) for k in PUZZLE_KEYS)).rowcount == 1
+    return _with(conn, f)
+
+
+def puzzle_import(conn=None):
+    """Copies the puzzle rounds recorded before the table existed into it, once (a key in meta says so); returns how many."""
+    def f(c):
+        if c.execute("SELECT 1 FROM meta WHERE key = 'puzzles_imported'").fetchone():
+            return 0
+        q = ("SELECT recorded_at t, home, away, human_team h, control, score, json_extract(meta, '$.setup.session') session, "
+             "json_extract(meta, '$.setup.round') round, json_extract(meta, '$.result.puzzle.seconds') secs FROM recordings "
+             "WHERE puzzle = 1 AND complete = 1 ORDER BY recorded_at")
+        n, sessions = 0, {}
+        for r in c.execute(q):
+            if r["session"] and r["secs"] is not None and r["h"] in (0, 1) and r["score"]:
+                sessions.setdefault(r["session"], []).append(dict(r))
+        with _lock, c:
+            for sid, rows in sessions.items():
+                played = sum(min(PUZZLE_SECONDS, r["secs"]) for r in rows)      # a full session stops within one round of its length
+                total = next((x for x in PUZZLE_LENGTHS if x <= played < x + PUZZLE_SECONDS), None)
+                for k, r in enumerate(rows, 1):
+                    sc, h = json.loads(r["score"]), r["h"]
+                    n += c.execute("INSERT OR IGNORE INTO puzzles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                   (sid, int(r["round"] or k), r["t"], r["away"] if h else r["home"], r["home"] if h else r["away"], r["control"],
+                                    int(sc[h]), int(sc[1 - h]), float(r["secs"]), total, "recording")).rowcount
+            c.execute("INSERT OR REPLACE INTO meta VALUES ('puzzles_imported', ?)", (time.strftime("%Y-%m-%dT%H:%M:%S"),))
+        return n
+    return _with(conn, f)
+
+
+def puzzle_stats(conn=None):
+    """The Puzzle page's history: {"totals", "sessions" (newest first, each with its rounds), "best": {length: points}}. Points: you
+    score first 3, nobody scores 1, they score first 0. A session counts as finished (and for the best) when its rounds fill its length."""
+    def f(c):
+        puzzle_import(c)
+        out = {}
+        for r in c.execute("SELECT * FROM puzzles ORDER BY session, round"):
+            s = out.setdefault(r["session"], {"id": r["session"], "t": r["t"], "control": r["control"], "total": r["total"], "rounds": []})
+            s["total"] = s["total"] or r["total"]
+            s["t"] = min(s["t"] or r["t"], r["t"] or s["t"])
+            o = "W" if r["gf"] > r["ga"] else "L" if r["gf"] < r["ga"] else "D"
+            s["rounds"].append({"o": o, "pts": {"W": 3, "D": 1, "L": 0}[o], "secs": min(PUZZLE_SECONDS, r["secs"]), "me": r["me"], "opp": r["opp"]})
+        best = {}
+        for s in out.values():
+            s["pts"] = sum(x["pts"] for x in s["rounds"])
+            s["secs"] = round(sum(x["secs"] for x in s["rounds"]))
+            s["finished"] = bool(s["total"]) and s["secs"] >= s["total"] - 1
+            if s["finished"]:
+                best[str(s["total"])] = max(best.get(str(s["total"]), 0), s["pts"])
+        sessions = sorted(out.values(), key=lambda s: s["t"] or "", reverse=True)
+        rounds = [x for s in sessions for x in s["rounds"]]
+        n, won = len(rounds), [x for x in rounds if x["o"] == "W"]
+        return {"sessions": sessions, "best": best, "totals": {
+            "rounds": n, "w": len(won), "d": sum(x["o"] == "D" for x in rounds), "l": sum(x["o"] == "L" for x in rounds),
+            "pts": sum(x["pts"] for x in rounds), "goal_secs": round(sum(x["secs"] for x in won) / len(won), 1) if won else None,
+            "fastest": round(min(x["secs"] for x in won), 1) if won else None}}
     return _with(conn, f)
 
 

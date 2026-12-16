@@ -63,7 +63,7 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   12 players and the team Compass United (Mixed League). The role is the player's own algorithm; the match still gives none, no
   player knows another's, and the position badge stays measured.
 - **Goals fade while training** (user, 2026-12-15: "we should slightly reduce the goal the more we train somehow"): `--goal_for_end`, an
-  option; goals against never fade, and the end value is never 0. Being tested (`role`, `evl` runs).
+  option; goals against never fade, and the end value is never 0. Tested (2026-12-16): no gain for role sides (findings, "A side of three role nets").
 - **A role side is judged by its team Elo and head to head against 3 Emeka Villa copies**, not by squad Elo: copies of a keeper
   are no team (user, 2026-12-15, with the plan of the role nets). Every other run is judged as before.
 - **Players and teams** (user, 2026-11-27; branch `game-players`, phase A): a **player** is a brain with a name (`data/players`: rule-based
@@ -87,6 +87,15 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   **New baseline**: every evaluation against rule teams before this date (league points, `full/g1/d90`, the tiers of
   `rl/teams_info.json`) was played against the old team-brain bots and is not comparable; `elo.ENGINE` = 2 (ratings start over:
   `python3 -m elo init` on every machine).
+- **Ball chasers play in one shipped team only, The Swarm** (user, 2026-12-16, approving the plan for new teams after "some of them are
+  ball chaser ... help me brain storm"): no other new team of `data/teams` fields one. Eight draft mixed teams with one chaser each, among
+  themselves (112 matches of 90 s, 5v5): 0.92 goals per match, 52% draws, 41% 0-0; the same teams with a positional net in that seat:
+  1.69, 31%, 14%. The Swarm (five chasers) takes 98% of the points against old and new teams and is meant as the team to beat. New
+  teams are checked with `tools/league_check.py` (limits in its header). **Only teams that play differently are shipped**: of eight drafts
+  of five positional nets each, five could not be told from each other or from Net Lab by their play profile (48 matches each, distance
+  0.8-1.6 where 1 is noise; the strong 5v5 nets differ mainly in how far forward they stand), so the Reinforcement League got three:
+  Deep Roots, Goal Rush and The Weavers. The 16 rule teams stay as they are: they are the fixed
+  evaluation league.
 
 ## Inputs and outputs
 - **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,
@@ -116,7 +125,7 @@ without asking. Wording that a later decision replaced is listed under "Supersed
 - **w_wall 0.02 is in the default reward set** (user yes, 2026-11-18; earlier runs and the specs of `persist_*` keep 0 so their controls stay valid). Full reward register with evidence: [rewards.md](../rewards.md).
 - **Allowed for role nets only** (user, 2026-12-15): a zone cost for the keeper and the defender (`--zone`), free inside the zone.
   Extended (user, 2026-12-16, "Yes, build it"): the defender's zone may move ahead of the ball while we have it (`--zone outlet`). It made the side worse; one more try (user, 2026-12-16, "Yes, try it") sends it forward only
-  after we have held the ball for a second; if that fails too, the idea is dropped.
+  after we have held the ball for a second. That failed too: **dropped** (2026-12-16), the option stays.
 - **No hand-made positioning terms for defence or the keeper** (goal-line cover, keeper position): the user wants the net to find its own
   solution, e.g. high pressing without a keeper (2026-11-16). **Narrowed** (user, 2026-12-12, playing: "nobody is defending ...
   reward if someone is going to defend if no one is defending and it goes in a place that is reachable from the ball"): `w_cover`

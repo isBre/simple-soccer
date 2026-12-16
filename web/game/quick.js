@@ -33,25 +33,44 @@ export const prefIdx = (k, d, n) => (Number.isInteger(prefs[k]) && prefs[k] >= 0
 export const DOWN = '<svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><polyline points="1,1 5,5 9,1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const closeLists = () => { for (const m of document.querySelectorAll(".ks-lg-menu")) m.hidden = true; for (const b of document.querySelectorAll(".ks-lg-btn")) b.setAttribute("aria-expanded", "false"); };
 document.addEventListener("click", closeLists);
-// a league (or any short list) as a pill with its name; a click opens the whole list. items: [{label, count}]
+// a league (or any short list) as a pill with its name; a click opens the whole list. items: [{label, count}]. With the keyboard: Enter or
+// ↓ opens it, ↑ ↓ move, Enter picks, Esc closes (the page's own keys stay quiet meanwhile)
 export function listPick(items, sel, onPick, title = "League") {
   const el = document.createElement("div");
   el.className = "ks-league";
-  el.innerHTML = `<button type="button" class="ks-lg-btn" aria-haspopup="listbox" aria-expanded="false" title="${esc(title)}"><span></span>${DOWN}</button>
-    <div class="ks-lg-menu" role="listbox" aria-label="${esc(title)}" hidden>${items.map((x, k) => `<button type="button" role="option" data-lg="${k}"><span>${esc(x.label)}</span><small>${x.count ?? ""}</small></button>`).join("")}</div>`;
-  const b = $(".ks-lg-btn", el), m = $(".ks-lg-menu", el);
+  el.innerHTML = `<button type="button" class="ks-lg-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(title)}" title="${esc(title)}"><span></span>${DOWN}</button>
+    <div class="ks-lg-menu" role="listbox" aria-label="${esc(title)}" hidden>${items.map((x, k) => `<button type="button" role="option" data-lg="${k}" tabindex="-1"><span>${esc(x.label)}</span><small>${x.count ?? ""}</small></button>`).join("")}</div>`;
+  const b = $(".ks-lg-btn", el), m = $(".ks-lg-menu", el), opts = [...m.querySelectorAll("[data-lg]")];
   const set = (k) => {
     sel = k; $("span", b).textContent = items[k].label;
-    for (const o of m.querySelectorAll("[data-lg]")) { const on = Number(o.dataset.lg) === k; o.classList.toggle("on", on); o.setAttribute("aria-selected", on); }
+    for (const o of opts) { const on = Number(o.dataset.lg) === k; o.classList.toggle("on", on); o.setAttribute("aria-selected", on); }
   };
+  // the focus goes into the open list also after a click (Safari leaves it where it was), so the arrow keys work there
+  const open = () => { closeLists(); m.hidden = false; b.setAttribute("aria-expanded", "true"); opts[sel]?.scrollIntoView({ block: "nearest" }); opts[sel]?.focus({ preventScroll: true }); };
+  const choose = (k) => { closeLists(); set(k); onPick(sel); };
   b.addEventListener("mousedown", (e) => e.preventDefault());
-  b.addEventListener("click", (e) => { e.stopPropagation(); const open = m.hidden; closeLists(); if (open) { m.hidden = false; b.setAttribute("aria-expanded", "true"); } });
-  for (const o of m.querySelectorAll("[data-lg]")) {
+  b.addEventListener("click", (e) => { e.stopPropagation(); if (m.hidden) open(); else closeLists(); });
+  for (const o of opts) {
     o.addEventListener("mousedown", (e) => e.preventDefault());
-    o.addEventListener("click", (e) => { e.stopPropagation(); closeLists(); set(Number(o.dataset.lg)); onPick(sel); });
+    o.addEventListener("click", (e) => { e.stopPropagation(); choose(Number(o.dataset.lg)); if (e.detail === 0 && b.isConnected) b.focus(); else document.activeElement?.blur(); });   // after a mouse click Enter is the page's again
   }
+  el.addEventListener("keydown", (e) => {
+    const at = opts.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (m.hidden) { if (d === 1) { e.preventDefault(); e.stopPropagation(); open(); } else if (e.key === "Enter" || e.key === " ") e.stopPropagation(); return; }
+    e.stopPropagation();
+    if (d) { e.preventDefault(); opts[(at + d + opts.length) % opts.length].focus(); }
+    else if (e.key === "Escape" || e.key === "Tab") { closeLists(); b.focus(); }
+  });
+  el.addEventListener("focusout", (e) => { if (!m.hidden && e.relatedTarget && !el.contains(e.relatedTarget)) closeLists(); });
   set(sel);
   return { el, set, get: () => sel };
+}
+// the same list as a compact filter: items [[key, label]], `key` the one picked; onPick(key)
+export function dropdown(items, key, onPick, title) {
+  const at = (k) => Math.max(0, items.findIndex((x) => x[0] === k));
+  const l = listPick(items.map((x) => ({ label: x[1] })), at(key), (k) => onPick(items[k][0]), title);
+  l.el.classList.add("dd");
+  return { el: l.el, set: (k) => l.set(at(k)), get: () => items[l.get()][0] };
 }
 // the crest carousel: the team in the middle, its neighbours in the list smaller and fainter (click one: onStep(offset))
 export function drawReel(box, list, team, d, onStep, big = 200, small = 88) {

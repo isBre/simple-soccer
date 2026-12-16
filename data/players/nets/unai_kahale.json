@@ -1,0 +1,14 @@
+{
+ "id": "unai_kahale",
+ "name": "Unai Kahale",
+ "kind": "net",
+ "model": "models/x_nc5_b_best.json",
+ "description": "Neural net from the Lab run nc5_b (5v5, from best:nsp_sb_2v2).",
+ "origin": {
+  "made": "2026-12-11",
+  "lab": true,
+  "run": "nc5_b",
+  "size": 5,
+  "start": "best:nsp_sb_2v2"
+ }
+}
