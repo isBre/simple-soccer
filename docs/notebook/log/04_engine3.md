@@ -1543,3 +1543,13 @@ Nikhil Friedman, Vuk Benedetti; 64 matches each, 192 a seed):
 - Findings changed: "Every net swarms at 3v3" (role sides), "Net width and inputs"; `docs/rewards.md` "Real events and roles"; the two open decisions on
   roles and the goal fade. Nothing became a default.
 - Open: more rounds like `role4` or its opponents? A control (`role3` continued at `opp_squad_p` 0.5) would tell; then goals, without losing the shape.
+
+### Note 2026-12-16 19:20: the control of round 4, and round 7 (user: "Yes, train it")
+- Queued (3v3, 1000 updates each, seeds 7 and 11, midfielder then defender, keeper `role2_k`): `role4c_*` = `role4_*` with only `opp_squad_p`
+  0.5 instead of 1 (round 3 continued just as long against the old mix); `role7_*` = `role4_*` continued with the same recipe.
+- To read, fixed before the results, with the review's matches (64 a seed against 3 Emeka Villa copies, 192 a seed against the three unseen
+  swarms, 16 a seed against the rule teams), both seeds:
+  - Control: conceding about 0.11-0.13 a match, 250+ px apart, as `role4`: the extra updates did it. About 0.25, 180-200 px, as `role3`: the
+    swarm opponents did it. In between or the seeds apart: not settled.
+  - Round 7 is better than `role4` only if it scores more (over 0.13 a match against the unseen swarms) and still concedes at most about 0.15, 230+ px apart.
+
