@@ -9,16 +9,16 @@ import { $, G, KIND_SHORT, api, dash, esc, fillArt, go, mount, pagedGrid, prefs,
 import { dropdown } from "./quick.js";
 import { ALBUM_SORT, KINDS, POSITIONS, SIZES, headline, inKind, playerCard, tagText } from "./players.js";
 
-const PALETTE = ["e74c3c", "b3122d", "e67e22", "f1c40f", "2ecc71", "0b6e4f", "1abc9c", "00a8e8", "3498db", "1f3a93", "9b59b6", "e84393", "8d5a36", "2c3e50", "1d1d1f", "8d98ab", "f5f0e8", "ffffff"];
+export const PALETTE = ["e74c3c", "b3122d", "e67e22", "f1c40f", "2ecc71", "0b6e4f", "1abc9c", "00a8e8", "3498db", "1f3a93", "9b59b6", "e84393", "8d5a36", "2c3e50", "1d1d1f", "8d98ab", "f5f0e8", "ffffff"];
 const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
 const far = (a, b) => Draw.dist(Draw.rgb(a), Draw.rgb(b));
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // a crest in two colours: the symbol in a third one that stands out from both
 const symbolCol = (c1, c2) => ["ffffff", "ffd54a", "1d1d1f", "e74c3c"].map((c) => [Math.min(far(c, c1), far(c, c2)), c]).sort((a, b) => b[0] - a[0]).slice(0, 2).map((x) => x[1]);
-const randomCrest = (opts, c1, c2) => ({ shape: pick(opts.crest.shape), pattern: pick(opts.crest.pattern), symbol: pick(opts.crest.symbol.filter((s) => s !== "none")),
+export const randomCrest = (opts, c1, c2) => ({ shape: pick(opts.crest.shape), pattern: pick(opts.crest.pattern), symbol: pick(opts.crest.symbol.filter((s) => s !== "none")),
   c3: pick(symbolCol(c1, c2)) });
-function randomLook(opts) {
+export function randomLook(opts) {
   const c1 = pick(PALETTE), c2 = pick(PALETTE.filter((c) => far(c, c1) > 0.45));
   return { colors: { primary: c1, secondary: c2 }, kit: pick(opts.kits), logo: randomCrest(opts, c1, c2) };
 }

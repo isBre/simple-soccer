@@ -79,6 +79,12 @@ controller: LT / RT and the right stick), Enter kicks off.
   ratings, how much is known about him (his measured match metrics before the first match) and the level he earned them at. Bid in
   the transfer windows (one raise per player, part-exchange allowed), sign free agents any time, sell to clubs that bid for your
   in-form players; TV money, prizes and wages; a board with a target every season that can sack you; a coaching ladder.
+- **The Climb**: a run for two to five friends who are one club, always 5v5 on the same side, against stronger and stronger teams: 20
+  rounds from about 1350 to 2700 Elo. AI teammates fill the free places. Every round you choose a safe opponent (1 point) or a risky
+  one (2); every fifth round is a boss (3) you have to beat. After a win you choose a reward: steal a player of the team you beat, start the next match
+  1–0 up, see one more opponent next time, or get a life back (only after a risky opponent or a boss). Three losses end the run; leaving a match is a loss.
+  Each friend has a saved name and face; the end of a run names the player of the run, the top scorer and the wooden
+  spoon. Any keyboard, controller or phone makes the choices. It changes no Elo. The rules and their numbers: `soccer/game/climb.py`.
 - **Teams, Players**: every player with a face and a card: its Elo, position and permanent number (#0001, #0002, ... in the order they were
   made), gold from 2300 Elo, silver from 2000, bronze from 1700, its numbers on the back; its page says how it plays and was made.
   The Players page is the album of all of them, to filter and sort per team size; every team, and the team ranking of each size.
@@ -91,7 +97,7 @@ controller: LT / RT and the right stick), Enter kicks off.
   white instead of its shirt number; each person's colour is on their chip, the pause card and their phone. Options → Graphics
   (and the pause card) pick the **Marker** (P-label, Ring, Arrow, Spotlight, Ring + P-label; the styles that keep the shirt
   number write a small P-tag above the player when several people play) and its **colour** (white or each person's).
-- **A phone as a controller**: the Quick match screen shows a QR code; a phone on the same Wi-Fi scans it, opens the controller
+- **A phone as a controller**: the Quick match screen and The Climb show a QR code; a phone on the same Wi-Fi scans it, opens the controller
   page (`/controller`, `web/controller.html`) and gets a chip like a controller (‹ › its side, ↑ ↓ what it controls, Kick off). In
   the match: a stick for the thumb, KICK, the four calls, switch and pause. The server relays the phone to the Game page
   (`web/phones.py`); it must listen on the network (`web/app.py`'s default `--host 0.0.0.0`, and the macOS firewall must let

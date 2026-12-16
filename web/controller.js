@@ -1,7 +1,7 @@
 // The phone controller (web/controller.html; the protocol is in web/phones.py). A phone on the same Wi-Fi opens /controller?room=R
 // from the QR of the quick match's kick-off screen and becomes a gamepad of that host page: it sends what the thumbs do, the host page
 // turns it into match input. The host's "seat" message carries this phone's name, label, colour, side, what it controls and the
-// mode (idle: no quick match open, only the text; lobby: ‹ › side, ↑ ↓ player, Kick off = btn "start"; match; paused: Resume = btn "pause"). Match: a floating stick on the left half (quantised like a
+// mode (idle: no page for phones open, only the text; pick: a page of choices, the arrows and one button with the seat's "go" text; lobby: ‹ › side, ↑ ↓ player, Kick off = btn "start"; match; paused: Resume = btn "pause"). Match: a floating stick on the left half (quantised like a
 // real pad's stick, web/game/pad.js inMatch), KICK on the right, the four calls, switch and pause. Plain script, no libraries.
 "use strict";
 (() => {
@@ -38,7 +38,7 @@
       if (S.ws !== ws) return;
       S.ws = null; S.sent = ""; releaseAll(false);
       let wait;
-      if (refused === "noroom") { status("No game open", "Open a quick match on the game's screen; this page joins as soon as it is there.", "warn"); wait = 3000; }
+      if (refused === "noroom") { status("No game open", "Open a quick match or The Climb on the game's screen; this page joins as soon as it is there.", "warn"); wait = 3000; }
       else if (refused === "full") { status("Room full", "Ten phones are already in this game. Trying again…", "bad"); wait = 5000; }
       else { status("Connecting…", S.retry > 2 ? "Is the phone on the same Wi-Fi as the game?" : ""); wait = Math.min(5000, 500 * 2 ** S.retry); }
       S.retry++;
@@ -65,14 +65,16 @@
     $("name").textContent = m.name || "";
     $("side").textContent = side; $("what").textContent = m.what && m.what !== side ? m.what : "";
     $("bigWhat").textContent = [side, m.what].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ");
+    $("go").textContent = m.go || "Kick off";
     if (m.mode) setMode(m.mode);
   }
-  function setMode(mode) {           // idle: no quick match open on the big screen (lobby view, nothing to press); lobby; match; paused
-    if (!["idle", "lobby", "match", "paused"].includes(mode)) return;
+  function setMode(mode) {           // idle: no page for phones on the big screen (lobby view, nothing to press); pick; lobby; match; paused
+    if (!["idle", "pick", "lobby", "match", "paused"].includes(mode)) return;
     S.mode = mode;
     const inMatch = mode === "match" || mode === "paused";
     document.body.classList.toggle("in-match", inMatch);
     document.body.classList.toggle("idle", mode === "idle");
+    document.body.classList.toggle("pick", mode === "pick");
     $("lobby").hidden = inMatch; $("match").hidden = !inMatch; $("paused").hidden = mode !== "paused";
     if (mode !== "match") releaseAll(true);
   }

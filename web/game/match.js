@@ -22,6 +22,8 @@ export function stopMatch() {
 // "pad:<index>" (the Gamepad API index) or "phone:<id>" (web/game/phone.js); each device moves only its own person. Without it
 // every device moves the one human.
 export const humanOf = (M, dev) => (M.p.devices ? M.p.devices.indexOf(dev) : 0);
+// a match that counts (Ranked, The Climb): no restart, and leaving it is a loss
+export const counts = (M) => !!(M.p.ranked || M.p.counts);
 export const devOfEvent = (e) => (e && e.dev ? e.dev : e && e.padIndex != null ? "pad:" + e.padIndex : "kb");
 export const devName = (dev) => (dev === "kb" ? "Keyboard" : dev.startsWith("phone:") ? "Phone " + (G.phoneNo?.[dev.slice(6)] || "")
   : "Controller " + (Number(dev.slice(4)) + 1));
@@ -101,7 +103,7 @@ export function onKey(M, e, down) {
   else if (ended) { if ((ok || c === "Escape") && M.result) act(M, "report"); else if (c === "KeyR" && M.p.rematch) act(M, "restart"); }
   else if (c === "Escape" || c === "KeyP") act(M, "pause");
   else if (M.paused && c === "KeyM") act(M, "quit");
-  else if (M.paused && c === "KeyR" && !M.p.session && !M.p.ranked) act(M, "restart");   // a ranked match cannot be replayed
+  else if (M.paused && c === "KeyR" && !M.p.session && !counts(M)) act(M, "restart");   // a match that counts cannot be replayed
   else if (M.paused && (c === "KeyO" || c === "KeyK")) act(M, c === "KeyO" ? "options" : "controls");
   else if (c === "KeyT") { M.speed = M.speed === 1 ? 2 : M.speed === 2 ? 4 : M.speed === 4 ? 8 : 1; wsSend(M, { speed: M.speed }); }
   else if (CALL_KEYS[c] && !M.paused) sendCall(M, humanOf(M, devOfEvent(e)), CALL_KEYS[c]);
@@ -118,7 +120,7 @@ export function act(M, a) {
   else if (a === "calls") { M.hideCalls = !M.hideCalls; prefs.calls = !M.hideCalls; savePrefs(); M.ovKind = null; M.toast = { text: M.hideCalls ? "Calls hidden" : "Calls shown", at: performance.now() }; }
   else if (a === "names") { M.hideNames = !M.hideNames; prefs.names = !M.hideNames; savePrefs(); M.ovKind = null; M.toast = { text: M.hideNames ? "Names hidden" : "Names shown", at: performance.now() }; }
   else if (a === "restart") { const p = { ...M.p, setup: { ...M.p.setup, seed: Math.floor(Math.random() * 2147483647) } }; G.pending = null; stopMatch(); G.pending = p; match(p); }
-  else if (a === "quit") { const q = M.p.quit; G.pending = null; stopMatch(); q(); }
+  else if (a === "quit") { const q = M.p.quit; G.pending = null; stopMatch(); q(M); }
   else if (a === "report" && M.result) { const res = M.result, done = M.p.done; G.pending = null; stopMatch(); done(res); }
 }
 // ---------- the cards over the match: pause, full time, error (HTML, so they have real buttons) ----------
@@ -146,12 +148,12 @@ export function syncOverlay(M, f) {
       <div class="mo-btns"><button type="button" class="ks-btn2" data-act="back">Back ${k(opts ? "O" : "K")}</button><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button></div></div>`;
     const pb = $(".mo-pbody", ov);
     if (opts) pb.append(optionRows(IN_MATCH));
-    else pb.innerHTML = controlsHtml({ pad: padConnected(), sw, session: !!(M.p.session || M.p.ranked) });
+    else pb.innerHTML = controlsHtml({ pad: padConnected(), sw, session: !!M.p.session || counts(M) });
   }
   else if (kind === "pause") ov.innerHTML = `<div class="mo-card"><div class="mo-k">Paused · ${f.ot ? "overtime " + clockText(f.ots) : clockText(f.tl) + " left"}</div>
     <div class="mo-sc small"><span class="r">${esc(m.teams[0].name)}</span><b>${f.sc[0]} – ${f.sc[1]}</b><span>${esc(m.teams[1].name)}</span></div>
     <div class="mo-btns col"><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button>
-      ${M.p.session || M.p.ranked ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">${M.p.ranked ? "Quit (counts as a loss)" : "Quit the match"} ${k("M")}</button></div>
+      ${M.p.session || counts(M) ? "" : `<button type="button" class="ks-btn2" data-act="restart">Restart ${k("R")}</button>`}<button type="button" class="ks-btn2" data-act="quit">${counts(M) ? "Quit (counts as a loss)" : "Quit the match"} ${k("M")}</button></div>
     <div class="mo-roster">${[0, 1].map((t) => `<div><b><em style="background:#${m.teams[t].kit[0]}"></em>${esc(m.teams[t].name)}</b>${m.players.filter((p) => p.team === t).sort((x, y) => x.number - y.number)
       .map((p) => `<span><i>${p.number}</i>${esc(p.name)}</span>`).join("")}</div>`).join("")}</div>
     <div class="mo-tabs"><button type="button" class="ks-btn2" data-act="options">Options ${k("O")}</button><button type="button" class="ks-btn2" data-act="controls">Controls ${k("K")}</button></div>${who}</div>`;

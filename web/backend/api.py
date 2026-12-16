@@ -6,7 +6,8 @@ A "setup" is the page's description of one match: {"home", "away", "pitch", "siz
 "allow_draw" (False: golden-goal overtime), "record" (save the human's play, soccer/game/recorder.py), "humans" (local multiplayer: a list
 of {"team": 0 | 1, "control": "single" | "team", "player": slot or ""}, one per person, in the order of their inputs; it replaces
 control / human_team / player; a side with two or more people plays "single" only, each on a player of their own), "guest" (Become a
-Legend: {"team", "slot", "name", "id"}: that player of the line-up shows your name), "varied_kickoffs" (default true: at every kickoff
+Legend: {"team", "slot", "name", "id"}: that player of the line-up shows your name), "guests" (The Climb: a list of them, one per
+friend), "head_start" ([home, away]: goals on the score before the kickoff), "varied_kickoffs" (default true: at every kickoff
 each team draws one of the size's formations and its players, people too, swap spots; any of them may take the kickoff)}. "home" and
 "away" are team ids, or whole team dicts like data/teams files (the temporary teams of a random-teams tournament: random_teams()).
 Teams have no tactic: every player decides alone with its own algorithm."""
@@ -362,10 +363,8 @@ def _slug(name):
     return s[:32] or "team"
 
 
-def save_team(d):
-    """Checks a team from the builder and writes local/my_teams/<id>.json. A new team gets an id from its name ("my_<name>");
-    an existing id must be one of the built teams (the teams of data/teams are copied, never edited). Returns its team_info."""
-    db = database()
+def team_look(d):
+    """The checked looks of a team made on the page: {name, short, colors, kit, logo} (Invalid says what is wrong)."""
     name = " ".join(str(d.get("name", "")).split())
     if not 1 <= len(name) <= 30:
         raise Invalid("the name needs 1 to 30 characters")
@@ -385,6 +384,14 @@ def save_team(d):
     logo.update({"c1": c1, "c2": c2, "c3": _hexcol(lg.get("c3", "ffffff"), "the crest symbol colour")})
     if logo["symbol"] == "initials":
         logo["text"] = short
+    return {"name": name, "short": short, "colors": {"primary": c1, "secondary": c2}, "kit": kit, "logo": logo}
+
+
+def save_team(d):
+    """Checks a team from the builder and writes local/my_teams/<id>.json. A new team gets an id from its name ("my_<name>");
+    an existing id must be one of the built teams (the teams of data/teams are copied, never edited). Returns its team_info."""
+    db = database()
+    look = team_look(d)
     lineup = [str(x) for x in d.get("lineup") or []]
     if len(lineup) != LINEUP:
         raise Invalid("a line-up has %d players" % LINEUP)
@@ -400,12 +407,11 @@ def save_team(d):
         made = db.teams[tid].made or made                                     # an edit keeps the day it was created
         rated = db.teams[tid].lineup_ids == lineup
     else:
-        base = tid = "my_" + _slug(name)
+        base = tid = "my_" + _slug(look["name"])
         k = 2
         while tid in db.teams:
             tid, k = "%s_%d" % (base, k), k + 1
-    out = {"id": tid, "name": name, "short": short, "colors": {"primary": c1, "secondary": c2}, "kit": kit, "logo": logo,
-           "lineup": lineup, "league": sd.MY_LEAGUE, "made": made}
+    out = {"id": tid, **look, "lineup": lineup, "league": sd.MY_LEAGUE, "made": made}
     folder = sd.my_teams_dir()
     os.makedirs(folder, exist_ok=True)
     tmp = os.path.join(folder, tid + ".json.tmp")
@@ -444,8 +450,8 @@ def config(setup):
             side.append(all_teams[setup[k]])
         if not side[-1].can_play(size):
             raise ValueError("%s cannot play %dv%d" % (side[-1].name, size, size))
-    guest = setup.get("guest")
-    if isinstance(guest, dict):                      # Become a Legend: your player takes a slot of a line-up under your name
+    guests = setup.get("guests") or ([setup["guest"]] if isinstance(setup.get("guest"), dict) else [])
+    for guest in guests:                             # Become a Legend, The Climb: a person's player takes a slot of a line-up under their name
         side[int(guest.get("team", 0)) & 1] = with_guest(side[int(guest.get("team", 0)) & 1], size, int(guest.get("slot", 0)),
                                                          str(guest.get("name") or "You")[:32], str(guest.get("id") or "you"))
     c = sg.make_config(side[0], side[1], setup.get("pitch", "arena"), size,
@@ -458,6 +464,8 @@ def config(setup):
     if c.humans:                                     # the first person also fills the one-human fields (recorder, older pages)
         c.control, c.human_team, c.human_slot = c.humans[0]["mode"], c.humans[0]["team"], c.humans[0]["slot"]
     c.allow_draw = bool(setup.get("allow_draw", True))
+    hs = setup.get("head_start") or [0, 0]
+    c.head_start = [max(0, min(3, int(hs[0]))), max(0, min(3, int(hs[1])))]
     c.varied_kickoffs = bool(setup.get("varied_kickoffs", True))    # new spots and formations at every kickoff (soccer/core/match.py)
     return c
 

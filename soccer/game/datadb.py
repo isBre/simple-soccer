@@ -15,6 +15,10 @@
   rmetrics     what the person did in each ranked match (soccer/metrics, the same numbers the ratings' pickups store for every
                player in local/elo.db pmetrics): the analysed row of the seat "you" as JSON, its position grid, the play ticks,
                the metrics version, and where it came from (live: traced while played; recording: analysed from its recording)
+  friends      the people of The Climb (the Game's co-op mode): a name and a face each; `hidden` 1: removed from the list, but the runs
+               they played keep them
+  climbs       the runs of The Climb (soccer/game/climb.py), saved after every step: `open` 1 while it is being played (at most one),
+               `data` the whole run as JSON. A friend's totals are computed from these
 
   python3 lab/lab.py data status          what is in it
   python3 lab/lab.py data sync            indexes the recordings folder again (new files in, removed files out)
@@ -43,6 +47,8 @@ CREATE TABLE IF NOT EXISTS rmetrics (ranked INTEGER NOT NULL, version INTEGER NO
   row TEXT NOT NULL, heat TEXT, source TEXT, t TEXT, PRIMARY KEY (ranked, version));
 CREATE TABLE IF NOT EXISTS puzzles (session TEXT NOT NULL, round INTEGER NOT NULL, t TEXT, me TEXT, opp TEXT, control TEXT,
   gf INTEGER NOT NULL, ga INTEGER NOT NULL, secs REAL NOT NULL, total INTEGER, source TEXT, PRIMARY KEY (session, round));
+CREATE TABLE IF NOT EXISTS friends (id TEXT PRIMARY KEY, t TEXT, name TEXT NOT NULL, face TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS climbs (id TEXT PRIMARY KEY, t TEXT, open INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 _lock = threading.Lock()
@@ -369,6 +375,52 @@ def puzzle_stats(conn=None):
             "pts": sum(x["pts"] for x in rounds), "goal_secs": round(sum(x["secs"] for x in won) / len(won), 1) if won else None,
             "fastest": round(min(x["secs"] for x in won), 1) if won else None}}
     return _with(conn, f)
+
+
+# ---------------------------------------------------------------- The Climb: friends and runs
+def friends(conn=None):
+    """[{"id", "name", "face"}]: the friends who can be picked for a run, in the order they were added."""
+    return _with(conn, lambda c: [{"id": r["id"], "name": r["name"], "face": json.loads(r["face"])}
+                                  for r in c.execute("SELECT * FROM friends WHERE hidden = 0 ORDER BY t, rowid")])
+
+
+def friend_save(fid, name, face, conn=None):
+    """Adds a friend, or changes the name and the face of one."""
+    def f(c):
+        with _lock, c:
+            c.execute("INSERT INTO friends (id, t, name, face) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
+                      "face = excluded.face, hidden = 0", (fid, time.strftime("%Y-%m-%dT%H:%M:%S"), name, json.dumps(face)))
+    return _with(conn, f)
+
+
+def friend_hide(fid, conn=None):
+    """Takes a friend off the list; the runs they played stay. False if there is no such friend."""
+    def f(c):
+        with _lock, c:
+            return c.execute("UPDATE friends SET hidden = 1 WHERE id = ?", (fid,)).rowcount == 1
+    return _with(conn, f)
+
+
+def climb_save(run, conn=None):
+    """Stores a run (new or changed)."""
+    def f(c):
+        with _lock, c:
+            c.execute("INSERT INTO climbs (id, t, open, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET open = excluded.open, data = excluded.data",
+                      (run["id"], run["t"], int(run["phase"] != "over"), json.dumps(run, separators=(",", ":"))))
+    return _with(conn, f)
+
+
+def climb_open(conn=None):
+    """The run being played, or None."""
+    def f(c):
+        r = c.execute("SELECT data FROM climbs WHERE open = 1 ORDER BY t DESC, rowid DESC LIMIT 1").fetchone()
+        return json.loads(r["data"]) if r else None
+    return _with(conn, f)
+
+
+def climbs(conn=None):
+    """Every run, oldest first."""
+    return _with(conn, lambda c: [json.loads(r["data"]) for r in c.execute("SELECT data FROM climbs ORDER BY t, rowid")])
 
 
 def status():

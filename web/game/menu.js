@@ -5,6 +5,7 @@ import { loadCo } from "./coach.js";
 import { match, play, prepareMeta } from "./match.js";
 import { clockText, drawMatch, drawNets, drawPitch, drawPlayers } from "./render.js";
 import { teams } from "./teams.js";
+import { climbLine } from "./climb.js";
 import { rankedLine } from "./ranked.js";
 
 // ---------- main menu: a title screen. Behind it a real match plays between the two teams of your last quick match (showcase()).
@@ -23,6 +24,7 @@ export const ICON = {
   legend: '<path d="M12 2.5l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 16.9 6.3 20l1.2-6.4-4.7-4.4 6.4-.8z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  climb: '<path d="M2.5 20 9.5 7l4 7 2.5-4 5.5 10z"/><path d="M9.5 7V2.5l4 1.5-4 1.5"/>',
   ranked: '<path d="M4 20h4v-6H4zM10 20h4V9h-4zM16 20h4V4h-4z"/>',
 };
 export const icon = (k, px = 22) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -38,13 +40,14 @@ export function menu() {
   // the rest in three groups; a saved tournament or career makes its entry a Continue
   const groups = [
     ["Play", [["puzzle", "Puzzle", "#/game/puzzle", "One-minute rounds"],
-      save ? ["resume", "Tournament", "#/game/tournament", "Continue: " + (save.title || "your tournament")] : ["trophy", "Tournament", "#/game/tournament/new", "League or knockout"]]],
+      save ? ["resume", "Tournament", "#/game/tournament", "Continue: " + (save.title || "your tournament")] : ["trophy", "Tournament", "#/game/tournament/new", "League or knockout"],
+      ["climb", "The Climb", "#/game/climb", "2 to 5 friends"]]],
     ["Careers", [career && !career.retired ? ["legend", "Become a Legend", "#/game/legend", `Continue · ${career.you.name} · season ${career.season}`] : ["legend", "Become a Legend", "#/game/legend/new", "One player, a whole career"],
       bench && !bench.retired ? ["coach", "Become a Coach", "#/game/coach", `Continue · ${bench.teams?.[bench.club]?.name || "no club"} · season ${bench.season}`] : ["coach", "Become a Coach", "#/game/coach/new", "Run a club, buy and sell"]]],
     ["Club", [["shield", "Teams", "#/game/teams", `${C.teams.length} teams`], ["people", "Players", "#/game/players", `${C.players.length} players`],
       ["build", "Build a team", "#/game/build", "Your own line-up"]]]];
   let key = 2;
-  const entry = ([ic, label, href, sub]) => `<a class="gm-item gm-link" href="${href}"><span class="gm-ic">${icon(ic, 18)}</span><span class="gm-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span><kbd>${++key}</kbd></a>`;
+  const entry = ([ic, label, href, sub]) => `<a class="gm-item gm-link" href="${href}"><span class="gm-ic">${icon(ic, 18)}</span><span class="gm-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span>${++key <= 9 ? `<kbd>${key}</kbd>` : ""}</a>`;
   const ranked = C.teams.slice().sort((a, b) => (b.elo || 0) - (a.elo || 0));
   const crests = ranked.map((t) => `<a href="#/game/teams/${encodeURIComponent(t.id)}" title="${esc(t.name)}${t.elo ? " · Elo " + t.elo : ""}" tabindex="-1">${Draw.logoTag(t.id, 34)}</a>`).join("");
   const bug = (t) => `${Draw.logoTag(t.id, 20)}<b>${esc(t.short || t.name.slice(0, 3).toUpperCase())}</b>`;
@@ -66,6 +69,7 @@ export function menu() {
   </div>`);
   const links = [...v.querySelectorAll(".gm-list .gm-link")];
   links[0].focus({ preventScroll: true });
+  climbLine().then((t) => { const el = $('[href="#/game/climb"] small', v); if (el) el.textContent = t; });
   rankedLine().then((t) => { const el = $("#gm-rank", v); if (el) el.textContent = t; });
   const scoreEl = $("#gm-score", v), clockEl = $("#gm-clock", v), bugEl = $(".gm-bug", v);
   let shown = "";

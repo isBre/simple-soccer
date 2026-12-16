@@ -6,7 +6,7 @@ import { playerCard, youCard } from "./players.js";
 export function showReport(result, cont) { G.report = { result, cont }; G.pending = null; go("#/game/report"); }
 export function report(res, cont) {
   const T = res.teams.map((id) => G.byId[id] || { id, name: id, colors: ["888888", "ffffff"], logo: {} });
-  let note = "Full time";
+  let note = "Full time";                                            // res.note: one more line under it; res.faces: {person's id: face} (The Climb)
   if (res.overtime) note = "Full time · golden goal in overtime";
   else if (res.winner === -1) note = "Full time · draw";
   const rk = res.ranked;                                             // a ranked match: your Elo of that size before and after
@@ -36,13 +36,13 @@ export function report(res, cont) {
   const many = (n, one) => (n ? `<b>${n} ${one}${n > 1 ? "s" : ""}</b>` : "");
   const one = (x) => {
     const p = G.playerById[x.id], team = T[x.team].kit === undefined ? null : T[x.team], o = { team, px: 170 };
-    return `<div class="cr-c">${p ? playerCard(p, { size, ...o }) : youCard(rk ? { games: 1, elo: rk.after, placed: rk.pm <= 200 } : null, size, { ...o, name: x.name, cls: "small mine", tag: rk ? "You" : "Person", ...(rk ? {} : { spec: res.face, elo: "", eloLabel: "", href: "" }) })}
-      <span>${[many(x.goals, "goal"), many(x.assists, "assist")].filter(Boolean).join(" · ") || (p ? KIND_SHORT[p.kind] : "You")}</span></div>`;
+    return `<div class="cr-c">${p ? playerCard(p, { size, ...o }) : youCard(rk ? { games: 1, elo: rk.after, placed: rk.pm <= 200 } : null, size, { ...o, name: x.name, cls: "small mine", tag: rk ? "You" : "Person", ...(rk ? {} : { spec: res.faces?.[x.id] || res.face, elo: "", eloLabel: "", href: "" }) })}
+      <span>${[many(x.goals, "goal"), many(x.assists, "assist")].filter(Boolean).join(" · ") || (p ? KIND_SHORT[p.kind] : res.faces ? "" : "You")}</span></div>`;
   };
   const sideCards = (t) => `<section class="gp-card"><h2 class="rp-th"><span class="rp-tcrest" data-t="${t}"></span>${esc(T[t].name)}</h2><div class="cr"><div class="cr-in">${res.players.filter((p) => p.team === t).map(one).join("")}</div></div></section>`;
   const v = mount(shell(`<section class="rp-head" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}">
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[0].name)}</div><div class="rp-goals">${scorers(0)}</div></div>
-      <div class="rp-mid"><div class="rp-score">${res.scores[0]} – ${res.scores[1]}</div><div class="rp-note">${esc(note)}</div>${rkLine}<button type="button" class="ks-go" id="r-go">Continue</button></div>
+      <div class="rp-mid"><div class="rp-score">${res.scores[0]} – ${res.scores[1]}</div><div class="rp-note">${esc(note)}</div>${res.note ? `<div class="rp-note">${esc(res.note)}</div>` : ""}${rkLine}<button type="button" class="ks-go" id="r-go">Continue</button></div>
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[1].name)}</div><div class="rp-goals">${scorers(1)}</div></div></section>
     <div class="rp-two">${sideCards(0)}${sideCards(1)}</div>
     <div class="rp-grid"><section class="gp-card rp-stats" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}"><h2>Match stats</h2>${stats}</section></div>
@@ -54,5 +54,6 @@ export function report(res, cont) {
   const cont2 = () => { G.report = null; go(cont); };
   $("#r-go", v).onclick = cont2;
   window.scrollTo(0, 0);
+  G.padPage = { seat: () => ({ what: "Match report", go: "Continue" }) };
   G.keyHandler = (e, down) => { if (down && !e.repeat && e.key === "Enter") { e.preventDefault(); cont2(); } };
 }

@@ -38,6 +38,9 @@
   coach      Become a Coach (/api/game/coach): new (every player in one squad only) -> your starting 5 -> the match you watch has
              them -> record -> the rest of the matchday by the match core -> every player who played has a rating and a new value;
              a bid outside the transfer window is refused
+  climb      The Climb (/api/game/climb): three friends and their club -> an opponent -> a made-up win, recorded once only -> the head
+             start -> the next match played live by three people: it starts 1-0, each has their own name and statistics; leaving it costs
+             a life; the past run, the friends' totals; no rating is touched
   my team    a team built in the game (/api/game/team): saved in My Teams (a temporary folder here), plays 3v3 without its 5v5-only net
              and 5v5 with it, refused when a player is unknown, when it would edit a team of data/teams or from another origin; deleted
 
@@ -147,7 +150,7 @@ def ws_result(port, setup, **more):
 
 
 def ranked_play(port, setup):
-    """A ranked match played to the end over the WebSocket at 8x speed by a person who runs at the ball and kicks."""
+    """A match played to the end over the WebSocket at 8x speed by people who run at the ball and kick (Ranked: one, The Climb: several)."""
     ws = WS(port)
     ws.send({"setup": setup})
     meta = ws.recv()
@@ -159,10 +162,11 @@ def ranked_play(port, setup):
         m = ws.recv()
         if m["k"] != "f":
             return m.get("result")
-        me = order.index(m["hu"][0][0]) if m["hu"] and m["hu"][0][0] in order else None
-        if me is not None:
-            dx, dy = m["b"][0] - m["p"][2 * me], m["b"][1] - m["p"][2 * me + 1]
-            ws.send({"in": [dx, dy, 1]})
+        for h, (uid, *_) in enumerate(m["hu"]):
+            if uid in order:
+                me = order.index(uid)
+                dx, dy = m["b"][0] - m["p"][2 * me], m["b"][1] - m["p"][2 * me + 1]
+                ws.send({"in": [dx, dy, 1], "h": h})
 
 
 def check(name, ok, detail=""):
@@ -572,6 +576,43 @@ def main():
         leagues = {next(c["league"] for c in cat["teams"] if c["id"] == i) for i in ids}
         results.append(check("mixed cup", len(ids) == len(cat["teams"]) and leagues == {lg["id"] for lg in cat["leagues"] if lg["count"]},
                              "%s: %d teams from %s" % (d["t"]["title"], len(ids), ", ".join(sorted(leagues)))))
+
+        # The Climb: three friends, a made-up win, then a live match with the head start; leaving a match is a loss
+        url = "/api/game/climb"
+        elo_db = os.path.join(local_dir, "elo.db")
+        before = open(elo_db, "rb").read() if os.path.exists(elo_db) else b""
+        ids = [post(port, url, {"action": "friend", "friend": {"name": n, "face": {}}})["saved"] for n in ("Ada", "Bea", "Cy")]
+        twice = post_status(port, url, {"action": "friend", "friend": {"name": "ada"}})[0]
+        alone = post_status(port, url, {"action": "new", "club": {"name": "X"}, "friends": ids[:1], "minutes": 1})[0]
+        d = post(port, url, {"action": "new", "friends": ids, "minutes": 1, "club": {"name": "Test Climbers", "colors": {"primary": "ff8800", "secondary": "202020"},
+                             "kit": "band", "logo": {"shape": "hex", "pattern": "halves", "symbol": "star", "c3": "ffffff"}}})
+        rid = d["run"]["id"]
+        post(port, url, {"action": "choose", "id": rid, "k": 0})
+        win = {"action": "record", "id": rid, "round": 1, "attempt": 1, "result": {"winner": 0, "scores": [2, 0], "overtime": False,
+               "players": [{"id": i, "team": 0, "goals": 2 if i == ids[0] else 0} for i in ids]}}
+        d = post(port, url, win)
+        again = post_status(port, url, win)[0]
+        d = post(port, url, {"action": "reward", "id": rid, "kind": "head_start"})
+        post(port, url, {"action": "choose", "id": rid, "k": 0})
+        res = ranked_play(port, post(port, url, {"action": "fixture", "id": rid})["setup"])
+        us = {p["id"]: p for p in (res or {}).get("players", []) if p["team"] == 0 and p["id"] in ids}
+        scored = sum(p["goals"] for p in (res or {}).get("players", []) if p["team"] == 0) + sum(p.get("own_goals", 0) for p in (res or {}).get("players", []) if p["team"] == 1)
+        d = post(port, url, {"action": "record", "id": rid, "round": 2, "attempt": 1, "result": res})
+        lives = d["run"]["lives"]
+        if d["run"]["phase"] == "reward":
+            post(port, url, {"action": "reward", "id": rid, "kind": "scout"})
+        d = post(port, url, {"action": "choose", "id": rid, "k": 0})
+        d = post(port, url, {"action": "record", "id": rid, "round": 3, "attempt": 1, "result": None})
+        left = lives - d["run"]["lives"]
+        post(port, url, {"action": "abandon", "id": rid})
+        now, past = json.loads(get(port, url)[1]), json.loads(get(port, url + "?run=" + rid)[1])
+        tot = {r["name"]: r for r in now["totals"]}
+        results.append(check("climb", twice == 400 and alone == 400 and again == 400 and len(us) == 3 and {p["name"] for p in us.values()} == {"Ada", "Bea", "Cy"}
+                             and res["scores"][0] == scored + 1 and res["scores"][0] != res["scores"][1] and left == 1 and now["run"] is None and not now["open"]
+                             and len(now["runs"]) == 1 and past["run"]["id"] == rid and past["view"]["awards"]["mvp"] in ids
+                             and tot["Ada"]["matches"] == 2 and tot["Ada"]["goals"] == 2 + us[ids[0]]["goals"]
+                             and (open(elo_db, "rb").read() if os.path.exists(elo_db) else b"") == before,
+                             "head start: %s with %d goals scored, %d friends in it, leaving costs %d life" % ("-".join(map(str, (res or {}).get("scores", []))), scored, len(us), left)))
 
         # a team built in the game: a net first (it sits out 3v3), then rule-based players
         team = {"name": "Test Builders", "colors": {"primary": "ff8800", "secondary": "202020"}, "kit": "band",

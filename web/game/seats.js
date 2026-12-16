@@ -14,7 +14,7 @@ import { devName, humanColor } from "./match.js";
 import { isPhone, phoneDevs } from "./phone.js";
 
 export const HOME = 0, MID = 1, AWAY = 2;
-const padDevs = () => [...(navigator.getGamepads?.() || [])].filter((g) => g && g.connected).map((g) => "pad:" + g.index);
+export const padDevs = () => [...(navigator.getGamepads?.() || [])].filter((g) => g && g.connected).map((g) => "pad:" + g.index);
 export const DEV_ICON = {
   kb: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6.5 14h11"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/>',
