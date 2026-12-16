@@ -1,0 +1,14 @@
+{
+ "id": "ingrid_keller",
+ "name": "Ingrid Keller",
+ "kind": "net",
+ "model": "models/x_dist_team46_best.json",
+ "description": "Neural net from the Lab run dist_team46 (5v5, from out_5v5/ckpt/team46_long.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "dist_team46",
+  "size": 5,
+  "start": "out_5v5/ckpt/team46_long.pt"
+ }
+}

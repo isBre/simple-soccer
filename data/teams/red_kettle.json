@@ -1,0 +1,28 @@
+{
+  "id": "red_kettle",
+  "name": "Red Kettle",
+  "short": "RKE",
+  "colors": {
+    "primary": "c8102e",
+    "secondary": "ffd9a0"
+  },
+  "kit": "solid",
+  "logo": {
+    "shape": "octagon",
+    "pattern": "rays",
+    "symbol": "sun",
+    "c1": "c8102e",
+    "c2": "9c0a22",
+    "c3": "ffd9a0"
+  },
+  "lineup": [
+    "andrei_quist",
+    "xavi_vasquez",
+    "quentin_mortensen",
+    "ales_makela",
+    "erik_ruud"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

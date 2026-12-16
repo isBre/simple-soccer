@@ -1,0 +1,14 @@
+{
+ "id": "yonas_vega",
+ "name": "Yonas Vega",
+ "kind": "net",
+ "model": "models/x_tchr_top_s11_best.json",
+ "description": "Neural net from the Lab run tchr_top_s11 (5v5, from out_5v5/ckpt/x_anchor_bigbatch_best.pt).",
+ "origin": {
+  "made": "2026-12-07",
+  "lab": true,
+  "run": "tchr_top_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_anchor_bigbatch_best.pt"
+ }
+}

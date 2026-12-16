@@ -1,0 +1,14 @@
+{
+ "id": "juma_benes",
+ "name": "Juma Benes",
+ "kind": "net",
+ "model": "models/x_nc5_d2_best.json",
+ "description": "Neural net from the Lab run nc5_d2 (5v5, from best:nocall_2v2).",
+ "origin": {
+  "made": "2026-12-12",
+  "lab": true,
+  "run": "nc5_d2",
+  "size": 5,
+  "start": "best:nocall_2v2"
+ }
+}

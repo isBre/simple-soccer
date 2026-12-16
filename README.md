@@ -131,8 +131,8 @@ reactions (aim errors, perception delay) that is never shown and never used as s
 
 A **team** is an identity (name, colours, kit, crest) and a **line-up** of 5 players in order; a match of N per side fields the
 first N who can play that size. Line-ups may mix rule-based and net players. There are five leagues: the **Rule Based League** (16
-teams), the **Reinforcement Learning League** (RL Team 1-5 and Net Lab), the **Imitation Learning League** (nets trained on the
-user's own recorded play, `il/`: Imitation Team), the **Mixed League** (10 teams) and **My Teams**.
+teams), the **Reinforcement Learning League** (RL Team 1-5, Net Lab and The Swarm, five ball chasers: the team to beat), the **Imitation Learning League** (nets trained on the
+user's own recorded play, `il/`: Imitation Team), the **Mixed League** (18 teams) and **My Teams**.
 
 **Fair information.** Every player decides from the same **public view** (`soccer/core/view.py`): what a spectator could see (the
 ball, every player as an anonymous body, the last 32 ticks, clock, score, kickoff, last touch, the pitch and the physics), plus
@@ -195,7 +195,9 @@ code now behaves differently; if that is intended, re-record with `--update` and
   `python3 tools/migrate_players.py` converts them). `python3 rl/export_team.py` turns a training
   checkpoint into a net player (and, with `--team`, a team).
 - Team: `data/teams/<id>.json`: name, short name, colours, kit, crest, `lineup` (5 player ids) and `league` (`rules`, `rl`, `il` or
-  `mixed`). Re-run `python3 tools/team_profiles.py` afterwards for its play-style sentence.
+  `mixed`). `python3 tools/league_check.py` plays a round robin to see
+  whether the league stays balanced and open (it also takes a `--draft` line-up with no file yet); a net made on this machine goes into git first
+  (`python3 tools/promote_player.py`). Re-run `python3 tools/team_profiles.py --only <id>` afterwards for its play-style sentence.
 - Archetype: a new file in `soccer/ai/rules/` (a `RuleAgent` subclass with `NAME`, `DESCRIPTION`, `SETTINGS` and its own
   `choose` / `off_ball` / `wants_ball`), registered in `soccer/ai/rules/__init__.py` `ALGORITHMS`, with a check in
   `tests/test_players.py`. It may use the base and the toolkit, nothing of another player.

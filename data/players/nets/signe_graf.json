@@ -1,0 +1,14 @@
+{
+ "id": "signe_graf",
+ "name": "Signe Graf",
+ "kind": "net",
+ "model": "models/x_anchor_marathon_best.json",
+ "description": "Neural net from the Lab run anchor_marathon (5v5, from out_5v5/ckpt/x_kickstart_best.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_marathon",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

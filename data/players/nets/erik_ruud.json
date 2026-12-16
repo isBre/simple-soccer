@@ -1,0 +1,14 @@
+{
+ "id": "erik_ruud",
+ "name": "Erik Ruud",
+ "kind": "net",
+ "model": "models/x_anchor_batch512_best.json",
+ "description": "Neural net from the Lab run anchor_batch512 (5v5, from out_5v5/ckpt/x_kickstart_best.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_batch512",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_best.pt"
+ }
+}

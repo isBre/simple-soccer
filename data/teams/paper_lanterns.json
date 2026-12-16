@@ -1,0 +1,28 @@
+{
+  "id": "paper_lanterns",
+  "name": "Paper Lanterns",
+  "short": "PLA",
+  "colors": {
+    "primary": "f6ecd2",
+    "secondary": "b3262e"
+  },
+  "kit": "hoops",
+  "logo": {
+    "shape": "oval",
+    "pattern": "pinstripes",
+    "symbol": "flame",
+    "c1": "f6ecd2",
+    "c2": "e8d3a0",
+    "c3": "b3262e"
+  },
+  "lineup": [
+    "ahmed_zielinski",
+    "mats_moretti",
+    "leon_sommer",
+    "dario_falk",
+    "yrsa_brandt"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

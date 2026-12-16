@@ -1,0 +1,14 @@
+{
+ "id": "felix_hedlund",
+ "name": "Felix Hedlund",
+ "kind": "net",
+ "model": "models/x_anchor_corner_strong_best.json",
+ "description": "Neural net from the Lab run anchor_corner_strong (5v5, from out_5v5/ckpt/x_kickstart_u600.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "anchor_corner_strong",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_kickstart_u600.pt"
+ }
+}

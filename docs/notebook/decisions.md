@@ -83,6 +83,12 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   **New baseline**: every evaluation against rule teams before this date (league points, `full/g1/d90`, the tiers of
   `rl/teams_info.json`) was played against the old team-brain bots and is not comparable; `elo.ENGINE` = 2 (ratings start over:
   `python3 -m elo init` on every machine).
+- **Ball chasers play in one shipped team only, The Swarm** (user, 2026-12-16, approving the plan for new teams after "some of them are
+  ball chaser ... help me brain storm"): no other new team of `data/teams` fields one. Eight draft mixed teams with one chaser each, among
+  themselves (112 matches of 90 s, 5v5): 0.92 goals per match, 52% draws, 41% 0-0; the same teams with a positional net in that seat:
+  1.69, 31%, 14%. The Swarm (five chasers) takes 98% of the points against old and new teams and is meant as the team to beat. New
+  teams are checked with `tools/league_check.py` (limits in its header). The 16 rule teams stay as they are: they are the fixed
+  evaluation league.
 
 ## Inputs and outputs
 - **Observation `team` (46 numbers):** me, my 4 teammates nearest first, the 5 opponents nearest first, the ball (positions and velocities,

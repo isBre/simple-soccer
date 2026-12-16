@@ -1,0 +1,28 @@
+{
+  "id": "velvet_cobras",
+  "name": "Velvet Cobras",
+  "short": "VCO",
+  "colors": {
+    "primary": "5b1a6b",
+    "secondary": "f2b8e0"
+  },
+  "kit": "band",
+  "logo": {
+    "shape": "seal",
+    "pattern": "halves",
+    "symbol": "gem",
+    "c1": "5b1a6b",
+    "c2": "3a0d47",
+    "c3": "f2b8e0"
+  },
+  "lineup": [
+    "carlos_lindgren",
+    "yusuf_demir",
+    "astrid_hedlund",
+    "sven_tanaka",
+    "gleb_fernandes"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

@@ -1,0 +1,14 @@
+{
+ "id": "tobias_ulvaeus",
+ "name": "Tobias Ulvaeus",
+ "kind": "net",
+ "model": "models/x_gen2_s11_best.json",
+ "description": "Neural net from the Lab run gen2_s11 (5v5, from out_5v5/ckpt/x_b256_lr1e4_s23_best.pt).",
+ "origin": {
+  "made": "2026-11-29",
+  "lab": true,
+  "run": "gen2_s11",
+  "size": 5,
+  "start": "out_5v5/ckpt/x_b256_lr1e4_s23_best.pt"
+ }
+}
