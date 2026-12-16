@@ -78,9 +78,9 @@ Config (configure()):
   zone         where the learner belongs, w_zone per decision per 200 px outside it (at most 4 x, so far away still has a slope): "keeper" =
                within zone_r px of our goal; "back" = not ahead of the ball, at most 450 px from it, and at least 150 px behind it
                while it is in their half (no minimum in our half, and no exemption for being nearest the ball: that paid a race
-               to it before); "outlet" = "back" while they have the ball, and while we have it 100+ px ahead of it, 150-450 px
-               from it (less far ahead near their goal line): somebody to pass to. Who has the ball: the side of the last touch,
-               once it has held for POSS_HOLD decisions (a scrum flips the last touch several times a second)"""
+               to it before); "outlet" = "back", but once we have held the ball for HOLD (1 s without a touch of theirs) 100+ px
+               ahead of it, 150-450 px from it (less far ahead near their goal line): somebody to pass to. Their first touch
+               sends it back (until 2026-12-16 the zone turned round after 0.5 s of the other side's touches, both ways: role5_*)"""
 import math
 
 from soccer.ai.nets.heads import parse_act, to_disk
@@ -88,7 +88,7 @@ from soccer.ai.nets.obs import (LEGACY_OBS, RANK_OBS, SLOTS_OBS, TEAM_OBS, _Fram
                                 layout_dim, parse_blocks)
 from soccer.core import rating
 from soccer.core.act import Act
-from soccer.core.public import DIRS, ENDED, INTENTS, PLAYING, TICK
+from soccer.core.public import DIRS, ENDED, HOLD, INTENTS, PLAYING, TICK, ball_held
 from soccer.core.rng import RandomNumberGenerator
 from soccer.core.vec import normalized
 from soccer.core.view import View
@@ -129,7 +129,6 @@ DEFAULTS = dict(pitch="arena", size=5, n_active=5, with_keeper=True, opp="none",
                 lineup="", opp_squads="", opp_squad_p=0.0, zone="", w_zone=0.0, zone_r=250.0)
 LANE_CLEAR = 45.0
 KICK_REACH = 40.0
-POSS_HOLD = 15                   # decisions (0.5 s) the other side must have the last touch before the ball counts as theirs (zone "outlet")
 
 
 def _seg_dist(p, a, b):
@@ -189,7 +188,6 @@ class RLEnv:
         self.coop_used = self.xg_used = self.def_used = 0.0
         self.kick_key, self.kick_calls = None, {}   # the last pass kick (passer uid, tick) and its teammates' calls then (w_call_pass)
         self.prev_ps, self.prev_def, self.prev_dir, self.wall_streak = {}, {}, {}, {}
-        self.poss, self.poss_n = None, 0     # the zone "outlet": who has the ball (True us), decisions the last touch has said otherwise
         self.corner_dwell = 0        # decisions in a row the ball has been in a corner zone (w_corner with corner_ramp)
         self.prev_pass = [0, 0, 0, 0, 0.0]
         self.prev_opp_xg = 0.0
@@ -578,6 +576,7 @@ class RLEnv:
         xg = rating.shot_xg(pos, goal.real, pd.goal_half)
         tick = sim.tick                                # registered as _classify_kick registers a shot on target
         sim.last_touch, sim.last_touch_tick, sim.last_touch_kicked, sim.last_touch_kind = shooter, tick, True, "shot"
+        sim.touch_since = tick
         sim.team_touch_player[1], sim.team_touch_tick[1] = shooter, tick
         sim.kick_pos, sim.kick_dir = pos, normalized(ball.vel)
         sim.last_shot_player, sim.last_shot_xg = shooter, xg
@@ -916,8 +915,6 @@ class RLEnv:
                 self.kick_key = (lt.uid, sim.last_touch_tick)
                 self.kick_calls = {b.uid: b.intent for b in self.agents if b is not lt}
             called = self._called_passes()
-        if self.zone == "outlet":
-            self._possession()
         n_net = float(max(len(self.net_uids), 1))
         for i, a in enumerate(self.agents):
             da = abs(a.pos - bp)
@@ -1092,24 +1089,12 @@ class RLEnv:
             coop_out[i] = tp
         return out
 
-    def _possession(self):
-        """True while we have the ball, by the side of the last touch held for POSS_HOLD decisions; None before the first touch."""
-        lt = self.sim.last_touch
-        now = None if lt is None else lt.team == 0
-        if now is None or self.poss is None or now == self.poss:
-            self.poss, self.poss_n = now, 0
-        else:
-            self.poss_n += 1
-            if self.poss_n >= POSS_HOLD:
-                self.poss, self.poss_n = now, 0
-        return self.poss
-
     def _zone_out(self, a, bp):
         """How far (px) a is outside its zone (config zone), 0 inside."""
         s, hw = self.sim.attack_dir(a.team), self.sim.pitch.half_w
         if self.zone == "keeper":
             return max(abs(a.pos - complex(-s * hw, 0.0)) - self.zone_r, 0.0)
-        if self.zone == "outlet" and self.poss:
+        if self.zone == "outlet" and ball_held(self.sim, a.team) >= HOLD:
             d = abs(a.pos - bp)
             need = min(100.0, hw - 150.0 - bp.real * s)         # how far ahead of the ball; less where the pitch ends
             return max(need - (a.pos.real - bp.real) * s, d - 450.0, 150.0 - d, 0.0)

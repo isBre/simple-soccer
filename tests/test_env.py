@@ -421,7 +421,7 @@ def clone_outlet():
         return q
     clone._outlet = spy
     try:
-        _x, y, _k = clone._match((1, 3, "yaw_boateng", "yaw_boateng", ["gabriel_zielinski"], 1, clone.OBS + "+touch", None, True))
+        _x, y, _k = clone._match((1, 3, "yaw_boateng", "yaw_boateng", ["gabriel_zielinski"], 1, clone.OBS + "+hold", None, True))
     finally:
         clone._outlet = real
     want, got = told, list(y)
@@ -440,6 +440,7 @@ def lineup_roles():
     from types import SimpleNamespace
     from rl.env import RLEnv
     from rl.selfplay import goal_for_at
+    from soccer.ai.nets.obs import features_blocks
     from soccer.core.public import PLAYING
     e = RLEnv()
     e.configure({"pitch": "arena", "size": 3, "n_active": 3, "with_keeper": True, "opp": "aurora", "match_mode": True, "duration": 30.0,
@@ -468,18 +469,16 @@ def lineup_roles():
     e.zone = "outlet"
     at = lambda dx, ball=200.0: (setattr(s.ball, "pos", complex(s.attack_dir(0) * ball, 0.0)),
                                  setattr(k, "pos", s.ball.pos + s.attack_dir(0) * dx), round(e._zone_out(k, s.ball.pos), 3))[2]
-    e.poss = False
+    s.last_touch, s.touch_since = s.team_lists[1][0], s.tick - 600
     lost = [at(dx) for dx in (50.0, -50.0, -300.0, -600.0)]
-    e.poss = True                                          # behind the ball, level, an outlet, too far ahead; by their goal line: level is enough
+    s.last_touch = s.team_lists[0][1]                      # behind the ball, level, an outlet, too far ahead; by their goal line: level is enough
     won = [at(dx) for dx in (-300.0, 0.0, 300.0, 600.0)] + [at(-160.0, s.pitch.half_w)]
     ok_zone &= lost == back and won == [400.0, 150.0, 0.0, 150.0, 10.0]
-    e.poss, e.poss_n, flips = None, 0, []
-    for side, n in ((0, 1), (1, 14), (0, 1), (1, 14), (1, 1)):     # a short touch of theirs does not turn the zone round, 0.5 s does
-        s.last_touch = s.team_lists[side][0]
-        for _ in range(n):
-            e._possession()
-        flips.append(e.poss)
-    ok_zone &= flips == [True, True, True, True, False]
+    turns = []
+    for side, ticks in ((0, 59), (0, 60), (1, 0), (1, 600)):  # ahead of the ball is right only once we have held it for a second
+        s.last_touch, s.touch_since = s.team_lists[side][0], s.tick - ticks
+        turns.append((at(300.0) == 0.0, features_blocks(s, k, ("hold",))[0]))
+    ok_zone &= [x for x, _ in turns] == [False, True, False, False] and [round(float(h), 2) for _, h in turns] == [0.98, 1.0, 0.0, -1.0]
     e.zone, e.w_zone = "", 0.0
 
     def pay(*ev):

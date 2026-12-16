@@ -83,7 +83,8 @@ combination of action heads (`soccer/ai/nets/obs.py` BLOCKS, `soccer/ai/nets/hea
 | `pitch` | 3 | the pitch's half length, half width and goal half-width (1 each on the arena) |
 | `mates_rel` | 20 | as `mates`, positions relative to me (/ 400 px) |
 | `opps_rel` | 25 | as `opps`, positions relative to me (/ 400 px) |
-| `touch` | 1 | who touched the ball last: 1 us, -1 them, 0 nobody yet (2026-12-16, for the zone `outlet`) |
+| `touch` | 1 | who touched the ball last: 1 us, -1 them, 0 nobody yet (2026-12-16, used by `role5_*`) |
+| `hold` | 1 | how long one side has had the ball: 0 at its first touch, growing to 1 (us) or -1 (them) after a second without a touch of the other side (2026-12-16, for the zone `outlet`) |
 
 **Relative layout and other pitches (user, 2026-12-12).** The usual blocks give absolute positions divided by the pitch's size,
 so the same number means a different distance on another pitch. `soccer/ai/nets/obs.py` `REL_LAYOUT`
@@ -367,12 +368,12 @@ and play with their own brains. Seat 0 is the spot at our goal. There is no self
 ```
 - The start: `python3 rl/clone.py --player yaw_boateng --seat 0 --out out_5v5/ckpt/yaw_keeper_w256.pt` clones a rule player's play in
   that seat into a net (a minute). A net trained alone hardly unlearns running to the ball. `--player` may be a trained net: the copy starts from its
-  weights. `--outlet` teaches it one more thing, to walk to an open spot ahead of the ball while we have it (input `touch` added);
+  weights. `--outlet` teaches it one more thing, to walk to an open spot ahead of the ball once we have held it for a second (input `hold` added);
   `--mates a,b,c` names who sits in each seat.
 - `python3 rl/widen.py --model X.pt --hidden 256 --out Y.pt` makes a net wider without changing its play.
-- `"zone"`: `keeper` (near our goal), `back` (behind the ball), `outlet` (behind it while they have the ball, 100+ px ahead of it
-  and 150-450 px from it while we have it). `outlet` needs the input block `touch` (who touched the ball last): without it the net
-  cannot tell which of the two zones counts.
+- `"zone"`: `keeper` (near our goal), `back` (behind the ball), `outlet` (behind it, but once we have held the ball for a
+  second, with no touch of theirs, 100+ px ahead of it and 150-450 px from it). `outlet` needs the input block `hold` (how long one
+  side has had the ball): without it the net cannot tell which of the two zones counts.
 - `opp_squads`: copies of swarming nets as opponents; the rule teams alone hardly ever shoot at a good side.
 - `"goal_for_end"` with `"goal_fade_from"` / `"goal_fade_to"`: the reward for scoring fades (works in any run).
 - Judge the side, not the player: `python3 tools/spread.py --lineup A,B,C --vs emeka_villa --matches 64 --jobs 8`.

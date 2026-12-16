@@ -127,6 +127,7 @@ class Match:
         self.idle_ticks = 0
         self.last_touch = None
         self.last_touch_tick = 0
+        self.touch_since = 0             # tick of the first touch since the other side's last one (public.ball_held)
         self.last_touch_kicked = False
         self.last_touch_kind = ""
         self.assist_cand = None
@@ -678,6 +679,8 @@ class Match:
                 self.carry_start = self.ball.pos
                 self.carry_last = self.ball.pos
                 self.carry_pressed = self._pressed(p)
+        if lt is None or lt.team != p.team:
+            self.touch_since = tick
         self.last_touch = p
         self.last_touch_tick = tick
         self.last_touch_kicked = kicked
