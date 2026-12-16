@@ -404,6 +404,35 @@ def drills_scripted():
     return ok
 
 
+def clone_outlet():
+    """rl/clone.py --outlet: while we have the ball and the cloned player is not our nearest to it, the label is the walk to the open
+    spot (it was once overwritten by his own move), and the spot is ahead of the ball and on the pitch."""
+    import rl.clone as clone
+    from rl.env import dir_index
+    told, spots, real = [], [], clone._outlet
+
+    def spy(view, b):
+        q = real(view, b)
+        if q is not None:
+            s, w = view.attack_dir(b.team), q - b.pos
+            spots.append((q.real - view.ball_pos.real) * s > 0.0 or abs(q.real) > view.pitch.half_w - 91.0)
+            spots.append(abs(q.real) < view.pitch.half_w and abs(q.imag) < view.pitch.half_h)
+            told.append(dir_index(complex(w.real * s, w.imag) / abs(w)) if abs(w) > 25.0 else 0)
+        return q
+    clone._outlet = spy
+    try:
+        _x, y, _k = clone._match((1, 3, "yaw_boateng", "yaw_boateng", ["gabriel_zielinski"], 1, clone.OBS + "+touch", None, True))
+    finally:
+        clone._outlet = real
+    want, got = told, list(y)
+    i = 0                                                  # the told moves appear among the labels, in order (some fall outside play)
+    for g in got:
+        i += i < len(want) and g == want[i]
+    ok = len(want) > 50 and all(spots) and i >= 0.9 * len(want)
+    print("%-24s %s  %d of %d told walks in the labels" % ("clone_outlet", "OK  " if ok else "FAIL", i, len(want)))
+    return ok
+
+
 def lineup_roles():
     """lineup: only the LEARN seat is the learner's (the last column), the side sits as named, opp_squads fields copies; zone: free
     inside, dearer with the distance outside; a goal pays w_goal_for / costs w_goal_against, and set_goal_for changes the first; the
@@ -436,6 +465,21 @@ def lineup_roles():
         k.pos = s.ball.pos + s.attack_dir(0) * dx
         back.append(round(e._zone_out(k, s.ball.pos), 3))
     ok_zone &= back == [100.0, 100.0, 0.0, 150.0]
+    e.zone = "outlet"
+    at = lambda dx, ball=200.0: (setattr(s.ball, "pos", complex(s.attack_dir(0) * ball, 0.0)),
+                                 setattr(k, "pos", s.ball.pos + s.attack_dir(0) * dx), round(e._zone_out(k, s.ball.pos), 3))[2]
+    e.poss = False
+    lost = [at(dx) for dx in (50.0, -50.0, -300.0, -600.0)]
+    e.poss = True                                          # behind the ball, level, an outlet, too far ahead; by their goal line: level is enough
+    won = [at(dx) for dx in (-300.0, 0.0, 300.0, 600.0)] + [at(-160.0, s.pitch.half_w)]
+    ok_zone &= lost == back and won == [400.0, 150.0, 0.0, 150.0, 10.0]
+    e.poss, e.poss_n, flips = None, 0, []
+    for side, n in ((0, 1), (1, 14), (0, 1), (1, 14), (1, 1)):     # a short touch of theirs does not turn the zone round, 0.5 s does
+        s.last_touch = s.team_lists[side][0]
+        for _ in range(n):
+            e._possession()
+        flips.append(e.poss)
+    ok_zone &= flips == [True, True, True, True, False]
     e.zone, e.w_zone = "", 0.0
 
     def pay(*ev):
@@ -496,6 +540,7 @@ def main():
         ok_all &= coop_teamplay()
         ok_all &= scaffold()
         ok_all &= lineup_roles()
+        ok_all &= clone_outlet()
         ok_all &= pitches_relative()
         ok_all &= drills_scripted()
     print("TOTAL %d environments -> %s" % (len(todo), "PASS" if ok_all else "FAIL"))

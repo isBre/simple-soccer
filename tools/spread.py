@@ -24,7 +24,8 @@ Per player (only while the ball is in play):
   real        per match, the real events (soccer/metrics/live.py; `passes` / `key` above are the engine's counters, which call any
               touch of a teammate after a kick a pass): passes ok / lost, progressive, key passes, assists, interceptions, saves, clearances
 --lineup A,B,C: one side with a player per seat (seat 0 at the goal) instead of copies: ids, best:<run> or .json; also prints per
-seat the real events, its mean distance to our goal, and the share of time it is inside the keeper zone (250 px of our goal).
+seat the real events, its mean distance to our goal, the share of time it is inside the keeper zone (250 px of our goal), and the
+share of our possession (last touch) it spends 100+ px ahead of the ball (an outlet).
 --jobs N: matches in N processes.
 --scaffold RULE_PLAYER: the side as the scaffold trains it (rl/env.py scaffold): our player nearest the ball is the player
 measured, the others move as RULE_PLAYER; judges what a net learned with the training wheels on. W-D-L is printed too.
@@ -131,7 +132,7 @@ def _play(player_id, size, idxs, seed, vs, scaffold):
                             "def", "cover", "passes", "key", "goals", "assists")}
     acc.update({"real_" + k: 0 for k in REAL})
     for q in range(size):
-        acc.update({"s%d_%s" % (q, k): 0.0 for k in REAL + ("goal_px", "home", "ball_px", "goals")})
+        acc.update({"s%d_%s" % (q, k): 0.0 for k in REAL + ("goal_px", "home", "ball_px", "goals", "ahead")})
     for i in idxs:
         opp = rule_teams[(seed + i) % len(rule_teams)]
         us = i % 2                                  # the side of the copies
@@ -185,6 +186,8 @@ def _play(player_id, size, idxs, seed, vs, scaffold):
                                     for b in ours if b is not near)
             if lt is not None and lt in ours:
                 acc["att"] += 1
+                for q, p in enumerate(ours):
+                    acc["s%d_ahead" % q] += (p.pos.real - bp.real) * ad >= 100
                 near = min(ours, key=lambda b: abs(b.pos - bp))
                 rear = min((b for b in ours if b is not near), key=lambda b: b.pos.real * ad)
                 acc["back"] += 150 <= (bp.real - rear.pos.real) * ad <= 500
@@ -216,7 +219,8 @@ def _summary(acc, player_id, size, matches, vs, scaffold):
             "gf": round(acc["gf"] / matches, 2), "ga": round(acc["ga"] / matches, 2),
             "wdl": "%d-%d-%d" % (acc["w"], acc["d"], acc["l"]), "real": {k: round(acc["real_" + k] / matches, 2) for k in REAL},
             "seats": [{**{k: round(acc["s%d_%s" % (q, k)] / matches, 2) for k in REAL + ("goals",)},
-                       **{k: round(acc["s%d_%s" % (q, k)] / t) for k in ("goal_px", "ball_px")}, "home": round(acc["s%d_home" % q] / t, 2)}
+                       **{k: round(acc["s%d_%s" % (q, k)] / t) for k in ("goal_px", "ball_px")}, "home": round(acc["s%d_home" % q] / t, 2),
+                       "ahead": round(acc["s%d_ahead" % q] / max(acc["att"], 1), 2)}
                       for q in range(size)], **({"vs": vs} if vs else {}), **({"scaffold": scaffold} if scaffold else {})}
 
 
@@ -243,8 +247,8 @@ def main():
             line = lambda d: "  ".join("%s %.2f" % (k, d[k]) for k in REAL)
             print("    real: " + line(r["real"]), flush=True)
             for q, d in enumerate(r["seats"] if pid in a.lineup else []):
-                print("    seat %d: goals %.2f  %s  | to our goal %d px, to the ball %d px, home %.0f%%" % (
-                    q, d["goals"], line(d), d["goal_px"], d["ball_px"], 100 * d["home"]), flush=True)
+                print("    seat %d: goals %.2f  %s  | to our goal %d px, to the ball %d px, home %.0f%%, ahead %.0f%%" % (
+                    q, d["goals"], line(d), d["goal_px"], d["ball_px"], 100 * d["home"], 100 * d["ahead"]), flush=True)
 
 
 if __name__ == "__main__":
