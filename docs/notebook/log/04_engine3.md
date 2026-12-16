@@ -1488,6 +1488,8 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
   midfielder scored most (+0.47 against +0.30 in that batch). Compass keeps one so that the side has every role.
 - **Against the swarm nothing changed**: Compass against 5 Emeka Villa copies 0-4-188, 0.42 / 3.82 a match; the bar algorithms at
   skill 86 0-8-376, 0.12 / 3.58. Shape alone does not beat it.
+- In the Mixed League (`tools/league_check.py --league mixed --matches 2`, 36 matches): Compass 9-6-21, 31% of the points, twice the
+  other all-rule sides there (Iron Wall 16%, High Flyers 14%), below most teams that field nets.
 - Position badge, 12 players in random pickup sides (66-94 matches each, this checkout's players only): all twelve at their own role. In
   the role side itself the midfielder stands high enough to read Forward.
 - `tools/spread.py` now has Compass among its rule teams, so its numbers against "the rule teams" are not the same opponents as before.
