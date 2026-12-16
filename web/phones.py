@@ -1,6 +1,6 @@
 """Phones as gamepads: a relay between the host Game page and up to 10 phones on the same network (web/controller.html).
 
-The host page (the quick match's kick-off screen, web/game/phone.js) opens /ws/pad-host?room=R; a phone that scanned its QR opens
+The host page (the quick match's kick-off screen or The Climb, web/game/phone.js) opens /ws/pad-host?room=R; a phone that scanned its QR opens
 /controller?room=R, which connects to /ws/pad?room=R. Nothing here knows the match: the host page turns what the phones send into
 its own match input (/ws/match, web/backend/session.py), the phone never talks to the match directly. Rooms live in memory only.
 
@@ -10,7 +10,7 @@ its own match input (/ws/match, web/backend/session.py), the phone never talks t
                   and from the relay itself: {"from": id, "k": "join"} / {"from": id, "k": "leave"}
   host -> phone   {"to": id | "*", ...msg}, forwarded without "to" to that phone ("*": every phone)
                   {"k": "seat", "name": "Phone 1", "label": "P3" | "–", "color": "#hex", "side": "home|away|watching",
-                   "what": "Any player", "mode": "idle|lobby|match|paused"}: the phone's whole state, re-sent when it changes
+                   "what": "Any player", "go": "Choose", "mode": "idle|pick|lobby|match|paused"}: the phone's whole state, re-sent when it changes
                   {"k": "buzz", "ms": n}  (usually "to": "*")
   relay -> phone  {"k": "hi", "id": id} once joined; {"k": "full"} (10 phones already) or {"k": "noroom"} (no host page open), then closed
 

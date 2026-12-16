@@ -16,6 +16,7 @@ class MatchConfig:
         self.score_limit = 0
         self.allow_draw = True              # False: a draw goes to golden-goal overtime (no time limit, no shootout)
         self.match_seed = 1
+        self.head_start = [0, 0]            # goals each team has before the kickoff (The Climb's head start, soccer/game/climb.py)
         self.control = NONE
         self.human_team = 0
         self.auto_switch = False

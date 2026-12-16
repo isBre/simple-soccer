@@ -4,7 +4,7 @@ not in git"):
 
   local/elo.db              the ratings (elo/)
   local/lab.db              the experiment tracking database, an index of local/exp and logs/ (lab/labdb.py)
-  local/data.db             the recordings index and the Moments labels (soccer/game/datadb.py)
+  local/data.db             the recordings index, the Moments labels, your Ranked and Puzzle history, The Climb (soccer/game/datadb.py)
   local/exp/                the Lab's experiments: queue, running, done, parked, failed, runs/<name>/status.json, results.jsonl,
                             elo_estimates.jsonl (+ estimate_matches.jsonl), audit.jsonl, hidden_runs.json, results.md, runner.log
   local/players/nets/       the players made from Lab runs (lab/players.py), their nets in local/models/

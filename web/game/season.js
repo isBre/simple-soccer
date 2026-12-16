@@ -136,12 +136,13 @@ export const wireMe = (v) => wireCard($(".me-col > .pc, .tro-me > .pc", v));
 
 // ---------- a new career: your card, the face picker and the settings side by side ----------
 // { title, what: "player", name, save(name), s: {face, ...}, specOf(face), card(s): the card's line and its signature, fields: HTML and
-// els: elements of the settings, wire(v, card), begin(s): starts it (throws what went wrong), busy: the text meanwhile }
-export function newCareer({ title, what, s, save, specOf, card: more, fields = "", els = [], wire = () => {}, begin, busy = "" }) {
+// els: elements of the settings, wire(v, card), begin(s): starts it (throws what went wrong), busy: the text meanwhile; go: the button's text, back: the page Esc and ‹ open, hint: the
+// placeholder of the name (The Climb's friends use the same page) }
+export function newCareer({ title, what, s, save, specOf, card: more, fields = "", els = [], wire = () => {}, begin, busy = "", go: goText = "Start my career", back = ["#/game", "Menu"], hint = `Your ${what}'s name`, max = 32 }) {
   const v = mount(dash(title, `<section class="cn-card" id="cn-card"></section>
-      <section class="gp-card cn-face"><h2>Your face<span class="sp"></span><button type="button" class="ks-btn2" id="cn-roll">Surprise me</button></h2><div class="lg-traits ds-grow" id="cn-traits"></div></section>
-      <section class="gp-card cn-set"><h2>Your ${esc(what)}</h2><div class="ds-grow ds-scroll cn-fields"><label class="lg-field"><span>Name</span><input id="cn-name" class="pl-q" maxlength="32" placeholder="Your ${esc(what)}'s name" value="${esc(s.name)}"></label>${fields}<div id="cn-els" class="lg-segs"></div></div>
-        <span class="g-bad" id="cn-err" role="alert"></span><button type="button" class="ks-go pz-go" id="cn-go">Start my career</button></section>`, { cls: "cn", keys: [["Enter", "start"], ["Esc", "menu"]] }));
+      <section class="gp-card cn-face"><h2>${what === "friend" ? "Face" : "Your face"}<span class="sp"></span><button type="button" class="ks-btn2" id="cn-roll">Surprise me</button></h2><div class="lg-traits ds-grow" id="cn-traits"></div></section>
+      <section class="gp-card cn-set"><h2>${what === "friend" ? "A friend" : `Your ${esc(what)}`}</h2><div class="ds-grow ds-scroll cn-fields"><label class="lg-field"><span>Name</span><input id="cn-name" class="pl-q" maxlength="${max}" placeholder="${esc(hint)}" value="${esc(s.name)}"></label>${fields}<div id="cn-els" class="lg-segs"></div></div>
+        <span class="g-bad" id="cn-err" role="alert"></span><button type="button" class="ks-go pz-go" id="cn-go">${esc(goText)}</button></section>`, { cls: "cn", keys: [["Enter", goText.toLowerCase()], ["Esc", back[1].toLowerCase()]], back }));
   $(".ds-body", v).classList.add("cn-grid");
   $("#cn-els", v).append(...els);
   const host = $("#cn-card", v), err = $("#cn-err", v);
@@ -158,16 +159,16 @@ export function newCareer({ title, what, s, save, specOf, card: more, fields = "
     if (G.busy) return;
     if (!s.name.trim()) { err.textContent = `Give your ${what} a name.`; $("#cn-name", v).focus(); return; }
     G.busy = true; err.textContent = "";
-    $("#cn-go", v).textContent = busy || "Start my career";
-    try { await begin(s); } catch (e) { err.textContent = "The career could not start: " + e.message; }
-    finally { G.busy = false; const go2 = $("#cn-go", v); if (go2) go2.textContent = "Start my career"; }
+    $("#cn-go", v).textContent = busy || goText;
+    try { await begin(s); } catch (e) { err.textContent = `That did not work: ${e.message}`; }
+    finally { G.busy = false; const go2 = $("#cn-go", v); if (go2) go2.textContent = goText; }
   }
   $("#cn-go", v).onclick = start;
   $("#cn-name", v).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });   // inputs keep their keys (web/game.js)
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const at = document.activeElement, inField = at?.tagName === "INPUT";
-    if (e.key === "Escape") { if (inField) at.blur(); else go("#/game"); }
+    if (e.key === "Escape") { if (inField) at.blur(); else go(back[0]); }
     else if (e.key === "Enter" && !inField && !["BUTTON", "A"].includes(at?.tagName)) { e.preventDefault(); start(); }
   };
 }

@@ -24,6 +24,14 @@
        simulate  plays the rest of the matchday by the match core, every division (your match too if unplayed)
        lineup    {"ids"}: your starting 5;  bid {"player", "amount", "swap"?};  sign {"player"};  release {"player"}
        sell      {"bid"}: accept a club's bid for your player;  decline {"player"?};  job {"club"}: after a sacking;  next_season;  retire;  view
+  GET  /api/game/climb[?run=ID]   The Climb (soccer/game/climb.py; the runs and the friends are in local/data.db): {"run": the open run (or
+                                  run ID), "view", "friends", "runs": the finished ones as rows, "totals": every friend over all runs, "open": a run is open}
+  POST /api/game/climb            {"action": ..., "id": run?, ...} -> the same answer
+       friend    {"friend": {"id"?, "name", "face"}}: adds or changes a friend;  friend_remove {"friend": id}
+       new       {"club": {"name", "colors", "kit", "logo"}, "friends": [ids], "minutes", "pitch"}: a new run (an open one ends)
+       choose    {"k"}: the opponent;  fixture -> {"setup"}: the match, to play live
+       record    {"round", "attempt", "result"}: its result (null: they left it, a loss)
+       reward    {"kind", "player"?, "leaves"?}: steal, head_start, scout or life;  abandon
   GET  /api/game/ranked           your own Elo per size (Ranked, web/backend/ranked.py status): rating, matches to go, history
   POST /api/game/ranked           {"size"} -> the ranked match to play (the pending draw of that size, else a new one near your Elo):
                                   {"setup", "preview"}; the server records its result itself (web/backend/session.py)
@@ -39,11 +47,16 @@
 The browser keeps the tournament (localStorage); the server keeps the built teams and your ranked matches (local/data.db)."""
 import random
 import socket
+import threading
+import time
+import uuid
 
 from elo import BASE
 from web.backend import api
 from soccer.game import career as cr
+from soccer.game import climb as cl
 from soccer.game import coach as co
+from soccer.game import datadb
 from soccer.game import tournament as tn
 
 
@@ -305,6 +318,100 @@ def coach(b):
     return {"c": c, "view": coach_view(c)}
 
 
+_climb_lock = threading.Lock()         # one step at a time: two pages (or two presses) never take the same one twice
+
+
+def climb_world():
+    """Who is how strong, for The Climb: the rated 5v5 teams and players that can play here. Without ratings (a fresh clone) every
+    player counts as average (UNRATED) and there are no teams: every opponent is made up."""
+    elo = api.elo_table()
+
+    def rating(eid):
+        r = api._ratings(elo.get(eid)).get(str(cl.SIZE))
+        return float(r["elo"]) if r and r["games"] else None
+    can = {p.id for p in api.players().values() if not p.hidden and p.available and p.can_play(cl.SIZE)}
+    rated = {i: rating("player:" + i) for i in can}
+    people = {i: e for i, e in rated.items() if e is not None}
+    teams = {t.id: {"name": t.name, "elo": rating("team:" + t.id), "lineup": [p.id for p in t.players]} for t in api.teams().values()
+             if t.players and all(p.id in can for p in t.players)}
+    return {"players": people if len(people) >= 4 * cl.SIZE else {i: e or UNRATED for i, e in rated.items()},
+            "teams": {i: t for i, t in teams.items() if t["elo"] is not None}}
+
+
+def _open_climb():
+    """The run being played (mended if a player or a team of it was deleted meanwhile), or None."""
+    c = datadb.climb_open()
+    if c and cl.mend(c, climb_world(), api.random_identity, api.teams()):
+        datadb.climb_save(c)
+    return c
+
+
+def climb_state(run=None):
+    """The whole answer of /api/game/climb; run: the one to show (default: the open one)."""
+    runs = datadb.climbs()
+    run = run or _open_climb()
+    out = {"run": run, "view": None, "friends": datadb.friends(), "totals": cl.friend_totals(runs), "open": any(c["phase"] != "over" for c in runs),
+           "runs": sorted((cl.summary(c) for c in runs if c["phase"] == "over"), key=lambda r: (-r["points"], -r["round"], r["t"]))}
+    if run:
+        known = api.players()                                      # a finished run may name players who are gone: those teams stay out
+        out["view"] = {**cl.view(run), "temp": {i: api.temp_team_info(d) for i, d in run["teams"].items() if all(p in known for p in d["lineup"])}}
+    return out
+
+
+def climb(b):
+    action = b.get("action")
+    with _climb_lock:
+        if action == "friend":
+            f = b.get("friend") or {}
+            name = " ".join(str(f.get("name", "")).split())
+            if not 1 <= len(name) <= 24:
+                raise BadRequest("a name needs 1 to 24 characters")
+            known = {x["id"]: x for x in datadb.friends()}
+            fid = str(f.get("id") or "") or "friend_" + uuid.uuid4().hex[:10]
+            if f.get("id") and fid not in known:
+                raise BadRequest("no such friend")
+            if any(x["name"].lower() == name.lower() for i, x in known.items() if i != fid):
+                raise BadRequest("there is already a friend called %s" % name)
+            datadb.friend_save(fid, name, dict(f.get("face") or {}))
+            return {**climb_state(), "saved": fid}
+        if action == "friend_remove":
+            if not datadb.friend_hide(str(b.get("friend", ""))):
+                raise BadRequest("no such friend")
+            return climb_state()
+        c = _open_climb()
+        if action == "new":
+            known = {x["id"]: x for x in datadb.friends()}
+            ids = [str(i) for i in b.get("friends") or []]
+            if any(i not in known for i in ids):
+                raise BadRequest("no such friend")
+            if b.get("minutes", 3) not in (1, 2, 3, 5):
+                raise BadRequest("a match lasts 1, 2, 3 or 5 minutes")
+            run = cl.create(uuid.uuid4().hex[:12], api.team_look(b.get("club") or {}), [known[i] for i in ids], climb_world(), api.random_identity,
+                            random.randrange(1 << 30), str(b.get("pitch", "arena")), 60.0 * int(b.get("minutes", 3)), time.strftime("%Y-%m-%dT%H:%M:%S"))
+            if c:
+                datadb.climb_save(cl.abandon(c))
+            datadb.climb_save(run)
+            return climb_state(run)
+        if c is None or b.get("id") != c["id"]:
+            raise BadRequest("this run is not being played any more")
+        if action == "fixture":
+            return {"setup": cl.setup_for(c)}
+        if action == "choose":
+            cl.choose(c, int(b.get("k", -1)))
+        elif action == "record":
+            if (b.get("round"), b.get("attempt")) != (c["round"], c["attempt"]):
+                raise BadRequest("this match is already recorded")
+            cl.record(c, b.get("result"), climb_world(), api.random_identity)
+        elif action == "reward":
+            cl.reward(c, str(b.get("kind", "")), climb_world(), api.random_identity, str(b.get("player", "")), str(b.get("leaves", "")))
+        elif action == "abandon":
+            cl.abandon(c)
+        else:
+            raise BadRequest("unknown action %r" % action)
+        datadb.climb_save(c)
+        return climb_state(c)
+
+
 def lan_ip():
     """This machine's IPv4 address on the local network: the source address of a route to a public address (a UDP "connect" sends
     no packet); 127.0.0.1 without a network."""
@@ -345,7 +452,6 @@ def handle(method, path, body, query=None, headers=None):
             from web.backend import ranked
             return 200, ranked.status()
         if method == "GET" and path == "/api/game/puzzle":
-            from soccer.game import datadb
             return 200, datadb.puzzle_stats()
         if method == "GET" and path.startswith("/api/game/you"):
             from web.backend import ranked
@@ -363,6 +469,14 @@ def handle(method, path, body, query=None, headers=None):
             return 200, career(body or {})
         if method == "POST" and path == "/api/game/coach":
             return 200, coach(body or {})
+        if method == "GET" and path == "/api/game/climb":
+            rid = str((query or {}).get("run", ""))
+            run = next((c for c in datadb.climbs() if c["id"] == rid), None) if rid else None
+            if rid and run is None:
+                raise BadRequest("no such run")
+            return 200, climb_state(run)
+        if method == "POST" and path == "/api/game/climb":
+            return 200, climb(body or {})
         if method == "POST" and path == "/api/game/team":
             b = body or {}
             if b.get("action") == "save":

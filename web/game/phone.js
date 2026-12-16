@@ -2,10 +2,13 @@
 // (web/controller.html, the QR on the quick match shows it); the server relays its touches to this page (web/phones.py, /ws/pad and
 // /ws/pad-host) and this page treats the phone like a gamepad (web/game/pad.js):
 //   kick-off screen: ‹ › / ↑ ↓ = Shift + arrows with the phone as device (its own chip, web/game/seats.js), Kick off = Enter;
+//   a page of choices (The Climb, the match report): it sets G.padPage = { seat(dev) -> {label, color, what, go} }; the phone shows the
+//   four arrows and one button with the text `go` (mode "pick"), which arrive as the same Shift + arrows and Enter;
 //   match: the stick and kick set M.pads["phone:<id>"] (match.js sendInput), the call buttons send calls, switch = Q, pause = Esc.
 // Up to 10 phones per room. Every half second each phone is told who it is (P-label, colour, side, what it controls) and whether a
 // match is on, so it can show the right buttons. A phone of the match that disconnects pauses it, as a controller does.
-import { G } from "./core.js";
+import { G, esc } from "./core.js";
+import { qrSvg } from "./qr.js";
 import { act, devName, humanColor, humanOf, overlayKind, sendAll, sendCall, sendInput } from "./match.js";
 
 const PH = { ws: null, room: "", ids: [], no: {}, lan: null, listeners: new Set(), told: {}, timer: 0, retry: 0 };
@@ -33,6 +36,17 @@ export async function phoneUrl() {
   const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
   const host = PH.lan && PH.lan.ip && local ? PH.lan.ip + ":" + (location.port || PH.lan.port || 80) : location.host;
   return `${location.protocol}//${host}/controller?room=${PH.room}`;
+}
+
+// the QR code of this tab's room as a card for a page (its buttons carry .ks-phone): html() is empty until the address is known,
+// toggle() makes it bigger / smaller; repaint is called when it changes
+export function qrCard(repaint) {
+  let qr = null, big = false;
+  connectPhones();
+  phoneUrl().then((url) => { qr = { url, svg: qrSvg(url, 220) }; repaint(); }).catch(() => {});
+  return { toggle: () => { big = !big; repaint(); },
+    html: () => (qr ? `<button type="button" class="ks-phone${big ? " big" : ""}" title="Scan with a phone on the same Wi-Fi to play with it (click: ${big ? "smaller" : "bigger"})">
+      ${qr.svg}<span><b>Play from your phone</b><small>${esc(qr.url.replace(/^https?:\/\//, ""))}</small></span></button>` : "") };
 }
 
 export function connectPhones() {
@@ -108,22 +122,26 @@ function leave(id) {
   }
 }
 
-// what each phone should show: in a match its person, else its chip on the quick match (G.quickSeats, web/game/quick.js)
+// what each phone should show: in a match its person, else what the page of choices says (G.padPage) or its chip on the quick match
+// (G.quickSeats, web/game/quick.js); web/game.js clears both when the page changes
 function stateOf(id) {
   const dev = "phone:" + id, M = live(), name = devName(dev);
   if (M) {
     const h = humanOf(M, dev), n = M.p.devices ? M.p.devices.length : (M.meta?.humans || []).length;
     const playing = h >= 0 && n > 0;
+    if (M.result && overlayKind(M, M.frames[M.frames.length - 1]) === "end")          // after the final whistle: one button, as on a page of choices
+      return { k: "seat", name, label: playing ? "P" + (h + 1) : "–", color: playing ? humanColor(h) : "#8a94a6", side: "", what: "Full time", go: "Match report", mode: "pick" };
     return { k: "seat", name, label: playing ? "P" + (h + 1) : "–", color: playing ? humanColor(h) : "#8a94a6",
       side: playing ? (M.meta?.humans?.[h]?.team ? "away" : "home") : "watching", what: playing ? "" : "Watching", mode: M.paused ? "paused" : "match" };
   }
+  if (G.padPage) return { k: "seat", name, label: "–", color: "#8a94a6", side: "", what: "", go: "Choose", mode: "pick", ...G.padPage.seat(dev) };
   const Q = G.quickSeats;
   if (Q && Q.alive() && Q.seats.st[dev]) {
     const s = Q.seats, side = s.side(dev);
     return { k: "seat", name, label: s.label(dev), color: side >= 0 ? s.color(dev) : "#8a94a6", side: side < 0 ? "watching" : side ? "away" : "home",
       what: side < 0 ? "" : s.pickText(dev), mode: "lobby" };
   }
-  return { k: "seat", name, label: "–", color: "#8a94a6", side: "watching", what: "Open Quick match on the big screen", mode: "idle" };
+  return { k: "seat", name, label: "–", color: "#8a94a6", side: "watching", what: "Open Quick match or The Climb on the big screen", mode: "idle" };
 }
 function tell(id) {
   const st = stateOf(id), key = JSON.stringify(st);

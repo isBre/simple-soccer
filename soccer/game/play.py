@@ -30,6 +30,8 @@ class Game:
             return seats
 
         self.match = Match(match_setup(cfg), seating)
+        if any(cfg.head_start):
+            self.match.scores = [int(g) for g in cfg.head_start]
 
 
 def new_game(cfg: MatchConfig) -> Game:
