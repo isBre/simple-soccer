@@ -18,6 +18,9 @@ analyzed like a rated pickup; the tags never read the algorithm): poachers are F
 more often than poachers, wingers Wide more often than anyone, pressers Pressers more often than shadows and sweepers, dribblers
 Dribblers more often than sweepers and shadows; a sentence and three look-alikes for everyone.
 
+and the position (style.position): each limit from both sides on made-up profiles, none at 1v1, without touches or with too few
+matches; over the same matches the sweepers come out Keeper, poachers and target men Forward, wingers Midfielder.
+
   python3 tests/test_players.py"""
 import collections
 import random
@@ -39,7 +42,7 @@ def measure():
     rng = random.Random(12)
     acc = collections.defaultdict(collections.Counter)
     goals, ended = [], 0
-    profiles = {}
+    profiles, rows = {}, collections.defaultdict(list)
     for i in range(N):
         a, b = rng.sample(teams, 2)
         m = new_match(make_config(a, b, "arena", 5, SECONDS, rng.randrange(1, 1 << 30)))
@@ -63,6 +66,7 @@ def measure():
         ended += m.state == ENDED
         met = analyze(tr.finish())
         for row in met["players"]:
+            rows[db.players[row["id"]].algorithm].append({**row, "play_ticks": met["play_ticks"]})
             profiles["%s#%d" % (row["id"], i)] = {"name": row["name"], "matches": 1,
                                                  "m": style.profile([{**row, "play_ticks": met["play_ticks"]}])}
         r = m.make_result()
@@ -87,11 +91,30 @@ def measure():
             tags[alg][t["id"]] += 1
     share = {alg: {t[0]: c[t[0]] / c["n"] for t in style.TAGS} for alg, c in tags.items()}
     told = all(st["text"] and len(st["like"]) == style.LIKE for st in styles.values())
-    return out, goals, ended, share, told
+    pos = {alg: (style.position(style.profile(rs)) or {}).get("id") for alg, rs in rows.items()}
+    return out, goals, ended, share, told, pos
+
+
+def made_up():
+    """[what went wrong] of the position rule on made-up profiles."""
+    base = {"depth": 0.0, "deepest_pct": 20.0, "highest_pct": 20.0, "ball_dist_in": 300.0, "ball_dist_out": 300.0, "touches": 10.0, "shots": 0.5,
+            "key_passes": 0.0, "interceptions": 0.5, "saves": 0.0, "clearances": 0.0, "blocks": 0.0}          # line 0: a midfielder
+    of = lambda **kw: (style.position({k: {"v": v} for k, v in {**base, **kw}.items()}) or {}).get("id")      # noqa: E731
+    want = [("plain", "midfielder", {}), ("near the ball", "chaser", {"ball_dist_in": 120.0, "ball_dist_out": 139.0}),
+            ("a little further", "midfielder", {"ball_dist_in": 121.0, "ball_dist_out": 140.0}), ("no touches", None, {"touches": 0.9}),
+            ("1v1", None, {"deepest_pct": None, "highest_pct": None}), ("a chaser at the back", "chaser", {"depth": -0.9, "ball_dist_in": 90.0, "ball_dist_out": 90.0})]
+    for d, lo, hi in ((-1.3, "keeper", "defender"), (-0.35, "defender", "midfielder"), (0.45, "midfielder", "forward")):
+        want += [("below %.2f" % d, lo, {"depth": d - 0.01}), ("above %.2f" % d, hi, {"depth": d + 0.01})]
+    want += [("a close case that defends", "defender", {"depth": -0.2, "shots": 0.0, "interceptions": 2.0}),
+             ("a close case that attacks", "midfielder", {"depth": -0.45, "shots": 2.0, "interceptions": 0.0})]
+    bad = ["%s: %s, not %s" % (n, of(**kw), w) for n, w, kw in want if of(**kw) != w]
+    few = style.annotate({"a": {"name": "a", "matches": 29, "m": {k: {"v": v} for k, v in base.items()}}}, 30)["a"]
+    return bad + (["a position from too few matches"] if few["position"] or few["enough"] else [])
 
 
 def main():
-    a, goals, ended, tg, told = measure()
+    a, goals, ended, tg, told, pos = measure()
+    wrong = made_up()
     tag = lambda alg, t: tg[alg][t]                                           # noqa: E731
     others = lambda key, me: [v[key] for k, v in a.items() if k != me]      # noqa: E731
     checks = [
@@ -118,6 +141,9 @@ def main():
          "pressers %.0f%%, shadows %.0f%%, sweepers %.0f%%" % (100 * tag("presser", "presser"), 100 * tag("shadow", "presser"), 100 * tag("sweeper", "presser"))),
         ("tag dribbler", tag("dribbler", "dribbler") > max(tag("sweeper", "dribbler"), tag("shadow", "dribbler")),
          "dribblers %.0f%%, sweepers %.0f%%, shadows %.0f%%" % (100 * tag("dribbler", "dribbler"), 100 * tag("sweeper", "dribbler"), 100 * tag("shadow", "dribbler"))),
+        ("position", (pos["sweeper"], pos["poacher"], pos["target_man"], pos["winger"]) == ("keeper", "forward", "forward", "midfielder"),
+         ", ".join("%s %s" % x for x in sorted(pos.items()))),
+        ("position rule", not wrong, "; ".join(wrong) or "every limit from both sides"),
         ("style text", told, "every player has a sentence and %d look-alikes" % style.LIKE),
     ]
     ok = True

@@ -668,7 +668,7 @@ def cmd_players(a):
         table = {}
     try:
         from elo import metrics
-        styles = metrics.styles(5)                     # how each plays (soccer/metrics/style.py), from its traced 5v5 pickups
+        styles = metrics.main_styles()                 # how each plays (soccer/metrics/style.py), from its traced pickups (5v5, else its largest rated size)
     except Exception:
         styles = {}
     for x in rows:
@@ -679,10 +679,11 @@ def cmd_players(a):
 
 
 def _style_row(st):
-    """A player's style for the CLI: tags with their evidence, the sentence, who it plays like (None before enough matches)."""
+    """A player's style for the CLI: its position, tags with their evidence, the sentence, who it plays like (None before enough matches)."""
     if not st or not st.get("enough"):
         return None
-    return {"tags": [{"tag": t["label"], "evidence": {e["key"]: {"v": e["v"], "pct": e["pct"]} for e in t["evidence"]}} for t in st["tags"]],
+    return {**({"size": st["size"]} if st.get("size") else {}), "position": (st.get("position") or {}).get("label"), "why": (st.get("position") or {}).get("why"),
+            "tags": [{"tag": t["label"], "evidence": {e["key"]: {"v": e["v"], "pct": e["pct"]} for e in t["evidence"]}} for t in st["tags"]],
             "text": st["text"], "like": [x["id"] for x in st["like"]]}
 
 
@@ -720,6 +721,7 @@ def cmd_metrics(a):
     gr = metrics.grades(size, ros=ros)
     keys = [k for k in (a.keys.split(",") if a.keys else METRIC_KEYS) if k]
     rows = [{"id": x["id"], "name": x["name"], "kind": x["kind"], "matches": x["matches"], **metrics.grade_row(gr, x["id"]),
+             "position": ((x.get("style") or {}).get("position") or {}).get("label"),
              "tags": [t["label"] for t in (x.get("style") or {}).get("tags", [])],
              **{k: (x["m"].get(k) or {}).get("v") for k in keys}} for x in p["players"].values()]
     rows.sort(key=lambda r: -r["matches"])

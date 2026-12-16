@@ -6,13 +6,16 @@ player's file, its algorithm or its settings; how strong it is, is its Elo (elo/
   tags        a tag (Finisher, Creator, ...) is earned by standing in the top TAG_PCT of the size's players on the tag's
               statistics (the mean of their percentiles, a low value counting for the "lower" ones); each tag carries its
               evidence: every statistic with the player's value and percentile
+  position    Keeper, Defender, Midfielder, Forward or Ball chaser, from where it stands and what it does (`position`): fixed limits,
+              not percentiles, so a keeper stays one however many keepers there are. Described, never given: nothing in a match reads it
   like        the LIKE nearest players by the standardized profile (z-scores over the size's players) of LIKE_KEYS
   text        a generated sentence, one phrase per beat (where it plays; with the ball; without it; how much it talks), each the
               most extreme of the beat's statistics beyond TEXT_PCT (the pattern of the team sentence, web/backend/api.py describe)
 
 Only players with at least `min_matches` traced matches are compared and described (fewer: too noisy, `enough` False).
 
-  annotate(players, min_matches)   {id: {"tags", "like", "text", "enough"}} from {id: {"name", "matches", "m": {key: {"v"}}}}
+  annotate(players, min_matches)   {id: {"position", "tags", "like", "text", "enough"}} from {id: {"name", "matches", "m": {key: {"v"}}}}
+  position(m)                      the position of one profile's "m"
   profile(rows)                    the "m" of one player from analyzed match rows (soccer/metrics/analyze.py, tests and tools)
 
 docs/match_metrics.md "Style" has the definitions."""
@@ -51,6 +54,14 @@ TAGS = (
 )
 TAG_PCT = 80                      # a tag: the mean percentile of its statistics at least this (the top fifth of the size)
 MAX_TAGS = 3
+
+# the position (user, 2026-12-16): who follows the ball wherever it goes has none of the four and is a Ball chaser; the others go by
+# their line = depth + (most advanced of its side - deepest, shares of the time) + WAY x (-1 all defending .. +1 all attacking)
+POSITIONS = {"keeper": "Keeper", "defender": "Defender", "midfielder": "Midfielder", "forward": "Forward", "chaser": "Ball chaser"}
+CHASE_PX = 130.0                  # mean distance to the ball, ours and theirs: two groups, swarming nets at ~100 and the rest from ~140
+LINES = (("keeper", -1.3), ("defender", -0.35), ("midfielder", 0.45), ("forward", math.inf))      # each up to its line
+WAY = 0.3
+MIN_TOUCHES = 1.0                 # per 90 s: a player that never touches the ball (a broken net standing still) plays no position
 
 LIKE_KEYS = ("shots", "xg", "xa", "key_passes", "passes_ok", "pass_len", "take_ons_won", "interceptions", "recoveries", "clearances",
              "touches", "depth", "width", "ball_dist_in", "ball_dist_out", "deepest_pct", "highest_pct", "mate_dist", "calls",
@@ -92,13 +103,32 @@ def _val(p, k):
     return None if v is None or (isinstance(v, float) and math.isnan(v)) else float(v)
 
 
+def position(m):
+    """{"id", "label", "why"} of a profile's "m": where it stands decides, what it does settles the close cases. None without
+    teammates (1v1) and for a player that hardly touches the ball."""
+    v = {k: _val({"m": m}, k) for k in ("depth", "deepest_pct", "highest_pct", "ball_dist_in", "ball_dist_out", "touches", "shots",
+                                        "key_passes", "interceptions", "saves", "clearances", "blocks")}
+    if any(x is None for x in v.values()) or v["touches"] < MIN_TOUCHES:
+        return None
+    ball = (v["ball_dist_in"] + v["ball_dist_out"]) / 2.0
+    attack, defence = v["shots"] + v["key_passes"], v["interceptions"] + v["saves"] + v["clearances"] + v["blocks"]
+    line = v["depth"] + (v["highest_pct"] - v["deepest_pct"]) / 100.0 + WAY * (attack - defence) / (attack + defence + 0.5)
+    pid = "chaser" if ball < CHASE_PX else next(p for p, top in LINES if line < top)
+    does = "%.1f shots and key passes, %.1f balls won, saved or cleared per 90 s" % (attack, defence)
+    stands = "%.0f px from the ball on average" % ball if pid == "chaser" else \
+        "the most advanced of its side %.0f%% of the time" % v["highest_pct"] if pid == "forward" else \
+        "the deepest of its side %.0f%% of the time, the most advanced %.0f%%" % (v["deepest_pct"], v["highest_pct"]) if pid == "midfielder" else \
+        "the deepest of its side %.0f%% of the time" % v["deepest_pct"]
+    return {"id": pid, "label": POSITIONS[pid], "why": "%s; %s" % (stands, does)}
+
+
 def _pct(vals, v):
     below = sum(1 for x in vals if x < v) + 0.5 * sum(1 for x in vals if x == v)
     return 100.0 * below / len(vals)
 
 
 def annotate(players, min_matches=1, outside=(), only=None):
-    """{id: {"tags": [{id, label, score, evidence: [{key, label, v, pct}]}], "like": [{id, name, d}], "text", "enough"}} for every
+    """{id: {"position": {id, label, why} or None, "tags": [{id, label, score, evidence: [{key, label, v, pct}]}], "like": [{id, name, d}], "text", "enough"}} for every
     player of `players` ({id: {"name", "matches", "m": {key: {"v"}}}}, one size); the reference is the players with at least
     min_matches matches. `outside`: ids scored against that reference without joining it (the person of the Ranked page, whatever
     its number of matches; the caller decides when to show it); `only`: the ids to return (default: every player)."""
@@ -123,7 +153,7 @@ def annotate(players, min_matches=1, outside=(), only=None):
         if only is not None and i not in only:
             continue
         if i not in scored:
-            out[i] = {"tags": [], "like": [], "text": "", "enough": False}
+            out[i] = {"position": None, "tags": [], "like": [], "text": "", "enough": False}
             continue
         mine = pct[i]
         tags = []
@@ -146,7 +176,7 @@ def annotate(players, min_matches=1, outside=(), only=None):
                 d = math.sqrt(sum((z[i][k] - z[j][k]) ** 2 for k in common) / len(common))
                 like.append({"id": j, "name": q.get("name", j), "d": round(d, 2)})
         like.sort(key=lambda x: (x["d"], x["id"]))
-        out[i] = {"tags": tags[:MAX_TAGS], "like": like[:LIKE], "text": describe(mine), "enough": True}
+        out[i] = {"position": position(p.get("m") or {}), "tags": tags[:MAX_TAGS], "like": like[:LIKE], "text": describe(mine), "enough": True}
     return out
 
 

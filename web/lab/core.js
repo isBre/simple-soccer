@@ -91,6 +91,8 @@ const ELO_KIND = { player: "single Elo", team: "team Elo" };
 const eloKind = (entry) => ELO_KIND[entry] || "Elo";
 const eloText = (elo, pm, est) => (elo == null ? "–" : `<b class="${est ? "est" : ""}">${est ? "~" : ""}${f(elo, 0)}</b>${pm != null ? `<span class="pm">±${f(pm, 0)}</span>` : ""}`);
 // a player's grade (elo/metrics.py grades: how well it plays on average, 3 to 10 as in soccer) with its 95% interval; r: {grade, grade_lo, grade_hi}
+// the position a player plays (soccer/metrics/style.py position): a filled chip before its tags, the reason on hover
+const posTag = (x, cls = "") => (x ? `<span class="pp-tag pos ${cls}" title="${esc(x.why.charAt(0).toUpperCase() + x.why.slice(1))}">${esc(x.label)}</span>` : "");
 const gradeText = (r) => (!r || r.grade == null ? "–" : `<b>${f(r.grade, 2)}</b><span class="pm">±${f((r.grade_hi - r.grade_lo) / 2, 2)}</span>`);
 // a pager over rows: {rows: this page's rows, html: the controls (empty when everything fits)}; the page lives in state.page[key]
 function pager(key, rows, size = 25) {

@@ -8,7 +8,7 @@ import { $, G, KIND_SHORT, api, esc, fillArt, go, mount, prefs, savePrefs, shell
 import { play } from "./match.js";
 import { recToggle } from "./quick.js";
 import { showReport } from "./report.js";
-import { evidenceText, ratingsOf, statRow, youFace } from "./players.js";
+import { chipRow, ratingsOf, statRow, youFace } from "./players.js";
 
 const SIZES = [1, 2, 3, 4, 5];
 const elo = (r) => (r && r.games ? String(r.elo) : "–");
@@ -68,7 +68,7 @@ function howYouPlay(c, n) {
   if (!c) return `<p class="g-caption">No ranked ${n}v${n} match measured yet: every ranked match is measured by the same code as the players' own matches.</p>`;
   const st = c.shown && c.style && c.style.enough ? c.style : null;
   const rows = (c.key_stats || []).map((k) => c.metrics.find((m) => m.key === k)).filter((m) => m && m.v != null);
-  return `${st && st.tags.length ? `<div class="pl-chips">${st.tags.map((t) => `<span class="pl-chip" title="${esc(evidenceText(t))}">${esc(t.label)}</span>`).join("")}</div>` : ""}
+  return `${chipRow(st)}
     ${st ? `<p class="gt-plays rnk-style">${esc(st.text)}</p>` : ""}
     <div class="pl-prs">${rows.map((m) => statRow(m, c.shown)).join("")}</div>
     <p class="g-caption">Per 90 s of play from your ${c.matches} ranked match${c.matches === 1 ? "" : "es"}${c.shown ? `, against the ${n}v${n} players (full bar is best)` : `: percentiles from ${c.min_matches}`}. <a class="pl-link" href="#/game/players/you/${n}">Your player page ›</a></p>`;

@@ -17,9 +17,9 @@ the ratings; the sides are random, so a profile averages over many teammates and
                         matches; shown next to the Elo, which still judges (docs/match_metrics.md "Grade")
 
 A profile: {"id", "name", "matches", "minutes", "m": {key: {"v": per 90 s, "ci": 95% half-width}}, "pct": {key: 0..100},
-"style": {"tags", "like", "text", "enough"}}. Rates are sums over the matches divided by the play time (ratio estimator, interval
+"style": {"position", "tags", "like", "text", "enough"}}. Rates are sums over the matches divided by the play time (ratio estimator, interval
 over matches); ratios (pass completion, where it stands, what it calls ...) are the sums' ratio. The style (soccer/metrics/style.py:
-tags with their evidence, the players it plays like, a generated sentence) comes from the same profiles, for every kind of player
+its position, tags with their evidence, the players it plays like, a generated sentence) comes from the same profiles, for every kind of player
 alike."""
 import json
 import math
@@ -312,6 +312,21 @@ def main_size(ros, eid):
     e = ros.entries.get(eid)
     sizes = e.sizes() if e else []
     return 5 if 5 in sizes else (max(sizes) if sizes else 5)
+
+
+def main_styles(ros=None):
+    """{player entry id: {**style, "size"}} of every player at the size that says most about it: its main size, else the largest
+    one it has enough matches at (a net that could play 5v5 but is only rated at 3v3 is described from its 3v3)."""
+    ros = ros or roster.get()
+    by_size, out = {n: styles(n, ros=ros) for n in SIZES}, {}
+    for eid in ros.entries:
+        main = main_size(ros, eid)
+        sizes = [main] + sorted((n for n in SIZES if n != main), reverse=True)
+        have = [(n, by_size[n][eid]) for n in sizes if by_size[n].get(eid)]
+        if have:
+            n, st = next(((n, st) for n, st in have if st["enough"]), have[0])
+            out[eid] = {**st, "size": n}
+    return out
 
 
 # ---------------------------------------------------------------- backfill

@@ -27,6 +27,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   is not enough, i want to see some grades to see on average how well plays a player"): 3 to 10, 6.0 to start each match, good actions
   add, mistakes subtract, averaged over its pickups (`soccer/metrics/grade.py`, docs/match_metrics.md "Grade"). It is shown next to
   the single and squad Elo, which still judge a run; no run is ranked, stopped or promoted on its grade.
+- **Players get a position: Keeper, Defender, Midfielder, Forward or Ball chaser** (user, 2026-12-16: "this is inferred by the way the
+  player plays"; "maybe actually ball chaser make sense"): worked out from where a player stands and what it does, by fixed limits
+  (`soccer/metrics/style.py position`, docs/match_metrics.md "Style"). Described, never given: no match, net input or reward reads it,
+  and it does not judge a run. All the tags stay next to it, also Deep and Presser, which partly repeat it (user's choice).
 - **Runs are judged by Elo, goals scored and goals conceded** (user, 2026-11-21): the Elo rating of the run's player (since
   2026-11-29: in random pickup sides, above) and its opponent-adjusted goals per match. No better / worse verdict: a finished run is
   placed and its rating settles as more matches are played. Points against the rule bots saturate near 3 and are kept only as a

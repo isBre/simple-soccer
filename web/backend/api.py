@@ -193,22 +193,13 @@ def describe(tid):
 
 
 def style_table():
-    """{player id: style} of every profiled player at its main size (5v5 if it plays it, else its largest; elo/metrics.py styles,
-    soccer/metrics/style.py): tags with their evidence, the players it plays like, a generated sentence. Empty when the ratings
+    """{player id: style} of every profiled player at its main size (5v5, else the largest it has enough matches at; elo/metrics.py main_styles,
+    soccer/metrics/style.py): its position, tags with their evidence, the players it plays like, a generated sentence. Empty when the ratings
     cannot be read (the game still works, just without styles)."""
     try:
         from elo import metrics, roster
         ros = roster.get()
-        out, by_size = {}, {}
-        for eid, e in ros.entries.items():
-            if e.unit:
-                size = metrics.main_size(ros, eid)
-                if size not in by_size:
-                    by_size[size] = metrics.styles(size, ros=ros)
-                st = by_size[size].get(eid)
-                if st:
-                    out[e.pid] = {**st, "size": size}
-        return out
+        return {ros.entries[eid].pid: st for eid, st in metrics.main_styles(ros).items() if ros.entries[eid].unit}
     except Exception as e:                                   # no database yet, a broken file: never stop the game for the styles
         print("game: styles unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
         return {}
@@ -224,7 +215,7 @@ def brain_label(p):
 
 
 def player_info(p, elo=None, styles=None):
-    """A player for the page: who it is, its Elo, how it plays (the style its match statistics give: tags, a sentence, the players
+    """A player for the page: who it is, its Elo, how it plays (the style its match statistics give: its position, tags, a sentence, the players
     it plays like), what drives it (the brain and its recipe: an algorithm and its settings, or a net), how it was made, the sizes it
     can play. Every kind of player alike: no strength but the Elo, no style but the measured one."""
     from soccer.ai.rules import ALGORITHMS
@@ -236,6 +227,7 @@ def player_info(p, elo=None, styles=None):
             "settings": {k: p.settings.get(k, d) for k, (d, _) in alg.SETTINGS.items()} if alg else {},
             "description": p.description if p.kind != "rules" else "",
             "elo": _headline(rs), "ratings": rs,
+            "position": st.get("position"),
             "tags": [{"id": t["id"], "label": t["label"], "score": t["score"], "evidence": t["evidence"]} for t in st.get("tags", [])],
             "style": st.get("text", ""), "style_size": st.get("size"), "style_ready": bool(st.get("enough")),
             "like": [{"id": x["id"].split(":", 1)[-1], "name": x["name"]} for x in st.get("like", [])],
@@ -265,13 +257,21 @@ def team_list():
 
 def rankings(size):
     """The Rankings page of one size: players (their Elo in pickup sides drawn near their level; every finished Lab run is a net player) and teams
-    (their own Elo from team matches), rated on this machine: two separate lists."""
+    (their own Elo from team matches), rated on this machine: two separate lists. A player's "position" is the one it plays at this
+    size (soccer/metrics/style.py position; None at 1v1 and before enough matches)."""
     from elo import api as elo_api
     rk = elo_api.ranking(size)
+    try:
+        from elo import metrics
+        styles = metrics.styles(size)
+    except Exception as e:                                       # like style_table: the ranking works without the styles
+        print("game: positions unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
+        styles = {}
     pl, tm = [], []
     for x in rk["rows"]:
         if x["entry"] == "player":
-            pl.append({**_page_row(x), "player": x["id"][7:], "kind": x["sub"]})
+            pl.append({**_page_row(x), "player": x["id"][7:], "kind": x["sub"],
+                       "position": (styles.get(x["id"]) or {}).get("position")})
         elif x["entry"] == "team" and x["id"][5:] in teams():
             tm.append({**_page_row(x), "team": x["id"][5:], "kinds": teams()[x["id"][5:]].kinds()})
     for rows in (pl, tm):

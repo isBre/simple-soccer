@@ -24,7 +24,7 @@ run every command below with it active (`source .venv/bin/activate`) or with `.v
   their nets (`local/players/nets`, `local/models`), the recorded play and the Moments labels (`local/recordings`, `local/data.db`,
   `soccer/game/datadb.py`); `logs/` and `out_5v5/` stay where they are. `python3 lab/lab.py backup` copies all of it to a folder.
 - Players and teams: a player (`data/players/rules/<archetype>/`, `data/players/nets/`, this machine's `local/players/nets/`) is a brain with a name (a rule-based algorithm + its settings, or a net), the same kind of agent whatever its brain: strength only from its Elo,
-  style only from its match statistics (tags, `soccer/metrics/style.py`), never a hand-written label or the hidden `settings.skill`; it decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
+  style only from its match statistics (position and tags, `soccer/metrics/style.py`; the position is described, never given), never a hand-written label or the hidden `settings.skill`; it decides alone, talking to teammates only through calls (`ball`, `open`, `run`, `cover`); a team (`data/teams`)
   is a line-up of 5 players (mixed allowed), with no tactic. No keeper role, golden-goal overtime, no shootouts (README "Players and
   teams"). Opus 5.5 High was removed (it planned on a clone of the match; docs/opus_5_5_high.md). The user's own Elo (the Game's
   Ranked page, `elo/ranked.py`, docs/ratings.md "Your Elo") is fitted against the players' ratings held fixed and stored in

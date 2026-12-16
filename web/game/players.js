@@ -1,8 +1,8 @@
 // The Game (web/game.js has the overview): the players. A player is a brain with a name (a rule-based algorithm and its settings,
 // or a trained net); teams are line-ups of players (data/players, data/teams; README "Players and teams"). Every player decides
-// alone, and every kind is shown alike: its strength is its Elo, its style the tags its match statistics earn (soccer/metrics/style.py). The list is also the player ranking (#/game/players/size/<n>: Elo from random pickup
+// alone, and every kind is shown alike: its strength is its Elo, its style the position and tags its match statistics earn (soccer/metrics/style.py). The list is also the player ranking (#/game/players/size/<n>: Elo from random pickup
 // sides at that size, this machine's ratings, elo/); the team ranking is on the Teams page (web/game/teams.js teamRanking).
-// One player (#/game/players/<id>) is a card in the style of a sticker album: face, Elo, its top style tag, then how it plays (tags
+// One player (#/game/players/<id>) is a card in the style of a sticker album: face, Elo, its position, then how it plays (position, tags
 // with their evidence, a generated sentence, the players it plays like), its brain and how it was made,
 // where it plays (one heatmap from its rated matches) and what it does in them (its match metrics per 90 s, with a bar for where it
 // stands among the players of that size: the same rows as the Lab's Player tab).
@@ -16,12 +16,24 @@ const isLab = (p) => p.kind === "net" && !!(p.origin || {}).lab && !isIL(p);
 export const SIZES = [1, 2, 3, 4, 5];
 const state = { kind: "", q: "", sort: { key: "rank", dir: 1 } };
 
-// a player's style tags as small chips (the evidence on hover); "" before it has enough rated matches
-export const tagText = (p) => (p.tags || []).map((t) => t.label).join(" · ");
+// a player's position and style tags (soccer/metrics/style.py) as text and as small chips, the position first and filled (the
+// evidence on hover); "" before it has enough rated matches. `p`: a player of the catalog, or the style of a card ("You")
+export const POSITIONS = [["keeper", "Keeper"], ["defender", "Defender"], ["midfielder", "Midfielder"], ["forward", "Forward"], ["chaser", "Ball chaser"]];
+export const tagText = (p) => [p.position, ...(p.tags || [])].filter(Boolean).map((t) => t.label).join(" · ");
+export const posChip = (x) => (x ? `<span class="pl-chip pos" title="${esc(upper(x.why))}">${esc(x.label)}</span>` : "");
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const evNum = (e) => (Math.abs(e.v) >= 10 ? Math.round(e.v) : e.v.toFixed(2));
 // "Shots 1.25 (top 19%)": where it stands among the players of its size, from the end that earns the tag (lowest first for a "lower" one)
 export const evidenceText = (t) => t.evidence.map((e) => `${e.label} ${evNum(e)} (top ${Math.max(1, e.lower ? e.pct : 100 - e.pct)}%${e.lower ? ", lowest first" : ""})`).join("; ");
-export const tagChips = (p) => (p.tags || []).map((t) => `<span class="pl-chip" title="${esc(evidenceText(t))}">${esc(t.label)}</span>`).join("");
+export const tagChips = (p) => posChip(p.position) + (p.tags || []).map((t) => `<span class="pl-chip" title="${esc(evidenceText(t))}">${esc(t.label)}</span>`).join("");
+export const chipRow = (p) => (p && tagChips(p) ? `<div class="pl-chips">${tagChips(p)}</div>` : "");
+// "How it plays": a row for the position and one per tag, each with its evidence
+const styleRows = (p, whose) => {
+  const row = (chip, text) => `<div class="pl-kv pl-tagrow"><span>${chip}</span><b>${esc(text)}</b></div>`;
+  return (p.position ? row(posChip(p.position), upper(p.position.why)) : "")
+    + ((p.tags || []).map((t) => row(`<span class="pl-chip">${esc(t.label)}</span>`, evidenceText(t))).join("") || `<p class="g-caption">No tag: none of ${whose} numbers is in the top fifth of the players.</p>`);
+};
+const STYLE_NOTE = "the position comes from where a player stands and what it does, a tag means the top fifth on its numbers (per 90 s of play).";
 const algorithmOf = (id) => (G.cat.builder?.algorithms || []).find((a) => a.id === id);
 const teamsOf = (p) => p.teams.map((id) => G.byId[id]).filter(Boolean);
 
@@ -77,10 +89,11 @@ export async function playersList(size) {
   const v = mount(shell(`<section class="gp-hero row pl-head"><div class="gt-info"><div class="gp-pill">Players · ${size}v${size}</div><h1 class="gt-name">Every player</h1>
       <p class="gt-plays">A rule-based brain or a trained net, with the same body and the same view of the match. Elo comes from pickup
       matches with random players on random sides, played on this computer (${size} per side). The average rule-based player is 1500, and ± is the 95% range.
-      The tags under a name say how it plays, from its numbers in those matches.</p></div>
+      The position and the tags say how it plays, from its numbers in those matches.</p></div>
       <a class="ks-go gt-play pl-build" href="#/game/build">Build a team</a></section>
     <div class="pl-filters"><div class="pl-seg" id="pl-size" role="radiogroup" aria-label="Team size">${SIZES.map((n) => `<button type="button" data-n="${n}" class="${n === size ? "on" : ""}">${n}v${n}</button>`).join("")}</div>
       <div class="pl-seg" id="pl-kind">${KINDS.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join("")}</div>
+      ${size > 1 ? `<div class="pl-seg" id="pl-pos" role="group" aria-label="Position">${[["", "Any position"], ...POSITIONS].map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join("")}</div>` : ""}
       <input id="pl-q" class="pl-q" type="search" placeholder="Search by name or style" aria-label="Search players" value="${esc(state.q)}">
       <span class="g-caption" id="pl-meta"></span></div>
     <p class="pl-you" id="pl-you" hidden></p>
@@ -108,20 +121,22 @@ export async function playersList(size) {
   };
   const paint = () => {
     for (const b of v.querySelectorAll("#pl-kind button")) b.classList.toggle("on", b.dataset.k === state.kind);
+    const pos = size > 1 ? state.pos || "" : "";                  // 1v1: nobody has a position without teammates
+    for (const b of v.querySelectorAll("#pl-pos button")) b.classList.toggle("on", b.dataset.k === pos);
     const q = state.q.trim().toLowerCase();
     const yr = youRow();
-    const showYou = yr && !state.kind && (!q || "you ranked".includes(q));
-    const rows = sortRows(all.filter(({ p }) => (!state.kind || (state.kind === "lab" ? isLab(p) : state.kind === "il" ? isIL(p) : p.kind === state.kind && !(state.kind === "net" && (isLab(p) || isIL(p)))))
-      && (!q || (p.name + " " + tagText(p) + " " + p.brain).toLowerCase().includes(q))).concat(showYou ? [yr] : []), state.sort);
+    const showYou = yr && !state.kind && !pos && (!q || "you ranked".includes(q));
+    const rows = sortRows(all.filter(({ p, position }) => (!pos || position?.id === pos) && (!state.kind || (state.kind === "lab" ? isLab(p) : state.kind === "il" ? isIL(p) : p.kind === state.kind && !(state.kind === "net" && (isLab(p) || isIL(p)))))
+      && (!q || (p.name + " " + tagText({ position, tags: p.tags }) + " " + p.brain).toLowerCase().includes(q))).concat(showYou ? [yr] : []), state.sort);
     const host = $("#pl-table", v);
     if (!rows.length) { host.innerHTML = '<p class="gh-empty">No player matches.</p>'; return; }
-    const cols = [{ t: "#", w: 44, k: "rank" }, { t: "", w: 48 }, { t: "Player", k: "name" }, ...RANK_COLS, { t: "Teams", w: 64, a: "r", k: "teams" }];
+    const cols = [{ t: "#", w: 44, k: "rank" }, { t: "", w: 48 }, { t: "Player", k: "name" }, ...(size > 1 ? [{ t: "Position", w: 116 }] : []), ...RANK_COLS, { t: "Teams", w: 64, a: "r", k: "teams" }];
     rankTable(host, cols, rows.map((r) => (r.you
       ? { hl: true, cells: [{ text: "#" + r.at, color: "var(--g-accent)", bold: true }, youFace(34),
-        `<a class="pl-link" href="#/game/players/you/${size}">You</a><small class="pl-sub">From your ${r.games} ranked match${r.games === 1 ? "" : "es"}: never part of the players' ratings</small>`,
+        `<a class="pl-link" href="#/game/players/you/${size}">You</a><small class="pl-sub">From your ${r.games} ranked match${r.games === 1 ? "" : "es"}: never part of the players' ratings</small>`, ...(size > 1 ? ["–"] : []),
         ...rankCells(r, "your 95% range is still wider than ±200"), "–"] }
       : { cells: [{ text: r.games ? (showYou && r.rank >= yr.at ? r.rank + 1 : r.rank) : "–", color: "var(--g-muted)" }, face(r.p, 34),
-        `<a class="pl-link" href="#/game/players/${encodeURIComponent(r.p.id)}">${esc(r.p.name)}</a><small class="pl-sub">${esc(KIND_SHORT[r.p.kind] || r.p.kind)}${r.p.tags?.length ? " · " + esc(tagText(r.p)) : ""}</small>`,
+        `<a class="pl-link" href="#/game/players/${encodeURIComponent(r.p.id)}">${esc(r.p.name)}</a><small class="pl-sub">${esc(KIND_SHORT[r.p.kind] || r.p.kind)}${r.p.tags?.length ? " · " + esc(tagText({ tags: r.p.tags })) : ""}</small>`, ...(size > 1 ? [posChip(r.position) || "–"] : []),
         ...rankCells(r, "the 95% range is still wider than ±200"), r.teams || "–"] })), state.sort, paint);
     host.insertAdjacentHTML("afterbegin", `<h2>${rows.length - (showYou ? 1 : 0)} player${rows.length - (showYou ? 1 : 0) === 1 ? "" : "s"} at ${size}v${size}${showYou ? " and you" : ""}</h2>`);
   };
@@ -133,6 +148,7 @@ export async function playersList(size) {
     else { el.innerHTML = `<span class="you-pill">You</span> No ranked ${size}v${size} match yet: <a href="#/game/ranked">play Ranked</a> to find your place in this table.`; el.hidden = false; }
   }).catch(() => {});
   v.querySelectorAll("#pl-kind button").forEach((b) => (b.onclick = () => { state.kind = b.dataset.k; paint(); }));
+  v.querySelectorAll("#pl-pos button").forEach((b) => (b.onclick = () => { state.pos = b.dataset.k; paint(); }));
   $("#pl-q", v).oninput = (e) => { state.q = e.target.value; paint(); };
   paint();
   G.keyHandler = (e, down) => {
@@ -144,7 +160,7 @@ export async function playersList(size) {
   };
 }
 
-// ---------- one player: a sticker-album card (face, Elo, top style tag), then how it plays, its brain, where, how it was made ----------
+// ---------- one player: a sticker-album card (face, Elo, position), then how it plays, its brain, where, how it was made ----------
 const ORIGIN_LABEL = { made: "Added", from: "Made from", line: "Line", team: "Was the net of", legacy_elo: "Old 5v5 Elo (team ladder)", checkpoint: "Checkpoint",
   size: "Trained at", updated: "New net" };
 const ORIGIN_SKIP = new Set(["start", "run", "lab"]);   // start: not useful; run: the big button; lab: the kind says it
@@ -263,19 +279,19 @@ export function playerPage(id) {
     return `<a class="pl-tile${can ? "" : " off"}${h && h.size === n ? " on" : ""}" href="#/game/players/size/${n}" title="${can ? `The ${n}v${n} player ranking` : `Does not play ${n}v${n}`}">
       <small>${n}v${n}</small>${r && r.games ? `<b>${r.elo}</b><span>±${r.pm}${r.placed ? "" : " · prov."}</span>` : `<b class="none">–</b><span>${can ? "unrated" : "does not play"}</span>`}</a>`;
   }).join("");
-  const top = (p.tags || [])[0];
+  const top = p.position || (p.tags || [])[0];
   const tag = `${p.kind === "net" ? CHIP : ""}<span>${esc(top ? top.label : p.kind === "net" ? "Net" : "Rules")}</span>`;
   const foot = `<span><small>Brain</small><b>${p.kind === "net" ? "Net" : "Rules"}</b></span><span><small>Plays</small><b>${esc(p.sizes.length === 5 ? "All sizes" : sizesText(p.sizes))}</b></span>`;
   const style = p.style_ready
-    ? `<p class="gt-plays">${esc(p.style)}</p>${p.tags.length ? p.tags.map((t) => `<div class="pl-kv pl-tagrow"><span><span class="pl-chip">${esc(t.label)}</span></span><b>${esc(evidenceText(t))}</b></div>`).join("") : '<p class="g-caption">No tag: none of its numbers is in the top fifth of the players.</p>'}
+    ? `<p class="gt-plays">${esc(p.style)}</p>${styleRows(p, "its")}
       ${p.like.length ? `<p class="g-caption">Plays like ${p.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}.</p>` : ""}
-      <p class="g-caption">From its rated ${p.style_size}v${p.style_size} matches, compared with every player of that size: a tag means the top fifth on its numbers (per 90 s of play).</p>`
-    : '<p class="g-caption">Not enough rated matches yet: its style is measured from the pickups it plays (tags, a description and the players it plays like).</p>';
+      <p class="g-caption">From its rated ${p.style_size}v${p.style_size} matches, compared with every player of that size: ${STYLE_NOTE}</p>`
+    : '<p class="g-caption">Not enough rated matches yet: its style is measured from the pickups it plays (a position, tags, a description and the players it plays like).</p>';
   const card = stickerCard({ name: p.name, faceHtml: face(p, 236, "pc-facecv"), elo: h?.elo, eloLabel: h ? `ELO ${h.size}v${h.size}` : "not rated yet", pm: h?.pm, tag, team: main, foot, c1: kit.c1, c2: kit.c2 });
   const v = mount(shell(`<div class="pl-page">
       <div class="pl-left">${card}<button type="button" class="ks-btn2 pl-buildbtn" id="pl-build">Build a team with ${esc(p.name.split(" ")[0])}</button></div>
       <div class="pl-right">
-        <div class="gt-info"><div class="gp-pill">${esc(p.kind_label)}</div><h1 class="gt-name">${esc(p.name)}</h1>${p.tags?.length ? `<div class="pl-chips">${tagChips(p)}</div>` : ""}</div>
+        <div class="gt-info"><div class="gp-pill">${esc(p.kind_label)}</div><h1 class="gt-name">${esc(p.name)}</h1>${chipRow(p)}</div>
         <div class="pl-tiles">${tiles}</div>
         ${o.run ? `<a class="pl-run" href="#/run/${encodeURIComponent(o.run)}"><span><small>Trained in the Lab</small><b>${esc(o.run)}</b></span><span class="go">Open the training run ›</span></a>` : ""}
         <section class="gp-card"><h2>How it plays</h2>${style}<div id="pl-heat" hidden></div></section>
@@ -317,17 +333,17 @@ export async function youPage(size) {
     return `<a class="pl-tile${k === n ? " on" : ""}" href="#/game/players/you/${k}" title="Your ${k}v${k} Elo and how you play there">
       <small>${k}v${k}</small>${x.games ? `<b>${x.elo}</b><span>±${x.pm}${x.placed ? "" : " · prov."}</span>` : `<b class="none">–</b><span>no ranked match</span>`}</a>`;
   }).join("");
-  const top = st && st.tags[0];
+  const top = st && (st.position || st.tags[0]);
   const foot = `<span><small>Ranked</small><b>${r.games} match${r.games === 1 ? "" : "es"}</b></span><span><small>W-D-L</small><b>${r.games ? `${r.w}-${r.d}-${r.l}` : "–"}</b></span>`;
   $("#you-left", v).innerHTML = stickerCard({ name: "You", faceHtml: youFace(236, "pc-facecv"), elo: r.games ? r.elo : null, eloLabel: r.games ? `ELO ${n}v${n}` : "not rated yet",
     pm: r.games ? r.pm : null, tag: `<span>${esc(top ? top.label : "Person")}</span>`, foot, ...YOU_COLORS })
     + `<a class="ks-btn2 pl-buildbtn" href="#/game/ranked">Play ranked</a>`;
   const style = st
-    ? `<p class="gt-plays">${esc(st.text)}</p>${st.tags.length ? st.tags.map((t) => `<div class="pl-kv pl-tagrow"><span><span class="pl-chip">${esc(t.label)}</span></span><b>${esc(evidenceText(t))}</b></div>`).join("") : '<p class="g-caption">No tag: none of your numbers is in the top fifth of the players.</p>'}
+    ? `<p class="gt-plays">${esc(st.text)}</p>${styleRows(st, "your")}
       ${st.like.length ? `<p class="g-caption">You play like ${st.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}.</p>` : ""}
-      <p class="g-caption">From your ranked ${n}v${n} matches, compared with every player of that size: a tag means the top fifth on its numbers (per 90 s of play).</p>`
-    : `<p class="g-caption">${c ? `${c.matches} of ${c.min_matches} ranked ${n}v${n} matches measured: your style (tags, a description, the players you play like) shows from ${c.min_matches}.` : `No ranked ${n}v${n} match measured yet.`} Your matches are measured by the same code as the players' pickups.</p>`;
-  $("#you-right", v).innerHTML = `<div class="gt-info"><div class="gp-pill">You · from your ranked matches</div><h1 class="gt-name">You</h1>${st && st.tags.length ? `<div class="pl-chips">${st.tags.map((t) => `<span class="pl-chip" title="${esc(evidenceText(t))}">${esc(t.label)}</span>`).join("")}</div>` : ""}</div>
+      <p class="g-caption">From your ranked ${n}v${n} matches, compared with every player of that size: ${STYLE_NOTE}</p>`
+    : `<p class="g-caption">${c ? `${c.matches} of ${c.min_matches} ranked ${n}v${n} matches measured: your style (a position, tags, a description, the players you play like) shows from ${c.min_matches}.` : `No ranked ${n}v${n} match measured yet.`} Your matches are measured by the same code as the players' pickups.</p>`;
+  $("#you-right", v).innerHTML = `<div class="gt-info"><div class="gp-pill">You · from your ranked matches</div><h1 class="gt-name">You</h1>${chipRow(st)}</div>
     <div class="pl-tiles">${tiles}</div>
     <p class="pl-you" id="you-stand" hidden></p>
     <section class="gp-card"><h2>How you play</h2>${style}<div id="pl-heat" hidden></div></section>

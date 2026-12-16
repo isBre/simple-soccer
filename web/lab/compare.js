@@ -105,14 +105,14 @@ function viewCompare(params) {
   const ca = a.missing ? null : cmpCard(size, a.id), cb = b.missing ? null : cmpCard(size, b.id);
   return head + bar + said + `<section class="card cmp"><div class="cmp-who">${cmpWho(a, ca, size)}<span class="muted">vs</span>${cmpWho(b, cb, size)}</div>${cmpRows(a, b, ca, cb, size, L)}</section>`;
 }
-// one player: who it is, its ratings (they judge, the bars describe), its tags and style in a sentence
+// one player: who it is, its ratings (they judge, the bars describe), its position, tags and style in a sentence
 function cmpWho(r, c, size) {
   if (r.missing) return `<div><h2>${esc(r.name)}</h2><p class="muted">No rated player with this name at ${size}v${size}.</p></div>`;
   const st = c?.card?.style || {}, fact = (l, v, tip) => `<span title="${esc(tip)}"><small>${l}</small>${v}</span>`;
   return `<div><h2><a href="#/game/players/${encodeURIComponent(cmpShort(r.id))}" title="Open in the Game">${esc(r.name)}</a></h2>
     <p class="muted small">${r.kind === "net" ? "net" : "rule-based"}${r.run ? ` · ${runLink(r.run)}` : ""}</p>
     <div class="cmp-facts">${fact("Single Elo", r.games ? eloText(r.elo, (r.hi - r.lo) / 2) : "–", "the player alone, in pickups near its level")}${fact("Squad Elo", r.squad_games ? eloText(r.squad_elo, (r.squad_hi - r.squad_lo) / 2) : "–", "a team of copies of it, against other squads: its own scale")}${fact("Grade", gradeText(r), "how well it plays on average, 3 to 10, 6.0 to start")}${fact("Matches", c?.card ? c.card.matches.toLocaleString("en") : "–", "traced pickups the numbers below come from")}</div>
-    <p class="cmp-style">${(st.tags || []).map((t) => `<span class="pp-tag sm">${esc(t.label)}</span>`).join(" ")} ${esc(st.text || "")}</p></div>`;
+    <p class="cmp-style">${posTag(st.position, "sm")} ${(st.tags || []).map((t) => `<span class="pp-tag sm">${esc(t.label)}</span>`).join(" ")} ${esc(st.text || "")}</p></div>`;
 }
 // the mirrored rows: number · bar towards the middle · label · bar · number. The higher number is bold only when both have an interval
 // and the two do not overlap

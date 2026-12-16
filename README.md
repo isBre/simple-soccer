@@ -79,7 +79,7 @@ controller: LT / RT and the right stick), Enter kicks off.
   ratings, how much is known about him (his measured match metrics before the first match) and the level he earned them at. Bid in
   the transfer windows (one raise per player, part-exchange allowed), sign free agents any time, sell to clubs that bid for your
   in-form players; TV money, prizes and wages; a board with a target every season that can sack you; a coaching ladder.
-- **Teams, Players**: every player with a face and a sticker card (Elo, style tags, how it plays and was made, its training run),
+- **Teams, Players**: every player with a face and a sticker card (Elo, position, style tags, how it plays and was made, its training run),
   and the player ranking of each team size; every team, and the team ranking of each size.
 - **Build a team**: five players of your choice, name, colours, kit and crest. Your teams form the **My Teams** league, kept on
   this machine only (`local/my_teams/`).
@@ -102,11 +102,12 @@ A **player** is a brain with a name: a **rule-based** brain (an algorithm and it
 learning, or an imitation of the user's play). Every player has the same body (speed, kick, size) and is the same kind of agent to
 everything outside its brain: its **strength is only its Elo** (see Ratings) and its **style is only what its match statistics say**.
 The style comes from the player's rated pickups (`soccer/metrics/style.py`, [docs/match_metrics.md](docs/match_metrics.md)
-"Style"): **tags** earned by standing in the top fifth of the players of its size (Finisher: shots and xG; Creator: xA and key
+"Style"): a **position** (Keeper, Defender, Midfielder, Forward, or Ball chaser for who follows the ball everywhere) worked out from where
+it stands and what it does, **tags** earned by standing in the top fifth of the players of its size (Finisher: shots and xG; Creator: xA and key
 passes; Dribbler: take-ons; Ball winner: interceptions and recoveries; Presser: close to the ball when the other side has it; Deep;
 Wide; Talker: calls), each with its evidence, the three players it **plays like** and a generated sentence. Rule-based players and
 nets go through exactly the same path; nothing hand-written says how good a player is or how it plays. Every player **decides
-alone**: there is no team brain, no positions, no keeper and no tactics. Teammates talk only through **calls** (`ball`, `open`,
+alone**: there is no team brain, no given positions, no keeper role and no tactics. Teammates talk only through **calls** (`ball`, `open`,
 `run`, `cover`), and whoever is deepest guards the goal when nobody calls `cover`.
 
 A rule-based brain's recipe is one of ten algorithms; its settings include `skill`, a hidden setting for its precision and

@@ -210,13 +210,34 @@ Where: `python3 lab/lab.py runs` / `players` / `ranking` / `metrics` (`grade`, `
 Summary; on Player the grade, good and poor matches and the points per part), the Game's player page and your own page (from your
 ranked matches, `outside_grade`).
 
-## Style: tags, look-alikes and a sentence
+## Style: position, tags, look-alikes and a sentence
 
 Since 2026-12-05 every player (rule-based, net, imitation) is described **only by its statistics**: no hand-written description,
 no archetype label, no skill (the player files hold only the brain's recipe, README "Players and teams"). `soccer/metrics/style.py`
 turns the profiles of one size into a style per player with at least 30 traced matches (`elo/metrics.py profiles` adds it as
 `style`), the same path for every kind of player; its strength is its Elo, never a tag.
 
+- **Position** (user, 2026-12-16): Keeper, Defender, Midfielder, Forward or **Ball chaser**, from where the player stands and what it
+  does (`style.position`), per size like everything here. It is **described, never given**: nothing in a match or in the training reads
+  it. The limits are fixed numbers, not percentiles: a keeper stays a keeper however many keepers there are. The first that fits:
+
+  | Position | When |
+  |---|---|
+  | none | fewer than 30 traced matches, 1v1 (no teammates), or less than 1 touch per 90 s (a broken net that stands still) |
+  | Ball chaser | under 130 px from the ball on average, our ball and theirs |
+  | Keeper / Defender / Midfielder / Forward | its line is below −1.3 / below −0.35 / below 0.45 / above |
+
+  line = depth (−1 our goal … +1 theirs) + (most advanced − deepest of its side, shares of the time) + 0.3 × way of playing, which
+  runs from −1 (only interceptions, saves, clearances, blocks) to +1 (only shots, key passes): where it stands decides, what it does
+  settles the close cases. Why a fifth position: a net that follows the ball everywhere holds none of the four, and calling it a
+  Midfielder would hide the swarm. At 3v3 to 5v5 the distances to the ball fall in two groups (swarming nets around 100 px, the rest from
+  about 140) with few players between; at 2v2 the gap is less clear.
+
+  Every rated player, 2026-12-16 (3v3 / 5v5): keepers 32 / 19, defenders 71 / 162, midfielders 96 / 159, forwards 25 / 24, ball
+  chasers 128 / 107. The same position at 3v3 and 5v5 for 92%; from 30 random matches the same as from all of them for 93 to 95%
+  (trial with the limit at 135 px). At 5v5 every sweeper is a Keeper, every poacher and target man a Forward, every winger and presser a
+  Midfielder; shadows, playmakers, dribblers, ball winners and most box-to-box players are Defenders, because they do stand deep. The
+  role nets trained with a zone come out as trained, except the midfielders: all of them Ball chasers.
 - **Tags**: a tag is earned when the mean percentile of its statistics among the size's players is at least 80 (the top fifth;
   for a "lower" statistic the percentile counts from the other end). At most three, the strongest first; each carries its
   evidence (every statistic with the player's value and percentile).
@@ -244,9 +265,10 @@ and shadows never), but the ball winners are rarely Ball winners (6%): their alg
 interceptions and recoveries it is meant for do not show up more often than anyone else's. The label said otherwise; the
 statistics are what the game now shows.
 
-Where: the Game's player page ("How it plays": the sentence, the tags with their evidence, the look-alikes; the top tag on the
-card), the player list, the team page and the team builder (the tags next to the Elo), `python3 lab/lab.py players` (every run's
-player with its tags) and `python3 lab/lab.py metrics` (a `tags` column; a card with `style`).
+Where: the Game's player page ("How it plays": the sentence, the tags with their evidence, the look-alikes; the position on the
+card), the player list (the position at the listed size, with a filter), the team page and the team builder (position and tags next to the Elo), the Lab's run page and Compare, `python3 lab/lab.py players` (every run's
+player with its position and tags) and `python3 lab/lab.py metrics` (`position` and `tags` columns; a card with `style`). Outside a list of
+one size a player is described at 5v5, else at the largest size it has 30 traced matches at (`elo/metrics.py main_styles`).
 
 ## Next
 

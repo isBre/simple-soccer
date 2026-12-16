@@ -473,7 +473,7 @@ DOC_FILES = [
     ("Run trainings", "lab/SETUP.md", "Machine setup", "Install, start after a reboot, what is not in git, heat and Telegram."),
     ("Run trainings", "AGENTS.md", "Instructions for agents", "What an AI agent must read and follow here, with every lab command."),
     ("Players and ratings", "docs/ratings.md", "Ratings (Elo)", "How single, squad, team and your own Elo are measured."),
-    ("Players and ratings", "docs/match_metrics.md", "Match metrics and grade", "Goals, xG, passes, saves, the grade and the style tags, defined."),
+    ("Players and ratings", "docs/match_metrics.md", "Match metrics and grade", "Goals, xG, passes, saves, the grade, the position and the style tags, defined."),
     ("Players and ratings", "docs/public_view.md", "What a player may know", "The one view of the match every bot and net decides from."),
     ("Game and code", "README.md", "Project overview", "What the project is, how to start it and how to play."),
     ("Game and code", "docs/architecture.md", "Architecture", "How the code is laid out, the match rules, the tests and the speed."),

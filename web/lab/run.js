@@ -194,8 +194,8 @@ function runPlayer(d) {
     return gz ? `${gz.svg}<div class="bh-f"><span class="${gz.cls}">${gz.say}</span><span class="muted">typical ${f(gz.q1, m.dec)}–${f(gz.q3, m.dec)}</span></div>` : '<span class="muted small">no reference yet</span>';
   };
   const row = (m, tag, key = "pr:") => pctRow(m, { open: key + m.key, extra: state.open[key + m.key] ? strip(m) : "", tag });
-  // who it is: name, tags (their evidence on hover), its style in a sentence, the players it plays like, the Game's page
-  const tagChips = (st.tags || []).map((t) => `<span class="pp-tag" title="${esc(t.evidence.map((e) => `${e.label} ${f(e.v, 2)} (top ${Math.max(1, e.lower ? e.pct : 100 - e.pct)}%${e.lower ? ", lowest first" : ""})`).join("; "))}">${esc(t.label)}</span>`).join("");
+  // who it is: name, position and tags (their evidence on hover), its style in a sentence, the players it plays like, the Game's page
+  const tagChips = posTag(st.position) + (st.tags || []).map((t) => `<span class="pp-tag" title="${esc(t.evidence.map((e) => `${e.label} ${f(e.v, 2)} (top ${Math.max(1, e.lower ? e.pct : 100 - e.pct)}%${e.lower ? ", lowest first" : ""})`).join("; "))}">${esc(t.label)}</span>`).join("");
   const like = (st.like || []).map((x) => `<a href="#/game/players/${encodeURIComponent(x.id.split(":").pop())}">${esc(x.name)}</a>`).join(", ");
   const head = `<section class="card pp-head"><div class="min0"><div class="pp-name"><h2>${esc(c.name)}</h2><span class="muted small">net · this run's player · ${c.size}v${c.size}</span></div>
       <div class="pp-style">${tagChips}${st.text ? `<span>${esc(st.text)}</span>` : st.enough === false ? '<span class="muted">its style comes with 30 traced pickups</span>' : ""}${like ? `<span class="muted">Plays like ${like}.</span>` : ""}</div></div>
@@ -227,7 +227,7 @@ function wherePlays(p, c, byKey, styleRows) {
     : `<div class="empty">${h?.error ? esc(h.error) : `No position grid yet: it is kept for every pickup from now on; <span class="mono">python3 -m elo metrics --heat --size ${c.size}</span> replays older ones.`}</div>`;
   return `<section class="card">${cardHead("Where it plays", seg("ppheat", [["all", "All play"], ["in", "Our ball"], ["out", "Their ball"]], part))}
     <div class="grid pp-where"><div class="s6">${pitchHtml}</div><div class="s6"><h3 class="pr-gh"><span>Style</span><span>no better side</span></h3>${styleRows}
-      <p class="muted small">Its tags come from these and the rows above: top fifth of the players on their numbers.</p></div></div></section>`;
+      <p class="muted small">Its tags come from these and the rows above: top fifth of the players on their numbers. Its position: fixed limits on where it stands and what it does (<a href="#/docs/docs__match_metrics.md">match metrics</a>).</p></div></div></section>`;
 }
 // the KPI row: its Elo and its squad's (they judge the run), its grade (elo/metrics.py grades: how well it plays on average, 3 to 10
 // as in soccer), how often it plays a good or a poor match, and the sample; under it the points each kind of action gives it

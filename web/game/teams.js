@@ -73,10 +73,10 @@ export function teams(id) {
     // the line-up: each player once, with how many slots it fills
     const counts = {};
     t.lineup.forEach((id) => { counts[id] = (counts[id] || 0) + 1; });
-    const cols = [{ t: "", w: 46 }, { t: "Player" }, { t: "Type", w: 130 }, { t: "Style", w: 200 }, { t: "Elo", w: 70, a: "r" }, { t: "Slots", w: 60, a: "r" }, { t: "Sizes", w: 90, a: "r" }];
+    const cols = [{ t: "", w: 46 }, { t: "Player" }, { t: "Type", w: 130 }, { t: "Style", w: 250 }, { t: "Elo", w: 70, a: "r" }, { t: "Slots", w: 60, a: "r" }, { t: "Sizes", w: 90, a: "r" }];
     const prow = Object.keys(counts).map((id) => G.playerById[id]).filter(Boolean).map((p) => ({
       cells: [badge(p, 30), playerLink(p.id, p.name), { text: p.kind_label, color: "var(--g-muted)" },
-        p.tags?.length ? tagChips(p) : { text: "–", color: "var(--g-muted)" }, p.elo ?? { text: "unrated", color: "var(--g-muted)" }, "×" + counts[p.id],
+        tagChips(p) || { text: "–", color: "var(--g-muted)" }, p.elo ?? { text: "unrated", color: "var(--g-muted)" }, "×" + counts[p.id],
         { text: p.sizes.length === 5 ? "all" : p.sizes.map((n) => n + "v" + n).join(" "), color: "var(--g-muted)" }] }));
     const d = $("#t-detail", v);
     d.innerHTML = `<section class="gp-hero row" style="--kc:#${t.colors[0]}"><div class="ks-mark" aria-hidden="true"></div><span class="gt-crest"></span>
@@ -85,7 +85,7 @@ export function teams(id) {
         <div class="gt-actions"><button type="button" class="ks-go gt-play" id="t-play">Quick match</button>
           <a class="ks-btn2 gt-edit" href="#/game/build/${encodeURIComponent(t.id)}${t.custom ? "" : "/copy"}">${t.custom ? "Edit team" : "Copy and edit"}</a></div></section>
       <section class="gp-card"><h2>Line-up</h2>${table(cols, prow)}
-        <div class="g-caption">Every player has the same body and the same view of the match. Style: the tags its rated matches earn; Elo: the player's own, from pickups with random sides (a different scale from the team's). A match of N per side fields the first N of the line-up who can play that size. Click a player for who it is and how it was made.</div></section>`;
+        <div class="g-caption">Every player has the same body and the same view of the match. Style: the position and the tags its rated matches earn; Elo: the player's own, from pickups with random sides (a different scale from the team's). A match of N per side fields the first N of the line-up who can play that size. Click a player for who it is and how it was made.</div></section>`;
     $(".ks-mark", d).append(Draw.logoCanvas(t.logo, 560));
     $(".gt-crest", d).append(Draw.logoCanvas(t.logo, 150));
     fillArt(d);                                                   // the line-up's faces

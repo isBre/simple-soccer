@@ -223,7 +223,7 @@ def main():
                              "%d teams, %d players, %d pitches" % (len(cat["teams"]), len(players), len(cat["pitches"]))))
         # teams are line-ups of players: a mixed team plays every size its players can, a team of 5v5 nets only 5v5
         rated = [t for t in cat["teams"] if t["elo"] is not None]
-        described = [p for p in players.values() if p["brain"] and "tags" in p and "style" in p and "skill" not in p and "plays" not in p]
+        described = [p for p in players.values() if p["brain"] and "tags" in p and "position" in p and "style" in p and "skill" not in p and "plays" not in p]
         mixed = api.play({"home": "all_stars", "away": "high_flyers", "pitch": "arena", "size": 3, "duration": 20.0, "seed": 5, "control": "none"})
         names = {p["name"] for p in mixed["players"] if p["team"] == 0}
         try:
