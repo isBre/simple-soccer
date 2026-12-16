@@ -1,0 +1,16 @@
+{
+ "id": "renzo_barbieri",
+ "name": "Renzo Barbieri",
+ "kind": "rules",
+ "algorithm": "forward",
+ "settings": {
+  "run": 0.6,
+  "greed": 0.95,
+  "press": 0.3,
+  "skill": 88
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role forward"
+ }
+}

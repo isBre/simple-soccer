@@ -58,6 +58,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   **Narrowed** (user, 2026-12-15: "what if we create like a keeper, then a defender then a midfielder"): a *player* may be trained for
   one seat with its own rewards (`--lineup`). The game still has no keeper rule and no role input: the role is which net sits in the
   seat, so the public view holds. Nothing of this is a default until it was looked at together.
+- **Rule-based players may play a role** (user, 2026-12-16: "create player that have some sort of role as well ... some keeper, defender,
+  midfilder and forward"): four algorithms (`keeper`, `defender`, `midfielder`, `forward`), tuned to be strong together as a side,
+  12 players and the team Compass United (Mixed League). The role is the player's own algorithm; the match still gives none, no
+  player knows another's, and the position badge stays measured.
 - **Goals fade while training** (user, 2026-12-15: "we should slightly reduce the goal the more we train somehow"): `--goal_for_end`, an
   option; goals against never fade, and the end value is never 0. Being tested (`role`, `evl` runs).
 - **A role side is judged by its team Elo and head to head against 3 Emeka Villa copies**, not by squad Elo: copies of a keeper

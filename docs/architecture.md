@@ -29,7 +29,7 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   seat and any brain plugs in: `decide(view, me) -> Act`), `physics.py`, `view.py` (the public view every player decides from),
   `public.py` (the constants a player may know), `act.py`, `stats.py`, `rating.py` (shot xG, pass value), `rng.py` (a PCG32
   generator, bit for bit the one the game was first written with, so seeds stay valid), `vec.py`, `pitch.py`.
-- `soccer/ai/` (the brains, importing from the core only `public`, `act`, `vec`): `rules/` (the ten archetypes on `base.py`,
+- `soccer/ai/` (the brains, importing from the core only `public`, `act`, `vec`): `rules/` (the ten archetypes and the four roles on `base.py`,
   `kit.py` and `skill.py`), `nets/` (`net.py` net players, `obs.py` their observations), `person.py`, `registry.py` (which brain
   plays each kind of player).
 - `soccer/game/`: `setup.py` (`MatchConfig`, `make_config`), `seating.py`, `humans.py` (the people at the controls, TEAM-mode
@@ -155,7 +155,8 @@ where they were recorded.
   score, ball position and speed every second (a FAIL names the first second that differs) and the complete result.
 - `test_view.py`: fair information ([public_view.md](public_view.md)): the decision modules import only the engine's public
   constants, nothing a team's agents hold leads to the match or the other team, opponents are anonymous and empty inside.
-- `test_players.py`: each archetype plays as it says (the sweeper is the deepest, the winger the widest, ...).
+- `test_players.py`: each archetype plays as it says (the sweeper is the deepest, the winger the widest, ...), each role (keeper,
+  defender, midfielder, forward) comes out at its own position.
 - `test_env.py`: the training environments of `tests/env_scenarios.json` (every reward term, random layouts, curricula,
   self-play with a net, external opponents) with seeded random actions.
 - `test_lab.py`: the Lab's Setup tab tells the truth about observations, reward terms and options; every run is a player

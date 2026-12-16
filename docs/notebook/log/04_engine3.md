@@ -1461,3 +1461,33 @@ Villa (`nc3_g2`), 64 matches (4 seeds x 16, sides swapped):
   `role128_m` and `evlf1` (fade to +1) seeds 7, 11.
 - To read: the sides with `tools/spread.py --lineup` against 3 Emeka Villa copies (64 matches) and the rule teams (16): nearest
   teammate 150+ px, two at the ball at most 25%, at least twice the swarm's real passes, not losing to 3 Emekas.
+
+### Note 2026-12-16 17:12: rule-based players with a role: keeper, defender, midfielder, forward (user: "let's create some keeper, defender, midfilder and forward ... experiment a bit")
+- What: four new algorithms in `soccer/ai/rules/`, tuned together as a side (user's choice), 12 players (three characters each), the
+  team Compass United. `base.py`, `kit.py` and the ten archetypes are unchanged: every golden test is the same, `elo.ENGINE` stays 3.
+- How measured: 5v5, 90 s, arena, against the all-rule teams (without Compass), the same seeds for every side in a batch; the
+  difference is in goals per match, paired. "Today's side" = Varga, Lund, Vasquez, Weber, Orlov (sweeper, shadow, presser,
+  box-to-box, poacher, skills 79-91). No ratings yet: the players are unplaced until this is on main.
+- **Confirmed on seeds not used for tuning** (seed 7, 768 matches a side):
+
+| side | W-D-L | goals for / against | difference to today's side | two at the ball |
+|---|---|---|---|---|
+| today's side | 443-248-77 | 1.09 / 0.28 | - | 44% |
+| the same five algorithms, all at skill 87 | 473-230-65 | 1.22 / 0.30 | +0.11 ± 0.05 | 43% |
+| **Compass** (keeper, defender, midfielder, two forwards) | 561-163-44 | 1.59 / 0.26 | **+0.51 ± 0.06** | 29% |
+| Lindholm, Steiner, Hallberg, Farkas, Nolan | 498-194-76 | 1.48 / 0.42 | +0.25 ± 0.06 | 24% |
+| Roth, Draganov, Pinto, Farkas, Barbieri | 542-155-71 | 1.53 / 0.36 | +0.37 ± 0.06 | 30% |
+| Compass with a second midfielder for a forward | 470-216-82 | 1.29 / 0.35 | +0.13 ± 0.06 | 39% |
+
+- With the Game's shuffled kickoffs (seed 11, 576 matches): Compass +0.51 ± 0.06 again.
+- What made it stronger: two forwards that keep apart (about +0.2; before, both ran for the same gap) and a longer shooting range
+  (about +0.07); a midfielder that plays forward early instead of back; a keeper that comes out further (about +0.1).
+- What did not help: higher defenders, a defender joining the attack, how far the defender steps out, the forward's pressing, late
+  runs into the box by the midfielder (-0.36). A keeper, a defender or a forward swapped alone into today's side: level (192 matches).
+- The midfielder is the weakest role: two midfielders with two forwards and no defender were level with the bar side, and three forwards and no
+  midfielder scored most (+0.47 against +0.30 in that batch). Compass keeps one so that the side has every role.
+- **Against the swarm nothing changed**: Compass against 5 Emeka Villa copies 0-4-188, 0.42 / 3.82 a match; the bar algorithms at
+  skill 86 0-8-376, 0.12 / 3.58. Shape alone does not beat it.
+- Position badge, 12 players in random pickup sides (66-94 matches each, this checkout's players only): all twelve at their own role. In
+  the role side itself the midfielder stands high enough to read Forward.
+- `tools/spread.py` now has Compass among its rule teams, so its numbers against "the rule teams" are not the same opponents as before.

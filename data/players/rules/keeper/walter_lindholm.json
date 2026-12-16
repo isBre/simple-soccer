@@ -1,0 +1,15 @@
+{
+ "id": "walter_lindholm",
+ "name": "Walter Lindholm",
+ "kind": "rules",
+ "algorithm": "keeper",
+ "settings": {
+  "sweep": 0.3,
+  "build": 0.35,
+  "skill": 84
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role keeper"
+ }
+}

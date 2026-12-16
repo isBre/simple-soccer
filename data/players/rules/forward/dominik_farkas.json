@@ -1,0 +1,16 @@
+{
+ "id": "dominik_farkas",
+ "name": "Dominik Farkas",
+ "kind": "rules",
+ "algorithm": "forward",
+ "settings": {
+  "run": 0.1,
+  "greed": 0.55,
+  "press": 0.5,
+  "skill": 78
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role forward"
+ }
+}

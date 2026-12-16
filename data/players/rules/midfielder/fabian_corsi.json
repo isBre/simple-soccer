@@ -1,0 +1,17 @@
+{
+ "id": "fabian_corsi",
+ "name": "Fabian Corsi",
+ "kind": "rules",
+ "algorithm": "midfielder",
+ "settings": {
+  "attack": 0.5,
+  "press": 0.6,
+  "shoot": 0.8,
+  "cut": 0.9,
+  "skill": 87
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role midfielder"
+ }
+}

@@ -112,7 +112,7 @@ nets go through exactly the same path; nothing hand-written says how good a play
 alone**: there is no team brain, no given positions, no keeper role and no tactics. Teammates talk only through **calls** (`ball`, `open`,
 `run`, `cover`), and whoever is deepest guards the goal when nobody calls `cover`.
 
-A rule-based brain's recipe is one of ten algorithms; its settings include `skill`, a hidden setting for its precision and
+A rule-based brain's recipe is one of fourteen algorithms; its settings include `skill`, a hidden setting for its precision and
 reactions (aim errors, perception delay) that is never shown and never used as strength. The game shows it as "Brain: rule-based
 (poacher algorithm)". What each algorithm tries to do:
 
@@ -128,11 +128,18 @@ reactions (aim errors, perception delay) that is never shown and never used as s
 | Presser | presses the carrier or stands in the lane to the next receiver |
 | Box-to-box | supports and makes late runs into the box, sprints back when the ball is lost |
 | Shadow | marks the most dangerous opponent goal-side and cuts out passes meant for that player |
+| Keeper | stays near our goal and calls `cover`, comes out for balls it reaches first, passes out to a free teammate |
+| Defender | goal-side between ball and goal, meets the carrier in its own part of the pitch, marks who is free, plays the safe pass |
+| Midfielder | offers a free passing angle (`open`), cuts the lane to the next receiver, plays forward early, shoots from range |
+| Forward | runs for the gap behind the last defenders (`run`), stays up as the way out, shoots early; two of them keep apart |
+
+The last four play a role of a side and were made to work together (2026-12-16). The role is the algorithm's own choice: the match
+gives no roles and no player knows another's; the position shown is still measured.
 
 A **team** is an identity (name, colours, kit, crest) and a **line-up** of 5 players in order; a match of N per side fields the
 first N who can play that size. Line-ups may mix rule-based and net players. There are five leagues: the **Rule Based League** (16
 teams), the **Reinforcement Learning League** (RL Team 1-5 and Net Lab), the **Imitation Learning League** (nets trained on the
-user's own recorded play, `il/`: Imitation Team), the **Mixed League** (10 teams) and **My Teams**.
+user's own recorded play, `il/`: Imitation Team), the **Mixed League** (11 teams) and **My Teams**.
 
 **Fair information.** Every player decides from the same **public view** (`soccer/core/view.py`): what a spectator could see (the
 ball, every player as an anonymous body, the last 32 ticks, clock, score, kickoff, last touch, the pitch and the physics), plus

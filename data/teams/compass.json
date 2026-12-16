@@ -1,0 +1,28 @@
+{
+  "id": "compass",
+  "name": "Compass United",
+  "short": "CMP",
+  "colors": {
+    "primary": "264653",
+    "secondary": "f4a261"
+  },
+  "kit": "halves",
+  "logo": {
+    "shape": "octagon",
+    "pattern": "quarters",
+    "symbol": "anchor",
+    "c1": "264653",
+    "c2": "f4a261",
+    "c3": "ffffff"
+  },
+  "lineup": [
+    "tadeo_salinas",
+    "benoit_garnier",
+    "fabian_corsi",
+    "renzo_barbieri",
+    "ruairi_nolan"
+  ],
+  "league": "mixed",
+  "rl_eval": false,
+  "made": "2026-12-16"
+}

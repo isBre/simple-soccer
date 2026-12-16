@@ -1,0 +1,16 @@
+{
+ "id": "benoit_garnier",
+ "name": "Benoit Garnier",
+ "kind": "rules",
+ "algorithm": "defender",
+ "settings": {
+  "step": 0.45,
+  "tight": 0.65,
+  "build": 0.9,
+  "skill": 88
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role defender"
+ }
+}

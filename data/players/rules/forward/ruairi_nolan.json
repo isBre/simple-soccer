@@ -1,0 +1,16 @@
+{
+ "id": "ruairi_nolan",
+ "name": "Ruairi Nolan",
+ "kind": "rules",
+ "algorithm": "forward",
+ "settings": {
+  "run": 0.95,
+  "greed": 0.7,
+  "press": 0.7,
+  "skill": 85
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role forward"
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "id": "olaf_steiner",
+ "name": "Olaf Steiner",
+ "kind": "rules",
+ "algorithm": "defender",
+ "settings": {
+  "step": 0.15,
+  "tight": 0.9,
+  "build": 0.4,
+  "skill": 83
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role defender"
+ }
+}

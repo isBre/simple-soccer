@@ -6,10 +6,20 @@ kickoff, whose ball, guarding, striking), toolkit (kit.py) and skill (skill.py).
   playmaker    drops deep, through balls to runners                       target man   holds the ball up front, lays off, turns
   dribbler     carries the ball past defenders                            presser      presses the carrier or the next receiver
   ball winner  hunts the carrier, lays off at once                        box-to-box   late runs into the box, sprints back
-  sweeper      the last man: guards the goal, sweeps, clears long         shadow       marks the most dangerous opponent goal-side"""
+  sweeper      the last man: guards the goal, sweeps, clears long         shadow       marks the most dangerous opponent goal-side
+
+Four more play a role of a side, made to work together (2026-12-16). The role is the algorithm's own: the match gives none, and no
+player knows another's.
+
+  keeper       near our goal, passes out to a free teammate       defender     goal-side, meets the carrier, marks who is free
+  midfielder   offers a passing angle, finds runners, screens     forward      runs for the gap behind, stays up, shoots early"""
 from .ball_winner import BallWinner
 from .box_to_box import BoxToBox
+from .defender import Defender
 from .dribbler import Dribbler
+from .forward import Forward
+from .keeper import Keeper
+from .midfielder import Midfielder
 from .playmaker import Playmaker
 from .poacher import Poacher
 from .presser import Presser
@@ -19,7 +29,8 @@ from .target_man import TargetMan
 from .winger import Winger
 
 ALGORITHMS = {"poacher": Poacher, "playmaker": Playmaker, "dribbler": Dribbler, "ball_winner": BallWinner, "sweeper": Sweeper,
-              "winger": Winger, "target_man": TargetMan, "presser": Presser, "box_to_box": BoxToBox, "shadow": Shadow}
+              "winger": Winger, "target_man": TargetMan, "presser": Presser, "box_to_box": BoxToBox, "shadow": Shadow,
+              "keeper": Keeper, "defender": Defender, "midfielder": Midfielder, "forward": Forward}
 
 
 __all__ = ["ALGORITHMS", "describe", "make"]

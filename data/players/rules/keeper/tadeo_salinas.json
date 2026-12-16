@@ -1,0 +1,15 @@
+{
+ "id": "tadeo_salinas",
+ "name": "Tadeo Salinas",
+ "kind": "rules",
+ "algorithm": "keeper",
+ "settings": {
+  "sweep": 0.95,
+  "build": 0.85,
+  "skill": 89
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role keeper"
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "id": "anselm_roth",
+ "name": "Anselm Roth",
+ "kind": "rules",
+ "algorithm": "keeper",
+ "settings": {
+  "sweep": 0.65,
+  "build": 0.6,
+  "skill": 79
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role keeper"
+ }
+}

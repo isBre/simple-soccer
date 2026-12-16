@@ -21,6 +21,10 @@ Dribblers more often than sweepers and shadows; a sentence and three look-alikes
 and the position (style.position): each limit from both sides on made-up profiles, none at 1v1, without touches or with too few
 matches; over the same matches the sweepers come out Keeper, poachers and target men Forward, wingers Midfielder.
 
+and the four roles (keeper, defender, midfielder, forward): two sides of them play 8 short matches against the rule teams; every
+role comes out at its own position, the keeper calls cover at the back, the midfielder is the nearest to the ball, the forward
+stands highest, and two forwards of a side keep apart.
+
   python3 tests/test_players.py"""
 import collections
 import random
@@ -29,6 +33,7 @@ import sys
 from soccer.game.data import database
 from soccer.core.public import ENDED, PLAYING
 from soccer.game import make_config, new_match
+from soccer.game.teams import Team
 from soccer.metrics import style
 from soccer.metrics.analyze import analyze
 from soccer.metrics.trace import Tracer
@@ -95,6 +100,46 @@ def measure():
     return out, goals, ended, share, told, pos
 
 
+ROLE_SIDES = (("tadeo_salinas", "benoit_garnier", "fabian_corsi", "renzo_barbieri", "ruairi_nolan"),
+              ("walter_lindholm", "olaf_steiner", "gustav_hallberg", "leandro_pinto", "dominik_farkas"))
+
+
+def roles():
+    """({role: {position, depth, ball, cover}}, mean px between the two forwards of the first side) over 8 matches of ROLE_SIDES."""
+    db = database()
+    teams = sorted(t.id for t in db.teams.values() if t.league == "rules")
+    rows, acc, gap = collections.defaultdict(list), collections.defaultdict(collections.Counter), []
+    for i in range(8):
+        cfg = make_config(teams[0], teams[(3 * i + 1) % len(teams)], "arena", 5, SECONDS, 500 + i)
+        side = ROLE_SIDES[i % 2]
+        cfg.teams[0] = Team({"id": "roles", "name": "Roles", "lineup": list(side)})
+        cfg.teams[0].players = [db.players[k] for k in side]
+        m = new_match(cfg)
+        tr = Tracer(m)
+        while m.state != ENDED and m.tick < SECONDS * 60 * 4:
+            tr.step()
+            if m.tick % 10 or m.state != PLAYING or m.kickoff_active:
+                continue
+            for p in m.team_lists[0]:
+                c = acc[p.label.algorithm]
+                c["n"] += 1
+                c["ball"] += abs(p.pos - m.ball.pos)
+                c["cover"] += p.intent == "cover"
+            fw = [p for p in m.team_lists[0] if p.label.algorithm == "forward"]
+            if len(fw) == 2:
+                gap.append(abs(fw[0].pos - fw[1].pos))
+        met = analyze(tr.finish())
+        for row in met["players"]:
+            if row["id"] in side:
+                rows[db.players[row["id"]].algorithm].append({**row, "play_ticks": met["play_ticks"]})
+    out = {}
+    for k, rs in rows.items():
+        prof = style.profile(rs)
+        out[k] = {"position": (style.position(prof) or {}).get("id"), "depth": prof["depth"]["v"],
+                  "ball": acc[k]["ball"] / acc[k]["n"], "cover": acc[k]["cover"] / acc[k]["n"]}
+    return out, sum(gap) / max(len(gap), 1)
+
+
 def made_up():
     """[what went wrong] of the position rule on made-up profiles."""
     base = {"depth": 0.0, "deepest_pct": 20.0, "highest_pct": 20.0, "ball_dist_in": 300.0, "ball_dist_out": 300.0, "touches": 10.0, "shots": 0.5,
@@ -115,6 +160,7 @@ def made_up():
 def main():
     a, goals, ended, tg, told, pos = measure()
     wrong = made_up()
+    ro, gap = roles()
     tag = lambda alg, t: tg[alg][t]                                           # noqa: E731
     others = lambda key, me: [v[key] for k, v in a.items() if k != me]      # noqa: E731
     checks = [
@@ -144,6 +190,11 @@ def main():
         ("position", (pos["sweeper"], pos["poacher"], pos["target_man"], pos["winger"]) == ("keeper", "forward", "forward", "midfielder"),
          ", ".join("%s %s" % x for x in sorted(pos.items()))),
         ("position rule", not wrong, "; ".join(wrong) or "every limit from both sides"),
+        ("role position", all(v["position"] == k for k, v in ro.items()) and len(ro) == 4, ", ".join("%s %s" % (k, v["position"]) for k, v in sorted(ro.items()))),
+        ("role keeper", ro["keeper"]["cover"] > 0.5, "calls cover %.0f%%" % (100 * ro["keeper"]["cover"])),
+        ("role midfielder", min(ro, key=lambda k: ro[k]["ball"]) == "midfielder", ", ".join("%s %.0f px" % (k, v["ball"]) for k, v in sorted(ro.items()))),
+        ("role forward", max(ro, key=lambda k: ro[k]["depth"]) == "forward" and gap > 150.0,
+         "depth %.2f (midfielder %.2f), the two %.0f px apart" % (ro["forward"]["depth"], ro["midfielder"]["depth"], gap)),
         ("style text", told, "every player has a sentence and %d look-alikes" % style.LIKE),
     ]
     ok = True

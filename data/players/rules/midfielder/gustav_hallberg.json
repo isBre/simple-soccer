@@ -1,0 +1,17 @@
+{
+ "id": "gustav_hallberg",
+ "name": "Gustav Hallberg",
+ "kind": "rules",
+ "algorithm": "midfielder",
+ "settings": {
+  "attack": 0.15,
+  "press": 0.45,
+  "shoot": 0.4,
+  "cut": 0.4,
+  "skill": 81
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role midfielder"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "id": "leandro_pinto",
+ "name": "Leandro Pinto",
+ "kind": "rules",
+ "algorithm": "midfielder",
+ "settings": {
+  "attack": 0.95,
+  "press": 0.7,
+  "shoot": 0.9,
+  "cut": 0.8,
+  "skill": 77
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role midfielder"
+ }
+}

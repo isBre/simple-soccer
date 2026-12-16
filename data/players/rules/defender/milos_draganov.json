@@ -1,0 +1,16 @@
+{
+ "id": "milos_draganov",
+ "name": "Milos Draganov",
+ "kind": "rules",
+ "algorithm": "defender",
+ "settings": {
+  "step": 0.9,
+  "tight": 0.5,
+  "build": 0.25,
+  "skill": 80
+ },
+ "origin": {
+  "made": "2026-12-16",
+  "from": "rule-based role defender"
+ }
+}
