@@ -184,7 +184,11 @@ Each line gives a claim, its **status**, the evidence and the Log date.
     44-301-39 against three leading squads it never trained against, conceding 0.11 a match (swarms 0.26-0.44). **Established**.
   - It scores little (0.13 a match, the swarms 0.25-0.45), mostly draws, and passes no more than before. **Established**.
   - The swarm-only opponents did it, not the extra updates: `role4c`, as long against half rule teams, stays at 203 px and concedes 0.18 (2 seeds, log 22:00). **Established**.
-  - The same recipe once more (`role7`) scores more and concedes as little; seed 7 112-251-21 against the unseen three over two tests (0.37 / 0.09). **Likely** (both seeds better, seed 11 only a little).
+  - The same recipe goes on working (`role4`, `role7`, `role10`, 1000 updates a player each; 2 seeds, log 12-17 07:00): conceded 0.11, 0.09, 0.05, scored
+    0.13, 0.25, 0.36 a match against the unseen three; `role10` s7 163-211-10 over two tests. **Established**; where it stops is **open**.
+  - Goals or passes paid 3 times, six swarm opponents instead of two, the keeper trained again: no better. **Refuted** (2 seeds each).
+  - A forward that starts as a clone of a rule forward stays up (370 px from the ball) and does not score (0.06). **Refuted** as run (2 seeds, 1000 updates).
+  - Swarms only from round 1 gives the shape in 3 runs (277 px), conceding 0.20. **Likely** (2 seeds).
   - A defender who goes ahead of the ball to receive makes the side worse, also when it can see when to go (`role5`, `role6`). **Refuted** (2 versions, 2 seeds each).
   - Without the zone cost the keeper leaves its goal; fading the goal reward changes nothing for role sides. **Likely** (2 seeds each).
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).

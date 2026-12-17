@@ -83,9 +83,10 @@ line had stopped stacking (batch 13, the 3v3 sweep). 4v4 still has a slots net o
 - The grade (how well a player plays on average, 3 to 10) is about ±0.05 at 5v5; it describes, the Elo judges (see [decisions.md](notebook/decisions.md)).
 - Read a run again a day later, and test a variant on 2-3 seeds.
 
-**Last (2026-12-16, log 22:00).** What made `role4` hold the swarm were the swarm opponents, not the extra updates (control `role4c`). The same
-recipe once more (`role7`) scores more and concedes as little: seed 7 is 112-251-21 against three swarm squads it never met, 0.37 / 0.09 a
-match; the best swarm net tested on them 0.44 / 0.31. It still does not pass. Thirty more role runs are training overnight (log 20:00).
+**Last (2026-12-17, log 07:00).** The role side (keeper, defender, midfielder, 3v3) keeps getting better with more rounds against swarm sides only:
+`role10` is 118-256-10 against three leading swarm squads it never met, 0.36 / 0.05 a match, 312 px apart; its seed 7 wins more than any swarm net tested.
+The swarm opponents are the cause (control, 3 seeds). Paying goals or passes more, more kinds of swarm, a new keeper and a forward did not help. It still
+does not pass. "Role Team 2" in the Game: team Elo 2159 [2010-2308], level with the swarm teams Villa and News (about 2260). Nothing is a default yet.
 
 **Before (2026-12-16, log 17:20).** Role nets at 3v3: a keeper, a defender and a midfielder, each its own net and rewards. After a fourth round
 against swarm sides only (`role4`) they are the first trained side that stands apart (278 px, the swarms 44) and does not lose to the swarm:

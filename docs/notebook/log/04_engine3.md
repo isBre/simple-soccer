@@ -1608,3 +1608,53 @@ Again on new match seeds (seed 5000), because the seed 7 side was picked after s
 - It still does not pass: 1.0 (s7) and 2.0 (s11) real passes a match. The goals come from the third seat alone, 78-88 px from the ball.
 - Against the rule teams all stay unbeaten (16 a side, at most one draw; `role4` s7 10-6-0); `role4c` scores 4.3-4.8 a match there, the swarm-trained sides 1.4-2.5.
 
+### Review 2026-12-17 07:00: the night's thirty role runs (the note of 20:00)
+All finished, none failed. Same matches as before (seed 1); seeds 7 and 11 together: 384 matches against the three unseen swarms, 128 against Emeka Villa.
+
+| arm | three unseen | goals | mate | at the ball | passes | Emeka Villa | goals |
+|---|---|---|---|---|---|---|---|
+| `role4c` (control) | 45-278-61 | 0.14 / 0.18 | 203 | 42% | 2.2 | 6-85-37 | 0.08 / 0.38 |
+| `role4` | 44-301-39 | 0.13 / 0.11 | 278 | 27% | 1.9 | 16-98-14 | 0.14 / 0.12 |
+| `role7` | 79-280-25 | 0.25 / 0.09 | 287 | 26% | 1.7 | 22-95-11 | 0.24 / 0.14 |
+| **`role10`** round 7 once more | **118-256-10** | **0.36 / 0.05** | 312 | 24% | 1.8 | 35-86-7 | 0.35 / 0.07 |
+| `role8g` goals pay 3 times | 54-283-47 | 0.17 / 0.15 | 286 | 27% | 2.1 | 24-91-13 | 0.22 / 0.15 |
+| `role8p` passes pay 3 times | 57-294-33 | 0.16 / 0.09 | 302 | 25% | 2.0 | 12-107-9 | 0.12 / 0.08 |
+| `role8f` a forward in the third seat | 19-279-86 | 0.06 / 0.24 | 321 | 8% | 1.4 | 7-112-9 | 0.06 / 0.08 |
+| `role8v` six swarm sides | 59-306-19 | 0.19 / 0.07 | 328 | 21% | 1.6 | 13-101-14 | 0.14 / 0.15 |
+| `role8k` the keeper again, behind `role7` | 77-268-39 | 0.24 / 0.14 | 286 | 27% | 1.4 | 24-87-17 | 0.27 / 0.20 |
+| `role9` swarms only from round 1 (3 runs a side) | 75-254-55 | 0.25 / 0.20 | 277 | 29% | 1.8 | 22-88-18 | 0.23 / 0.20 |
+
+The third seed (23, 192 matches against the unseen three):
+
+| side | W-D-L | goals | mate | Emeka Villa |
+|---|---|---|---|---|
+| `role3` | 36-128-28 | 0.24 / 0.23 | 200 | 6-45-13 |
+| `role4c` (control) | 26-110-56 | 0.22 / 0.41 | 208 | 11-31-22 |
+| `role4` | 52-111-29 | 0.42 / 0.26 | 276 | 23-34-7 |
+
+`role10` and others again on new match seeds (9000), 192 matches against the unseen three and 64 against Emeka Villa:
+
+| side | three unseen | goals | Emeka Villa | goals |
+|---|---|---|---|---|
+| **`role10` s7** | **78-110-4** | **0.51 / 0.04** | 22-40-2 | 0.47 / 0.09 |
+| `role10` s11 | 40-147-5 | 0.25 / 0.06 | 7-53-4 | 0.14 / 0.09 |
+| `role7` s7 | 43-138-11 | 0.27 / 0.08 | 15-45-4 | 0.27 / 0.09 |
+| `role8v` s7 | 34-149-9 | 0.24 / 0.07 | 7-54-3 | 0.19 / 0.09 |
+| `role10` s11 with `role8k`'s keeper | 25-156-11 | 0.15 / 0.07 | 6-57-1 | 0.09 / 0.02 |
+| `evl_s11` (swarm) | 43-105-44 | 0.34 / 0.35 | 13-33-18 | 0.31 / 0.39 |
+| `evlf1_s11` (swarm, Folke Faure, the top 3v3 squad) | 41-128-23 | 0.34 / 0.20 | 15-37-12 | 0.28 / 0.22 |
+
+- **More of the same is what works.** Rounds 4, 7 and 10 are one recipe, 1000 updates a player each: conceded 0.11, 0.09, 0.05, scored 0.13, 0.25, 0.36.
+  It has not stopped. `role10` s7 wins more than any swarm net tested here and lost 10 of 384 over two tests.
+- **The third seed agrees on the cause**: `role4` beats its control on shape (276 / 208 px) and on results. It concedes more than the other two seeds (0.26), as `role3` did.
+- **Paying goals or passes 3 times does nothing**: fewer goals than `role7` with the same updates, and 2.0-2.1 passes a match (mark 2.4). Refuted, 2 seeds each.
+- **A forward stays up but does not score**: the first side without a Ball chaser (badge Forward, about 370 px from the ball, 2+ at the ball 8%), 0.06 goals
+  a match, worse than the control, and 26 draws in 32 against the rule teams. The defender becomes the one that goes to the ball (68 px). Refuted as run (1000 updates).
+- Six swarm opponents: no better against unseen ones than two. The keeper trained again: worse on seed 7, level on seed 11. Neither is kept.
+- **The short way gets most of the shape**: `role9` stands 277 px apart after 3 runs (`role4` needed 8), and concedes 0.20, so it needs the later rounds too.
+  New sides should start against swarms only. (It also differs from round 1 by having no goal fade, which did nothing before.)
+- Still no passing side: 1.8 real passes a match, and every midfielder except the forwards is a Ball chaser.
+- In the Game: "Role Team 2" (`local/my_teams/my_roles_2.json`: `role2_k_s7` Fedor Khumalo, `role10_d_s7` Lamine Cattaneo, `role10_m_s7` Bohumil Nwosu), team
+  Elo 2159 [2010-2308] after 60 games (36-20-4, goals 84-8), 4th of 47 at 3v3. The interval overlaps Villa 2263 and News 2257; the first Role Team is at 2017 now.
+- Nothing became a default. Open: another round; the same at 5v5, where it was never tried (the nets' inputs are for 3v3, so it starts from new clones).
+
