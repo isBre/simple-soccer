@@ -8,6 +8,8 @@ Page -> server (JSON):
                                            after the first goal (or at the final whistle); setup "player": "random" = the human
                                            controls a random player of their team (keeper included). The Puzzle page plays rounds of
                                            these back to back.
+                                           With "showcase": true: the match behind the main menu (web/game/menu.js), which nobody plays:
+                                           the server may restart on new code during it (web/app.py); ignored when a person plays
   {"in": [dx, dy, kick], "h": n?}         the keys of person n (default 0: local multiplayer has one per device, in the order of the
                                            setup's "humans"; direction normalised by the page), sent when they change
   {"call": "ball"|"open"|"run"|"cover", "h": n?}   person n picks a call for the teammates (the same one again takes it back;
@@ -137,12 +139,12 @@ def keep_puzzle(setup, g, result):
         print("puzzle: could not store the round (%s: %s)" % (type(e).__name__, e), flush=True)
 
 
-def run(ws):
+def run(ws, on_showcase=None):
     """Plays one match on an accepted WebSocket until it closes. A recorded match is saved when it ends, or when the page quits
-    or disconnects (if long enough)."""
+    or disconnects (if long enough). on_showcase() is called once when it is the main menu's background match."""
     rec, ranked = [], {}
     try:
-        _run(ws, rec, ranked)
+        _run(ws, rec, ranked, on_showcase)
     finally:
         if ranked.get("id") is not None and ranked["match"].elapsed() > 0:   # left a ranked match once the clock ran: a loss
             try:
@@ -158,7 +160,7 @@ def run(ws):
                 print("recorder: could not save (%s: %s)" % (type(e).__name__, e), flush=True)
 
 
-def _run(ws, rec, ranked):
+def _run(ws, rec, ranked, on_showcase=None):
     first = None
     while first is None:
         msgs = ws.poll(30.0)
@@ -183,6 +185,8 @@ def _run(ws, rec, ranked):
         ws.send({"k": "e", "error": "%s: %s" % (type(e).__name__, e)})
         ws.close()
         return
+    if on_showcase and first.get("showcase") is True and not ppl.humans:
+        on_showcase()
     if first["setup"].get("ranked") is not None:
         from web.backend import ranked as rk
         ranked.update(id=first["setup"]["ranked"], match=m, trace=rk.tracer(m))   # what you do in it (soccer/metrics)

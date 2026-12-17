@@ -98,6 +98,7 @@ export function menu() {
 // the menu's background: a real match between the two teams, played by the match core on the server exactly like Watch in
 // Quick match, drawn with the match's own pitch, players and nets and a still camera on the whole pitch (the CSS tilts it).
 // A new match starts after each final whistle; it is paused while the tab is hidden and closed when the menu goes.
+// "showcase" tells the server nobody plays it: a restart on new code does not wait for it, and start() connects again after it.
 // With reduced motion: the kickoff line-up only.
 export function showcase(cv, teams, onFrame, onGoalEv) {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -118,7 +119,7 @@ export function showcase(cv, teams, onFrame, onGoalEv) {
     const ws = S.ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/match");
     let ended = false;
     ws.onopen = () => {
-      ws.send(JSON.stringify({ setup: { home: teams[0].id, away: teams[1].id, pitch: "big", size: 5, duration: 300, control: "none", allow_draw: true, record: false } }));
+      ws.send(JSON.stringify({ showcase: true, setup: { home: teams[0].id, away: teams[1].id, pitch: "big", size: 5, duration: 300, control: "none", allow_draw: true, record: false } }));
       if (document.hidden) send({ pause: true });
     };
     ws.onmessage = (e) => {

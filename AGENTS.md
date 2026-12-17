@@ -154,7 +154,7 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
   The boot id may move by a second during one boot: compare two with `lab/boot.py same_boot`, never `==`.
 - Processes, not services: `lab/run.sh` starts the runner (`logs/runner.out`), the health sampler and the thermal guard
   (`lab/thermal_guard.py`: moves the run to the efficiency cores under heavy thermal pressure, pauses it while the battery is above 35 °C); `python3 web/app.py` serves the dashboard on port 8080 and keeps itself current: a new commit in the main checkout that
-  changes Python code restarts it (once no Game match is connected; its ratings caches are kept across the restart in
+  changes Python code restarts it (once no Game match is connected, the one behind the main menu aside; its ratings caches are kept across the restart in
   `local/cache/web_warm.pkl`, `elo/stale.py`); pages, scripts and docs are read from disk and need nothing.
   After a reboot or sleep nothing restarts by itself: run `lab/run.sh` again and the runner resumes the running experiment.
 - **The lab lives in the main checkout** (lab/SETUP.md "One home"): its runs, checkpoints, logs and ratings are files there (`local/`, `logs/`, `out_5v5/`). Started in a

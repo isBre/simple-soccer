@@ -14,6 +14,8 @@
              made-up session length is not stored
   live       a match played over the WebSocket (/ws/match, at 8x speed) ends with the same result as the same setup simulated
              in one go (web/backend/api.py play): the live path and the simulation are the same match
+  showcase   the match behind the main menu does not hold back a restart on new code (web/app.py _sessions); a watched match, and a
+             match a person plays that says it is a showcase, do until they close
   calls      every frame of it carries every player's call ("c", indexes of meta "intents", drawn at the sides by the game): the
              rule team calls (on the ball and something else), RL Team 4 (a net without calls) stays silent
   input      the human's keys move the controlled player
@@ -170,6 +172,40 @@ def ranked_play(port, setup):
                 ws.send({"in": [dx, dy, 1], "h": h})
 
 
+def restart_holds():
+    """How many connections hold back a restart of the server (web/app.py _sessions) during the menu's match, a watched one and a
+    played one that claims to be the menu's, and after each closed. The server runs in this process to read its count."""
+    import threading
+    from http.server import ThreadingHTTPServer
+    from web import app
+
+    class Quiet(app.Handler):
+        def log_message(self, *a):
+            pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    out = []
+    try:
+        for more, control in (({"showcase": True}, "none"), ({}, "none"), ({"showcase": True}, "single")):
+            ws = WS(srv.server_address[1])
+            ws.send({"setup": {"home": "cobalt", "away": "dune", "pitch": "big", "size": 3, "duration": 60, "control": control}, **more})
+            kinds = [ws.recv()["k"], ws.recv()["k"]]
+            out.append((kinds, app._sessions[0]))
+            ws.send({"quit": 1})
+            while ws.recv()["k"] != "closed":
+                pass
+            ws.s.close()
+            end = time.time() + 5
+            while app._sessions[0] and time.time() < end:
+                time.sleep(0.02)
+            out.append(app._sessions[0])
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    return out
+
+
 def check(name, ok, detail=""):
     print("%-11s %s  %s" % (name, "OK  " if ok else "FAIL", detail))
     return ok
@@ -312,6 +348,11 @@ def main():
                                                                                    "golden goal" if live and live["overtime"] else "no overtime", sim["scores"])))
         results.append(check("calls", call_ok and "ball" in calls[0] and len(calls[0] - {"none", "ball"}) > 0 and calls[1] == {"none"},
                              "cobalt called %s, rl_team_4 %s" % (sorted(calls[0]), sorted(calls[1]))))
+
+        holds = restart_holds()
+        results.append(check("showcase", holds == [(["m", "f"], 0), 0, (["m", "f"], 1), 0, (["m", "f"], 1), 0],
+                             "holding back a restart: the menu's match %d, a watched one %d, a played one %d; closed: 0" % (
+                                 holds[0][1], holds[2][1], holds[4][1])))
 
         ws = WS(port)
         ws.send({"setup": {**setup, "control": "single", "human_team": 0, "duration": 30.0}})

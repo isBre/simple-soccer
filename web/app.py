@@ -35,7 +35,7 @@ from web import phones                 # noqa: E402
 from web import ws                     # noqa: E402
 
 _game = None
-_sessions = [0]                   # Game matches and phone controllers connected now (a restart waits for them)
+_sessions = [0]                   # Game matches and phone controllers connected now (a restart waits for them; the menu's background match is not one)
 _sessions_lock = threading.Lock()
 
 
@@ -108,15 +108,21 @@ class Handler(lab_routes.Handler):
         if sock is None:
             return self.send(b"WebSocket upgrade expected", "text/plain", 400)
         self.close_connection = True
+        held = [True]                                                # this connection holds back a restart
+
+        def release():
+            if held:
+                held.pop()
+                _session(-1)
         _session(1)
         try:
-            session.run(sock)
+            session.run(sock, on_showcase=release)                   # the menu's background match: nobody plays it, the page reconnects
         except Exception as e:                                       # a bug in a match must not take the server down
             import traceback
             traceback.print_exc()
             sock.send({"k": "e", "error": repr(e)})
         finally:
-            _session(-1)
+            release()
             sock.close()
 
 
@@ -205,7 +211,8 @@ def _head(root):
 def _follow_code(every=15):
     """Restarts this server on the checkout's new code: when HEAD moves (a commit, a merge, a pull) and the change touches a .py
     file, it waits until no Game match or phone controller is connected and replaces itself (same
-    command, same port). Changes to pages, scripts, styles and docs need nothing: they are read from disk on every request."""
+    command, same port). The match behind the Game's main menu does not count: an open menu starts one after the other, and its
+    page connects again by itself. Changes to pages, scripts, styles and docs need nothing: they are read from disk on every request."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     head = _head(root)
     while True:
