@@ -11,35 +11,13 @@ import { $, G, KIND_SHORT, api, dash, esc, fillArt, go, mount, pagedGrid, prefs,
 import { play } from "./match.js";
 import { recToggle } from "./quick.js";
 import { showReport } from "./report.js";
-import { chipRow, heatPitch, playerCard, ratingsOf, statRow, youCard, youFace } from "./players.js";
+import { chipRow, playerCard, ratingsOf, youCard, youFace } from "./players.js";
+import { eloChart, heatPitch, statRow } from "./stats.js";
 
 const SIZES = [1, 2, 3, 4, 5];
 const elo = (r) => (r && r.games ? String(r.elo) : "–");
 const resOf = (h) => (h.status === "quit" ? "l" : h.gf > h.ga ? "w" : h.gf < h.ga ? "l" : "d");
 const diff = (a, b) => { if (a == null || b == null) return ""; const d = Math.round(b) - Math.round(a); return `<span class="${d >= 0 ? "g-good" : "g-bad"}">${d >= 0 ? "+" : ""}${d}</span>`; };
-
-// your Elo after each match of a size into `host`, as large as it is: a line on the scale of its own values, the 95% band behind it
-// (cut where it leaves the chart); `full`: with the scale's lines and their numbers
-function eloChart(host, hist, full = false) {
-  const pts = hist.filter((h) => h.elo != null);
-  if (pts.length < 2) { host.innerHTML = `<div class="ds-empty">${pts.length ? "One match so far" : "No matches yet"}</div>`; return; }
-  const draw = () => {
-    const W = host.clientWidth, H = Math.max(60, host.clientHeight), L = full ? 40 : 4, R = 8;
-    const es = pts.map((h) => h.elo), mid = (Math.min(...es) + Math.max(...es)) / 2, half = Math.max(full ? 60 : 30, (Math.max(...es) - Math.min(...es)) * 0.65), lo = mid - half, hi = mid + half;
-    const x = (i) => L + (i * (W - L - R)) / (pts.length - 1), y = (v) => Math.max(-2, Math.min(H + 2, H - 4 - ((v - lo) * (H - 8)) / (hi - lo)));
-    const step = [10, 20, 50, 100, 200, 500, 1000].find((k) => (hi - lo) / k <= 5) || 2000, marks = [];
-    if (full) for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) marks.push(v);
-    const line = pts.map((h, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(h.elo).toFixed(1)}`).join("");
-    const band = pts.map((h, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(h.elo + (h.pm || 0)).toFixed(1)}`).join("") + pts.slice().reverse().map((h, k) => `L${x(pts.length - 1 - k).toFixed(1)},${y(h.elo - (h.pm || 0)).toFixed(1)}`).join("") + "Z";
-    host.innerHTML = `<svg class="rnk-chart" width="${W}" height="${H}" role="img" aria-label="Your Elo after each match: ${Math.round(es[0])} to ${Math.round(es[es.length - 1])}">${full ? `<path d="${band}" class="band"/>` : ""}
-      ${marks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("")}<path d="${line}" class="line"/>
-      ${full ? pts.map((h, i) => `<circle cx="${x(i)}" cy="${y(h.elo)}" r="${i === pts.length - 1 ? 5 : 3}" class="dot"><title>Match ${i + 1}: ${Math.round(h.elo)} ± ${Math.round(h.pm || 0)}</title></circle>`).join("") : `<circle cx="${x(pts.length - 1)}" cy="${y(es[es.length - 1])}" r="4" class="dot"/>`}</svg>`;
-  };
-  draw();
-  let was = host.clientWidth + "x" + host.clientHeight;
-  const seen = new ResizeObserver(() => { const at = host.clientWidth + "x" + host.clientHeight; if (!host.isConnected) seen.disconnect(); else if (at !== was) { was = at; draw(); } });
-  seen.observe(host);
-}
 
 function lastLine(r) {
   const h = r.history[r.history.length - 1];

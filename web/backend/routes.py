@@ -40,6 +40,8 @@
   GET  /api/game/you[?size=N]     your player page (ranked.you): your rating per size and how you play in your ranked matches
   GET  /api/game/rankings?size=N  the ratings of one size (elo/: this machine's ratings): players (Players page) and teams (Teams)
   GET  /api/game/player_metrics?id=P[&size=N]   how a player plays: its match metrics per 90 s with percentiles (elo/metrics.py)
+  GET  /api/game/player_stats?id=P[&size=N]     everything the player page shows at one size: the same metrics with every player's
+                                  values, its single and squad Elo, its Elo over time (api.player_stats)
   GET  /api/game/lan              {"ip": this machine's LAN IPv4 (127.0.0.1 without a network), "port": the server's port (from the
                                   Host header)}: the address a phone on the same Wi-Fi opens (the controller's QR, web/phones.py)
   POST /api/game/team             {"action": "save", "team": {...}} -> {"team": team_info} | {"action": "delete", "id"}: the teams built in
@@ -448,6 +450,13 @@ def handle(method, path, body, query=None, headers=None):
             q = query or {}
             size = int(q["size"]) if str(q.get("size", "")).isdigit() else None
             return 200, {"card": api.player_metrics(str(q.get("id", "")), size)}
+        if method == "GET" and path.startswith("/api/game/player_stats"):
+            q = query or {}
+            size = int(q["size"]) if str(q.get("size", "")).isdigit() else None
+            st = api.player_stats(str(q.get("id", "")), size)
+            if st is None:
+                raise BadRequest("unknown player")
+            return 200, st
         if method == "GET" and path == "/api/game/ranked":
             from web.backend import ranked
             return 200, ranked.status()

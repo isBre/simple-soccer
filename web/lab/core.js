@@ -40,6 +40,8 @@ const clockText = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s
 function badge(s) { const k = String(s || "unknown").replace(/\s+/g, ""); return `<span class="badge ${esc(k)}">${esc(s || "unknown")}</span>`; }
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(url + " " + r.status); return r.json(); }
 const runLink = (n) => `<a class="rl" href="#/run/${encodeURIComponent(n)}"><i class="dot" style="background:${runColor(n)}"></i>${esc(n)}</a>`;
+// a player's page, the one place with all its numbers: in the Game (web/game/players.js), at a size and, if given, in a section of it
+const playerHref = (id, size, section = "") => `#/game/players/${encodeURIComponent(String(id).split(":").pop())}${size ? "/" + size : ""}${section ? "/" + section : ""}`;
 const shortVal = (v) => {
   if (v === null || v === undefined) return "off";
   if (typeof v === "number") return v !== 0 && Math.abs(v) < 0.001 ? v.toExponential() : String(+v.toPrecision(4));

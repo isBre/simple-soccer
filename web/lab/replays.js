@@ -197,7 +197,7 @@ const rvSwitch = (key, label, on, tip) => `<label class="rv-switch" title="${esc
 function rvSide(d) {
   const me = (rv.who?.players || []).find((p) => p.id === rv.player), sizes = rv.list?.player.sizes || me?.sizes || [rv.size], l = rv.list, c = l?.counts;
   const pick = `<input id="rv-who" class="search" list="rv-wholist" value="${esc(me ? whoLabel(me) : rv.player)}" placeholder="Player or run…" aria-label="Player or run"><datalist id="rv-wholist">${(rv.who?.players || []).map((p) => `<option value="${esc(whoLabel(p))}">`).join("")}</datalist>`;
-  const links = me ? `<div class="rv-links small">${me.run ? runLink(me.run) : ""}<a href="#/game/players/${encodeURIComponent(me.id)}">player page ›</a></div>` : "";
+  const links = me ? `<div class="rv-links small">${me.run ? runLink(me.run) : ""}<a href="${playerHref(me.id, rv.size)}">player page ›</a></div>` : "";
   const about = rv.kind === "squad" ? "Copies of it against another player's copies: its squad Elo." : "Mixed sides near its level: its single Elo. Yellow ring: the player.";
   const now = rv.page.err ? `<p class="neg small">${esc(rv.page.err)}</p>`
     : d ? `<div class="rv-now"><div class="lc-score"><span class="nm rv-blue">${esc(d.meta.teams[d.me].name)}</span><b>${d.score[0]} – ${d.score[1]}</b><span class="nm r rv-red">${esc(d.meta.teams[1 - d.me].name)}</span></div>

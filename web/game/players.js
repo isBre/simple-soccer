@@ -5,14 +5,17 @@
 // small card per player who can play that size (card.js: Elo from random pickup sides there, this machine's ratings, elo/; its metal, its
 // number). A section per metal (gold, silver, bronze, base), each starting a new page, with a tab on the book's edge; the filters and
 // the search fill the book again. The sortable table of the same ratings is the Lab's Ranking page; teams are on teams.js teamRanking.
-// One player (#/game/players/<id>) is its large card, whose back has its numbers, then how it plays (position, tags with their evidence, a
-// generated sentence, the players it plays like), its brain and how it was made, where it plays (one heatmap from its rated matches) and
-// what it does in them (its match metrics per 90 s, with a bar for where it stands among the players of that size: the same rows as the
-// Lab's Player tab).
+// One player (#/game/players/<id>[/<size>[/<section>]]) is the only page with all of a player's numbers; every player name of the Game and
+// the Lab opens it, a Lab run opens its player here at the size it trained. The numbers of one size at a time (the tiles change it, web/backend/
+// api.py player_stats). Overview: its large card (its back has numbers too), its single Elo, squad Elo and grade, how it plays (position,
+// tags with their evidence, a sentence, the players it plays like, a heatmap) and its key stats. All stats (stats): every match metric per
+// 90 s, a row opens the spread of all the players, and where it plays with and without the ball. Ratings (ratings): both Elo with their
+// records, the Elo over time, the grade and what it is made of. Brain and teams (brain): its brain, its training run, how it was made.
 // You (#/game/players/you[/n]) get the same page from your Ranked matches (web/backend/ranked.py you), and a card in the album at your Elo.
 import { TIERS, cardBars, cardNo, cardTiles, stickerCard, tierOf, wireCard } from "./card.js";
 import { $, G, KIND_SHORT, api, dash, esc, fillArt, go, mount, pager, prefs, savePrefs, table, wireTabs } from "./core.js";
 import { dropdown } from "./quick.js";
+import { STAT_GROUPS, STYLE_GROUPS, eloChart, gradeBlock, heatPitch, spread, statRow } from "./stats.js";
 
 export const KINDS = [["", "All"], ["rules", "Rule-based"], ["net", "Nets"], ["lab", "Lab runs"], ["il", "Imitation"]];   // lab: nets made from the Lab's runs (origin.lab); il: imitation of the user's play
 const isIL = (p) => p.league === "il";
@@ -61,7 +64,7 @@ export function playerCard(p, { size = 0, rating = null, position, team = null, 
   const at = !size && r.games && r.size !== 5 ? `${r.size}v${r.size}` : "";
   return stickerCard({ name: p.name, faceHtml, elo: r.games ? r.elo : null, eloLabel: !r.games ? "unrated" : r.placed ? at : "provisional", number: p.number, tier: tierOf(r),
     tag: pos ? pos.label : KIND_SHORT[p.kind] || p.kind, team: team || teamsOf(p)[0], c1: kit.c1, c2: kit.c2, cls: "small",
-    ...(more.button ? {} : { href: "#/game/players/" + encodeURIComponent(p.id) }), ...more, attrs: `title="${esc(p.name)}" ${more.attrs || ""}` });
+    ...(more.button ? {} : { href: "#/game/players/" + encodeURIComponent(p.id) + (size ? "/" + size : "") }), ...more, attrs: `title="${esc(p.name)}" ${more.attrs || ""}` });
 }
 // your small card at a size (your ranked rating there), in yellow and black or in a side's shirt; `spec`: another face (a career's)
 export function youCard(r, size, { team = null, px = 140, spec = null, ...more } = {}) {
@@ -250,44 +253,8 @@ function cardBack(c, like, r, facts = []) {
     ${like?.length ? `<p class="pc-like"><span>Plays like</span> ${esc(like.map((x) => x.name).join(", "))}</p>` : ""}
     ${cardTiles([["Games", r?.games || 0], ["W-D-L", r?.w != null ? `${r.w}-${r.d}-${r.l}` : "–"], ...facts, ["Scored", r?.games ? r2(r.agf) : "–"], ["Conceded", r?.games ? r2(r.aga) : "–"]])}`;
 }
-// what a player does in rated matches (elo/metrics.py card through /api/game/player_metrics), the same rows as the Lab's Player
-// tab in the Game's look: the ten key stats first, every group behind a pill. A row: the label, the number per 90 s (a ratio with
-// what it counts), a bar of where it stands among the players of that size (turned so that full is best; style numbers have no
-// best side and the bar is just how high it is), the median as a notch, and "top 17%" / "bottom 8%"
-const STAT_TABS = [["key", "Key stats"], ["Attack"], ["Creating"], ["Passing"], ["Dribbling"], ["Defending"], ["Keeping"], ["Work"], ["style", "Style"]];
-const STYLE_GROUPS = ["Position", "Talk"];
-function statValue(m) {
-  const pct = m.key.endsWith("_pct");
-  const v = pct ? Math.round(m.v) + "%" : Math.abs(m.v) >= 1000 ? Math.round(m.v).toLocaleString("en") : m.v.toFixed(m.dec);
-  return m.of && m.n != null ? `${v}<small>${Number(m.n).toLocaleString("en")} ${esc(m.of)}</small>` : v;
-}
-export function statRow(m, shown) {
-  const p = m.better ? m.dir_pct : m.pct;
-  const where = !shown || p == null ? "" : p >= 50 ? `top ${Math.max(1, 100 - p)}%` : `bottom ${Math.max(1, p)}%`;
-  const tip = (m.hint ? m.hint + ". " : "") + (p == null ? "" : m.better ? `Better than ${p}% of the players` : `Higher than ${p}% of the players (a style: no better side)`);
-  return `<div class="pl-pr${m.better ? "" : " style"}" title="${tip}"><span>${esc(m.label)}</span><b>${statValue(m)}</b>
-    <i>${shown && p != null ? `<b style="width:${Math.max(2, p)}%"></b>` : ""}<u></u></i><em>${where}</em></div>`;
-}
-// one heatmap on a pitch, in the Game's colours: shares of its play time per cell, its side attacking right
-export function heatPitch(h) {
-  const W = 480, H = 226, cw = W / h.gx, ch = H / h.gy, mx = Math.max(...h.all, 1e-9);
-  let g = `<rect width="${W}" height="${H}" rx="8" fill="var(--g-panel2)"/>`;
-  h.all.forEach((v, i) => { if (v > 0) g += `<rect x="${((i % h.gx) * cw).toFixed(1)}" y="${(Math.floor(i / h.gx) * ch).toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" fill="var(--g-accent)" opacity="${(0.04 + 0.92 * (v / mx)).toFixed(3)}"/>`; });
-  const box = H * 0.63, bw = W * 0.13;
-  g += `<g fill="none" stroke="color-mix(in srgb, var(--g-text) 22%, transparent)" stroke-width="1.5"><rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="8"/><line x1="${W / 2}" x2="${W / 2}" y1="0" y2="${H}"/><circle cx="${W / 2}" cy="${H / 2}" r="${H * 0.18}"/>
-    <rect x="0" y="${(H - box) / 2}" width="${bw}" height="${box}"/><rect x="${W - bw}" y="${(H - box) / 2}" width="${bw}" height="${box}"/></g>`;
-  return `<svg class="pl-heat" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where it plays: a heatmap of its time on the pitch, attacking right">${g}</svg>`;
-}
-// the grade of a card (elo/metrics.py grades or outside_grade): its average match, 3 to 10 with 6.0 to start, and the points each kind
-// of action gives it per match; nothing without one
-function gradeBlock(g, of = "its") {
-  if (!g || g.grade == null) return "";
-  const pts = (v) => (v < -0.005 ? "−" : v > 0.005 ? "+" : "") + Math.abs(v).toFixed(2);
-  const pm = g.grade_n > 1 ? ` ± ${((g.grade_hi - g.grade_lo) / 2).toFixed(2)}` : "";
-  return `<div class="pl-grade" title="Graded as in soccer: 6 to start each match, good actions add, mistakes subtract. It compares ${of} play with the others on the pitch, not strength: that is the Elo."><b>${g.grade.toFixed(2)}</b><span>Average grade${pm}<small>${g.grade_n} graded match${g.grade_n === 1 ? "" : "es"} · ${Math.round(100 * g.good)}% at 7 or more · best ${g.best.toFixed(1)}</small></span></div>
-    <div class="pl-chips pl-gparts">${g.parts.map((x) => `<span class="pl-chip" title="points per match">${esc(x.label)} ${pts(x.v)}</span>`).join("")}</div>`;
-}
-// the stat card into `host` (a .gp-card): c = a card (elo/metrics.py card or outside_card), words = {title, from (where the
+const STAT_TABS = [["key", "Key stats"], ...STAT_GROUPS.map((g) => [g]), ["style", "Style"]];
+// your stat card into `host` (a .gp-card), a section behind each pill: c = a card (elo/metrics.py card or outside_card), words = {title, from (where the
 // numbers come from), few (said while there are too few matches for a comparison)}
 export function statsCard(host, c, words) {
   const rows = (tab) => (tab === "key" ? (c.key_stats || []).map((k) => c.metrics.find((m) => m.key === k))
@@ -308,72 +275,144 @@ export function heatBlock(host, c, title, who) {
   host.innerHTML = `<h3 class="pl-h3" title="${esc(who)} time on the pitch in ${c.heat.matches} ${c.size}v${c.size} match${c.heat.matches === 1 ? "" : "es"}, attacking right">${esc(title)}</h3>${heatPitch(c.heat)}`;
   host.hidden = false;
 }
-async function playStats(v, id, size) {
-  const p = G.playerById[id];
-  let c = null;
-  try { c = (await api("/api/game/player_metrics?id=" + encodeURIComponent(id) + (size ? "&size=" + size : ""))).card; } catch (e) {}
-  let r = null;                                                        // its record at that size
-  if (size) try { r = (await ratingsOf(size)).players.find((x) => x.player === id); } catch (e) {}
-  const bk = $(".pc-body", v);
-  if (bk && bk.isConnected) bk.innerHTML = cardBack(c, p.like, r, playerFacts(p));
-  const host = $("#pl-play", v);
-  if (!host || !host.isConnected) return;
-  if (!c) { host.innerHTML = '<div class="ds-empty">No rated match measured yet</div>'; return; }
-  statsCard(host, c, { title: `Rated matches · ${c.size}v${c.size}`, from: `from ${c.matches} pickup match${c.matches === 1 ? "" : "es"} with random teammates`,
-    few: "Too few matches yet for a comparison." });
-  heatBlock($("#pl-heat", v), c, "Where it plays", "Its");
-}
 const playerFacts = (p) => [["Made", madeText((p.origin || {}).made)]];
-// the sections of a player's page: the card stays, the parts of the other one hide
-function partTabs(v) {
-  $(".ds-body", v).classList.add("pl-dash");
-  wireTabs(v, (k) => {
-    for (const b of v.querySelectorAll(".ds-tabs [data-tab]")) { const on = +b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }
-    for (const el of v.querySelectorAll("[data-part]")) el.hidden = +el.dataset.part !== k;
-  });
+// the sections of a player's page, by their name in the address. The card stays at the left of the first and the last; the two with
+// the most numbers have the whole width
+const SECTIONS_OF = [["overview", "Overview"], ["stats", "All stats"], ["ratings", "Ratings"], ["brain", "Brain and teams"]];
+const STAT_COLS = [["Attack", "Creating"], ["Passing", "Dribbling"], ["Defending", "Keeping", "Work"]];
+const BALL = [["all", "All play"], ["in", "Our ball"], ["out", "Their ball"]];
+const shortId = (id) => String(id).replace(/^player:/, "");
+const playerUrl = (id, size, section = "") => `#/game/players/${encodeURIComponent(id)}${size ? "/" + size : ""}${section ? "/" + section : ""}`;
+const half = (lo, hi) => Math.round((hi - lo) / 2);
+const kv = (k, v, tip = "") => `<div class="pl-kv"${tip ? ` title="${esc(tip)}"` : ""}><span>${k}</span><b>${v}</b></div>`;
+const SINGLE_TIP = "The player alone: its Elo from mixed teams of players near its level. The average rule-based player is 1500.";
+const SQUAD_TIP = "A team made of copies of it, against other players' squads. Its own scale: never compared with the single Elo.";
+const GRADE_TIP = "How well it plays on average, 3 to 10, 6.0 to start each match. Measured mostly against players near its level: the Elo says who is stronger.";
+
+// the three ratings of a size in one row: x = its row of the ranking (api.player_stats rating), g = its grade
+function ratingTiles(size, x, g, rated) {
+  const tile = (label, tip, v, pm, sub) => `<div class="pl-kpi" title="${esc(tip)}"><small>${label} · ${size}v${size}</small><b>${v}${pm != null ? `<i>±${pm}</i>` : ""}</b><span>${sub}</span></div>`;
+  const has = x && x.games, sq = x && x.squad_elo != null && x.squad_games;
+  return `<div class="pl-kpis">${tile("Single Elo", SINGLE_TIP, has ? Math.round(x.elo) : "–", has ? half(x.lo, x.hi) : null, !has ? "no match yet" : x.placed ? `#${x.rank} of ${rated}` : "provisional")}
+    ${tile("Squad Elo", SQUAD_TIP, sq ? Math.round(x.squad_elo) : "–", sq ? half(x.squad_lo, x.squad_hi) : null, !sq ? "no squad match yet" : x.squad_placed ? "a team of its copies" : "provisional")}
+    ${tile("Grade", GRADE_TIP, g?.grade != null ? g.grade.toFixed(2) : "–", g?.grade != null ? ((g.grade_hi - g.grade_lo) / 2).toFixed(2) : null, g?.grade != null ? `${g.grade_n} matches` : `from ${g?.min_matches || 30} matches`)}</div>`;
 }
-export function playerPage(id) {
+// "All stats": every metric by group, a row opens the spread of all the players; at the right where it plays and its style numbers
+function allStats(host, d, name) {
+  const c = d.card;
+  if (!c) { host.innerHTML = `<section class="gp-card"><div class="ds-empty">No rated ${d.size}v${d.size} match measured yet</div></section>`; return; }
+  const of = (g) => c.metrics.filter((m) => m.group === g && m.v != null), rows = (ms) => `<div class="pl-prs slim all">${ms.map((m) => statRow(m, c.shown, { full: true, open: false })).join("")}</div>`;
+  const group = (g) => (of(g).length ? `<section class="gp-card"><h2>${g}<span class="sp"></span>${c.groups?.[g] != null && c.shown ? `<small title="The average of its places in this group: 50 is the middle player">average ${c.groups[g]} of 100</small>` : ""}</h2>${rows(of(g))}</section>` : "");
+  const silent = c.metrics.find((m) => m.key === "calls")?.v === 0, style = STYLE_GROUPS.flatMap((g) => (g === "Talk" && silent ? [] : of(g))), depth = c.metrics.find((m) => m.key === "depth") || {};
+  host.innerHTML = `${STAT_COLS.map((gs) => `<div class="ds-col">${gs.map(group).join("")}</div>`).join("")}
+    <div class="ds-col"><section class="gp-card"><h2>Where it plays</h2><div class="pl-seg pl-ball">${BALL.map(([k, l]) => `<button type="button" data-ball="${k}">${l}</button>`).join("")}</div><div id="pl-ballmap"></div></section>
+      <section class="gp-card"><h2 title="Style numbers have no better side: the bar is how high it is">Style</h2>${rows(style)}${silent ? '<p class="g-caption">It makes no calls to its teammates.</p>' : ""}</section></div>`;
+  const heat = (part) => {
+    $("#pl-ballmap", host).innerHTML = c.heat?.all ? `${heatPitch(c.heat, part, depth.v ?? null, depth.med ?? null)}<p class="pl-legend"><span><i class="me"></i>its average place</span><span><i></i>the middle player's</span></p>` : '<p class="g-caption">No map yet: it comes with its next rated matches.</p>';
+    for (const b of host.querySelectorAll("[data-ball]")) { const on = b.dataset.ball === part; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+  };
+  heat("all");
+  host.onclick = (e) => {
+    const ball = e.target.closest("[data-ball]"), row = e.target.closest("[data-metric]");
+    if (ball) heat(ball.dataset.ball);
+    if (!row) return;
+    const open = row.getAttribute("aria-expanded") !== "true";
+    row.setAttribute("aria-expanded", String(open)); row.classList.toggle("open", open);
+    if (open) row.insertAdjacentHTML("afterend", spread(c.metrics.find((m) => m.key === row.dataset.metric), d.top, name)); else row.nextElementSibling?.classList.contains("pl-spread") && row.nextElementSibling.remove();
+  };
+}
+// "Ratings": its single Elo and its squad's with their records, its grade, its Elo over time
+function allRatings(host, d) {
+  const x = d.rating || {}, g = d.card?.grade, n = `${d.size}v${d.size}`, r2 = (v) => (v == null ? "–" : v.toFixed(2)), goals = "Per match, corrected for how strong the opponents were";
+  const big = (v, lo, hi) => `<div class="pl-big"><b>${Math.round(v)}</b><span>±${half(lo, hi)}</span></div>`;
+  const single = x.games ? `${big(x.elo, x.lo, x.hi)}${kv("Rank", x.placed ? `#${x.rank} of ${d.rated}` : "provisional")}${kv("Surely between", `${Math.round(x.lo)} and ${Math.round(x.hi)}`, "The 95% interval")}${kv("Games", x.games)}${kv("Won, drawn, lost", `${x.w} – ${x.d} – ${x.l}`)}${kv("Scored / conceded", `${r2(x.agf)} / ${r2(x.aga)}`, goals)}` : '<p class="g-caption">Not rated at this size yet.</p>';
+  const squad = x.squad_elo != null && x.squad_games ? `${big(x.squad_elo, x.squad_lo, x.squad_hi)}${kv("Surely between", `${Math.round(x.squad_lo)} and ${Math.round(x.squad_hi)}`, "The 95% interval")}${kv("Games", `${x.squad_games}${x.squad_placed ? "" : " (provisional)"}`)}${kv("Scored / conceded", `${r2(x.squad_agf)} / ${r2(x.squad_aga)}`, goals)}` : '<p class="g-caption">Its squad has not played at this size yet.</p>';
+  const grade = g?.grade != null ? `${gradeBlock(g)}${kv("The middle player", r2(g.median))}${kv("Below 5.5", `${Math.round(100 * g.poor)}% of its matches`)}${kv("Measured on", `${d.card.matches} matches, ${Math.round(d.card.minutes)} min`)}` : `<p class="g-caption">From ${g?.min_matches || 30} graded matches (${g?.grade_n || 0} so far).</p>`;
+  host.innerHTML = `<section class="gp-card"><h2>Single Elo · ${n}</h2><p class="g-caption">${SINGLE_TIP}</p>${single}</section>
+    <section class="gp-card"><h2>Squad Elo · ${n}</h2><p class="g-caption">${SQUAD_TIP}</p>${squad}</section>
+    <section class="gp-card"><h2>Grade · ${n}</h2>${grade}</section>
+    <section class="gp-card pl-hist"><h2>Single Elo over time · ${n}</h2><div class="ds-grow"></div></section>`;
+}
+// section: a name of SECTIONS_OF; size: 1 to 5, else its headline size. Both are in the address, so a link can open either
+export function playerPage(id, size, section = "") {
+  id = shortId(id);
   const p = G.playerById[id];
   if (!p) { go("#/game/players"); return; }
-  const al = algorithmOf(p.algorithm);
-  const teams = teamsOf(p), main = teams[0];
-  const kit = Draw.playerFace(p, G.byId);
-  const h = headline(p);
-  const o = p.origin || {};
+  const h = headline(p), n = p.sizes.includes(size) ? size : h?.size || p.sizes[p.sizes.length - 1] || 5, r = (p.ratings || {})[String(n)];
+  let tab = Math.max(0, SECTIONS_OF.findIndex(([k]) => k === section));
+  const address = () => history.replaceState(null, "", playerUrl(id, n, tab ? SECTIONS_OF[tab][0] : ""));
+  address();
+  const al = algorithmOf(p.algorithm), teams = teamsOf(p), kit = Draw.playerFace(p, G.byId), o = p.origin || {};
   const origin = Object.entries(o).filter(([k]) => !ORIGIN_SKIP.has(k)).map(([k, val]) => `<div class="pl-kv"><span>${esc(ORIGIN_LABEL[k] || k)}</span><b>${originVal(k, val)}</b></div>`).join("");
   const bars = al ? Object.entries(p.settings || {}).map(([k, val]) => `<div class="pl-bar"><span>${esc(al.settings[k] || k)}</span><i><b style="width:${Math.round(100 * Math.max(0, Math.min(1, val)))}%"></b></i></div>`).join("") : "";
-  const tiles = SIZES.map((n) => {
-    const r = (p.ratings || {})[String(n)], can = p.sizes.includes(n);
-    return `<a class="pl-tile${can ? "" : " off"}${h && h.size === n ? " on" : ""}" href="#/game/players/size/${n}" title="${can ? `The ${n}v${n} player ranking` : `Does not play ${n}v${n}`}">
-      <small>${n}v${n}</small>${r && r.games ? `<b>${r.elo}</b><span>±${r.pm}${r.placed ? "" : " · prov."}</span>` : `<b class="none">–</b><span>${can ? "unrated" : "does not play"}</span>`}</a>`;
-  }).join("");
-  const style = p.style_ready
-    ? `<p class="gt-plays" title="From its rated ${p.style_size}v${p.style_size} matches, compared with every player of that size: ${STYLE_NOTE}">${esc(p.style)}</p>${styleRows(p, "its")}
-      ${p.like.length ? `<p class="g-caption">Plays like ${p.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}</p>` : ""}`
-    : '<p class="g-caption">Not enough rated matches yet</p>';
-  const top = p.position || (p.tags || [])[0];
-  const card = stickerCard({ name: p.name, faceHtml: cardFace(p, 264), elo: h?.elo, eloLabel: h ? `Elo ${h.size}v${h.size}` : "not rated yet", number: p.number, tier: tierOf(h),
-    tag: top ? top.label : KIND_SHORT[p.kind] || p.kind, team: main, c1: kit.c1, c2: kit.c2, back: cardBack(null, p.like, h, playerFacts(p)) });
-  const v = mount(dash(p.name, `<div class="pl-left">${card}</div>
-      <div class="ds-col" data-part="0"><div class="pl-tiles">${tiles}</div><section class="gp-card ds-grow"><h2>How it plays</h2><div class="ds-grow ds-scroll pl-how">${chipRow(p)}${style}<div id="pl-heat" hidden></div></div></section></div>
-      <section class="gp-card" id="pl-play" data-part="0"><div class="ds-empty">Reading its matches…</div></section>
-      <section class="gp-card" data-part="1" hidden><h2>Brain: ${esc(p.brain)}</h2><div class="ds-grow ds-scroll pl-how">${al ? `<p class="gt-plays">${esc(al.description)}</p>${bars}` : '<p class="gt-plays">A net: it plays as it was trained.' + (p.sizes.length < 5 ? " Its observation only fits 5 per side." : "") + "</p>"}
+  // the sizes: each opens this page at that size
+  const tiles = `<div class="pl-tiles">${SIZES.map((k) => {
+    const x = (p.ratings || {})[String(k)], can = p.sizes.includes(k);
+    const inner = `<small>${k}v${k}</small>${x && x.games ? `<b>${x.elo}</b><span>±${x.pm}${x.placed ? "" : " · prov."}</span>` : `<b class="none">–</b><span>${can ? "unrated" : "does not play"}</span>`}`;
+    return can ? `<a class="pl-tile${k === n ? " on" : ""}" data-size="${k}" href="${playerUrl(id, k)}"${k === n ? ' aria-current="true"' : ""} title="Everything at ${k}v${k}">${inner}</a>` : `<span class="pl-tile off" title="Does not play ${k}v${k}">${inner}</span>`;
+  }).join("")}</div>`;
+  const pos = n === 1 ? null : p.position || (p.tags || [])[0];
+  const cardOf = (top, back) => stickerCard({ name: p.name, faceHtml: cardFace(p, 264), elo: r?.games ? r.elo : null, eloLabel: r?.games ? `Elo ${n}v${n}` : "not rated yet", number: p.number, tier: tierOf(r),
+    tag: top ? top.label : KIND_SHORT[p.kind] || p.kind, team: teams[0], c1: kit.c1, c2: kit.c2, back });
+  const wait = '<div class="ds-empty">Reading its matches…</div>';
+  const v = mount(dash(p.name, `<div class="pl-left" data-part="0 3">${cardOf(pos, cardBack(null, [], r, playerFacts(p)))}
+        <div class="pl-acts">${r?.games ? `<a class="ks-btn2" href="#/replays?player=${encodeURIComponent(id)}&size=${n}&kind=squad">Watch matches</a>` : ""}<a class="ks-btn2" href="#/compare?a=${encodeURIComponent(id)}&size=${n}">Compare</a></div></div>
+      <div class="ds-col" data-part="0">${tiles}<div id="pl-kpis">${ratingTiles(n, null, null, 0)}</div><section class="gp-card ds-grow"><h2>How it plays · ${n}v${n}</h2><div class="ds-grow ds-scroll pl-how" id="pl-how">${wait}</div></section></div>
+      <section class="gp-card" id="pl-play" data-part="0">${wait}</section>
+      <div class="ds-col" data-part="1">${tiles}<div class="pl-all ds-grow ds-scroll" id="pl-all">${wait}</div></div>
+      <div class="ds-col" data-part="2">${tiles}<div class="pl-rate ds-grow" id="pl-rate">${wait}</div></div>
+      <section class="gp-card" data-part="3"><h2>Brain: ${esc(p.brain)}</h2><div class="ds-grow ds-scroll pl-how">${al ? `<p class="gt-plays">${esc(al.description)}</p>${bars}` : '<p class="gt-plays">A net: it plays as it was trained.' + (p.sizes.length < 5 ? " Its observation only fits 5 per side." : "") + "</p>"}
         ${p.description ? `<p class="pl-notes">${esc(p.description)}</p>` : ""}</div></section>
-      <div class="ds-col" data-part="1" hidden><section class="gp-card ds-grow"><h2>Plays for</h2><div class="ds-grow ds-scroll">${teams.length ? `<div class="pl-teams">${teams.map((t) => `<a class="pl-team" href="#/game/teams/${encodeURIComponent(t.id)}">${Draw.logoTag(t.id, 34)}<span>${esc(t.name)}<small>${esc(t.league_name)} · ×${t.lineup.filter((x) => x === p.id).length}</small></span></a>`).join("")}</div>`
+      <div class="ds-col" data-part="3">${p.run ? `<section class="gp-card"><h2>Training run</h2><p class="g-caption">This player is the best net of one run in the Lab: its settings, training curves and checks are there.</p><a class="ks-btn2 pl-run" href="#/run/${encodeURIComponent(p.run)}">${esc(p.run)} ›</a></section>` : ""}
+        <section class="gp-card ds-grow"><h2>Plays for</h2><div class="ds-grow ds-scroll">${teams.length ? `<div class="pl-teams">${teams.map((t) => `<a class="pl-team" href="#/game/teams/${encodeURIComponent(t.id)}">${Draw.logoTag(t.id, 34)}<span>${esc(t.name)}<small>${esc(t.league_name)} · ×${t.lineup.filter((x) => x === p.id).length}</small></span></a>`).join("")}</div>`
           : '<div class="ds-empty">No team yet</div>'}</div></section>
         ${origin ? `<section class="gp-card"><h2>How it was made</h2>${origin}</section>` : ""}</div>`, {
-    tabs: ["Profile", "Brain and teams"], cls: "pl", back: ["#/game/players", "Players"], keys: [["Enter", "build a team with this player"], ["Esc", "back"]],
-    right: `<span class="gp-pill">${esc(p.kind_label)}</span>${o.run ? `<a class="ks-btn2" href="#/run/${encodeURIComponent(o.run)}" title="Trained in the Lab: ${esc(o.run)}">Training run</a>` : ""}<button type="button" class="ks-go" id="pl-build">Build a team with ${esc(p.name.split(" ")[0])}</button>` }));
-  partTabs(v);
+    tabs: SECTIONS_OF.map(([, l]) => l), tab, cls: "pl", back: ["#/game/players/size/" + n, "Players"], keys: [["1-5", "size"], ["← →", "section"], ["Enter", "build a team with this player"], ["Esc", "back"]],
+    right: `<span class="gp-pill">${esc(p.kind_label)}</span>${p.run ? `<a class="ks-btn2 pl-torun" href="#/run/${encodeURIComponent(p.run)}" title="The Lab run that trained this player: ${esc(p.run)}">Training run<span>: ${esc(p.run)}</span></a>` : ""}<button type="button" class="ks-go" id="pl-build">Build a team</button>` }));
+  const body = $(".ds-body", v);
+  body.classList.add("pl-dash");
+  let stats = null, drawn = false;                                    // the answer, and whether the Elo line has been drawn (it needs its size)
+  const show = (k) => {
+    tab = k; address();
+    for (const b of v.querySelectorAll(".ds-tabs [data-tab]")) { const on = +b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }
+    for (const el of body.querySelectorAll("[data-part]")) el.hidden = !el.dataset.part.split(" ").includes(String(k));
+    body.classList.toggle("wide", k === 1 || k === 2);
+    if (k === 2 && stats && !drawn) { drawn = true; eloChart($(".pl-hist > .ds-grow", body), stats.history, true, { time: true, what: "Single Elo over time", none: "No rating yet", one: "The line starts with its next matches" }); }
+  };
+  show(tab);
+  wireTabs(v, show);
   wireCard($(".pc", v));
-  playStats(v, p.id, h?.size);
+  const resize = (k) => { if (k !== n && p.sizes.includes(k)) playerPage(id, k, SECTIONS_OF[tab][0]); };
+  for (const a of body.querySelectorAll("[data-size]")) a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); resize(+a.dataset.size); };
   const build = () => { G.builderSeed = p.id; go("#/game/build"); };
   $("#pl-build", v).onclick = build;
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     if (e.key === "Escape") history.length > 1 ? history.back() : go("#/game/players");
+    else if (e.key >= "1" && e.key <= "5") resize(+e.key);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); show((tab + (e.key === "ArrowLeft" ? SECTIONS_OF.length - 1 : 1)) % SECTIONS_OF.length); }
     else if (e.key === "Enter" && !["A", "BUTTON"].includes(document.activeElement?.tagName)) { e.preventDefault(); build(); }
   };
+  // every number of the size comes in one answer (web/backend/api.py player_stats)
+  api(`/api/game/player_stats?id=${encodeURIComponent(id)}&size=${n}`).then((d) => {
+    if (!body.isConnected) return;
+    stats = d;
+    const c = d.card, st = c && c.style && c.style.enough ? c.style : null, x = d.rating, like = (st?.like || []).map((q) => ({ ...q, id: shortId(q.id) }));
+    $("#pl-kpis", v).innerHTML = ratingTiles(n, x, c?.grade, d.rated);
+    $(".pc-body", v).innerHTML = cardBack(c, like, x, playerFacts(p));
+    $(".pc-front .pc-name em", v).textContent = (st && (st.position || st.tags[0])?.label) || KIND_SHORT[p.kind] || p.kind;
+    $("#pl-how", v).innerHTML = st ? `${chipRow(st)}<p class="gt-plays" title="From its rated ${n}v${n} matches, compared with every player of that size: ${STYLE_NOTE}">${esc(st.text)}</p>${styleRows(st, "its")}
+      ${like.length ? `<p class="g-caption">Plays like ${like.map((q) => `<a class="pl-link" href="${playerUrl(q.id, n)}">${esc(q.name)}</a>`).join(", ")}</p>` : ""}<div id="pl-heat" hidden></div>`
+      : `<p class="g-caption">Not enough rated ${n}v${n} matches yet${c ? ` (${c.matches} of ${c.min_matches})` : ""}</p><div id="pl-heat" hidden></div>`;
+    if (c) heatBlock($("#pl-heat", v), c, "Where it plays", "Its");
+    const keys = (c?.key_stats || []).map((k) => c.metrics.find((m) => m.key === k)).filter((m) => m && m.v != null);
+    $("#pl-play", v).innerHTML = c ? `<h2 title="Per 90 s of play (one rated match), from ${c.matches} matches with random teammates. The bar: where it stands among the ${n}v${n} players, full is best; the notch is the middle player.">Key stats · ${n}v${n}<span class="sp"></span><small>${c.shown ? "per 90 s" : "too few matches yet for a comparison"}</small></h2>
+      <div class="pl-prs slim ds-grow ds-scroll">${keys.map((m) => statRow(m, c.shown)).join("")}</div><button type="button" class="ks-btn2" id="pl-more">See all stats</button>` : `<div class="ds-empty">No rated ${n}v${n} match measured yet</div>`;
+    if (c) $("#pl-more", v).onclick = () => show(1);
+    allStats($("#pl-all", v), d, p.name);
+    allRatings($("#pl-rate", v), d);
+    show(tab);
+  }).catch((e) => { if (body.isConnected) for (const q of ["#pl-how", "#pl-play", "#pl-all", "#pl-rate"]) $(q, v).innerHTML = `<p class="g-error">Its numbers could not be read: ${esc(e.message)}</p>`; });
 }
 
 // ---------- you: your own player page (#/game/players/you[/n]), from your Ranked matches (web/backend/ranked.py you) ----------
@@ -402,7 +441,7 @@ export async function youPage(size) {
     tag: top ? top.label : "Person", back: cardBack(c, st?.like, r), ...YOU_COLORS });
   const style = st
     ? `${chipRow(st)}<p class="gt-plays" title="From your ranked ${n}v${n} matches, compared with every player of that size: ${STYLE_NOTE}">${esc(st.text)}</p>${styleRows(st, "your")}
-      ${st.like.length ? `<p class="g-caption">You play like ${st.like.map((x) => `<a class="pl-link" href="#/game/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(", ")}</p>` : ""}`
+      ${st.like.length ? `<p class="g-caption">You play like ${st.like.map((x) => `<a class="pl-link" href="${playerUrl(shortId(x.id), n)}">${esc(x.name)}</a>`).join(", ")}</p>` : ""}`
     : `<p class="g-caption">${c ? `${c.matches} of ${c.min_matches} ranked ${n}v${n} matches measured: your style shows from ${c.min_matches}` : `No ranked ${n}v${n} match measured yet`}</p>`;
   $("#you-mid", v).innerHTML = `<div class="pl-tiles">${tiles}</div><section class="gp-card ds-grow"><h2>How you play</h2><div class="ds-grow ds-scroll pl-how">${style}<div id="pl-heat" hidden></div></div></section>`;
   if (!c) $("#pl-play", v).innerHTML = '<div class="ds-empty">No ranked match measured yet</div>';

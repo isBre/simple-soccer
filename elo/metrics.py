@@ -63,7 +63,7 @@ DIFFS = {"goals_minus_xg": ("goals", "xg")}
 # what a short label means, where it needs saying (a page shows it on hover)
 HINTS = {"depth": "its average place along the pitch: −1 its own goal line … +1 the other",
          "width": "its average distance from the middle line: 0 the middle … 1 a touchline"}
-# the ten numbers a player page leads with (the Game's player page and the Lab's Player tab), in this order
+# the ten numbers a player page leads with (the Game's player page), in this order
 KEY_STATS = ("goals", "xg", "shots", "assists", "passes_ok", "pass_pct", "take_ons_won", "interceptions", "recoveries", "saves")
 # what the denominator of a ratio counts ("62% of 55 shots"); the other ratios divide by time and show no count
 RATIO_OF = {"on_target_pct": "shots", "pass_pct": "passes", "take_on_pct": "take-ons", "pass_len": "passes"}

@@ -22,8 +22,8 @@ const RK_SORT = {
 const rkMethod = (r) => r.run || (r.kind === "net" ? (r.model || "net").split("/").pop().replace(/\.json$/, "") : r.kind === "rules" ? (r.algorithm || "rule-based").replace(/_/g, " ") : "");
 const methodCell = (r) => `<td title="${esc(r.kind === "rules" ? "rule-based algorithm" : r.model || "")}">${r.run ? runLink(r.run) : `<span class="muted">${esc(rkMethod(r))}</span>`}</td>`;
 const METHOD_TIP = "what the player's brain is: the training run of a net (its model file when it has no run), the algorithm of a rule-based player";
-// a player's name opens its page in the Game
-const rkPlayerLink = (r) => `<a class="rk-name" href="#/game/players/${encodeURIComponent(r.id.split(":").pop())}" title="${esc(r.name)}: its page in the Game">${esc(r.name)}</a>`;
+// a player's name opens its page in the Game, at the size of the list
+const rkPlayerLink = (r) => `<a class="rk-name" href="${playerHref(r.id, rk.size)}" title="${esc(r.name)}: all its stats at ${rk.size}v${rk.size} (opens in the Game)">${esc(r.name)}</a>`;
 const rkPlayVal = (r, k) => rk.play?.players?.[r.id]?.v?.[k] ?? null;
 function rkSortOf(key) {
   if (key.startsWith("m:")) { const m = (rk.play?.metrics || []).find((x) => x.key === key.slice(2)); return [(r) => rkPlayVal(r, key.slice(2)), m && m.better === "lower" ? 1 : -1]; }

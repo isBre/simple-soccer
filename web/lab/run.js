@@ -1,22 +1,37 @@
-// The Lab (web/lab/core.js has the overview): one run's page (summary, training, evaluation, player, setup).
+// The Lab (web/lab/core.js has the overview): one run's page (summary, training, evaluation, setup). A run and its player are one to one
+// (lab/players.py: its best checkpoint becomes a net player), and the player's numbers are on one page only, in the Game
+// (web/game/players.js playerPage): the header and the tabs link to it, at the size the run trained.
 "use strict";
 
 // ---------- RUN ----------
-const TABS = [["summary", "Summary"], ["training", "Training"], ["evaluation", "Evaluation"], ["player", "Player"], ["setup", "Setup"]];
-const OLD_TABS = { config: "setup", play: "player", behaviour: "player", scouting: "player" };   // links from before the Player tab
+const TABS = [["summary", "Summary"], ["training", "Training"], ["evaluation", "Evaluation"], ["setup", "Setup"]];
+const OLD_TABS = { config: "setup" };
+const PLAYER_TABS = ["player", "play", "behaviour", "scouting"];   // links from when the player was a tab here: they open its page
 function viewRun(name, tab) {
   const d = state.detail[name]; ensureDetail(name);
   if (!d) return '<div class="empty">Loading…</div>';
   if (d.error) return `<div class="empty">${esc(d.error)}</div>`;
+  const pl = runPlayer(d);
+  if (PLAYER_TABS.includes(tab) && pl) { location.replace(playerHref(pl.id, pl.size, "stats")); return '<div class="empty">Opening its player…</div>'; }
   tab = TABS.some((t) => t[0] === tab) ? tab : OLD_TABS[tab] || "summary";
-  return runHead(d, name) + `<nav class="tabs">${TABS.map(([t, l]) => `<a class="${t === tab ? "on" : ""}" href="#/run/${encodeURIComponent(name)}/${t}">${l}</a>`).join("")}</nav>`
-    + ({ summary: runSummary, training: runTraining, evaluation: runEvaluation, player: runPlayer, setup: runSetup }[tab])(d);
+  return runHead(d, name) + `<nav class="tabs">${TABS.map(([t, l]) => `<a class="${t === tab ? "on" : ""}" href="#/run/${encodeURIComponent(name)}/${t}">${l}</a>`).join("")}${pl ? `<a class="out" href="${playerHref(pl.id, pl.size)}" title="${esc(`${pl.name}: this run's player, with all its stats (opens in the Game)`)}">${esc(pl.name)} ›</a>` : ""}</nav>`
+    + ({ summary: runSummary, training: runTraining, evaluation: runEvaluation, setup: runSetup }[tab])(d);
+}
+// the run's player, {id, name, size} (null: it has none), and why there is none
+function runPlayer(d) {
+  const p = (d.row || {}).player;                                  // an imported run can be rated through its team: that is no player
+  return p && String(p.id).startsWith("player:") ? { id: p.id, name: p.name || p.id, size: +(d.row.size || 5) } : null;
+}
+function noPlayer(d) {
+  const st = (d.row || {}).state;
+  return st === "running" ? "when it finishes" : st === "queued" ? "after it has run" : st === "imported" || st === "reference" ? "none" : `none: it ${{ done: "kept no best net", regressed: "regressed", diverged: "diverged", cancelled: "was cancelled", failed: "failed" }[st] || "has no best net"}`;
 }
 // the header: name, state, what it changes and its notes (2 lines, "more" opens them) on the left; the facts on the right
 function runHead(d, name) {
   const st = d.status || {}, row = d.row || {}, spec = st.spec || {};
   const fact = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
-  const facts = fact("update", row.update != null ? `<b>${row.update}</b>${row.target ? " / " + row.target : ""}` : "") + fact("started", row.started ? ago(row.started) : "")
+  const pl = runPlayer(d);
+  const facts = fact("player", pl ? `<a href="${playerHref(pl.id, pl.size)}"><b>${esc(pl.name)}</b> ›</a>` : `<span class="muted">${noPlayer(d)}</span>`) + fact("update", row.update != null ? `<b>${row.update}</b>${row.target ? " / " + row.target : ""}` : "") + fact("started", row.started ? ago(row.started) : "")
     + fact("finished", row.finished ? ago(row.finished) : "") + fact("from", row.start ? esc(shortVal(row.start)) : "") + fact("control", row.control ? runLink(row.control) : "")
     + fact("commit", st.git_commit ? `<span class="mono">${esc(st.git_commit)}</span>${st.git_dirty ? " (dirty)" : ""}` : "") + fact("restarts", (st.restarts || []).length || "")
     + `<dt></dt><dd><a href="/api/v1/run/${encodeURIComponent(name)}" target="_blank">JSON</a> · <button class="linkbtn" data-copy="${esc(name)}">copy summary</button></dd>`;
@@ -35,13 +50,13 @@ function runElo(d) {
   return { e: e && e.games ? e : null, est, se: d.start_elo, g: ladderGoals(e && e.games ? e : null, est) };
 }
 function runSummary(d) {
-  const { e, est, se, g } = runElo(d);
+  const { e, est, se, g } = runElo(d), pl = runPlayer(d), n = `${d.row?.size || 5}v${d.row?.size || 5}`;      // the size it trained: its player has an Elo at every size
   const cur = e ? e.elo : est ? est.elo : null, dStart = cur != null && se ? cur - se.elo : null;
   const goalSub = (v) => `per match vs the average rated team${v != null ? " · ±" + f(1.96 * v) : ""}${g?.est ? " · estimate" : ""}`;
   const kp = `<div class="kpis">
-    ${kpi(e && e.player_name ? `Single Elo <span class="muted">${esc(e.player_name)}</span>` : "Single Elo", e ? eloText(e.elo, (e.hi - e.lo) / 2) : "–", e ? (e.placed ? `#${e.rank} of the players · ${e.games} pickups · ${e.w}–${e.d}–${e.l}` : `placing: ${e.games} pickups`) : "no player yet (its best checkpoint becomes one when it finishes)")}
-    ${kpi(`<span title="${esc("the Elo of a team of copies of its player (N at NvN), from its matches against every other player's squad. Squads play squads only; the average squad of a rule-based player is 1500. Its own scale: never compared with the single Elo")}">Squad Elo</span>`, e && e.squad_elo != null && e.squad_games ? eloText(e.squad_elo, (e.squad_hi - e.squad_lo) / 2) : "–", e && e.squad_elo != null && e.squad_games ? `${e.squad_games} team games${e.squad_placed ? "" : " · placing"}${e.squad_agf != null ? ` · GF ${f(e.squad_agf)} GA ${f(e.squad_aga)}` : ""}` : "comes when its player is placed")}
-    ${kpi(`<span title="how well its player plays on average, as in soccer: 3 to 10, everyone starts a match at 6.0 (elo/metrics.py grades). Measured mostly against players near its level; the Elo judges">Grade</span>`, gradeText(e), e && e.grade != null ? `<a href="#/run/${encodeURIComponent(d.run)}/play">why →</a> · average of ${e.grade_n} pickups` : "comes with 30 traced pickups")}
+    ${kpi(`Single Elo · ${n}`, e ? eloText(e.elo, (e.hi - e.lo) / 2) : "–", e ? (e.placed ? `#${e.rank} of the players · ${e.games} pickups · ${e.w}–${e.d}–${e.l}` : `placing: ${e.games} pickups`) : "no player yet (its best checkpoint becomes one when it finishes)")}
+    ${kpi(`<span title="${esc("the Elo of a team of copies of its player (N at NvN), from its matches against every other player's squad. Squads play squads only; the average squad of a rule-based player is 1500. Its own scale: never compared with the single Elo")}">Squad Elo · ${n}</span>`, e && e.squad_elo != null && e.squad_games ? eloText(e.squad_elo, (e.squad_hi - e.squad_lo) / 2) : "–", e && e.squad_elo != null && e.squad_games ? `${e.squad_games} team games${e.squad_placed ? "" : " · placing"}${e.squad_agf != null ? ` · GF ${f(e.squad_agf)} GA ${f(e.squad_aga)}` : ""}` : "comes when its player is placed")}
+    ${kpi(`<span title="how well its player plays on average, as in soccer: 3 to 10, everyone starts a match at 6.0 (elo/metrics.py grades). Measured mostly against players near its level; the Elo judges">Grade · ${n}</span>`, gradeText(e), e && e.grade != null ? `${pl ? `<a href="${playerHref(pl.id, pl.size, "ratings")}">why ›</a> · ` : ""}average of ${e.grade_n} pickups` : "comes with 30 traced pickups")}
     ${kpi(`Estimated Elo <span class="muted">${est ? "u" + est.update : ""}</span>`, est ? eloText(est.elo, 1.96 * est.se, true) : "–", est ? `${est.games} games · ${est.w}–${est.d}–${est.l}` : "comes with every check")}
     ${kpi("vs start net", dStart != null ? sgn(dStart, 0) : "–", se ? `${esc(se.name)} ${se.estimate ? "~" : ""}${f(se.elo, 0)}${se.estimate ? " (estimate u0)" : ""}` : "start net not rated", tone(dStart))}
     ${kpi("Goals scored", g ? f(g.gf) : "–", g ? goalSub(g.gf_se) : "")}
@@ -95,153 +110,6 @@ function runEvaluation(d) {
   return `<div class="grid"><section class="card s6">${cardHead("Estimated Elo", '<span class="muted small">each check · 95% interval</span>')}${estChart(d, "m", "ev")}</section>
     <section class="card s6">${cardHead("Goals per match", '<span class="muted small">estimates · vs the average rated team</span>')}${estGoalsChart(d, "m", "ev")}</section>
     ${table}${matches}</div>`;
-}
-// ---------- PLAYER ----------
-// how the run's player plays (elo/metrics.py card: the match metrics of its traced pickups, per 90 s of play, each with its
-// percentile among every player of the size with enough traced matches), docs/lab_design.md "Percentile row" and "Pitch heatmap":
-// who it is (tags, style, players it plays like), its Elo and grade, the key stats the Game's player page leads with, every
-// metric as a percentile row by group (a click opens its density strip with the five strongest players as marks), and where it
-// stands (one heatmap from its pickups) next to its style numbers
-const TOP_COLORS = ["--c5", "--c1", "--c3", "--c4", "--c2"];
-const PLAY_GROUPS = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
-const STYLE_GROUPS = ["Position", "Talk"];                     // no better side: where it stands and what it calls (grey)
-const quantile = (xs, q) => { const a = [...xs].sort((x, y) => x - y), p = (a.length - 1) * q, i = Math.floor(p); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (p - i); };
-// the density strip (docs/lab_design.md): a kernel density of the reference values (vals), coloured marks on it, this value
-// (v) as a vertical line and one phrase ("higher than k of n <noun>"); green / red only outside the middle half, on the better /
-// worse side. The expanded view of a percentile row.
-function densityStrip(v, vals, dec, better, color, marks, noun, me) {
-  if (vals.length < 2 || v == null) return null;
-  const n = vals.length, q1 = quantile(vals, 0.25), q3 = quantile(vals, 0.75);
-  // kernel density of the values (Silverman's bandwidth): a curve that follows the data, two humps where there are two
-  // groups, a one-sided pile where many share a value (no fitted bell)
-  const mean = vals.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
-  const spread = Math.max(...vals) - Math.min(...vals) || Math.abs(mean) || 1;
-  const h = Math.max(0.9 * Math.min(sd, (q3 - q1) / 1.34 || sd) * n ** -0.2, spread / 25);
-  const dens = (x) => vals.reduce((a, xi) => a + Math.exp(-0.5 * ((x - xi) / h) ** 2), 0);
-  const floor = Math.min(v, ...vals) >= 0 ? 0 : -Infinity;      // counts, distances, shares: never below zero
-  const lo = Math.max(floor, Math.min(v, ...vals) - 2 * h), hi = Math.max(v, ...vals) + 2 * h;
-  const W = 300, H = 56, base = H - 8, X = (x) => 8 + ((x - lo) / (hi - lo)) * (W - 16);
-  const xs = Array.from({ length: 81 }, (_, i) => lo + ((hi - lo) * i) / 80), top = Math.max(...xs.map(dens)) || 1;
-  const Y = (x) => base - (dens(x) / top) * (base - 6);
-  const line = xs.map((x, i) => (i ? "L" : "M") + X(x).toFixed(1) + "," + Y(x).toFixed(1)).join("");
-  let g = `<path d="${line}L${X(hi).toFixed(1)},${base}L${X(lo).toFixed(1)},${base}Z" fill="var(--muted)" opacity=".14"/>`;
-  g += `<path d="${line}" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-linejoin="round"/>`;
-  g += `<line x1="8" x2="${W - 8}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
-  for (const m of marks || []) {                                   // the references named on the curve (the top players)
-    if (m.x == null) continue;
-    g += `<circle cx="${X(m.x)}" cy="${Y(m.x)}" r="4" fill="${m.color}" stroke="var(--panel)" stroke-width="1.5"><title>${esc(m.title)}: ${f(m.x, dec)}</title></circle>`;
-  }
-  const vx = X(v);
-  g += `<line x1="${vx}" x2="${vx}" y1="4" y2="${base}" stroke="${color}" stroke-width="2"><title>${esc(me)}: ${f(v, dec)}</title></line>`;
-  const below = vals.filter((x) => x < v).length, above = vals.filter((x) => x > v).length, tie = n - below - above;
-  const say = (better === "lower" ? `lower than ${above} of ${n} ${noun}` : `higher than ${below} of ${n} ${noun}`) + (tie ? `, level with ${tie}` : "");
-  const out = v < q1 ? "low" : v > q3 ? "high" : "";
-  const cls = !out || !better ? "" : (out === "high") === (better === "higher") ? "pos" : "neg";
-  return { svg: `<svg viewBox="0 0 ${W} ${H}" class="bh-gauss">${g}</svg>`, say, cls, q1, q3 };
-}
-// a metric's value as the pages say it: a ratio in % with what it counts ("62% · 55 shots"), a rate with its 95% interval
-function metricValue(m) {
-  if (m.v == null) return { v: "–", sub: "" };
-  const pct = m.key.endsWith("_pct");
-  const v = pct ? `${Math.round(m.v)}%` : Math.abs(m.v) >= 1000 ? Math.round(m.v).toLocaleString("en") : f(m.v, m.dec);
-  const cd = m.ci != null && m.ci > 0 && m.ci < 0.5 * 10 ** -m.dec ? m.dec + 1 : m.dec;   // an interval that would round to 0
-  const sub = m.of && m.n != null ? `${Number(m.n).toLocaleString("en")} ${m.of}` : m.ci != null ? `±${Math.abs(m.ci) >= 1000 ? Math.round(m.ci) : f(m.ci, cd)}` : "";
-  return { v, sub };
-}
-// the percentile row (docs/lab_design.md): label · value · a 0-100 track (middle half shaded, the median ticked) with the player
-// as a dot · the percentile. Directional metrics use dir_pct (right is better; green / red outside the middle half); style metrics
-// (no better side) the raw percentile, grey. opts: open (key of state.open), extra (html under the row when open), tag (a chip)
-function pctRow(m, opts = {}) {
-  const p = m.better ? m.dir_pct : m.pct, { v, sub } = metricValue(m);
-  const cls = !m.better || p == null ? "" : p > 75 ? "pos" : p < 25 ? "neg" : "";
-  const tip = (m.hint ? m.hint + ". " : "") + (m.better ? `Better than ${p}% of the players (${m.better} is better)` : `More than ${p}% of the players (style: no better side)`);
-  const open = opts.open && state.open[opts.open];
-  return `<div class="pr${opts.open ? " click" : ""}${open ? " open" : ""}"${opts.open ? ` data-open="${esc(opts.open)}"` : ""} title="${p == null ? "no reference yet" : tip}">
-    <span class="pr-l">${esc(m.label)}${opts.tag ? ` <span class="pp-tag sm">${esc(opts.tag)}</span>` : ""}</span>
-    <span class="pr-v">${v}${sub ? ` <small>${sub}</small>` : ""}</span>
-    <span class="pr-t"><i class="pr-band"></i><i class="pr-med"></i>${p != null ? `<b class="pr-dot ${cls}${m.better ? "" : " style"}" style="left:${p}%"></b>` : ""}</span>
-    <span class="pr-p">${p ?? "–"}</span></div>${open && opts.extra ? `<div class="pr-x">${opts.extra}</div>` : ""}`;
-}
-// one heatmap on a pitch (docs/lab_design.md "Pitch heatmap"): shares of time per cell of a gx x gy grid, attacking right, on a
-// linear scale (one player's time is spread thin: a square root would flatten it), with
-// ticks on the bottom edge for the player's average depth and the median player's (depth: -1 own goal line .. +1 the other)
-function pitchHeat(grid, gx, gy, depth, medDepth) {
-  const W = 480, H = 226, cw = W / gx, ch = H / gy, mx = Math.max(...grid, 1e-9), base = css("--c3");
-  let g = `<rect width="${W}" height="${H}" fill="var(--panel-2)"/>`;
-  grid.forEach((v, i) => { if (v > 0) g += `<rect x="${((i % gx) * cw).toFixed(1)}" y="${(Math.floor(i / gx) * ch).toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" fill="${base}" opacity="${(0.04 + 0.96 * (v / mx)).toFixed(3)}"><title>${f(100 * v, 1)}% of the time</title></rect>`; });
-  const box = H * 0.63, bw = W * 0.13;
-  g += `<g fill="none" stroke="var(--line)"><rect x=".5" y=".5" width="${W - 1}" height="${H - 1}"/><line x1="${W / 2}" x2="${W / 2}" y1="0" y2="${H}"/><circle cx="${W / 2}" cy="${H / 2}" r="${H * 0.18}"/>
-    <rect x="0" y="${(H - box) / 2}" width="${bw}" height="${box}"/><rect x="${W - bw}" y="${(H - box) / 2}" width="${bw}" height="${box}"/></g>`;
-  g += `<rect x="0" y="${H / 2 - H * 0.19}" width="4" height="${H * 0.38}" fill="var(--muted)"/><rect x="${W - 4}" y="${H / 2 - H * 0.19}" width="4" height="${H * 0.38}" fill="var(--bad)"/>`;
-  const X = (d) => Math.max(6, Math.min(W - 6, ((d + 1) / 2) * W)), tri = (x, fill, stroke, t) => `<path d="M${x - 6},${H + 11}L${x + 6},${H + 11}L${x},${H + 2}Z" fill="${fill}" stroke="${stroke}" stroke-width="1.5"><title>${t}</title></path>`;
-  if (medDepth != null) g += tri(X(medDepth), "var(--panel)", "var(--muted)", `the median player's average depth ${f(medDepth, 2)}`);
-  if (depth != null) g += tri(X(depth), "var(--ink)", "var(--ink)", `its average depth ${f(depth, 2)}`);
-  return `<svg viewBox="0 0 ${W} ${H + 13}" class="pitchheat">${g}</svg>`;
-}
-onSeg.ppheat = (v) => { state.ppheat = v; rerender(); };
-function runPlayer(d) {
-  const p = d.play;
-  if (!p) return '<div class="empty">No player yet: the run\'s best checkpoint becomes a player when it finishes, and its pickups are traced from then on.</div>';
-  if (p.error) return `<div class="empty">The play profile could not be read (${esc(p.error)}).</div>`;
-  const c = p.card;
-  if (!c) return `<div class="empty">${esc(p.name)} has no traced pickups at ${p.size}v${p.size} yet. New pickups are traced as they are played; <span class="mono">python3 -m elo metrics --size ${p.size}</span> replays older ones.</div>`;
-  const me = css("--ink"), top = p.top || [], st = c.style || {}, byKey = Object.fromEntries(c.metrics.map((m) => [m.key, m]));
-  const tagOf = {};                                               // metric -> the tag it earns (soccer/metrics/style.py TAGS)
-  for (const t of st.tags || []) for (const e of t.evidence || []) tagOf[e.key] = t.label;
-  const n = (c.metrics.find((m) => m.values) || {}).values?.length || 0;
-  const strip = (m) => {
-    const gz = densityStrip(m.v, m.values || [], m.dec, m.better, me, top.map((t, i) => ({ x: t.v[m.key], color: css(TOP_COLORS[i]), title: `${t.name} (${t.elo})` })), "players", c.name);
-    return gz ? `${gz.svg}<div class="bh-f"><span class="${gz.cls}">${gz.say}</span><span class="muted">typical ${f(gz.q1, m.dec)}–${f(gz.q3, m.dec)}</span></div>` : '<span class="muted small">no reference yet</span>';
-  };
-  const row = (m, tag, key = "pr:") => pctRow(m, { open: key + m.key, extra: state.open[key + m.key] ? strip(m) : "", tag });
-  // who it is: name, position and tags (their evidence on hover), its style in a sentence, the players it plays like, the Game's page
-  const tagChips = posTag(st.position) + (st.tags || []).map((t) => `<span class="pp-tag" title="${esc(t.evidence.map((e) => `${e.label} ${f(e.v, 2)} (top ${Math.max(1, e.lower ? e.pct : 100 - e.pct)}%${e.lower ? ", lowest first" : ""})`).join("; "))}">${esc(t.label)}</span>`).join("");
-  const like = (st.like || []).map((x) => `<a href="#/game/players/${encodeURIComponent(x.id.split(":").pop())}">${esc(x.name)}</a>`).join(", ");
-  const head = `<section class="card pp-head"><div class="min0"><div class="pp-name"><h2>${esc(c.name)}</h2><span class="muted small">net · this run's player · ${c.size}v${c.size}</span></div>
-      <div class="pp-style">${tagChips}${st.text ? `<span>${esc(st.text)}</span>` : st.enough === false ? '<span class="muted">its style comes with 30 traced pickups</span>' : ""}${like ? `<span class="muted">Plays like ${like}.</span>` : ""}</div></div>
-    <div class="pp-links"><a class="pp-game" href="#/replays?player=${encodeURIComponent(p.game_id)}&size=${p.size}&kind=squad">Watch its matches ›</a><a class="pp-game" href="#/compare?a=${encodeURIComponent(c.id.split(":").pop())}&size=${c.size}">Compare ›</a><a class="pp-game" href="#/game/players/${encodeURIComponent(p.game_id || c.id.split(":").pop())}">Open in the Game ›</a></div></section>`;
-  const keys = (c.key_stats || []).map((k) => byKey[k]).filter((m) => m && m.v != null);
-  const groupHtml = (g) => {
-    const ms = c.metrics.filter((m) => m.group === g && m.v != null);
-    if (!ms.length) return "";
-    const gs = c.groups?.[g];
-    return `<div class="pr-group"><h3 class="pr-gh"><span>${esc(g)}</span>${gs != null ? `<span title="the mean percentile of its metrics, turned so that higher is better">avg ${gs}</span>` : ""}</h3>${ms.map((m) => row(m, tagOf[m.key])).join("")}</div>`;
-  };
-  const styleRows = c.metrics.filter((m) => STYLE_GROUPS.includes(m.group) && m.v != null).map((m) => row(m, tagOf[m.key])).join("");
-  const legend = top.map((t, i) => `<span class="bh-k"><i style="background:${css(TOP_COLORS[i])}"></i>${t.run ? `<a href="#/run/${encodeURIComponent(t.run)}">${esc(t.name)}</a>` : esc(t.name)} <span class="muted small">${t.elo}</span></span>`).join("");
-  const scale = `per 90 s of play (one rated match) · percentile among the ${n} players with ${c.min_matches}+ traced pickups`;
-  return `<div class="pp">${head}${ratingCard(p, c)}
-    ${c.shown ? "" : `<p class="neg small">Fewer than ${c.min_matches} traced pickups: the numbers are still rough.</p>`}
-    <section class="card">${cardHead("Key stats", `<span class="muted small">${scale} · the ten the Game's player page shows</span>`)}<div class="pr-cols">${keys.map((m) => row(m, tagOf[m.key], "prk:")).join("")}</div></section>
-    <section class="card">${cardHead("Every metric", '<span class="muted small">band: the middle half of the players · tick: the median · right is better · click a row for its spread</span>')}
-      <div class="pr-cols groups">${PLAY_GROUPS.map(groupHtml).join("")}</div>
-      <p class="muted small">Pickup sides are random, so a profile averages over many teammates and opponents. Green / red: outside the middle half, on the better / worse side. A row's spread marks the five highest-rated players: <span class="bh-legend inl">${legend}</span>. Definitions: <a href="#/docs/docs__match_metrics.md">match metrics</a>.</p></section>
-    ${wherePlays(p, c, byKey, styleRows)}</div>`;
-}
-// where it stands: one heatmap from its pickups (elo/metrics.py heat) next to its style numbers (Position and Talk, no better side)
-function wherePlays(p, c, byKey, styleRows) {
-  const h = p.heat, part = state.ppheat || "all";
-  const depth = byKey.depth || {};
-  const pitchHtml = h && !h.error && h[part]
-    ? `${pitchHeat(h[part], h.gx, h.gy, depth.v, depth.med)}<div class="ph-leg"><span><i class="me"></i>its average depth</span><span><i></i>the median player's</span><span>${h.matches} pickups · attacking right</span></div>`
-    : `<div class="empty">${h?.error ? esc(h.error) : `No position grid yet: it is kept for every pickup from now on; <span class="mono">python3 -m elo metrics --heat --size ${c.size}</span> replays older ones.`}</div>`;
-  return `<section class="card">${cardHead("Where it plays", seg("ppheat", [["all", "All play"], ["in", "Our ball"], ["out", "Their ball"]], part))}
-    <div class="grid pp-where"><div class="s6">${pitchHtml}</div><div class="s6"><h3 class="pr-gh"><span>Style</span><span>no better side</span></h3>${styleRows}
-      <p class="muted small">Its tags come from these and the rows above: top fifth of the players on their numbers. Its position: fixed limits on where it stands and what it does (<a href="#/docs/docs__match_metrics.md">match metrics</a>).</p></div></div></section>`;
-}
-// the KPI row: its Elo and its squad's (they judge the run), its grade (elo/metrics.py grades: how well it plays on average, 3 to 10
-// as in soccer), how often it plays a good or a poor match, and the sample; under it the points each kind of action gives it
-function ratingCard(p, c) {
-  const m = p.rating || {}, g = m.grade || {}, has = !m.error && g.grade != null;
-  const why = m.error ? `Grade: ${esc(m.error)}` : !has ? `Grade: from ${g.min_matches || 30} graded pickups (${g.grade_n || 0} so far).` : "";
-  const parts = (g.parts || []).map((x) => `<span class="chip"><b class="${tone(x.v)}">${sgn(x.v, 2)}</b> ${esc(x.label)}</span>`).join(" ");
-  return `<div class="kpis">
-    ${kpi("Single Elo", m.elo != null ? eloText(m.elo, (m.hi - m.lo) / 2) : "–", m.placed ? "pickups near its level" : "placing")}
-    ${kpi("Squad Elo", m.squad_elo != null && m.squad_games ? eloText(m.squad_elo, (m.squad_hi - m.squad_lo) / 2) : "–", m.squad_elo != null ? `a team of copies of it · ${m.squad_games} team games` : "a team of copies of it")}
-    ${kpi("Grade", gradeText(g), has ? `${g.grade_n} pickups · median ${f(g.median, 2)}` : "how well it plays on average")}
-    ${kpi("Good / poor matches", has ? `${f(100 * g.good, 0)}% / ${f(100 * g.poor, 0)}%` : "–", has ? `7 or more / below 5.5 · best ${f(g.best, 1)}` : "7 or more / below 5.5")}
-    ${kpi("Sample", `${c.matches}`, `traced pickups · ${f(c.minutes, 0)} min · metrics v${c.version}`)}</div>
-    ${parts && has ? `<p class="small pp-push">From 6.00 to ${f(g.grade, 2)}, per match: ${parts} <a class="muted" href="#/docs/docs__match_metrics.md">how is it graded?</a></p>` : why ? `<p class="muted small">${why}</p>` : ""}`;
 }
 // ---------- SETUP ----------
 // how the run was trained (dashboard.training_setup), as four tables: what the net sees, what it can do, what it is rewarded for,

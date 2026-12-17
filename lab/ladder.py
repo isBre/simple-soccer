@@ -124,12 +124,31 @@ def run_entry(name, rows_, st=None):
     net:<tag>_best), a start:<stem> net, or a team:<name> reference; None when it is not rated here."""
     if name.startswith("team:"):
         ids = [k for k, r in rows_.items() if r.get("kind") == "team" and r.get("name") == name[5:]]
-    elif name.startswith("start:"):
-        ids = ["net:" + name[6:]]
     else:
-        from lab import tracker
-        ids = [elo_roster.get().by_run.get(name), "net:" + tracker.tag_of(name, st) + "_best", "net:" + name]
+        ids = [elo_roster.get().by_run.get(name)] + ["net:" + stem for stem in _net_stems(name, st)]
     return next((rows_[i] for i in ids if i and i in rows_), None)
+
+
+def _net_stems(name, st=None):
+    """The model files a run's player may have, by name: x_<run>_best and so on; an imported start:<stem> is that net."""
+    if name.startswith("start:"):
+        return [name[6:]]
+    from lab import tracker
+    return [tracker.tag_of(name, st) + "_best", name]
+
+
+def runs_by_player():
+    """{player entry id: the run it came from}, the way back of run_entry (a run and its player are one to one): by the player's
+    origin.run when the Lab has that run, and for the runs imported from before the Lab (old_*, start:*) by their net."""
+    from lab import lab
+    ros, names = elo_roster.get(), lab.all_runs()[1]
+    out = {ros.by_run[n]: n for n in names if n in ros.by_run}
+    for n in names:
+        if n.startswith(("old_", "start:")) and n not in ros.by_run:
+            eid = next((ros.by_model[s] for s in _net_stems(n) if s in ros.by_model), None)
+            if eid:
+                out.setdefault(eid, n)
+    return out
 
 
 def ranking(size=SIZE):
@@ -138,6 +157,10 @@ def ranking(size=SIZE):
     r["protocol"] = "ladder/%dv%d/%s" % (size, size, ELO_PROTOCOL)
     r["grades"] = with_grades(r["rows"], size)
     with_positions(r["rows"], size)
+    runs = runs_by_player()
+    for x in r["rows"]:                                    # a run the Lab can open, not just a name in the player's file
+        if x["entry"] == "player":
+            x["run"] = runs.get(x["id"])
     return r
 
 

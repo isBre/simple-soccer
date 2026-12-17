@@ -3,7 +3,7 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/overview       this machine's state, the running experiment (progress, ETA), queue, every run with its latest evaluation, its Elo (lab/ladder.py)
                       and what it changes against its control; the imitation trainings (out_il/); machine health. Runs listed in
                       exp/hidden_runs.json carry "hidden" (the reason): the Runs table leaves them out unless "Show hidden" is ticked
-  /api/run/<name>     one run: spec and settings, training curve, PPO health, reward terms, every evaluation, its player (how it plays, where it stands)
+  /api/run/<name>     one run: spec and settings, training curve, PPO health, reward terms, every evaluation, its player (id, Elo; all its numbers: /api/game/player_stats)
   /api/health         this machine's health log (temperature, thermal pressure, load, memory) of the last hours
   /api/replays/players   who can be watched on the Replays page (lab/replays.py)
   /api/replays?player=&size=&kind=squad|pickup&result=all|w|d|l&page=   a player's rated matches that can be played again, newest first
@@ -381,49 +381,7 @@ def run_detail(run):
             "terms": lab.thin(lab.latest_segment([{"upd": t["upd"], **t["terms"]} for t in lab.jl(os.path.join(LOGS, tag + "_terms.jsonl"))]), 300),
             "evals": evals, "reference": {"name": ref_name, "evals": ref}, "estimates": ladder.estimates(run=run, matches=True),
             "start_elo": start_elo(st, run),
-            "minimal": tracker.MINIMAL, "defaults": tracker.DEFAULTS, "setup": training_setup(rj(os.path.join(LOGS, tag + "_config.json"), {}), st, lab.run_row(run, rows)),
-            "play": run_play(run, (st.get("spec") or {}).get("size", 5))}
-
-
-def run_play(run, size=5):
-    """The run page's Player tab: how the run's player plays (elo/metrics.py card, with every player's values of the size for the
-    density strips), the five strongest players of the size with enough traced matches, as marks, its ratings and its grade
-    (elo/metrics.py grades: the average, the points per part, good and poor matches) and where it stands (elo/metrics.py heat:
-    one heatmap from its pickups). None: no player yet."""
-    try:
-        from elo import api as elo_api, metrics, roster
-        ros = roster.get()
-        eid = ros.by_run.get(run)
-        if not eid:
-            return None
-        size = size if size in ros.entries[eid].sizes() else metrics.main_size(ros, eid)
-        c = metrics.card(size, eid, ros=ros, values=True)
-        top = []
-        if c:
-            prof = metrics.profiles(size, ros=ros)["players"]
-            for r in sorted((x for x in elo_api.table(size) if x["entry"] == "player" and x["placed"]), key=lambda x: -x["elo"]):
-                q = prof.get(r["id"])
-                if q and q["matches"] >= metrics.MIN_MATCHES and r["id"] != eid:
-                    top.append({"id": r["id"], "name": r["name"], "run": r.get("run"), "elo": round(r["elo"]),
-                                "v": {k: m.get("v") for k, m in q["m"].items()}})
-                    if len(top) >= 5:
-                        break
-        try:                                                # its grade: how well it plays on average (the Elo judges)
-            gr = metrics.grades(size, ros=ros)
-            rat = elo_api.ratings(size, ros=ros).rat.get(eid) or {}
-            rating = {"grade": {**(gr["players"].get(eid) or {}), "median": gr["median"], "min_matches": gr["min_matches"]},
-                      "elo": rat.get("elo"), "lo": rat.get("lo"), "hi": rat.get("hi"), "placed": rat.get("placed"),
-                      **elo_api.squad_keys(elo_api.squad_of(elo_api.ratings(size, ros=ros), eid))}
-        except Exception as e:
-            rating = {"error": "%s: %s" % (type(e).__name__, e)}
-        try:
-            heat = metrics.heat(size, eid, ros=ros)
-        except Exception as e:
-            heat = {"error": "%s: %s" % (type(e).__name__, e)}
-        return {"player": eid, "game_id": eid.split(":", 1)[-1], "name": ros.entries[eid].name, "size": size, "card": c, "top": top,
-                "rating": rating, "heat": heat}
-    except Exception as e:                                  # no ratings database here, or an older one
-        return {"error": "%s: %s" % (type(e).__name__, e)}
+            "minimal": tracker.MINIMAL, "defaults": tracker.DEFAULTS, "setup": training_setup(rj(os.path.join(LOGS, tag + "_config.json"), {}), st, lab.run_row(run, rows))}
 
 
 def play_table(size=5):

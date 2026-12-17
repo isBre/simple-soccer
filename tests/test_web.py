@@ -28,7 +28,8 @@
              game's Rankings page (/api/game/rankings) list players and teams, sorted, each rating inside its interval, and the
              teams and players in the catalog carry their Elo per size
   play metrics a pickup round is traced (pmetrics): goals add up to the scores, a pickup replays to the same numbers,
-             /api/metrics, /api/v1/metrics, /api/game/player_metrics and the run page's "play" answer
+             /api/metrics, /api/v1/metrics, /api/game/player_metrics and the player page's /api/game/player_stats (rating, squad, spread
+             values, the strongest players, Elo history); a run has at most one player and a player at most one run
   replays    the Replays page (/api/replays, lab/replays.py): a stored squad match and a stored pickup play again to the stored score in
              the Game's stream format; a row with a wrong score or a changed player is refused, the changed one not listed
   tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament; a random-teams
@@ -475,12 +476,19 @@ def main():
         v1 = json.loads(get(port, "/api/v1/metrics?size=3")[1]).get("data", {})
         one = next(iter(mt.get("players", {})), "")
         pc = json.loads(get(port, "/api/game/player_metrics?size=3&id=" + one.split(":", 1)[-1])[1]).get("card") or {}
-        play = json.loads(get(port, "/api/run/" + run)[1]).get("play")
+        ps = json.loads(get(port, "/api/game/player_stats?size=3&id=" + one.split(":", 1)[-1])[1])
+        me, sc = ps.get("rating") or {}, ps.get("card") or {}
+        runs_of = [p["run"] for p in json.loads(get(port, "/api/game/catalog")[1])["players"] if p["run"]]
+        parts = {"size": ps.get("size") == 3, "rating": me.get("id") == one and {"elo", "rank", "games", "w", "d", "l", "agf"} <= set(me),
+                 "squad": "squad_elo" in me, "values": bool(sc) and all("values" in m for m in sc["metrics"]), "heat": "heat" in sc, "grade": "grade" in sc,
+                 "top": isinstance(ps.get("top"), list) and len(ps["top"]) <= 5, "history": len(ps.get("history", [])) >= 1, "rated": ps.get("rated", 0) >= 6,
+                 "the run page keeps no copy": "play" not in json.loads(get(port, "/api/run/" + run)[1]), "one player per run": len(runs_of) == len(set(runs_of))}
+        page = [k for k, v in parts.items() if not v]                                     # what is missing
         ok = picks and adds and same and len(mt.get("players", {})) >= 6 and len(v1.get("rows", [])) == len(mt["players"]) \
-            and pc.get("id") == one and pc.get("matches", 0) >= 1 and len(pc.get("metrics", [])) > 20 and not (play or {}).get("error")
-        results.append(check("play metrics", ok, "%d pickups traced, %d player rows, replay %s, %d players profiled, %s: %s matches; run page %s" % (
+            and pc.get("id") == one and pc.get("matches", 0) >= 1 and len(pc.get("metrics", [])) > 20 and not page
+        results.append(check("play metrics", ok, "%d pickups traced, %d player rows, replay %s, %d players profiled, %s: %s matches; player page %s" % (
             len(by), len(pm), "same" if same else "DIFFERENT", len(mt.get("players", {})), one, pc.get("matches"),
-            "no player" if not play else (play.get("error") or "%s card %s" % (play["player"], "yes" if play.get("card") else "none")))))
+            "lacks " + ", ".join(page) if page else "has every number")))
 
         # the Replays page (lab/replays.py): a stored squad match and a stored pickup play again to the stored score in the Game's
         # stream format; a row with a wrong score is refused, one whose player changed is refused and not listed

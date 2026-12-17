@@ -295,17 +295,27 @@ def rankings(size):
             "players": pl, "teams": tm}
 
 
+def _page_row(x):
+    return {"name": x["name"], "elo": round(x["elo"]), "pm": round(1.96 * x["se"]), "games": x["games"], "placed": x["placed"],
+            "w": x["w"], "d": x["d"], "l": x["l"], "agf": None if x["agf"] is None else round(x["agf"], 2),
+            "aga": None if x["aga"] is None else round(x["aga"], 2), "run": x.get("run"), "made": x.get("made")}
+
+
 def player_metrics(pid, size=None):
-    """How a player plays (the Game's player page): its match metrics per 90 s of play at one size (its largest rated size by
-    default), each with its percentile among that size's players (elo/metrics.py card), and where it stands ("heat":
-    elo/metrics.py heat, None before its pickups have a position grid) and its grade ("grade": elo/metrics.py grades). None: no traced matches yet."""
+    """How a player plays: its match metrics per 90 s of play at one size (its largest rated size by default), each with its
+    percentile among that size's players (elo/metrics.py card), and where it stands ("heat": elo/metrics.py heat, None before its
+    pickups have a position grid) and its grade ("grade": elo/metrics.py grades). None: no traced matches yet."""
+    return _metrics_card(pid, size)
+
+
+def _metrics_card(pid, size, values=False):
     from elo import metrics, roster
     ros = roster.get()
     eid = "player:" + pid
     if eid not in ros.entries:
         return None
     size = size if size in (1, 2, 3, 4, 5) else metrics.main_size(ros, eid)
-    c = metrics.card(size, eid, ros=ros)
+    c = metrics.card(size, eid, ros=ros, values=values)
     if c is not None:
         gr = metrics.grades(size, ros=ros)
         c["grade"] = {**(gr["players"].get(eid) or {}), "median": gr["median"], "min_matches": gr["min_matches"]}
@@ -317,10 +327,35 @@ def player_metrics(pid, size=None):
     return c
 
 
-def _page_row(x):
-    return {"name": x["name"], "elo": round(x["elo"]), "pm": round(1.96 * x["se"]), "games": x["games"], "placed": x["placed"],
-            "w": x["w"], "d": x["d"], "l": x["l"], "agf": None if x["agf"] is None else round(x["agf"], 2),
-            "aga": None if x["aga"] is None else round(x["aga"], 2), "run": x.get("run"), "made": x.get("made")}
+TOP_MARKS = 5                 # the strongest players marked on the spread of a metric
+
+
+def player_stats(pid, size=None):
+    """Everything the Game's player page shows of one player at one size, the only page with all of a player's numbers: {"size",
+    "card" (player_metrics, each metric with the values of every player of the size for its spread), "rating" (its row of the
+    ranking: single Elo, rank, record, goals, and its squad's), "rated" (how many players of the size have a rating), "history"
+    ([{t, elo}]: its single Elo after the rounds played here), "top" (the strongest placed players of the size with enough traced
+    matches: the marks on a spread)}. None: no such player."""
+    from elo import api as elo_api, metrics, roster
+    ros = roster.get()
+    eid = "player:" + pid
+    if eid not in ros.entries:
+        return None
+    size = size if size in (1, 2, 3, 4, 5) else metrics.main_size(ros, eid)
+    rk = elo_api.ranking(size)
+    rows = [r for r in rk["rows"] if r["entry"] == "player"]
+    me = next((r for r in rows if r["id"] == eid), None)
+    card, top = _metrics_card(pid, size, values=True), []
+    if card is not None:
+        prof = metrics.profiles(size, ros=ros)["players"]
+        for r in rows:                                        # sorted by Elo already
+            q = prof.get(r["id"])
+            if r["id"] != eid and r["placed"] and q and q["matches"] >= metrics.MIN_MATCHES:
+                top.append({"id": r["id"][7:], "name": r["name"], "elo": round(r["elo"]), "v": {k: m.get("v") for k, m in q["m"].items()}})
+                if len(top) == TOP_MARKS:
+                    break
+    return {"size": size, "card": card, "rating": me, "rated": sum(1 for r in rows if r["games"]), "top": top,
+            "history": [{"t": h["t"], "elo": h["elo"][eid]} for h in rk["history"] if h["elo"].get(eid) is not None]}
 
 
 def players_algorithms():
@@ -329,13 +364,24 @@ def players_algorithms():
     return describe_algorithms()
 
 
+def runs_by_player():
+    """{player id: the Lab run it came from} (lab/ladder.py runs_by_player), {} without the Lab's files: the page works without it."""
+    try:
+        from lab import ladder
+        return {eid[7:]: run for eid, run in ladder.runs_by_player().items()}
+    except Exception as e:
+        print("game: training runs unavailable (%s: %s)" % (type(e).__name__, e), flush=True)
+        return {}
+
+
 def catalog():
     db = database()
+    runs = runs_by_player()
     pitches = sorted(db.pitches.values(), key=lambda p: p.half_w)
     elo, styles, numbers = elo_table(), style_table(), card_numbers()
     return {"leagues": [{**lg, "count": sum(1 for t in teams().values() if t.league == lg["id"])} for lg in LEAGUES],
             "teams": [team_info(t, elo) for t in team_list() if all(p.available for p in t.players)],   # a net not here: left out
-            "players": [player_info(p, elo, styles, numbers.get(p.id)) for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
+            "players": [{**player_info(p, elo, styles, numbers.get(p.id)), "run": runs.get(p.id)} for p in sorted(players().values(), key=lambda p: (p.kind, p.name)) if not p.hidden and p.available],
             "pitches": [{"id": p.id, "name": p.name, "sizes": p.sizes, "recommended": int(p.sizes[-1]) if p.sizes else 3,
                          "half_w": p.half_w, "half_h": p.half_h, "goal_half": p.goal_half,
                          "colors": {k: str(p.raw.get("colors", {}).get(k, d)).lstrip("#")

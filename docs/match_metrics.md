@@ -139,11 +139,12 @@ per player and pickup in table `pheat` (JSON, keyed like `pmetrics`, the same fi
 was kept have none: `python3 -m elo metrics --heat [--size N] [--per-player 150]` replays them (a replay stores both tables;
 its `pmetrics` rows come out the same). Until then a page says the heatmap is not measured yet.
 
-Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the run page's **Player** tab
-(the key stats and every metric as percentile rows against every player of the size, a row's density strip on a click, one
-heatmap next to the style numbers), the Ranking page's **Play** view (sortable per-90 columns by group), the Lab's **Compare** page
-(two players head to head, team play first; the higher number is bold only beyond the 95% intervals), the Game's player page
-(the same key stats and groups as the Player tab behind pill tabs, the same heatmap under "How it plays").
+Where: `python3 lab/lab.py metrics [--size 5] [--run NAME | --player ID]` (and `/api/v1/metrics`), the Game's player page
+(the key stats on Overview; on All stats every metric with where it stands among the players of the size, a row's spread of all
+the players on a click, the heatmap next to the style numbers; `GET /api/game/player_stats?id=&size=`, the only page with all of
+them: a Lab run links to its player there), the Ranking page's **Play** view (sortable per-90 columns by group), the Lab's **Compare** page
+(two players head to head, team play first; the higher number is bold only beyond the 95% intervals)
+and your own page in the Game (the same groups behind pill tabs).
 `python3 -m elo metrics --status`: traced matches per size.
 
 **You** (the Game's Ranked page, since 2026-12-09): your ranked matches are traced while played (`web/backend/session.py`, a
@@ -207,7 +208,7 @@ keep their own match rating (`soccer/game/career.py match_rating`), from the eng
 
 Where: `python3 lab/lab.py runs` / `players` / `ranking` / `metrics` (`grade`, `grade_lo`, `grade_hi`, `grade_n`; `runs --sort grade`;
 `metrics --run` / `--player` with the parts), `/api/v1/…` the same, the Lab's Ranking page (a Grade column) and run page (a KPI on
-Summary; on Player the grade, good and poor matches and the points per part), the Game's player page and your own page (from your
+Summary), the Game's player page (Ratings: the grade, good and poor matches and the points per part) and your own page (from your
 ranked matches, `outside_grade`).
 
 ## Style: position, tags, look-alikes and a sentence
@@ -266,7 +267,7 @@ interceptions and recoveries it is meant for do not show up more often than anyo
 statistics are what the game now shows.
 
 Where: the Game's player page ("How it plays": the sentence, the tags with their evidence, the look-alikes; the position on the
-card), the player list (the position at the listed size, with a filter), the team page and the team builder (position and tags next to the Elo), the Lab's run page and Compare, `python3 lab/lab.py players` (every run's
+card), the player list (the position at the listed size, with a filter), the team page and the team builder (position and tags next to the Elo), the Lab's Compare, `python3 lab/lab.py players` (every run's
 player with its position and tags) and `python3 lab/lab.py metrics` (`position` and `tags` columns; a card with `style`). Outside a list of
 one size a player is described at 5v5, else at the largest size it has 30 traced matches at (`elo/metrics.py main_styles`).
 
