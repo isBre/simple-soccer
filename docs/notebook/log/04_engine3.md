@@ -1658,3 +1658,30 @@ The third seed (23, 192 matches against the unseen three):
   Elo 2159 [2010-2308] after 60 games (36-20-4, goals 84-8), 4th of 47 at 3v3. The interval overlaps Villa 2263 and News 2257; the first Role Team is at 2017 now.
 - Nothing became a default. Open: another round; the same at 5v5, where it was never tried (the nets' inputs are for 3v3, so it starts from new clones).
 
+### Note 2026-12-17 09:20: the role side at 5v5 (user: "Build it for 5v5")
+- **Correction**: the review of 07:00 says the nets' inputs are for 3v3. They play every size (4 teammate and 5 opponent slots); at 3v3 the last
+  slots are empty, so their weights stayed at their random start. Setting them to zero (`rl/widen.py --from_size 3`) makes the same
+  five nets (keeper, two `role10_d`, two `role10_m`) 9-110-25 instead of 0-95-49 (144 matches against three swarms).
+- Five 3v3 role nets still crowd the ball at 5v5 (2+ at it 89%). With the rule-based Benoit Garnier as last defender and Renzo Barbieri as forward
+  (12-17's role players) the side keeps its shape. The bar, untrained, 5v5, 90 s, `tools/spread.py --size 5 --lineup` (64 matches an
+  opponent; unseen = Heitor Pena, Unai Kahale, Juma Benes, 192; rule teams 16):
+
+| side | Anjali Zhou | Enes Arrieta | unseen | goals | mate | at the ball | passes | rule teams |
+|---|---|---|---|---|---|---|---|---|
+| mixed, seed 7's nets | 4-16-44 | 25-36-3 | 66-105-21 | 0.53 / 0.23 | 155 | 52% | 2.5 | 13-3-0 |
+| mixed, seed 11's nets | 9-42-13 | 22-30-12 | 51-110-31 | 0.47 / 0.29 | 178 | 68% | 2.8 | 12-4-0 |
+| 5 Anjali Zhou (the top 5v5 squad) | 12-38-14 | 8-49-7 | 57-103-32 | 0.41 / 0.29 | 36 | 85% | 0.9 | 16-0-0 |
+| 5 Heitor Pena | 10-38-16 | 15-42-7 | 19-146-27 | 0.12 / 0.19 | 34 | 86% | 0.5 | 15-1-0 |
+| 5 Emeka Villa | 3-47-14 | 6-51-7 | 15-147-30 | 0.08 / 0.17 | 34 | 83% | 0.5 | 16-0-0 |
+| Compass United (rule players) | 2-7-55 | 0-4-60 | 3-9-180 | 0.48 / 3.73 | 159 | 40% | 2.6 | 9-5-2 |
+
+- The side: keeper, last defender (new: zone `keeper` with `zone_r` 400), defender, midfielder, forward. The last defender and the forward start from 5v5
+  copies of Garnier and Barbieri (`rl/clone.py --size 5`, same move 78% / 74%; with both copies the side is 24-70-50, with the originals 46-62-36), the
+  others from `role2_k`, `role10_d`, `role10_m` without the unseen slots.
+- Queued (24 runs, 5v5, 1000 updates, seeds 7 and 11, every opponent Anjali Zhou or Enes Arrieta):
+  - `five1_{f,b,d,m}`: round 1, forward first, each next to the ones before it.
+  - `fiver_{b,d,m}`: the same with the rule-based Barbieri staying the forward (at 3v3 the trained forward did not score).
+  - `five2_{f,b,d,m,k}`: round 2, and the keeper.
+- Pass marks, both seeds, the matches of the table: against the unseen three more wins than the mixed side (66 / 51) and at most 0.15 conceded; no more losses
+  than wins against Anjali Zhou; nearest teammate 140+ px. The best side is tested again on new match seeds before it goes into the Game.
+

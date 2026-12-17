@@ -371,6 +371,8 @@ and play with their own brains. Seat 0 is the spot at our goal. There is no self
   weights. `--outlet` teaches it one more thing, to walk to an open spot ahead of the ball once we have held it for a second (input `hold` added);
   `--mates a,b,c` names who sits in each seat.
 - `python3 rl/widen.py --model X.pt --hidden 256 --out Y.pt` makes a net wider without changing its play.
+- A side at a bigger size can start from the nets of a smaller one: `python3 rl/widen.py --model X.pt --from_size 3 --out Y.pt` sets the inputs
+  of the players a 3v3 match does not have to zero (untrained, they are noise at 5v5). It plays the same at 3v3.
 - `"zone"`: `keeper` (near our goal), `back` (behind the ball), `outlet` (behind it, but once we have held the ball for a
   second, with no touch of theirs, 100+ px ahead of it and 150-450 px from it). `outlet` needs the input block `hold` (how long one
   side has had the ball): without it the net cannot tell which of the two zones counts.
