@@ -92,6 +92,7 @@ class _Match:
         self.st.update({k: [0.0] * self.n for k in SUMS + POS})
         self.heat = [None] * self.n          # HEAT grids per player (positions())
         self.events = []
+        self.ledger = []                     # (tick, k, key, v): when each counted action that the grade reads happened (timeline.py)
 
     # ------------------------------------------------------------ helpers
 
@@ -120,8 +121,11 @@ class _Match:
         self.events.append(e)
         return e
 
-    def add(self, key, k, v=1):
+    def add(self, key, k, v=1, tick=None):
+        """Counts v for player k; with a tick, the moment it happened goes into the ledger (every key grade.py reads has one)."""
         self.st[key][k] += v
+        if tick is not None:
+            self.ledger.append((int(tick), k, key, v))
 
     # ------------------------------------------------------------ layers
 
@@ -249,26 +253,34 @@ class _Match:
             return "clear", -1, expected, 0
         return "loose", -1, expected, 0
 
+    def resolved(self, kc):
+        """The tick a shot's outcome is known: the goal, or the next control of the ball."""
+        s2 = self.next_control(kc.spell)
+        if s2 is not None:
+            return s2.t0
+        gi = kc.spell.period
+        return self.goal_ticks[gi] if gi < len(self.goal_ticks) else kc.tick
+
     def _count_kick(self, kc):
         k, d = kc.k, self.d
         if kc.kind == "shot":
             self.add("shots", k)
             self.add("xg", k, kc.xg)
             if kc.on_target:
-                self.add("shots_on_target", k)
+                self.add("shots_on_target", k, tick=kc.tick)
             if kc.xg >= d.big_chance_xg:
-                self.add("big_chances", k)
+                self.add("big_chances", k, tick=self.resolved(kc))
             self.ev("shot_on" if kc.on_target else "shot", kc.tick, k, kc.pos, v=kc.xg)
         elif kc.kind == "pass":
             if kc.outcome == "ok":
-                self.add("passes_ok", k)
+                self.add("passes_ok", k, tick=kc.recv_tick)
                 self.add("pass_px", k, kc.length)
                 rb = self.ball_at(kc.recv_tick)[:2]
                 if (rb[0] - kc.pos[0]) * self.ax(kc.team) >= d.progressive * self.hw:
-                    self.add("progressive_passes", k)
+                    self.add("progressive_passes", k, tick=kc.recv_tick)
                 self.ev("pass_ok", kc.tick, k, kc.pos, rb, to=kc.receiver, length=round(kc.length, 1))
             elif kc.outcome == "lost":
-                self.add("passes_failed", k)
+                self.add("passes_failed", k, tick=kc.recv_tick)
                 self.ev("pass_fail", kc.tick, k, kc.pos, self.ball_at(kc.recv_tick)[:2], target=kc.target, to=kc.receiver,
                         length=round(kc.length, 1))
         elif kc.kind == "combo":
@@ -279,7 +291,7 @@ class _Match:
             self.add("clearances", k)
             self.ev("clear", kc.tick, k, kc.pos)
         elif kc.kind == "loose":
-            self.add("loose_kicks", k)
+            self.add("loose_kicks", k, tick=kc.tick)
 
     def kept(self, s2):
         """Did the player of spell s2 keep the ball: the next control (deflections skipped) within win_keep_ticks of his first
@@ -314,14 +326,14 @@ class _Match:
                 continue
             b = self.ball_at(s2.t0)[:2]
             if what:
-                self.add("interceptions", s2.k)
+                self.add("interceptions", s2.k, tick=s2.t0)
                 if what != "pass":
-                    self.add("dispossessed", s1.k)
+                    self.add("dispossessed", s1.k, tick=s2.t0)
                 self.ev("intercept", s2.t0, s2.k, b, frm=s1.k, what=what)
             else:
                 if last_kick and kc.kind == "knock":
-                    self.add("dispossessed", s1.k)
-                self.add("recoveries", s2.k)
+                    self.add("dispossessed", s1.k, tick=s2.t0)
+                self.add("recoveries", s2.k, tick=s2.t0)
                 self.ev("recovery", s2.t0, s2.k, b, frm=s1.k)
 
     def stops(self):
@@ -354,7 +366,7 @@ class _Match:
                 alone = all(rt[q] >= c[0] for q in others)
                 val = 1.0 if alone else d.save_shared
                 self.add("saves", s.k)
-                self.add("goals_prevented", s.k, val)
+                self.add("goals_prevented", s.k, val, tick=t)
                 self.ev("save", t, s.k, b[:2], v=val, frm=prev.k, shot=bool(src is not None and src.kind == "shot"))
                 continue
             # a block: an opponent's shot, not heading in, stopped before anyone controlled it
@@ -363,7 +375,7 @@ class _Match:
                 kc = sh[-1]
                 between = [x for x in self.sp[kc.spell.idx + 1:s.idx] if not x.defl]
                 if not between and t - kc.tick <= d.intercept_ticks:
-                    self.add("blocks", s.k)
+                    self.add("blocks", s.k, tick=t)
                     self.ev("block", t, s.k, b[:2], frm=kc.k)
 
     def received_from(self, k, end_tick):
@@ -400,7 +412,7 @@ class _Match:
             if kc.kind == "shot":
                 p = self.received_from(kc.k, kc.tick)
                 if p is not None and p.k != kc.k:
-                    self.add("key_passes", p.k)
+                    self.add("key_passes", p.k, tick=kc.tick)
                     self.add("xa", p.k, kc.xg)
         for gi, g in enumerate(self.goals):
             T, gt = int(g["team"]), int(g["tick"])
@@ -421,14 +433,14 @@ class _Match:
                 else:
                     scorer = before[j].k
             if own:
-                self.add("own_goals", scorer)
+                self.add("own_goals", scorer, tick=gt)
                 self.ev("own_goal", gt, scorer, self.ball_at(gt)[:2])
                 continue
-            self.add("goals", scorer)
+            self.add("goals", scorer, tick=gt)
             a = self.received_from(scorer, gt)
             assist = a.k if a is not None and a.k != scorer else -1
             if assist >= 0:
-                self.add("assists", assist)
+                self.add("assists", assist, tick=gt)
             self.ev("goal", gt, scorer, self.ball_at(gt)[:2], assist=assist)
 
     def carries(self):
@@ -457,12 +469,12 @@ class _Match:
             if gain > 0:
                 self.add("carry_px", k, gain)
                 if gain >= d.progressive * hw:
-                    self.add("progressive_carries", k)
+                    self.add("progressive_carries", k, tick=t1)
             nxt = self.next_control(g[-1])
             lost_to = nxt.k if nxt is not None and nxt.team != team and nxt.t0 - t1 <= d.intercept_ticks else -1
             i0, i1 = self.tr.row_of(t0), self.tr.row_of(t1)
             me = self.tr.bodies[i0:i1 + 1, k, :2]
-            beaten, engaged = [], []
+            beaten, engaged, past_at = [], [], []
             for o in range(self.n):
                 if self.team[o] == team:
                     continue
@@ -478,11 +490,12 @@ class _Match:
                     tp = int(self.tr.tick[i0 + eng[0] + past[0]])
                     if t1 - tp >= d.keep_ticks or lost_to < 0:
                         beaten.append(o)
+                        past_at.append(tp)
             if beaten:
-                self.add("take_ons_won", k)
+                self.add("take_ons_won", k, tick=min(past_at))
                 self.ev("take_on", t0, k, self.ball_at(t0)[:2], self.ball_at(t1)[:2], beaten=beaten, end=int(t1))
             elif lost_to >= 0 and lost_to in engaged and t1 - t0 >= d.attempt_ticks:
-                self.add("take_ons_failed", k)
+                self.add("take_ons_failed", k, tick=t1)
                 self.ev("take_on_fail", t0, k, self.ball_at(t0)[:2], self.ball_at(t1)[:2], by=lost_to, end=int(t1))
 
     def distance(self):
@@ -581,7 +594,8 @@ class _Match:
 
 
 def detail(trace, defs=DEFAULT, xg=shot_xg):
-    """The analysis with its parts kept (spells .sp, kicks .kk, goals, .result): for exploration and the clips."""
+    """The analysis with its parts kept (spells .sp, kicks .kk, goals, .ledger, .result): for exploration, the clips and the grade
+    step by step (timeline.py)."""
     m = _Match(trace, defs, xg)
     m.result = m.run()
     return m

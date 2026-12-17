@@ -170,5 +170,5 @@ A committed team (`data/teams`) may field only committed players whose nets are 
 
 ## Replays of rated matches
 The Lab's Replays page (`#/replays`) and the match card on Now show rated matches of this machine, played again from their seed (`lab/replays.py`, `GET /api/replays`, `GET /api/replays/match`): a player's
-squad matches and pickups, only those whose players' files are unchanged and that end with the stored score again. Read-only; nothing runs in the background. It replaced the Live demo match
+squad matches and pickups, only those whose players' files are unchanged and that end with the stored score again, with every player's grade action by action (`soccer/metrics/timeline.py`) and who the players are. Read-only; nothing runs in the background. It replaced the Live demo match
 (an unrated match of the newest checkpoint against a random opponent, and its puzzle mode; `lab/live.py`) on 2026-12-15. Agents do not need it.

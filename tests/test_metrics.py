@@ -21,6 +21,8 @@ the tracer against the engine.
   live_rules         ... a save or clearance pays only when the danger is over: a goal or an opponent straight after pays nothing;
                      tapping the ball back and forth is no pass
   heat_grid          the position grid: both sides in their own attacking frame, every play tick counted once
+  grade_timeline     the grade step by step (soccer/metrics/timeline.py): every counted action has its moment, the last step is the
+                     match's grade, a win or a loss counts only at full time, a goal and the chance it came from are one step
 
   python3 tests/test_metrics.py"""
 import os
@@ -356,10 +358,54 @@ def heat_grid():
     return check("heat_grid", ok, (cell(a["all"]) if a else None, cell(b["all"]) if b else None, p[0]["pos_t"]))
 
 
+def grade_timeline():
+    """8 matches, 1v1 to 5v5, and a hand-made list of actions."""
+    from collections import Counter
+    from soccer.core.public import ENDED
+    from soccer.game import make_config, new_match
+    from soccer.metrics.analyze import detail
+    from soccer.metrics.grade import BASE, COLUMNS, PARTS, grade
+    from soccer.metrics.timeline import _steps, timeline
+    from soccer.metrics.trace import Tracer
+    worst, bad, steps, decided = 0.0, [], 0, 0
+    for seed in range(8):
+        size = (5, 1, 3, 2, 4)[seed % 5]
+        m = new_match(make_config("aurora", "tide", "arena", size, 90.0, seed=40 + seed))
+        tr = Tracer(m)
+        while m.state != ENDED and m.tick < 60 * 240:
+            tr.step()
+        a = detail(tr.finish())
+        got = Counter()
+        for _, k, key, v in a.ledger:
+            got[k, key] += v
+        rows, end = a.result["players"], int(a.tr.tick[-1])
+        if any(abs(got[r["k"], c] - r[c]) > 2e-3 for r in rows for c in COLUMNS):        # (the rows are rounded)
+            bad.append("seed %d: the ledger misses an action" % seed)
+        for r, line in zip(rows, timeline(a, size)):
+            gf, ga = m.scores[r["team"]], m.scores[1 - r["team"]]
+            worst = max(worst, abs((line[-1]["g"] if line else BASE) - grade(r, size, gf, ga)[0]))
+            steps += len(line)
+            decided += gf != ga
+            ticks = [s["tick"] for s in line]
+            result = [s["tick"] for s in line if s["what"] in ("won", "lost")]
+            g = BASE
+            for s in line:
+                g += s["d"]
+                if abs(g - s["g"]) > 1e-9 or abs(BASE + sum(s["parts"]) - s["g"]) > 1e-9 or len(s["parts"]) != len(PARTS):
+                    bad.append("seed %d: a step does not add up" % seed)
+            if ticks != sorted(ticks) or result != ([end] if gf != ga else []):
+                bad.append("seed %d: order, or the result before full time" % seed)
+    chance = _steps([(10, "shots_on_target", 1), (20, "big_chances", 1), (20, "goals", 1), (30, "big_chances", 1)], 5, 1, 0, 99)
+    if [s["what"] for s in chance] != ["shots_on_target", "goals", "big_missed", "won"] or abs(chance[1]["d"] - 1.0) > 0.1:
+        bad.append("a scored chance is not one step: %s" % chance)
+    return check("grade_timeline", not bad and worst < 2e-3 and steps > 200 and decided, "%d steps, off by at most %.1e%s" % (
+        steps, worst, "; " + "; ".join(sorted(set(bad))) if bad else ""))
+
+
 def main():
     res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, won_carry, won_lost,
                          take_on, save, block, back_pass, touched_in, own_goal, heat_grid,
-                         live_parity, live_rules)]
+                         live_parity, live_rules, grade_timeline)]
     ok, tr = tracer()
     res += [ok, inference(tr)]
     print("ALL PASS" if all(res) else "FAILED")

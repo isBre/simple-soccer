@@ -5,7 +5,10 @@ stored_match) and must end with the stored score, else it is refused, so what th
   players()                               who can be watched: every rated player, with the run it was made from
   matches(player, size, kind, result, page)   its matches that still count, newest first (kind "squad": copies of it against another
                                           squad, its squad Elo; "pickup": mixed sides near its level, its single Elo)
-  match(kind, id, player)                 one match as JSON bytes: the Game's stream format (lab/moments.py game_clip, 30 frames/s)
+  match(kind, id, player)                 one match as JSON bytes: the Game's stream format (lab/moments.py game_clip, 30 frames/s),
+                                          with the grade of every player action by action (soccer/metrics/timeline.py)
+  who(ids, size)                          who plays: kind, run, role, Elos and usual grade today (apart from the match: the ratings can
+                                          take a while on a server that has just started, the match does not wait for them)
 
 Listed are only the matches that can be played again: the current engine, not stalled, every player's files unchanged. A match is
 played in a niced process of its own, never in the web server (a Game match someone is playing there must not stutter); the last
@@ -105,12 +108,15 @@ def matches(player, size=5, kind="squad", result="all", page=0):
 
 
 def _play(job):
-    """Worker: one stored row played again with a Tracer -> {"ok", "meta", "frames" (JSON text), "goals": [{i, team, k, own}]}."""
+    """Worker: one stored row played again with a Tracer -> {"ok", "meta", "frames" (JSON text), "goals": [{i, team, k, own}],
+    "steps" (per seat, the grade action by action: [{i (frame), w (what), d (change), g (grade after it), p (points per part)}])}."""
+    import bisect
     row, table = job
     from elo import MAX_TICKS
     from elo.play import stored_match
     from soccer.core.public import ENDED, INTENTS
-    from soccer.metrics.analyze import analyze
+    from soccer.metrics.analyze import detail
+    from soccer.metrics.timeline import timeline
     from soccer.metrics.trace import Tracer
     from lab.moments import game_clip
     m, want = stored_match(row, table)
@@ -126,15 +132,19 @@ def _play(job):
     clip["meta"]["intents"] = list(INTENTS)                      # what the players call to each other (the page's Calls switch)
     for f, i in zip(clip["frames"], rows):
         f["c"] = t.calls[i].tolist()
-    by_tick = {e["tick"]: e for e in analyze(t)["events"] if e["kind"] in ("goal", "own_goal")}
+    done = detail(t)
+    by_tick = {e["tick"]: e for e in done.result["events"] if e["kind"] in ("goal", "own_goal")}
+    at = [f["t"] for f in clip["frames"]]
+    frame = lambda tick: min(bisect.bisect_left(at, tick), len(at) - 1)                     # the first frame that shows a tick
     goals = []
     for g in t.meta["goals"]:
         e = by_tick.get(g["tick"]) or min(by_tick.values(), key=lambda e: abs(e["tick"] - g["tick"]), default=None)
         if e is not None and abs(e["tick"] - g["tick"]) > 60:
             e = None
-        i = next((j for j, f in enumerate(clip["frames"]) if f["t"] >= g["tick"]), len(clip["frames"]) - 1)
-        goals.append({"i": i, "team": int(g["team"]), "k": int(e["k"]) if e else -1, "own": bool(e and e["kind"] == "own_goal")})
-    return {"ok": True, "meta": clip["meta"], "frames": json.dumps(clip["frames"], separators=(",", ":")), "goals": goals}
+        goals.append({"i": frame(g["tick"]), "team": int(g["team"]), "k": int(e["k"]) if e else -1, "own": bool(e and e["kind"] == "own_goal")})
+    steps = [[{"i": frame(s["tick"]), "w": s["what"], "d": round(s["d"], 4), "g": round(s["g"], 4), "p": [round(x, 3) for x in s["parts"]]}
+              for s in line] for line in timeline(done, row["size"])]
+    return {"ok": True, "meta": clip["meta"], "frames": json.dumps(clip["frames"], separators=(",", ":")), "goals": goals, "steps": steps}
 
 
 def _replay(kind, row):
@@ -154,10 +164,29 @@ def _replay(kind, row):
         return out
 
 
+WHO = ("kind", "algorithm", "run", "position", "elo", "lo", "hi", "squad_elo", "grade", "grade_lo", "grade_hi")
+
+
+def who(ids, size):
+    """{"size", "players": {player id: {"name", ... WHO}}} with today's ratings, grade and role at this size (lab/ladder.py); unknown
+    players are left out."""
+    from lab import ladder
+    _connect().close()                                                        # no ratings here: says so
+    rows = ladder.rows_cached(size)
+    out = {}
+    for i in ids:
+        r = rows.get("player:" + _pid(i))
+        if r:
+            out[_pid(i)] = {"name": r["name"], **{k: r.get(k) for k in WHO}}
+    return {"size": size, "players": out}
+
+
 def match(kind, mid, player=""):
     """One match for the page, as JSON bytes: {"kind", "id", "t", "size", "player", "me" (its team), "mine" (its seats), "score",
-    "goals", "meta", "frames"}. `player` (default: the first of side a) is the one the page follows: its side is blue."""
+    "goals", "grades" ({"base", "good", "poor", "parts", "actions" (labels), "steps" (per seat, _play)}), "meta", "frames"}.
+    `player` (default: the first of side a) is the one the page follows: its side is blue."""
     from elo import ENGINE, roster
+    from soccer.metrics.grade import ACTIONS, BASE, GOOD, LABELS, PARTS, POOR
     if kind not in KINDS:
         raise ReplayError("unknown kind of match: %s" % kind)
     conn = _connect()
@@ -192,5 +221,6 @@ def match(kind, mid, player=""):
     gf, ga = (row["ga"], row["gb"]) if side_a else (row["gb"], row["ga"])
     head = {"kind": kind, "id": row["id"], "t": row["t"], "size": row["size"], "player": {"id": pid, "name": names[pid]}, "me": me,
             "mine": [p["uid"] for p in seats if p["player"] == pid and p["team"] == me], "score": [gf, ga], "goals": goals,
+            "grades": {"base": BASE, "good": GOOD, "poor": POOR, "parts": [LABELS[p] for p in PARTS], "actions": ACTIONS, "steps": out["steps"]},
             "meta": {**out["meta"], "teams": teams}}
     return (json.dumps(head)[:-1] + ', "frames": ' + out["frames"] + "}").encode()

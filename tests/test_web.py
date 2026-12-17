@@ -31,7 +31,7 @@
              /api/metrics, /api/v1/metrics, /api/game/player_metrics and the player page's /api/game/player_stats (rating, squad, spread
              values, the strongest players, Elo history); a run has at most one player and a player at most one run
   replays    the Replays page (/api/replays, lab/replays.py): a stored squad match and a stored pickup play again to the stored score in
-             the Game's stream format; a row with a wrong score or a changed player is refused, the changed one not listed
+             the Game's stream format, every player to its stored grade; a row with a wrong score or a changed player is refused, the changed one not listed
   tournament new -> simulate a round -> fixture -> record a result -> view, through /api/game/tournament; a random-teams
              tournament (draft, then two legs): its made-up teams play a match and come back in the view
   career     Become a Legend (/api/game/career): new -> your match (you are in it under your name) -> record -> the rest of the
@@ -496,6 +496,7 @@ def main():
                        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         con = sqlite3.connect(os.path.join(local_dir, "elo.db"))
         con.row_factory = sqlite3.Row
+        from soccer.metrics.grade import COLUMNS, grade
         said, notes = True, []
         gm = set(session.meta(new_game(make_config("rl_team_5", "ember", "arena", 5, 90.0, 1)))) - {"duration"}
         for kind, table in (("squad", "results"), ("pickup", "pickups")):
@@ -509,6 +510,21 @@ def main():
             code, body = get(port, "/api/replays/match?kind=%s&id=%d&player=%s" % (kind, good["id"], who))
             d = json.loads(body)
             last = d["frames"][-1]
+            # every seat's grade action by action: in order, adding up from 6.0, ending on the grade of the stored numbers (pickups)
+            steps, end = d["grades"]["steps"], len(d["frames"]) - 1
+            graded = len(steps) == 6 and any(steps) and all(
+                [s["i"] for s in line] == sorted(s["i"] for s in line) and (not line or line[-1]["i"] <= end)
+                and abs(6.0 + sum(s["d"] for s in line) - (line[-1]["g"] if line else 6.0)) < 0.01
+                and all(s["w"] in d["grades"]["actions"] and len(s["p"]) == len(d["grades"]["parts"]) for s in line) for line in steps)
+            if kind == "pickup":
+                stored = {r["player"]: r for r in con.execute("SELECT * FROM pmetrics WHERE pickup = ?", (good["id"],))}
+                for p, line in zip(d["meta"]["players"], steps):
+                    r = stored.get(p["player"])
+                    want = r and grade({c: r[c] for c in COLUMNS}, 3, r["gf"], r["ga"])[0]
+                    graded = graded and r is not None and abs((line[-1]["g"] if line else 6.0) - want) < 0.005
+            ids = sorted({p["player"] for p in d["meta"]["players"]})
+            facts = json.loads(get(port, "/api/replays/who?size=3&ids=" + ",".join(ids + ["nobody"]))[1])["players"]
+            graded = graded and sorted(facts) == ids and all(x["elo"] and x["kind"] in ("rules", "net") for x in facts.values())
             with con:
                 con.execute("UPDATE %s SET ga = ga + 1 WHERE id = ?" % table, (wrong["id"],))
                 con.execute("UPDATE %s SET a_sha = 'x' || a_sha WHERE id = ?" % table, (changed["id"],))
@@ -518,7 +534,7 @@ def main():
                     and [last["sc"][d["me"]], last["sc"][1 - d["me"]]] == d["score"] and last["st"] == 2 and len(d["meta"]["intents"]) == 5
                     and all(len(f["c"]) == 6 and max(f["c"]) < 5 for f in d["frames"]) and gm <= set(d["meta"])
                     and len(d["goals"]) == good["ga"] + good["gb"] and len(d["mine"]) == (3 if kind == "squad" else 1)
-                    and d["meta"]["teams"][d["me"]]["kit"][0] == "2f80ed" and refused == [404, 404]
+                    and graded and d["meta"]["teams"][d["me"]]["kit"][0] == "2f80ed" and refused == [404, 404]
                     and changed["id"] not in [x["id"] for x in left["rows"]])
             said = said and fine
             notes.append("%s %d: %s, %d frames" % (kind, good["id"], "-".join(map(str, d["score"])), len(d["frames"])))

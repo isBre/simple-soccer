@@ -26,6 +26,13 @@ WEIGHTS = {
 PARTS = tuple(WEIGHTS)
 LABELS = {"finishing": "Finishing", "creating": "Creating", "passing": "Passing", "dribbling": "Dribbling", "defending": "Defending",
           "errors": "Errors", "result": "Result"}
+# what one action is called where a match's grade is shown step by step (timeline.py, the Lab's Replays page)
+ACTIONS = {"goals": "Goal", "shots_on_target": "Shot on target", "big_missed": "Big chance missed", "assists": "Assist",
+           "key_passes": "Key pass", "passes_ok": "Pass", "progressive_passes": "Progressive pass", "passes_failed": "Pass lost",
+           "take_ons_won": "Take-on won", "take_ons_failed": "Take-on lost", "dispossessed": "Dispossessed",
+           "progressive_carries": "Progressive carry", "interceptions": "Interception", "blocks": "Block",
+           "goals_prevented": "Save", "recoveries": "Recovery", "own_goals": "Own goal", "loose_kicks": "Loose kick",
+           "won": "Full time: won", "lost": "Full time: lost", "conceded": "Goal conceded"}
 # in a small side one player does far more per match: its points count less, so a grade means about the same at every size
 SIZE_FACTOR = {1: 0.45, 2: 0.65, 3: 0.8, 4: 0.9, 5: 1.0}
 DERIVED = ("big_missed", "won", "lost", "conceded")      # computed here, not columns of the analyzer

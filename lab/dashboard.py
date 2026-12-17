@@ -7,7 +7,9 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/health         this machine's health log (temperature, thermal pressure, load, memory) of the last hours
   /api/replays/players   who can be watched on the Replays page (lab/replays.py)
   /api/replays?player=&size=&kind=squad|pickup&result=all|w|d|l&page=   a player's rated matches that can be played again, newest first
-  /api/replays/match?kind=&id=&player=   one of them, played again from its seed: every frame in the Game's stream format
+  /api/replays/match?kind=&id=&player=   one of them, played again from its seed: every frame in the Game's stream format,
+                         and every player's grade action by action
+  /api/replays/who?ids=a,b&size=   the players of a match: kind, run, role, Elos, usual grade today
   /results.md         the tracker's table as text
   /api/v1/<command>   the agent interface (lab/lab.py, read-only): status, runs, run/<name>, evals, best, compare?a=&b=, ablation, events?since=,
                       queue, schema; query parameters = the CLI options (e.g. /api/v1/evals?run=minimal&kind=full). See AGENTS.md.

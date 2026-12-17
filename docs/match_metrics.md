@@ -203,8 +203,26 @@ On this machine, 2026-12-15:
 
 Split-half (odd vs even pickups, stepped up): 0.98 at 5v5, 0.96 at 3v3. Correlation with the single Elo: 0.76 and 0.53.
 
-Only pickups are traced, so there is no grade yet for how a net plays in a squad of its copies. The career and coach modes
+Only pickups are traced, so there is no average grade yet for how a net plays in a squad of its copies. The career and coach modes
 keep their own match rating (`soccer/game/career.py match_rating`), from the engine's counters.
+
+**Step by step** (2026-12-17, the user: "i would like to check how the grading system works"): the Lab's Replays page shows every
+player's grade at each moment of a rated match, with the points of every action that made it. `soccer/metrics/timeline.py` takes the
+analyzer's ledger (`analyze.py` `_Match.ledger`: the moment of every counted action) and gives the same `grade()` what the player has
+done so far, so the last step is the match's grade (`tests/test_metrics.py` `grade_timeline`). When an action counts:
+
+| Action | Its moment |
+|---|---|
+| pass, progressive pass, pass lost | the receiver (or the opponent) controls the ball |
+| shot on target, loose kick, key pass | the kick (of the shot) |
+| big chance not scored | the next control of the ball; a scored one is part of the goal's step |
+| interception, recovery, dispossessed, save, block | the touch, although a ball won counts only once it is kept |
+| take-on won / lost, progressive carry | the opponent is passed / the carry ends |
+| goal, own goal, assist, goal conceded | the goal |
+| win, loss | once, at full time |
+
+Near the ends the same action moves the grade less (soft ends). Squad matches get one there too, although they are not traced for the
+averages.
 
 Where: `python3 lab/lab.py runs` / `players` / `ranking` / `metrics` (`grade`, `grade_lo`, `grade_hi`, `grade_n`; `runs --sort grade`;
 `metrics --run` / `--player` with the parts), `/api/v1/…` the same, the Lab's Ranking page (a Grade column) and run page (a KPI on

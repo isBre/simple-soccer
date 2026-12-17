@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
                 except KeyError:
                     return self.send(json.dumps({"error": "unknown kind"}).encode(), "application/json", 404)
                 return self.send(json.dumps(c, default=float).encode(), "application/json")
-            if path in ("/api/replays", "/api/replays/players", "/api/replays/match"):
+            if path in ("/api/replays", "/api/replays/players", "/api/replays/match", "/api/replays/who"):
                 return self.replays(path)
             if path == "/api/health":
                 from urllib.parse import parse_qsl
@@ -154,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(json.dumps(body, default=str).encode(), "application/json", code)
 
     def replays(self, path):
-        """The Replays page (lab/replays.py): who can be watched, a player's matches, one match played again."""
+        """The Replays page (lab/replays.py): who can be watched, a player's matches, one match played again, who plays in it."""
         from urllib.parse import parse_qsl
         from lab import replays
         q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
@@ -163,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(replays.players()).encode()
             elif path == "/api/replays/match":
                 body = replays.match(q.get("kind", "squad"), int(q.get("id", "")), q.get("player", ""))
+            elif path == "/api/replays/who":
+                body = json.dumps(replays.who([i for i in q.get("ids", "").split(",") if i][:10], int(q.get("size", 5)))).encode()
             else:
                 body = json.dumps(replays.matches(q.get("player", ""), int(q.get("size", 5)), q.get("kind", "squad"),
                                                   q.get("result", "all"), int(q.get("page", 0)))).encode()
