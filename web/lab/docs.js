@@ -195,9 +195,9 @@ const docFold = (key, label, n, open) => `<button class="doc-fold" data-open="${
 function docsHome() {
   const rows = (ds) => ds.map((d) => `<a class="doc-r" href="${docHref(d.id)}"><b>${esc(d.name)}</b><span>${esc(d.about)}</span></a>`).join("");
   const body = docSearching() ? docResults() : docGroups().map(([g, ds]) => (g === "Archive"
-    ? `<section>${docFold("docarchive", "Archive: old logs, plans and snapshots", ds.length, state.open.docarchive)}${state.open.docarchive ? rows(ds) : ""}</section>`
-    : `<section><h2>${esc(g)}</h2>${rows(ds)}</section>`)).join("");
-  return `<div class="doc-home"><div class="head"><h1>Docs</h1></div>${docSearch()}<div class="card doc-list">${body}</div></div>`;
+    ? `<section class="card s12">${docFold("docarchive", "Archive: old logs, plans and snapshots", ds.length, state.open.docarchive)}${state.open.docarchive ? rows(ds) : ""}</section>`
+    : `<section class="card s6"><h2>${esc(g)}</h2>${rows(ds)}</section>`)).join("");
+  return `<div class="doc-home"><div class="head"><h1>Docs</h1></div>${docSearch()}${docSearching() ? `<div class="card doc-list">${body}</div>` : `<div class="grid doc-cards">${body}</div>`}</div>`;
 }
 const DOC_ENTRY = /^(Note|Review)\s+\d{4}-(\d\d)-(\d\d)(?:\s+(\d\d:\d\d|\([^)]*\)))?\s*:\s*(.*)$/;      // a dated entry of the notebook's logs
 function docOutline(id) {

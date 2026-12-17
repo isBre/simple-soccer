@@ -64,7 +64,11 @@ function viewEvents() {
   const pg = pager("events", rows, 40);
   let out = "", lastDay = "";
   for (const it of pg.rows) { const dd = it.t.slice(0, 10); if (dd !== lastDay) { out += `<li class="day">${esc(dayName(it.t))}</li>`; lastDay = dd; } out += eventLi(it); }
-  return head + `<div class="fbar">${seg("evkind", EV_KINDS, ev.kind)}
+  const count = (...kinds) => all.filter((it) => kinds.includes(it.kind)).reduce((n, it) => n + it.n, 0), done = all.filter((it) => it.cls === "finished").length, errors = count("error");
+  const halted = new Set(all.filter((it) => it.cls === "stopped").map((it) => it.run)).size, period = ev.days === 1 ? "24 h" : ev.days + " days";
+  const kpis = `<div class="kpis">${kpi("Runs finished", done, "in the last " + period)}${kpi("Runs stopped early", halted, "diverged, regressed, failed or cancelled")}${kpi("Checks", count("estimate", "eval_recorded"), "estimates and evaluations")}${kpi("Errors", errors, errors ? "reported by the runner" : "nothing went wrong", errors ? "neg" : "")}</div>`;
+  const last = state.ov ? `<section class="card ev-day">${cardHead("Last 24 hours", '<span class="muted small">the runs one after another; marks: checks, finishes, stops, reboots</span>')}${timeline(state.ov)}</section>` : "";
+  return head + kpis + last + `<div class="fbar">${seg("evkind", EV_KINDS, ev.kind)}
       <label class="fsel ${ev.run ? "on" : ""}"><span>Run</span><select data-sel="evrun"><option value="">any</option>${runs.map((r) => `<option ${r === ev.run ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
       <span class="fcount">${rows.length} events</span></div>
     <section class="card"><ul class="events">${out || '<li class="muted">nothing matches</li>'}</ul>${pg.html}</section>`;

@@ -48,7 +48,7 @@ function viewMoments() {
   if (mo.loading || !c) clipCard = `<section class="card s8"><div class="empty">Finding a moment…</div></section>`;
   else if (c.error || c.empty) clipCard = `<section class="card s8"><div class="empty">${c.empty ? `No ${esc(MO_NAMES[mo.kind] || mo.kind).toLowerCase()} found${mo.mode === "borderline" ? " near a threshold" : ""} in the traces tried: try again or another source.` : "The clip could not be loaded."}</div></section>`;
   else {
-    clipCard = `<section class="card s8"><canvas id="mo-cv" style="width:100%;aspect-ratio:16/9;display:block;border-radius:8px;background:#0b0e13"></canvas>
+    clipCard = `<section class="card s8"><canvas id="mo-cv" class="pitch-cv"></canvas>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
         <button class="pill" id="mo-play">⏸ pause</button><span class="pills" style="margin:0">${[0.25, 0.5, 1].map((v) => `<button class="pill${v === (mo.anim ? mo.anim.speed : 0.5) ? " on" : ""}" data-mospeed="${v}">${v}×</button>`).join("")}</span>
         ${seg("mocam", [["fit", "Whole pitch"], ["follow", "Follow the ball"]], mo.follow ? "follow" : "fit")}

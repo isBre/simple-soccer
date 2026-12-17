@@ -112,7 +112,7 @@ document.addEventListener("click", (e) => {
   const lg = t.closest("button.lg");
   if (lg) { const k = lg.dataset.key, s = lg.dataset.series; state.hidden[k] = state.hidden[k] || new Set(); if (state.hidden[k].has(s)) state.hidden[k].delete(s); else state.hidden[k].add(s); rerender(); return; }
   const th = t.closest("th[data-sort]");
-  if (th) { const k = th.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : k === "name" || k === "state" ? 1 : -1 }; rerender(); return; }
+  if (th) { const k = th.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : ["name", "state", "role"].includes(k) ? 1 : -1 }; rerender(); return; }
   const rfb = t.closest("button[data-rf]");
   if (rfb) { setRunsFilter(rfb.dataset.rf, rfb.dataset.rv); return; }
   const cp = t.closest("[data-copy]");

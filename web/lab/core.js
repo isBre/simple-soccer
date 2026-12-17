@@ -93,6 +93,9 @@ const eloText = (elo, pm, est) => (elo == null ? "–" : `<b class="${est ? "est
 // a player's grade (elo/metrics.py grades: how well it plays on average, 3 to 10 as in soccer) with its 95% interval; r: {grade, grade_lo, grade_hi}
 // the position a player plays (soccer/metrics/style.py position): a filled chip before its tags, the reason on hover
 const posTag = (x, cls = "") => (x ? `<span class="pp-tag pos ${cls}" title="${esc(x.why.charAt(0).toUpperCase() + x.why.slice(1))}">${esc(x.label)}</span>` : "");
+// the same position in a table ("Role" on Runs and Ranking): a calm chip, a dash without one
+const ROLE_TIP = "the role it plays, measured from where it stands and what it does in its traced pickups, never given; – before enough matches, at 1v1, and for a player that hardly touches the ball";
+const roleTag = (x) => (x ? `<span class="role" title="${esc(x.why.charAt(0).toUpperCase() + x.why.slice(1))}">${esc(x.label)}</span>` : '<span class="muted">–</span>');
 const gradeText = (r) => (!r || r.grade == null ? "–" : `<b>${f(r.grade, 2)}</b><span class="pm">±${f((r.grade_hi - r.grade_lo) / 2, 2)}</span>`);
 // a pager over rows: {rows: this page's rows, html: the controls (empty when everything fits)}; the page lives in state.page[key]
 function pager(key, rows, size = 25) {

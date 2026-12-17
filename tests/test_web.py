@@ -444,6 +444,8 @@ def main():
             and rated and os.path.exists(os.path.join(local_dir, "elo.db"))
         pg = json.loads(get(port, "/api/ranking/progress")[1])
         c3 = [c for c in pg.get("cells", []) if c["size"] == 3]
+        roles = {r["id"]: r["position"] for r in lists[0] if "position" in r}             # the Lab's Role column: the Game's position
+        ok = ok and len(roles) == len(lists[0]) and all(roles["player:" + p["player"]] == p["position"] for p in gr["players"])
         ok = ok and {c["kind"] for c in c3} >= {"pickup", "team"} and all(0 <= c["placed"] <= c["entries"] and c["seconds"] >= 0 for c in pg["cells"]) \
             and pg.get("last", {}).get("size") == 3
         results.append(check("ranking", ok, "3v3: %d entries (%s), %d matches, game page %d players / %d teams, %d teams / players rated in the catalog" % (

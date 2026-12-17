@@ -59,11 +59,27 @@ def with_grades(rows_, size):
     return metrics.grade_header(gr)
 
 
+def with_positions(rows_, size):
+    """Adds the position each player plays at this size to table rows (soccer/metrics/style.py position: {id, label, why}, measured
+    from its traced pickups, never given; the Lab calls it the role): None at 1v1, before enough matches, and for a player that
+    hardly touches the ball."""
+    from elo import metrics
+    try:
+        styles = metrics.styles(size)
+    except Exception as e:                              # like the grades: the table works without it
+        print("positions: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+        styles = {}
+    for x in rows_:
+        if x.get("entry", "player") == "player":
+            x["position"] = (styles.get(x["id"]) or {}).get("position")
+
+
 def rows(size=SIZE):
-    """{entry id: table row} of the ratings (elo.api.table, with the players' grades), with "net:<stem>" aliases for the
+    """{entry id: table row} of the ratings (elo.api.table, with the players' grades and positions), with "net:<stem>" aliases for the
     players' nets (x_<run>_best: the run's player)."""
     t = elo_api.table(size)
     with_grades(t, size)
+    with_positions(t, size)
     out = {x["id"]: x for x in t}
     ros = elo_roster.get()
     for stem, eid in ros.by_model.items():
@@ -121,6 +137,7 @@ def ranking(size=SIZE):
     r = elo_api.ranking(size)
     r["protocol"] = "ladder/%dv%d/%s" % (size, size, ELO_PROTOCOL)
     r["grades"] = with_grades(r["rows"], size)
+    with_positions(r["rows"], size)
     return r
 
 

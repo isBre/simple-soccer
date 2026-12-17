@@ -627,7 +627,7 @@ def cmd_ranking(a):
     r = ladder.ranking(getattr(a, "size", None) or 5)
     rows = r["rows"] if not a.league else [x for x in r["rows"] if x["league"] == a.league]
     keep = ("rank", "id", "name", "entry", "league", "kind", "elo", "lo", "hi", "games", "w", "d", "l", "agf", "aga", "agf_se", "aga_se",
-            "gf", "ga", "run", "placed", "made", "squad_of") + SQUAD_KEYS + GRADE_KEYS
+            "gf", "ga", "run", "placed", "made", "squad_of", "position") + SQUAD_KEYS + GRADE_KEYS
     return {"protocol": r["protocol"], "size": r["size"], "matches": r["matches"], "stale": r["stale"], "last": r["last"], "rounds_off": r["off"],
             "grades": r.get("grades"), "rows": [{k: x.get(k) for k in keep} for x in rows]}
 

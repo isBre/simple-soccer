@@ -73,7 +73,7 @@ def elo_of(name, rows, st=None):
         return None
     out = {k: r.get(k) for k in ("id", "elo", "se", "lo", "hi", "rank", "games", "placed", "w", "d", "l", "gf", "ga", "agf", "aga", "agf_se", "aga_se", "stored",
                                     "grade", "grade_lo", "grade_hi", "grade_n", "squad_elo", "squad_se", "squad_lo", "squad_hi", "squad_games",
-                                    "squad_placed", "squad_agf", "squad_aga")}
+                                    "squad_placed", "squad_agf", "squad_aga", "position")}
     pid = r.get("via") or r.get("id")
     if pid and pid.startswith("player:"):
         out.update({"player": pid, "player_name": r.get("name")})

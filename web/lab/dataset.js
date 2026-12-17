@@ -90,7 +90,7 @@ function viewDataset(id) {
 function viewReplay(id) {
   const follow = ds.follow ? "follow" : "fit";
   return `<div class="head"><div><h1><a class="rl" href="#/dataset">Dataset</a> · replay</h1><p class="mono small">${esc(id)}</p></div></div>
-    <section class="card"><canvas id="rp-cv" style="width:100%;aspect-ratio:16/9;display:block;border-radius:8px;background:#0b0e13"></canvas>
+    <section class="card"><canvas id="rp-cv" class="pitch-cv"></canvas>
     <div class="rp-ctl" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
       <button class="pill" id="rp-play">⏸ pause</button><span class="pills" style="margin:0">${[0.5, 1, 2, 4].map((s) => `<button class="pill${s === (ds.replay ? ds.replay.speed : 1) ? " on" : ""}" data-rpspeed="${s}">${s}×</button>`).join("")}</span>
       ${seg("rpcam", [["fit", "Whole pitch"], ["follow", "Follow the ball"]], follow)}

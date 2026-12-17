@@ -103,7 +103,7 @@ function viewCompare(params) {
     <datalist id="cmplist">${L.rows.map((r) => `<option value="${esc(r.name)}">${esc([r.run, `Elo ${Math.round(r.elo)}`].filter(Boolean).join(" · "))}</option>`).join("")}${L.rows.filter((r) => r.run).map((r) => `<option value="${esc(r.run)}">${esc(r.name)}</option>`).join("")}</datalist>`;
   const said = [cmp.msg, ...notes].filter(Boolean).map((t) => `<p class="warn small">${esc(t)}</p>`).join("");
   const ca = a.missing ? null : cmpCard(size, a.id), cb = b.missing ? null : cmpCard(size, b.id);
-  return head + bar + said + `<section class="card cmp"><div class="cmp-who">${cmpWho(a, ca, size)}<span class="muted">vs</span>${cmpWho(b, cb, size)}</div>${cmpRows(a, b, ca, cb, size, L)}</section>`;
+  return head + bar + said + `<section class="card cmp"><div class="cmp-who">${cmpWho(a, ca, size)}<span class="muted">vs</span>${cmpWho(b, cb, size)}</div></section>${cmpRows(a, b, ca, cb, size, L)}`;
 }
 // one player: who it is, its ratings (they judge, the bars describe), its position, tags and style in a sentence
 function cmpWho(r, c, size) {
@@ -131,14 +131,14 @@ function cmpRows(a, b, ca, cb, size, L) {
     const track = (m, cls) => `<span class="cmp-t ${cls}"><i style="width:${m.pct ?? 0}%"></i></span>`;
     return `<div class="cmp-r">${num(x, y, "l")}${track(x, "l")}<span class="cmp-l"${tip || x.hint ? ` title="${esc(tip || x.hint)}"` : ""}>${esc(label || x.label)}</span>${track(y, "r")}${num(y, x, "r")}</div>`;
   };
-  const group = ([title, rows]) => { const html = rows.map(row).join(""); return html && `<h3 class="cmp-g">${esc(title)}</h3>${html}`; };
+  const group = ([title, rows]) => { const html = rows.map(row).join(""); return html && `<section class="card"><h3 class="cmp-g">${esc(title)}</h3>${html}</section>`; };
   const shown = new Set(CMP_ROWS.flatMap(([, rows]) => rows.map(([k]) => k))), rest = {};
   for (const m of ca.card.metrics) if (!shown.has(m.key)) (rest[m.group] = rest[m.group] || []).push([m.key, m.label]);
   const few = [ca.card, cb.card].filter((c) => !c.shown).map((c) => c.name), n = Math.max(0, ...Object.values(L.play.ref).map((r) => r.n));
   const more = (title) => { const m = state.open.cmpall && rest[title]; delete rest[title]; return m || []; };
   const lead = CMP_ROWS.map(([title, rows], i) => [size === 1 && !i ? "On the pitch" : title, [...rows, ...more(title)]]);
   return `${few.length ? `<p class="warn small">${esc(few.join(" and "))}: fewer than ${L.play.min_matches} traced pickups, the numbers are still rough.</p>` : ""}
-    ${lead.map(group).join("")}${state.open.cmpall ? Object.entries(rest).map(group).join("") : ""}
+    <div class="cmp-cards">${lead.map(group).join("")}${state.open.cmpall ? Object.entries(rest).map(group).join("") : ""}</div>
     <div class="cmp-more"><button class="linkbtn" data-open="cmpall">${state.open.cmpall ? "Show fewer metrics" : "Show every metric"}</button></div>
     <p class="muted small">Bar: the percentile among the ${n} players at ${size}v${size} with enough matches. A long bar means more, not better. Bold: higher beyond the 95% intervals. The numbers come from pickups with other players near its level, not from a team of its copies. <a href="#/docs/docs__match_metrics.md">How each is measured</a></p>`;
 }
