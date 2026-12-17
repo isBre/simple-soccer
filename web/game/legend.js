@@ -86,6 +86,7 @@ async function playMine(c) {
 }
 function render(c, vw) {
   withTemp(vw);
+  Music.play(vw.my_fixture != null && !c.season_over && !c.retired ? "hype" : "menu");
   const isMe = (r) => r.name === c.you.name && r.team === c.club;
   const v = mount(dash("Legend", "", { cls: "th", tab: st.tab, keys: [["← →", "section"], ["Enter", "play"], ["Esc", "menu (saved)"]],
     tabs: TABS.map((x, i) => x + (i === 4 && c.offers.length ? ` <b class="lg-dot">${c.offers.length}</b>` : "")),

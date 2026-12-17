@@ -91,6 +91,7 @@ async function watchMine(c) {
 
 function render(c, vw) {
   withTemp(vw);
+  Music.play(vw.my_fixture != null && !c.season_over && !c.retired && !c.sacked ? "hype" : "menu");
   const v = mount(dash("Coach", "", { cls: "th", tab: st.tab, keys: [["← →", "section"], ["Enter", "watch the match"], ["Esc", "menu (saved)"]],
     tabs: TABS.map((x, i) => { const dot = i === 1 && c.bids.length ? c.bids.length : i === 2 && vw.can_buy ? "open" : ""; return x + (dot ? ` <b class="lg-dot">${dot}</b>` : ""); }),
     right: `<span class="gp-pill">Season ${c.season} · ${esc(vw.division_name)}</span>${st.tab === 1 || st.tab === 2 ? `<button type="button" class="ks-btn2" id="co-kinds" aria-pressed="${!!prefs.coachKinds}">${prefs.coachKinds ? "Hide" : "Show"} player types</button>` : '<a class="ks-btn2" href="#/game/coach/new">New career</a>'}` }));

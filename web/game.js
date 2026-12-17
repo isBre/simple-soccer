@@ -8,7 +8,8 @@
 //         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
 //         · #/game/coach[/new] (Become a Coach) · #/game/climb[/friends | /runs | /run/<id> | /friend[/<id>]] (The Climb, 2 to 5 friends) · #/game/options[/graphics | /match | /controls] · #/game/match · #/game/report
 //         · #/game/sounds (every sound and song on its own button; not linked)
-// Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab; menu clicks, the two sound
+// Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab, with its pump-up songs ("hype") where your
+// match is one click away: HYPE below, and the Climb / tournament / Legend / Coach hubs when a match of yours waits; menu clicks, the two sound
 // buttons in the top bar and the M (music) / N (all sound) keys are set up at the bottom of this file. In a match, C shows / hides
 // the players' calls drawn on the pitch (web/game/render.js drawCalls); 1-4 (pad: the right stick flicked) pick your own call.
 // The Lab's router (web/lab/app.js) calls Game.show(parts) for #/game/... ; the tournament is kept in this browser (localStorage).
@@ -34,6 +35,9 @@ import { soundsPage } from "./game/sounds.js";
 import { teamRanking, teams } from "./game/teams.js";
 import { tourHub, tourNew } from "./game/tournament.js";
 
+// the pages a match of yours starts from (the hubs say so themselves once they know whether one waits)
+const HYPE = (a, b) => a === "quick" || (a === "ranked" && b !== "stats") || (a === "puzzle" && b !== "history");
+
 // ---------- entry (called by the Lab's router for every #/game/... route) ----------
 async function show(parts) {
   stopMatch();
@@ -43,7 +47,7 @@ async function show(parts) {
   G.keyHandler = G.padPage = G.quickSeats = null;
   Sound.crowdOff();
   const [a, b] = parts;
-  if (a === "sounds") Music.stop(0.4); else if (!(a === "match" && G.pending)) Music.play();
+  if (a === "sounds") Music.stop(0.4); else if (!(a === "match" && G.pending)) Music.play(HYPE(a, b) ? "hype" : "menu");
   const at = location.hash;
   try { await catalog(); }
   catch (e) { mount(`<div class="g-page">${header("Simple Soccer")}<p class="g-error">The game server is not available: ${esc(e.message)}</p></div>`); return; }

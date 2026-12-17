@@ -193,6 +193,7 @@ function noteOf(t, vw, id) {
 }
 export function renderHub(t, vw) {
   withTemp(vw);
+  Music.play(!vw.finished && vw.user_fixture !== null ? "hype" : "menu");
   const cols = bracketOf(t), me = t.user_team, tabs = ["Overview", t.format === 1 ? "Bracket" : t.format === 2 ? "Groups and bracket" : "Table", "Results", "Players"];
   if (!(G.tab >= 0 && G.tab < tabs.length)) G.tab = 0;
   const v = mount(dash("Tournament", "", { tabs, tab: G.tab, cls: "th", keys: [["← →", "section"], ["Esc", "menu (saved)"]],
