@@ -1685,3 +1685,20 @@ The third seed (23, 192 matches against the unseen three):
 - Pass marks, both seeds, the matches of the table: against the unseen three more wins than the mixed side (66 / 51) and at most 0.15 conceded; no more losses
   than wins against Anjali Zhou; nearest teammate 140+ px. The best side is tested again on new match seeds before it goes into the Game.
 
+### Note 2026-12-17 13:40: 5v5 after round 1: the defence learns, the forward unlearns scoring; the rest of the batch is changed
+The matches of the note of 09:20, seed 7 / seed 11 (the keeper always `role2_k` without the unseen slots):
+
+| side | Anjali Zhou | unseen | goals s7, s11 | mate | at the ball |
+|---|---|---|---|---|---|
+| untrained mix (Garnier, 3v3 nets, Barbieri) | 4-16-44 / 9-42-13 | 66-105-21 / 51-110-31 | 0.53 / 0.23, 0.47 / 0.29 | 155 / 178 | 52 / 68% |
+| the mix with `five1_f` for Barbieri | 0-16-48 / 1-45-18 | 37-124-31 / 31-128-33 | 0.23 / 0.21, 0.20 / 0.22 | 179 / 181 | 65 / 58% |
+| all four of `five1` | 0-58-6 / 0-58-6 | 34-135-23 / 17-154-21 | 0.19 / 0.14, 0.10 / 0.12 | 157 / 143 | 52 / 68% |
+| **`five1` with Barbieri back** | 3-58-3 / 3-53-8 | 70-99-23 / 47-131-14 | 0.56 / 0.20, 0.36 / 0.13 | 145 / 152 | 39 / 71% |
+| **the same with Garnier for `five1_b`** | 4-55-5 / 5-50-9 | 63-112-17 / 55-120-17 | 0.49 / 0.17, 0.44 / 0.13 | 163 / 173 | 55 / 73% |
+
+- Defender and midfielder learn 5v5 in 1000 updates each: the losses to Anjali Zhou go from 44 / 13 to 5 / 9. The trained last defender is as good as its model Garnier, not better.
+- The trained forward stays up but scores 0.03-0.04 a match where Barbieri scores 0.32-0.36, both seeds, as at 3v3 (`role8f`). Its copy before training: 0.06-0.21
+  an opponent.
+- Changed before it ran: `five2_*` (10 runs, round 2 with that forward) cancelled. Instead, after `fiver_*`: `fiver2_{b,d,m}` (round 2 with Barbieri),
+  `fiver2_f` (a forward with half of its matches against rule teams, where goals are not rare) and `fiver2_k`, seeds 7 and 11.
+
