@@ -321,7 +321,7 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 
 /* the other game pages (teams, new tournament, tournament hub): same look as the team select */
 .gp { padding: 0 20px 32px; font-size: 14px; }
-.gp .g-caption, .gp .pl-notes { max-width: 130ch; }
+.gp .g-caption { max-width: 130ch; }
 .gp .ks-top { padding: 10px 0; }
 .gp-card[hidden] { display: none; }
 .gp-card { background: var(--g-panel); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -447,17 +447,6 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
 /* one player: the sticker card on the left, the rest on the right */
 
 .pl-left { position: sticky; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.pl-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.pl-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--g-panel); color: var(--g-text); text-decoration: none;
-  border: 2px solid transparent; }
-.pl-tile:hover, .pl-tile:focus-visible { background: var(--g-panel2); }
-.pl-tile.on { border-color: var(--g-accent); }
-.pl-tile.off { opacity: .45; }
-.pl-tile small { font-size: 12px; color: var(--g-muted); font-weight: 600; letter-spacing: .04em; }
-.pl-tile b { font-size: 34px; line-height: 1.05; font-weight: 800; font-variant-numeric: tabular-nums; }
-.pl-tile b.none { color: var(--g-muted); }
-.pl-tile span { font-size: 12px; color: var(--g-muted); }
-.pl-notes { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--g-muted); font-style: italic; }
 /* the position and the style tags (soccer/metrics/style.py): earned from match statistics, the evidence on hover and in the "How it plays" card */
 .pl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .pl-grade { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
@@ -467,11 +456,8 @@ a.ks-go { display: inline-flex; align-items: center; justify-content: center; te
   letter-spacing: .03em; white-space: nowrap; cursor: default; }
 .pl-chip.pos { background: var(--g-accent); color: #12161d; }   /* the position: filled, first */
 #pl-table .pl-chip.pos { background: var(--g-panel2); color: var(--g-accent); }                  /* on every row of the list: quiet */
-.pl-tagrow b { font-weight: 400; font-size: 13px; color: var(--g-muted); }
 @media (max-width: 860px) {
   .pl-left { position: static; }
-  .pl-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pl-tile b { font-size: 26px; }
 }
 
 /* the player card, "Night edition" (web/game/card.js): near black, the face on a glow in the club's colour. Every length is in em, a 30th of
@@ -601,10 +587,6 @@ button.pc { border: 0; padding: 0; background: none; cursor: pointer; }
 .pl-pr > em { font-style: normal; font-size: 12.5px; color: var(--g-muted); text-align: right; white-space: nowrap; }
 .pl-h3 { font-size: 14px; font-weight: 600; margin: 6px 0 8px; color: var(--g-text); }
 .pl-heat { width: 100%; max-width: 560px; height: auto; display: block; }
-.pl-teams { display: flex; flex-wrap: wrap; gap: 10px; }
-.pl-team { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 10px; background: var(--g-panel2); color: var(--g-text); text-decoration: none; }
-.pl-team:hover { background: var(--g-panel3); }
-.pl-team small { display: block; font-size: 12px; color: var(--g-muted); }
 .bd-name { font: inherit; font-size: 36px; font-weight: 700; color: var(--g-text); background: rgba(0, 0, 0, .25); border: 1px solid transparent; border-radius: 8px;
   padding: 2px 10px; width: min(560px, 100%); }
 .bd-name:hover, .bd-short input:hover { border-color: var(--g-line); }
@@ -1045,23 +1027,48 @@ a.ks-btn2 { display: inline-grid; place-items: center; text-decoration: none; }
 }
 @media (max-width: 640px) { .al-grid { --w: calc((100cqw - 14px) / 2); grid-template-columns: repeat(2, var(--w)); } }
 
-/* a player's page and yours: the card, then two panels */
-.pl-dash { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.05fr); }
-.pl-dash .pl-left { position: static; justify-content: flex-start; }
-.pl-dash .pl-left .pc { --w: clamp(230px, min(24vw, 52vh), 420px); }
-.pl-dash [hidden] { display: none; }
+/* a player's page and yours: the card with what to do and About under it, then the sizes and the numbers */
+.pl-dash { grid-template-columns: auto minmax(0, 1fr); }
 .pl-dash.wide { grid-template-columns: minmax(0, 1fr); }
-.pl-acts { display: flex; gap: 8px; width: 100%; }
-.pl-acts .ks-btn2 { flex: 1; height: 34px; padding: 0 8px; font-size: 14px; }
-/* the three ratings of the size, under the tiles */
-.pl-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.pl-kpi { display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; border-radius: 10px; background: var(--g-panel); min-width: 0; }
-.pl-kpi small, .pl-kpi span { font-size: 12px; color: var(--g-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-kpi b { font-size: 22px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pl-kpi b i { font-style: normal; font-size: 12.5px; font-weight: 400; color: var(--g-muted); margin-left: 5px; }
-/* All stats: three columns of groups and the pitch; a row opens the spread of all the players */
+.pl-dash [hidden] { display: none; }
+.pl-dash .pl-left { --w: clamp(220px, min(21vw, 38vh), 380px); position: static; justify-content: flex-start; align-items: stretch; gap: 10px; width: calc(var(--w) + 12px); overflow-x: hidden; }
+.pl-dash .pl-left > * { flex: none; }
+.pl-dash .pl-left .pc { --w: inherit; align-self: center; }
+.pl-acts { display: flex; gap: 8px; }
+.pl-acts .ks-btn2 { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 8px; font-size: 14px; }
+.pl-acts svg { flex: none; color: var(--g-accent); }
+.pl-ic { display: inline-flex; align-items: center; gap: 8px; }
+/* its training run: a row of its own, outlined, because it leaves the Game for the Lab */
+.pl-run { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--g-panel3); border-radius: 8px; color: var(--g-text); text-decoration: none; }
+.pl-run:hover { background: var(--g-panel); border-color: var(--g-muted); text-decoration: none; }
+.pl-run svg { flex: none; color: var(--g-muted); }
+.pl-run span { flex: 1; min-width: 0; } .pl-run b, .pl-run small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-run b { font-size: 14px; font-weight: 600; } .pl-run small { font-size: 12px; color: var(--g-muted); }
+.pl-about .pl-kv { font-size: 13px; } .pl-about > div > :last-child { border-bottom: 0; padding-bottom: 0; }
+.pl-bars { padding: 4px 0 8px; border-bottom: 1px solid var(--g-line); } .pl-about .pl-bar { grid-template-columns: minmax(0, 1fr) 64px; gap: 10px; padding: 3px 0; font-size: 12.5px; } .pl-about .pl-bar i { height: 6px; }
+.pl-more { padding: 6px 0; border-bottom: 1px solid var(--g-line); font-size: 13px; } .pl-more summary { cursor: pointer; color: var(--g-muted); } .pl-more summary:hover { color: var(--g-text); }
+.pl-more p { margin: 6px 0 0; line-height: 1.5; color: var(--g-text); overflow-wrap: anywhere; }
+/* the sizes: one slim selector */
+.pl-sizes { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 10px; background: var(--g-panel); }
+.pl-sizes > * { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 8px; padding: 6px 4px; border-radius: 8px; font-size: 13.5px; color: var(--g-muted); text-decoration: none; font-variant-numeric: tabular-nums; }
+.pl-sizes b { font-size: 15px; font-weight: 700; color: var(--g-text); } .pl-sizes small { font-size: 12px; }
+.pl-sizes a:hover { background: var(--g-panel2); text-decoration: none; }
+.pl-sizes .on, .pl-sizes a.on:hover { background: var(--g-panel3); } .pl-sizes .on, .pl-sizes .on b { color: var(--g-accent); } .pl-sizes .off { opacity: .45; }
+.pl-sizes a:focus-visible, .pl-run:focus-visible, .pl-see:focus-visible, .pl-more summary:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+/* Strength: the two Elo and the grade side by side */
+.pl-str { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pl-str > div { display: flex; flex-direction: column; min-width: 0; padding-left: 18px; border-left: 1px solid var(--g-line); } .pl-str > div:first-child { padding-left: 0; border-left: 0; }
+.pl-str small, .pl-str span { font-size: 12.5px; color: var(--g-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-str b { font-size: 28px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; } .pl-str b i { margin-left: 6px; font-style: normal; font-size: 13px; font-weight: 400; color: var(--g-muted); }
+.pl-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
+.pl-tag { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: 10px; } .pl-tag > .pl-chip { justify-self: start; } .pl-tag > span:last-child { font-size: 13px; line-height: 1.4; color: var(--g-muted); }
+.pl-g { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 0 2px; font-size: 13px; font-weight: 700; color: var(--g-accent); } .pl-g:first-child, h2 + .pl-g { margin-top: 0; }
+.pl-g small { font-size: 12px; font-weight: 400; color: var(--g-muted); }
+.pl-see { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--g-accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; } .pl-see:hover { background: var(--g-panel2); }
+/* All stats: three panels, then the pitch and the style numbers; a row opens the spread of all the players */
 .pl-all { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; align-content: start; }
-.pl-all .ds-col > * { flex: none; }
+.dash .pl-all { grid-auto-rows: max-content; } .dash .pl-all .gp-card { min-height: max-content; }   /* the list scrolls, a panel is never squeezed */
+.dash .pl-all .pl-where { gap: 18px; } .pl-where > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; } .pl-where .g-caption { margin: 0; font-size: 12px; }
 .pl-all .gp-card { gap: 6px; padding: 12px 14px; }
 .pl-prs.slim.all .pl-pr { grid-template-columns: minmax(0, 1fr) auto 40px 66px; gap: 8px; padding: 4px 4px; font-size: 13px; }
 .pl-prs.slim.all .pl-pr > b small { display: inline; font-size: 11.5px; margin-left: 4px; }
@@ -1086,22 +1093,22 @@ button.pl-pr:focus-visible { outline: 2px solid var(--g-accent); outline-offset:
 .pl-heat .med { fill: none; stroke: var(--g-muted); stroke-width: 1.5; } .pl-heat .me { fill: var(--g-text); }
 .pl-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0 0; font-size: 12px; color: var(--g-muted); }
 .pl-legend i { display: inline-block; margin-right: 6px; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--g-muted); } .pl-legend i.me { border-bottom-color: var(--g-text); }
-/* Ratings: both Elo and the grade, the Elo over time under them */
-.pl-rate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto minmax(140px, 1fr); gap: 14px; }
-.dash .pl-rate .gp-card { gap: 4px; }
+/* Ratings: the single Elo with its line over time, then the squad's and the grade */
+.pl-rate { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); grid-template-rows: minmax(min-content, 1fr); gap: 14px; }
+.dash .pl-rate .gp-card { gap: 4px; } .pl-rate .ds-col > * { flex: none; } .pl-rate .ds-col > :last-child { flex: 1 0 auto; }
 .pl-rate .g-caption { margin: 0 0 4px; }
 .pl-big { display: flex; align-items: baseline; gap: 8px; } .pl-big b { font-size: 36px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; } .pl-big span { color: var(--g-muted); }
-.pl-hist { grid-column: 1 / -1; }
-.pl-run { align-self: flex-start; }
-a.ks-btn2.pl-torun { grid-auto-flow: column; }
-@media (max-width: 1400px) { .pl-torun span { display: none; } }
-@media (max-width: 1150px) { .pl-all { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 1000px) { .pl-hist > .ds-grow { height: 180px; } }
-@media (max-width: 700px) { .pl-all, .pl-rate { grid-template-columns: minmax(0, 1fr); } }
-.pl-dash .pl-tiles { gap: 8px; }
-.pl-dash .pl-tile { padding: 8px 10px; border-radius: 10px; min-width: 0; }
-.pl-dash .pl-tile b { font-size: clamp(20px, 1.9vw, 30px); }
-.pl-dash .pl-tile span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-big em { margin-left: auto; font-style: normal; font-size: 14px; color: var(--g-muted); }
+.pl-elo { flex: 1 1 0; min-height: 180px; margin: 8px 0; }
+.pl-wdl { padding: 0 0 8px; border-bottom: 1px solid var(--g-line); font-size: 14px; } .pl-wdl p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0 0 6px; } .pl-wdl p span:first-child { color: var(--g-muted); }
+.pl-wdl > div { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; } .pl-wdl i { background: var(--g-panel3); } .pl-wdl .w { background: var(--g-good); } .pl-wdl .l { background: var(--g-bad); }
+.pl-gbars { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 8px; border-bottom: 1px solid var(--g-line); font-size: 13px; }
+.pl-gbars > div { display: grid; grid-template-columns: 74px minmax(0, 1fr) 46px; align-items: center; gap: 10px; } .pl-gbars span { color: var(--g-muted); }
+.pl-gbars i { position: relative; height: 8px; border-radius: 4px; background: var(--g-panel2); } .pl-gbars b { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--g-good); } .pl-gbars b.bad { background: var(--g-bad); }
+.pl-gbars u { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--g-muted); } .pl-gbars em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 1150px) { .pl-all { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pl-where { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .pl-all > .gp-card > h2 small { display: none; } .pl-dash .pl-left { width: auto; } .pl-dash .pl-left > * { width: 100%; max-width: 420px; align-self: center; } .pl-dash .pl-left .pc { width: var(--w); } }
+@media (max-width: 700px) { .pl-all, .pl-rate, .pl-pair, .pl-where { grid-template-columns: minmax(0, 1fr); } .pl-pair { grid-template-rows: none; } .pl-str > div { padding-left: 10px; } .pl-str b { font-size: 22px; } .pl-str b i { display: block; margin: 0; line-height: 1.2; } }
 .pl-how { display: flex; flex-direction: column; gap: 10px; }
 .pl-how > * { flex: none; margin: 0; }
 .pl-how .gt-plays { font-size: 15.5px; }
@@ -1110,7 +1117,7 @@ a.ks-btn2.pl-torun { grid-auto-flow: column; }
 .pl-dash .pl-gparts { margin: 0; }
 .pl-dash .pl-stattabs { flex: none; max-width: 100%; }
 .pl-dash .pl-stattabs button { font-size: 13px; padding: 5px 9px; }
-@media (max-width: 1000px) { .pl-dash .pl-left { align-items: center; } .pl-dash .pl-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } .pl-dash .pl-tile { padding: 6px; } .pl-dash .pl-tile b { font-size: 18px; } .pl-dash .pl-tile span { font-size: 11px; } .ds-right .ks-go, .ds-right .ks-btn2 { font-size: 13px; padding: 0 12px; } }
+@media (max-width: 1000px) { .pl-dash .pl-left { align-items: center; } .ds-right .ks-go, .ds-right .ks-btn2 { font-size: 13px; padding: 0 12px; } }
 
 /* build a team: the pitch with the five slots, then the cards to pick from, a page at a time */
 .dash .bd-name { font-size: 17px; height: 34px; padding: 0 10px; width: 210px; min-width: 90px; border-color: var(--g-line); border-radius: 8px; }

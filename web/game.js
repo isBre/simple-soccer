@@ -3,7 +3,7 @@
 // every tick over a WebSocket, this page draws it and sends the keyboard (or a controller, game/pad.js) back. Local multiplayer:
 // the quick match shows who plays where (game/seats.js: a chip per keyboard, controller and phone); each device then moves its own
 // person. A phone on the same network becomes a controller by scanning the QR code on the quick match (game/phone.js, web/phones.py).
-// Routes: #/game · #/game/quick · #/game/ranked[/stats] (your own Elo, game/ranked.js) · #/game/puzzle[/history] · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id>[/<size>[/stats | /ratings | /brain]] | /you[/<size>] | /size/<size>]
+// Routes: #/game · #/game/quick · #/game/ranked[/stats] (your own Elo, game/ranked.js) · #/game/puzzle[/history] · #/game/teams[/<id> | /ranking[/<size>]] · #/game/players[/<id>[/<size>[/stats | /ratings]] | /you[/<size>] | /size/<size>]
 //         · #/game/build[/<team id>[/copy]] · #/game/rankings[/<size>] (old: the Players page of that size)
 //         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
 //         · #/game/coach[/new] (Become a Coach) · #/game/climb[/friends | /runs | /run/<id> | /friend[/<id>]] (The Climb, 2 to 5 friends) · #/game/options[/graphics | /match | /controls] · #/game/match · #/game/report

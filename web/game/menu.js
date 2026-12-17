@@ -25,6 +25,10 @@ export const ICON = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   climb: '<path d="M2.5 20 9.5 7l4 7 2.5-4 5.5 10z"/><path d="M9.5 7V2.5l4 1.5-4 1.5"/>',
+  compare: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>',
+  flask: '<path d="M9 3h6M10 3v6.5L4.9 18.4A1.8 1.8 0 0 0 6.5 21h11a1.8 1.8 0 0 0 1.6-2.6L14 9.5V3M7.6 14.5h8.8"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4.5"/>',
+  team: '<circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6M18.5 8v6M15.5 11h6"/>',
   ranked: '<path d="M4 20h4v-6H4zM10 20h4V9h-4zM16 20h4V4h-4z"/>',
 };
 export const icon = (k, px = 22) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;

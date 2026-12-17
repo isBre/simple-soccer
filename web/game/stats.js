@@ -1,6 +1,6 @@
 // The Game (web/game.js has the overview): a player's numbers as the pages draw them, shared by the player page and yours (players.js)
 // and Ranked (ranked.js): a metric's row (statRow) with the spread of all the players under it (spread), the heatmap (heatPitch), the
-// grade (gradeBlock) and an Elo over time (eloChart). The numbers come from elo/metrics.py card (docs/match_metrics.md).
+// grade (gradeBlock, gradeBars) and an Elo over time (eloChart). The numbers come from elo/metrics.py card (docs/match_metrics.md).
 import { esc } from "./core.js";
 
 export const STAT_GROUPS = ["Attack", "Creating", "Passing", "Dribbling", "Defending", "Keeping", "Work"];
@@ -66,14 +66,20 @@ export function heatPitch(h, part = "all", depth = null, med = null) {
   return `<svg class="pl-heat" viewBox="0 0 ${W} ${H + (depth != null || med != null ? 17 : 0)}" role="img" aria-label="Where it plays: a heatmap of its time on the pitch, attacking right">${g}</svg>`;
 }
 
+const pts = (v) => (v < -0.005 ? "−" : v > 0.005 ? "+" : "") + Math.abs(v).toFixed(2);
 // the grade of a card (elo/metrics.py grades or outside_grade): its average match, 3 to 10 with 6.0 to start, and the points each kind
 // of action gives it per match; nothing without one
 export function gradeBlock(g, of = "its") {
   if (!g || g.grade == null) return "";
-  const pts = (v) => (v < -0.005 ? "−" : v > 0.005 ? "+" : "") + Math.abs(v).toFixed(2);
   const pm = g.grade_n > 1 ? ` ± ${((g.grade_hi - g.grade_lo) / 2).toFixed(2)}` : "";
   return `<div class="pl-grade" title="Graded as in soccer: 6 to start each match, good actions add, mistakes subtract. It compares ${of} play with the others on the pitch, not strength: that is the Elo."><b>${g.grade.toFixed(2)}</b><span>Average grade${pm}<small>${g.grade_n} graded match${g.grade_n === 1 ? "" : "es"} · ${Math.round(100 * g.good)}% at 7 or more · best ${g.best.toFixed(1)}</small></span></div>
     <div class="pl-chips pl-gparts">${g.parts.map((x) => `<span class="pl-chip" title="points per match">${esc(x.label)} ${pts(x.v)}</span>`).join("")}</div>`;
+}
+
+// what a grade is made of: the points per match of each kind of action as a bar from a common zero, the most helpful first
+export function gradeBars(g) {
+  const xs = [...g.parts].sort((a, b) => b.v - a.v), lo = Math.min(0, ...xs.map((x) => x.v)), hi = Math.max(0, ...xs.map((x) => x.v)), span = hi - lo || 1, at = (v) => (100 * (v - lo)) / span;
+  return `<div class="pl-gbars" title="Points per match: good actions add, mistakes subtract">${xs.map((x) => `<div><span>${esc(x.label)}</span><i><b class="${x.v < 0 ? "bad" : ""}" style="left:${at(Math.min(0, x.v)).toFixed(1)}%;width:${((100 * Math.abs(x.v)) / span).toFixed(1)}%"></b><u style="left:${at(0).toFixed(1)}%"></u></i><em>${pts(x.v)}</em></div>`).join("")}</div>`;
 }
 
 // an Elo after each match (or round of matches) into `host`, as large as it is: a line on the scale of its own values, the 95% band behind it
