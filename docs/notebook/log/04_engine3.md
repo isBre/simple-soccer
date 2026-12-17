@@ -1651,7 +1651,7 @@ The third seed (23, 192 matches against the unseen three):
 - **A forward stays up but does not score**: the first side without a Ball chaser (badge Forward, about 370 px from the ball, 2+ at the ball 8%), 0.06 goals
   a match, worse than the control, and 26 draws in 32 against the rule teams. The defender becomes the one that goes to the ball (68 px). Refuted as run (1000 updates).
 - Six swarm opponents: no better against unseen ones than two. The keeper trained again: worse on seed 7, level on seed 11. Neither is kept.
-- **The short way gets most of the shape**: `role9` stands 277 px apart after 3 runs (`role4` needed 8), and concedes 0.20, so it needs the later rounds too.
+- **The short way gets most of the shape**: `role9` stands 277 px apart after 3 runs (`role4` needed 10), and concedes 0.20, so it needs the later rounds too.
   New sides should start against swarms only. (It also differs from round 1 by having no goal fade, which did nothing before.)
 - Still no passing side: 1.8 real passes a match, and every midfielder except the forwards is a Ball chaser.
 - In the Game: "Role Team 2" (`local/my_teams/my_roles_2.json`: `role2_k_s7` Fedor Khumalo, `role10_d_s7` Lamine Cattaneo, `role10_m_s7` Bohumil Nwosu), team
