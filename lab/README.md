@@ -12,6 +12,7 @@ Runs the training experiments unattended and shows them on a web page, all on on
 | `replays.py` | the Replays page and the match card on Now: rated matches played again from their seed |
 | `run.sh`, [`SETUP.md`](SETUP.md) | starts the runner (all cores, no idle sleep), the health sampler and the thermal guard; the setup |
 | `health_log.py` | one health line every 10 s (`logs/health.log`: battery temperature, thermal pressure, load, memory) |
+| `boot.py` | the id of the running boot and the comparison of two ids: what counts as a reboot (health log, runner, dashboard) |
 | `thermal_guard.py` | pauses the run while the machine is too warm, resumes it when it has cooled down |
 
 ## Pipeline

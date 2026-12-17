@@ -9,8 +9,11 @@
   players      every run is a player (lab/players.py): a finished run's best checkpoint becomes a named net player (model copied
                to models/), promoting it again keeps the name and swaps the net, a running run gets none, names never collide,
                and a dry run writes nothing
+  reboots      only real reboots count (lab/boot.py, lab.py reboots): not the boot time moving by a second when the clock is
+               adjusted, not two samplers whose ids differ taking turns, not an old id next to a new one of the same boot
 
   python3 tests/test_lab.py"""
+import argparse
 import json
 import os
 import shutil
@@ -68,6 +71,7 @@ def main():
         " (" + "; ".join(errs) + ")" if errs else "", " | ".join(b[0] for b in bad if b)))
     ok &= setup_check()
     ok = test_players() and ok
+    ok = test_reboots() and ok
     print("TOTAL -> %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
@@ -150,6 +154,44 @@ def test_players():
     finally:
         shutil.rmtree(root, ignore_errors=True)
     return check("players", not bad, "; ".join(bad) or "%d players made, names unique, promoting again swaps the net" % sum(1 for x in real if x["action"] == "created"))
+
+
+def test_reboots():
+    import datetime
+
+    from lab import boot, dashboard, lab
+    bad = []
+    old, new = "1e2843f7", "33ca6c80"                      # sessions
+    for a, b, same in (("6af34260", "6af34261", True), ("6af34260", "6b216c58", False),                             # boot times alone
+                       ("6b216c58", "6b216c57-" + new, True), ("6af34261", "6b216c58-" + new, False),               # old id, new id
+                       ("6b216c58-" + new, "6b216fff-" + new, True), ("6b216c58-" + old, "6b216c59-" + new, False),  # the session decides
+                       (None, "6b216c58", True), ("-", "6b216c58-" + new, True)):
+        if boot.same_boot(a, b) != same or boot.same_boot(b, a) != same:
+            bad.append("same_boot(%s, %s) is not %s" % (a, b, same))
+    if sys.platform == "darwin" and (not boot.known(boot.boot_id()) or "-" not in boot.boot_id() or not boot.same_boot(boot.boot_id(), boot.boot_id())):
+        bad.append("this machine's id %s" % boot.boot_id())
+    now = datetime.datetime.now().replace(microsecond=0)
+    at = lambda h: (now - datetime.timedelta(hours=h)).isoformat()
+    # (hours ago, id): two samplers take turns around sleeps, a sample without an id, the reboot, then a new sampler next to an old one
+    samples = [(100, "6af34260"), (99.9, "6af34261"), (99.8, "6af34260"), (60, "6af34261"), (59.9, "-"), (59.8, "6af34260"),
+               (59, "6b216c58"), (30, "6b216c57"), (29.9, "6b216c58"), (3, "6b216c58-" + new), (2.9, "6b216c57"), (2.8, "6b216c59-" + new)]
+    root, logs, exp = tempfile.mkdtemp(prefix="lab_reboots_"), lab.LOGS, lab.EXP
+    try:
+        lab.LOGS = lab.EXP = root
+        with open(os.path.join(root, "health.log"), "w") as f:
+            f.write("".join("%s machine=MacBook_Air boot=%s load=1.50 memfree=9000MB\n" % (at(h), b) for h, b in samples))
+        rb = lab.reboots()
+        if [(r["last_seen"], r["back"], r["from_boot"], r["to_boot"], r["last_sample"]["load"]) for r in rb] != [(at(59.8), at(59), "6af34260", "6b216c58", 1.5)]:
+            bad.append("reboots %s" % [(r["last_seen"], r["back"]) for r in rb])
+        ev = lambda since: [e["t"] for e in lab.cmd_events(argparse.Namespace(since=since)) if e["kind"] == "reboot"]
+        pages = {"now": (lab.cmd_status(None)["last_reboot"] or {}).get("back"), "machine": [r["back"] for r in dashboard.health_view(12)["reboots"]],
+                 "events": ev(at(24 * 7)), "events, a partial date": ev("2020-01"), "events since": ev(at(24))}
+        if pages != {"now": at(59), "machine": [at(59)], "events": [at(59)], "events, a partial date": [at(59)], "events since": []}:
+            bad.append("pages %s" % pages)
+    finally:
+        lab.LOGS, lab.EXP = logs, exp
+        shutil.rmtree(root, ignore_errors=True)
+    return check("reboots", not bad, "; ".join(bad) or "12 samples, 10 id changes, 1 reboot on every page")
 
 
 if __name__ == "__main__":

@@ -454,7 +454,7 @@ def start_elo(st, run=None):
 
 def health_view(hours=12.0):
     hl = lab.health(hours)
-    return {"rows": lab.thin(hl, 720), "reboots": lab.reboots(lab.health(72)), "hours": hours}
+    return {"rows": lab.thin(hl, 720), "reboots": lab.reboots(), "hours": hours}
 
 
 # The Docs page (web/lab/docs.js): group, file, short name, what it answers. The order here is the order on the page; "Archive" holds

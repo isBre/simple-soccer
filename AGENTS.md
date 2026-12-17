@@ -149,8 +149,9 @@ places it at the run's size (`elo/`). There is no better / worse verdict.
 7. Training points (`train_pts_vs_rules`) are a trend signal from sampled play with random starts, not an evaluation.
 
 ## Health
-- `lab.py status` shows `stalled` (no training output for 15 min outside an evaluation) and `last_reboot` (last health sample before it).
+- `lab.py status` shows `stalled` (no training output for 15 min outside an evaluation) and `last_reboot` (last health sample before it; the last 72 h).
 - `logs/health.log`: one line every 10 s (ISO time, boot id, battery temperature, thermal pressure, load, memory; `lab/health_log.py`).
+  The boot id may move by a second during one boot: compare two with `lab/boot.py same_boot`, never `==`.
 - Processes, not services: `lab/run.sh` starts the runner (`logs/runner.out`), the health sampler and the thermal guard
   (`lab/thermal_guard.py`: moves the run to the efficiency cores under heavy thermal pressure, pauses it while the battery is above 35 °C); `python3 web/app.py` serves the dashboard on port 8080 and keeps itself current: a new commit in the main checkout that
   changes Python code restarts it (once no Game match is connected; its ratings caches are kept across the restart in

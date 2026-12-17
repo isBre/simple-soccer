@@ -285,15 +285,6 @@ def latest_any(run):
     return next((r for r in reversed(load_results()) if r["run"] == run), None)
 
 
-def boot_id():
-    """Changes at every reboot: the boot time (macOS kern.boottime) as 8 hex digits, like lab/health_log.py's boot key."""
-    try:
-        m = re.search(r"sec = (\d+)", subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5).stdout)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return "%08x" % (int(m.group(1)) & 0xffffffff) if m else None
-
-
 def _num(pattern, text, cast=float):
     m = re.search(pattern, text)
     return cast(m.group(1)) if m else None

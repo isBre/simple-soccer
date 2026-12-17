@@ -36,7 +36,6 @@ import os
 import re
 import shutil
 import sqlite3
-import subprocess
 import sys
 import time
 
@@ -45,7 +44,7 @@ if __name__ == "__main__":      # started in a git worktree: the same command in
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "home.py"))["to_main_checkout"](__file__)
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
-from lab import tracker
+from lab import boot, tracker
 from soccer import fileio   # noqa: E402
 
 ROOT, EXP = tracker.ROOT, tracker.EXP
@@ -169,27 +168,29 @@ THERMAL = ["nominal", "moderate", "heavy", "trapping", "sleeping"]       # macOS
 
 def machine(last):
     """What the health box describes: this machine, as its last health sample (lab/health_log.py) shows it."""
-    boot = None
-    try:
-        m = re.search(r"sec = (\d+)", subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout)
-        boot = int(m.group(1)) if m else None
-    except OSError:
-        pass
     th = last.get("thermal")
     return {"name": last.get("machine") or "This machine", "chip": last.get("chip"),
             "cores": int(last.get("cores") or os.cpu_count() or 4), "mem_total_mb": last.get("mem_total_mb"),
             "temp_label": "Battery temp" if last.get("temp_src") == "battery" else "Temperature", "temp_warn": 40 if last.get("temp_src") == "battery" else 75,
             "thermal": int(th) if th is not None else None, "thermal_text": THERMAL[int(th)] if th is not None and 0 <= th < len(THERMAL) else None,
-            "power": last.get("power"), "battery_pct": last.get("battery"), "boot_time": boot}
+            "power": last.get("power"), "battery_pct": last.get("battery"), "boot_time": boot.boot_time()}
 
 
-def reboots(rows=None):
-    """Boot changes seen in the health log: [{boot, last_seen (before), first_seen (after)}] (only for samples with a boot id)."""
-    rows = rows if rows is not None else health(48)
-    out = []
-    for a, b in zip(rows, rows[1:]):
-        if a["boot"] and b["boot"] and a["boot"] != b["boot"]:
-            out.append({"from_boot": a["boot"], "to_boot": b["boot"], "last_seen": a["t"], "back": b["t"], "last_sample": a})
+REBOOT_HOURS = 72                 # how far back the Now and Machine pages look for reboots (Events: as far as its own list goes, at least this)
+
+
+def reboots(hours=REBOOT_HOURS):
+    """The reboots in the last hours of the health log: [{from_boot, to_boot, last_seen (before), back (first sample after), last_sample}].
+    Only real ones: the boot ids of one boot may differ (lab/boot.py same_boot). Samples without an id are passed over."""
+    out, prev, line = [], None, None           # the id of the last sample that has one, and that sample's line
+    for l in fileio.tail_lines(os.path.join(LOGS, "health.log"), int(hours * 360), block=1 << 22):
+        m = re.search(r" boot=(\S+)", l)
+        if not m or not boot.known(m.group(1)):
+            continue
+        if prev and m.group(1) != prev and not boot.same_boot(prev, m.group(1)):
+            a = _parse_health([line])[0]
+            out.append({"from_boot": prev, "to_boot": m.group(1), "last_seen": a["t"], "back": l.split(" ", 1)[0], "last_sample": a})
+        prev, line = m.group(1), l
     return out
 
 
@@ -234,8 +235,8 @@ def cmd_status(_a):
                        "thermal_cool": guard if guard.get("cool") and not guard.get("paused") else None,   # eased off to the efficiency cores
                        "bad_checks": st.get("bad_checks", 0), "restarts": st.get("restarts", []), "started": iso(st.get("started"))}
     queue = sorted(os.path.basename(p) for p in glob.glob(os.path.join(EXP, "queue", "*.json")))
-    rb = reboots(hl)
-    return {"machine": {"uptime_hours": round(up / 3600, 2) if up else None, "boot_id": tracker.boot_id() or last.get("boot"), "last_sample": last.get("t"),
+    rb = reboots()
+    return {"machine": {"uptime_hours": round(up / 3600, 2) if up else None, "boot_id": boot.boot_id() or last.get("boot"), "last_sample": last.get("t"),
                    "temp_c": last.get("temp"), "load_1m": last.get("load"),
                    "mem_free_mb": last.get("mem_mb"), **mc},
             "runner": {"active": active, "running": running, "queue": queue},
@@ -518,7 +519,11 @@ def cmd_events(a):
     for r in tracker.load_results():
         ev.append({"t": iso(r.get("time")), "kind": "eval_recorded", "text": "%s u%d %s %s pts %s" % (r["run"], r["update"], r["kind"], r.get("protocol"),
                                                                                                     r["league"].get("all", {}).get("pts"))})
-    for rb in reboots():
+    try:                                               # as far back as the list itself
+        hours = (datetime.datetime.now() - datetime.datetime.fromisoformat(since[:19])).total_seconds() / 3600
+    except ValueError:                                 # a partial date ("2026-12"): the whole log
+        hours = 24 * 3660
+    for rb in reboots(max(hours, REBOOT_HOURS)):
         ev.append({"t": rb["back"], "kind": "reboot", "text": "%s rebooted (last sample %s, load %s, free %s MB, temp %s)" % (
             machine(rb["last_sample"])["name"], rb["last_seen"], rb["last_sample"]["load"], rb["last_sample"]["mem_mb"], rb["last_sample"]["temp"])})
     return sorted((e for e in ev if e["t"] and e["t"] >= since), key=lambda e: e["t"])

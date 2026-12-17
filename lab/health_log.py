@@ -2,7 +2,7 @@
 
 Appends one line every 10 s to logs/health.log (key=value pairs), read by lab/lab.py health() and the dashboard. The web app
 (web/app.py) runs sample(only_if_quiet=True): it writes only while no other sampler does (lab/run.sh starts this script).
-The fixed keys describe the machine (name, chip, cores, total memory, boot id); each sample has the readings macOS gives without
+The fixed keys describe the machine (name, chip, cores, total memory, boot id: lab/boot.py); each sample has the readings macOS gives without
 admin rights: load, free memory, battery temperature (the only temperature sensor readable without sudo; on a fanless MacBook it follows the chassis),
 thermal pressure (0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping: macOS slows the CPU from 1 up), power source and charge.
 
@@ -17,6 +17,9 @@ import time
 if __name__ == "__main__":      # started in a git worktree: the same command in the main checkout (lab/home.py)
     import runpy
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "home.py"))["to_main_checkout"](__file__)
+if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
+    del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
+from lab import boot   # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -30,9 +33,8 @@ def sh(*cmd):
 def machine_mac():
     hw = sh("system_profiler", "SPHardwareDataType")
     get = lambda k: (re.search(k + r":\s*(.+)", hw) or [None, ""])[1].strip()
-    boot = re.search(r"sec = (\d+)", sh("sysctl", "-n", "kern.boottime"))
     return {"machine": get("Model Name") or "This machine", "chip": get("Chip"), "cores": os.cpu_count(),
-            "memtotal": "%dMB" % (int(sh("sysctl", "-n", "hw.memsize") or 0) // 2 ** 20), "boot": "%08x" % (int(boot[1]) & 0xffffffff) if boot else "-"}
+            "memtotal": "%dMB" % (int(sh("sysctl", "-n", "hw.memsize") or 0) // 2 ** 20), "boot": boot.boot_id() or "-"}
 
 
 def sample_mac():

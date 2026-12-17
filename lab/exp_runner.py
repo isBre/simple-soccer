@@ -54,7 +54,7 @@ if __name__ == "__main__":      # started in a git worktree: the same command in
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "home.py"))["to_main_checkout"](__file__)
 if os.path.realpath(sys.path[0]) == os.path.dirname(os.path.realpath(__file__)):
     del sys.path[0]                 # run as lab/<script>.py: lab/ would come first and lab/lab.py would hide the lab package
-from lab import procs, tracker
+from lab import boot, procs, tracker
 
 ROOT, EXP = tracker.ROOT, tracker.EXP
 from soccer import fileio            # noqa: E402
@@ -240,9 +240,9 @@ def run_experiment(spec_path):
     upd_end = int(spec.get("updates", DEFAULTS["updates"]))
     start_update, ckpt = last_checkpoint(tag)
     restarts = st.get("restarts", [])
-    boot = tracker.boot_id()
+    boot_now = boot.boot_id()
     if ckpt and st.get("state") == "running":
-        reason = "reboot" if st.get("boot_id") and st.get("boot_id") != boot else "runner restart"
+        reason = "runner restart" if boot.same_boot(st.get("boot_id"), boot_now) else "reboot"
         restarts.append({"at": int(time.time()), "update": start_update, "reason": reason})
         log("resuming %s from update %d (%s)" % (name, start_update, reason))
         start = os.path.relpath(ckpt, ROOT)
@@ -259,7 +259,7 @@ def run_experiment(spec_path):
     commit, dirty = tracker.git_commit()
     tracker.set_status(name, state="running", spec=spec, baseline_run=base_name, started=st.get("started", int(time.time())), tag=tag,
                        target_updates=upd_end, effective_rewards=rewards, effective_args=args, seed=args.get("seed"), git_commit=commit,
-                       git_dirty=dirty, boot_id=boot, restarts=restarts, control=spec.get("control"), net=tracker.net_info(first),
+                       git_dirty=dirty, boot_id=boot_now, restarts=restarts, control=spec.get("control"), net=tracker.net_info(first),
                        size=size, opp=opp, curriculum=spec.get("curriculum"), stage=spec.get("stage"))
     done = set(st.get("recorded", []))
     done_est = set(st.get("recorded_est", []))
