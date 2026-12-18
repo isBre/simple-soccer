@@ -1702,3 +1702,41 @@ The matches of the note of 09:20, seed 7 / seed 11 (the keeper always `role2_k` 
 - Changed before it ran: `five2_*` (10 runs, round 2 with that forward) cancelled. Instead, after `fiver_*`: `fiver2_{b,d,m}` (round 2 with Barbieri),
   `fiver2_f` (a forward with half of its matches against rule teams, where goals are not rare) and `fiver2_k`, seeds 7 and 11.
 
+### Review 2026-12-18 08:50: the 5v5 role side (the notes of 12-17 09:20 and 13:40)
+All 24 runs finished (10 of them replaced before they ran, note of 13:40), none failed. The matches of the note of 09:20; Barbieri = the rule-based Renzo Barbieri as forward;
+the keeper `role2_k` without the unseen slots unless said.
+
+| side | Anjali Zhou | Enes Arrieta | unseen | goals | mate | at the ball | passes |
+|---|---|---|---|---|---|---|---|
+| untrained mix s11 (Garnier, 3v3 nets, Barbieri) | 9-42-13 | 22-30-12 | 51-110-31 | 0.47 / 0.29 | 178 | 68% | 2.8 |
+| `fiver` s7, Barbieri | 1-60-3 | 25-34-5 | 52-121-19 | 0.41 / 0.15 | 137 | 62% | 1.9 |
+| `fiver` s11, Barbieri | 17-37-10 | 15-46-3 | 57-129-6 | 0.45 / 0.09 | 166 | 56% | 2.9 |
+| `fiver2` s7, Barbieri | 0-56-8 | 21-42-1 | 51-125-16 | 0.44 / 0.16 | 161 | 24% | 2.1 |
+| **`fiver2` s11, Barbieri** | **28-32-4** | **28-34-2** | **65-115-12** | **0.54 / 0.11** | 161 | 60% | 3.4 |
+| `fiver2` s11 with `fiver2_f` for Barbieri | 3-43-18 | 5-49-10 | 18-156-18 | 0.13 / 0.12 | 190 | 59% | 2.3 |
+| `fiver2` s7 with `fiver2_f` | 0-53-11 | 3-47-14 | 10-144-38 | 0.07 / 0.23 | 189 | 60% | 1.8 |
+| `fiver2` s7 with the keeper `fiver2_k` | 1-50-13 | 16-46-2 | 41-135-16 | 0.33 / 0.13 | 202 | 27% | 1.6 |
+| `fiver2` s11 with the keeper `fiver2_k` | 21-30-13 | 21-36-7 | 73-97-22 | 0.53 / 0.19 | 156 | 64% | 3.7 |
+
+Again on new match seeds (9000):
+
+| side | Anjali Zhou | Enes Arrieta | unseen | goals |
+|---|---|---|---|---|
+| **`fiver2` s11, Barbieri** | **25-29-10** | 27-33-4 | **80-97-15** | 0.60 / 0.16 |
+| `fiver` s11, Barbieri | 20-35-9 | 18-41-5 | 75-102-15 | 0.48 / 0.10 |
+| untrained mix s11 | 6-46-12 | 23-34-7 | 54-110-28 | 0.47 / 0.29 |
+| 5 Anjali Zhou | 21-32-11 | 6-48-10 | 49-114-29 | 0.35 / 0.25 |
+
+- **The 5v5 role side with Barbieri beats the swarms** on seed 11: more wins than the untrained mix in both tests (65, 80 against 51, 54), 0.11-0.16 conceded,
+  ahead of Anjali Zhou's own squad against her (25-29-10 against 21-32-11), 161 px apart, 3.4 real passes a match (the swarms 0.9-1.0).
+- **Seed 7 does not**: its defence learned (0.15 conceded, the losses to Anjali Zhou from 44 to 3) but it wins less than its untrained mix, and round 2 adds nothing
+  (its defender ends 410-460 px from the ball). The pass marks hold on one seed of two: **likely**, not established.
+- **A trained forward never scores**: round 1 (`five1_f`), round 2 against half rule teams (`fiver2_f`), 3v3 (`role8f`): 0.03-0.13 a match where Barbieri scores
+  0.3-0.5. It stays up the pitch (550-610 px from the ball), so the place is learned and the finishing is not. Refuted three times as run.
+- The trained last defender is as good as Garnier, not better. The keeper trained at 5v5 concedes more on both seeds (0.13 / 0.19 against 0.16 / 0.11). Neither is kept.
+- In the Game: "Role Team 5" (`local/my_teams/my_roles_5.json`: Lapo Hamdi, a new local player = `role2_k_s11` without the unseen slots; `fiver2_b_s11`
+  Jisung Seo, `fiver2_d_s11` Takumi Paredes, `fiver2_m_s11` Bram Ziani, Renzo Barbieri), team Elo 2261 [2153-2369] after 60 games (22-32-6, goals 43-14),
+  7th of 60 at 5v5. Below News 2593 and Villa 2554, although head to head it beats copies of their players (Enes Arrieta 55-67-6 over two tests).
+  Its team games are other mixed teams, where it scores 0.7 a match. Read it again once the app has refined it.
+- Nothing became a default. Open: why the trained forward cannot finish; why seed 7 stalls; the shape of the second defender at 5v5.
+

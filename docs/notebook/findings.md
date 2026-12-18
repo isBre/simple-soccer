@@ -189,6 +189,12 @@ Each line gives a claim, its **status**, the evidence and the Log date.
   - Goals or passes paid 3 times, six swarm opponents instead of two, the keeper trained again: no better. **Refuted** (2 seeds each).
   - A forward that starts as a clone of a rule forward stays up (370 px from the ball) and does not score (0.06). **Refuted** as run (2 seeds, 1000 updates).
   - Swarms only from round 1 gives the shape in 3 runs (277 px), conceding 0.20. **Likely** (2 seeds).
+- **At 5v5 a role side beats the swarms with a rule-based forward** (2026-12-18, log 08:50; keeper and defenders from the 3v3 nets without the unseen slots, a
+  copy of the rule-based Garnier as last defender, Renzo Barbieri as forward).
+  - Seed 11 after two rounds: 65-115-12 and 80-97-15 against three unseen swarm squads, 25-29-10 against the top one, 161 px apart, 3.4 real passes a match. **Likely**
+    (seed 7 defends as well and wins less, no gain from its second round).
+  - A trained forward keeps its place and does not score (0.03-0.13 a match, Barbieri 0.3-0.5), at 3v3 and 5v5, against swarms or half rule teams. **Established** (three versions).
+  - The unseen slots of a smaller size's net are noise: set to zero, five 3v3 nets go from 0-95-49 to 9-110-25 at 5v5. **Established**.
   - A defender who goes ahead of the ball to receive makes the side worse, also when it can see when to go (`role5`, `role6`). **Refuted** (2 versions, 2 seeds each).
   - Without the zone cost the keeper leaves its goal; fading the goal reward changes nothing for role sides. **Likely** (2 seeds each).
 - **Teamwork from drills** (2026-12-12, the drill curriculum `drl7`: Nv0 stages mostly drills, then 5v1 .. 5v4, Log 12-12 02:00).
