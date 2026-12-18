@@ -124,6 +124,7 @@ export function teamSelect() {
   const first = (i) => { const id = prefs.sides?.[i]; const t = id && G.byId[id]; return t ? t : (byLeague[0][i] || C.teams[i]); };
   const st = { side: 0, team: [first(0), first(1)] };
   let pitchIdx = Math.max(0, P.findIndex((p) => p.id === (prefs.pitch || "arena")));
+  Nav.name("Quick match");
   const v = mount(`<div class="ks">
     <div class="ks-top"><nav class="ks-links"><a href="#/game">‹ Menu</a><a id="ks-teams" href="#/game/teams">Teams and players</a></nav>
       <div class="ks-keys" id="ks-keys"></div></div>

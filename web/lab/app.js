@@ -76,6 +76,7 @@ function render() {
   if (!state.ov && !state.firstFail && !pending._ov) { pending._ov = true; poll().finally(() => { delete pending._ov; }); }
   for (const a of document.querySelectorAll("[data-v]")) a.classList.toggle("on", a.dataset.v === (r.view === "run" ? "runs" : r.view));
   document.body.dataset.view = r.view;
+  Nav.name(r.view === "run" ? r.arg : r.view === "machine" ? "Health" : r.view[0].toUpperCase() + r.view.slice(1));
   if (!(r.view === "dataset" && r.arg)) stopReplay();
   if (r.view !== "moments") stopClip();
   const before = new Set(Object.keys(chartData));
@@ -169,6 +170,6 @@ $("#theme").addEventListener("click", () => {
   setThemeButton(); rerender();
 });
 setThemeButton();
-try { if (!location.hash && localStorage.getItem("area") === "game") history.replaceState(null, "", "#/game"); } catch (e) {}
+try { if (!location.hash && localStorage.getItem("area") === "game") Nav.set("#/game"); } catch (e) {}
 function start() { render(); setInterval(poll, POLL_MS); }
 if (window.Game) start(); else window.addEventListener("game-ready", start, { once: true });

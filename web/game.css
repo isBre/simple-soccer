@@ -845,6 +845,8 @@ a.ks-btn2 { display: inline-grid; place-items: center; text-decoration: none; }
 .ds-top { display: flex; align-items: center; gap: 12px; padding-top: 10px; min-width: 0; }
 .ds-top h1 { margin: 0 6px 0 0; font-size: 24px; font-weight: 800; font-style: italic; letter-spacing: -.01em; text-transform: uppercase; white-space: nowrap; color: #fff; }
 .ds-back { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--g-panel); color: var(--g-text); font-size: 22px; line-height: 1; padding-bottom: 3px; text-decoration: none; }
+.ds-back:has(span) { display: flex; align-items: center; gap: 7px; width: auto; max-width: 190px; padding: 0 13px 0 11px; }   /* not the menu: the place is named */
+.ds-back span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 1.4; padding-top: 2px; }
 .ds-back:hover { background: var(--g-accent); color: var(--g-bg); text-decoration: none; }
 .ds-right { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .ds-right .ks-btn2, .ds-right .ks-go { height: 34px; font-size: 14px; padding: 0 16px; flex: none; white-space: nowrap; }
@@ -908,7 +910,7 @@ a.ks-btn2 { display: inline-grid; place-items: center; text-decoration: none; }
   .ds-scroll, .ds-cards, .ds-paged { overflow: visible; }
 }
 @media (max-width: 640px) { .ds-right { flex: 1 1 100%; order: 4; justify-content: flex-start; } .ds-right .pl-q { flex: 1 1 100%; max-width: none; } }
-@media (max-width: 480px) { .dash { padding: 0 12px 20px; } .ds-top h1 { font-size: 20px; } }
+@media (max-width: 480px) { .dash { padding: 0 12px 20px; } .ds-top h1 { font-size: 20px; } .ds-back:has(span) { display: grid; width: 34px; padding: 0 0 3px; } .ds-back span { display: none; } }
 
 /* Puzzle (web/game/puzzle.js) */
 .pz-play { grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); }
@@ -1049,7 +1051,7 @@ a.ks-btn2 { display: inline-grid; place-items: center; text-decoration: none; }
 .pl-acts { display: flex; gap: 8px; }
 .pl-acts .ks-btn2 { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 8px; font-size: 14px; }
 .pl-acts svg { flex: none; color: var(--g-accent); }
-.pl-ic { display: inline-flex; align-items: center; gap: 8px; }
+.pl-ic, a.ks-btn2.pl-ic { display: inline-flex; align-items: center; gap: 8px; }
 /* its training run: a row of its own, outlined, because it leaves the Game for the Lab */
 .pl-run { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--g-panel3); border-radius: 8px; color: var(--g-text); text-decoration: none; }
 .pl-run:hover { background: var(--g-panel); border-color: var(--g-muted); text-decoration: none; }

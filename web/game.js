@@ -8,12 +8,15 @@
 //         · #/game/tournament/new · #/game/tournament · #/game/legend[/new] (Become a Legend)
 //         · #/game/coach[/new] (Become a Coach) · #/game/climb[/friends | /runs | /run/<id> | /friend[/<id>]] (The Climb, 2 to 5 friends) · #/game/options[/graphics | /match | /controls] · #/game/match · #/game/report
 //         · #/game/sounds (every sound and song on its own button; not linked)
-// Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab; menu clicks, the two sound
+// Sound: the menu music (web/music.js) plays on every page but the match and stops in the Lab, with its pump-up songs ("hype") where your
+// match is one click away: HYPE below, and the Climb / tournament / Legend / Coach hubs when a match of yours waits; menu clicks, the two sound
 // buttons in the top bar and the M (music) / N (all sound) keys are set up at the bottom of this file. In a match, C shows / hides
 // the players' calls drawn on the pitch (web/game/render.js drawCalls); 1-4 (pad: the right stick flicked) pick your own call.
 // The Lab's router (web/lab/app.js) calls Game.show(parts) for #/game/... ; the tournament is kept in this browser (localStorage).
 // The screens are ES modules in web/game/ (core.js: state and helpers; one module per screen; render.js: the canvas; looks.js: each
 // match's field and ball; options.js: the Options page, whose option rows and controls table the pause card reuses).
+// Back (‹, Esc, B on the pad): the main pages go to the menu; a player, the album, the teams and the builder go back to the page they were
+// opened from (web/nav.js keeps the trail, docs/design.md "Back").
 // This entry module routes #/game/... to them and exposes window.Game for the Lab's router (web/lab/app.js waits for "game-ready").
 import { $, G, catalog, esc, header, mount, overlay } from "./game/core.js";
 import { match, prepareMeta, stopMatch } from "./game/match.js";
@@ -34,6 +37,9 @@ import { soundsPage } from "./game/sounds.js";
 import { teamRanking, teams } from "./game/teams.js";
 import { tourHub, tourNew } from "./game/tournament.js";
 
+// the pages a match of yours starts from (the hubs say so themselves once they know whether one waits)
+const HYPE = (a, b) => a === "quick" || (a === "ranked" && b !== "stats") || (a === "puzzle" && b !== "history");
+
 // ---------- entry (called by the Lab's router for every #/game/... route) ----------
 async function show(parts) {
   stopMatch();
@@ -45,7 +51,7 @@ async function show(parts) {
   Sound.crowdOff();
   const [a, b] = parts;
   if (a && a !== "match" && a !== "report") G.menuAt = a;                  // the main menu highlights the entry you come back from
-  if (a === "sounds") Music.stop(0.4); else if (!(a === "match" && G.pending)) Music.play();
+  if (a === "sounds") Music.stop(0.4); else if (!(a === "match" && G.pending)) Music.play(HYPE(a, b) ? "hype" : "menu");
   const at = location.hash;
   try { await catalog(); }
   catch (e) { mount(`<div class="g-page">${header("Simple Soccer")}<p class="g-error">The game server is not available: ${esc(e.message)}</p></div>`); return; }
@@ -72,7 +78,7 @@ async function show(parts) {
   if (a === "climb") return climbPage(b, parts[2]);
   if (a === "match" && G.pending) return match(G.pending);
   if (a === "report" && G.report) return report(G.report.result, G.report.cont);
-  if (a === "match" || a === "report") { history.replaceState(null, "", "#/game"); }
+  if (a === "match" || a === "report") { Nav.set("#/game"); }
   return menu();
 }
 document.addEventListener("keydown", (e) => {
@@ -144,7 +150,7 @@ document.addEventListener("click", (e) => {
 window.addEventListener("hashchange", () => {                          // a page opened by a key (Enter, 1-9, Esc) rather than a click
   const from = ui.hash; ui.hash = location.hash;
   if (!uiOk() || !location.hash.startsWith("#/game") || performance.now() - ui.at < 300) return;
-  ui.at = performance.now(); Sound.ui(depth(location.hash) < depth(from) ? "back" : "select");
+  ui.at = performance.now(); Sound.ui(Nav.dir() < 0 || depth(location.hash) < depth(from) ? "back" : "select");
 });
 
 // viewer: the Lab's replays (web/lab/replays.js, moments.js, dataset.js) come in the Game's stream format and are drawn by the same renderer

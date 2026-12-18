@@ -7,6 +7,7 @@ import { RANK_COLS, SIZES, playerCard, rankCells, rankTable, ratingsOf, sizeOk, 
 import { closeLists, dropdown } from "./quick.js";
 
 const TABS = ["Clubs", "Ranking"], SCALE = "From its own matches against other teams on this computer: the average all-rule team is 1500. A different scale from the Elo of its players";
+const MENU = ["#/game", "Menu"];
 const toTab = (i) => go(i ? "#/game/teams/ranking" : "#/game/teams");
 
 // ---------- the team ranking: each team's own Elo from its matches against other teams ----------
@@ -14,9 +15,9 @@ const rst = { sort: { key: "rank", dir: 1 } };
 export async function teamRanking(size) {
   size = sizeOk(size || prefs.rankSize);
   prefs.rankSize = size; savePrefs();
-  history.replaceState(null, "", "#/game/teams/ranking/" + size);
+  Nav.set("#/game/teams/ranking/" + size);
   G.rk = {};
-  const v = mount(dash("Teams", '<section class="gp-card"><div class="ds-grow ds-scroll" id="rk-table"><div class="ds-empty">Loading the ratings…</div></div></section>', { tabs: TABS, tab: 1, cls: "tm", keys: [["1-5", "size"], ["Esc", "clubs"]],
+  const v = mount(dash("Teams", '<section class="gp-card"><div class="ds-grow ds-scroll" id="rk-table"><div class="ds-empty">Loading the ratings…</div></div></section>', { tabs: TABS, tab: 1, cls: "tm", parent: MENU, keys: [["1-5", "size"], ["Esc", "clubs"]],
     right: `<span class="g-caption" id="rk-meta" title="${SCALE}"></span><div class="pl-seg" id="rk-size">${SIZES.map((n) => `<button type="button" data-n="${n}" class="${n === size ? "on" : ""}">${n}v${n}</button>`).join("")}</div>` }));
   wireTabs(v, toTab);
   v.querySelectorAll("#rk-size button").forEach((b) => (b.onclick = () => go("#/game/teams/ranking/" + b.dataset.n)));
@@ -48,8 +49,8 @@ export function teams(id) {
   let team = G.byId[id] || G.cat.teams[0], league = team.league, size = 5, list = null;
   if (!L.some((l) => l.id === league)) league = L[0].id;
   const v = mount(dash("Teams", `<section class="gp-card tm-side"><div id="t-lg"></div><nav class="ds-grow ds-rows" id="t-list" aria-label="Teams"></nav><div id="t-foot"></div></section>
-      <section class="tm-club" id="t-club"></section><div class="ds-col" id="t-stats"></div>`, { tabs: TABS, tab: 0, cls: "tm", right: '<a class="ks-btn2" href="#/game/build">Build a team</a>',
-    keys: [["↑ ↓", "club"], ["← →", "league"], ["1-5", "its numbers at a size"], ["Enter", "quick match with it"], ["Esc", "menu"]] }));
+      <section class="tm-club" id="t-club"></section><div class="ds-col" id="t-stats"></div>`, { tabs: TABS, tab: 0, cls: "tm", parent: MENU, right: '<a class="ks-btn2" href="#/game/build">Build a team</a>',
+    keys: [["↑ ↓", "club"], ["← →", "league"], ["1-5", "its numbers at a size"], ["Enter", "quick match with it"], ["Esc", "back"]] }));
   $(".ds-body", v).classList.add("tm-grid");
   wireTabs(v, toTab);
   const clubs = () => leagueTeams(league);
@@ -64,7 +65,7 @@ export function teams(id) {
   function show(t) {
     if (!t) return;
     team = t;
-    history.replaceState(null, "", "#/game/teams/" + encodeURIComponent(t.id));
+    Nav.set("#/game/teams/" + encodeURIComponent(t.id));
     if (!leagueTeams(league).includes(t)) { league = t.league; lg.set(league); }
     if (!(t.ratings?.[String(size)]?.games)) size = 5;
     list.set(clubs(), clubs().indexOf(t));
@@ -118,7 +119,7 @@ export function teams(id) {
   G.keyHandler = (e, down) => {
     if (!down) return;
     if (e.padIndex != null && padKey(e)) return;
-    if (e.key === "Escape" && !e.repeat) go("#/game");
+    if (e.key === "Escape") { if (!e.repeat) Nav.back(MENU); }
     else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); playWith(team); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); }
     else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.repeat) { e.preventDefault(); closeLists(); const k = L.findIndex((l) => l.id === league); league = L[(k + (e.key === "ArrowLeft" ? -1 : 1) + L.length) % L.length].id; lg.set(league); show(clubs()[0]); }

@@ -12,7 +12,7 @@ function viewRun(name, tab) {
   if (!d) return '<div class="empty">Loading…</div>';
   if (d.error) return `<div class="empty">${esc(d.error)}</div>`;
   const pl = runPlayer(d);
-  if (PLAYER_TABS.includes(tab) && pl) { location.replace(playerHref(pl.id, pl.size, "stats")); return '<div class="empty">Opening its player…</div>'; }
+  if (PLAYER_TABS.includes(tab) && pl) { Nav.replace(playerHref(pl.id, pl.size, "stats")); return '<div class="empty">Opening its player…</div>'; }
   tab = TABS.some((t) => t[0] === tab) ? tab : OLD_TABS[tab] || "summary";
   return runHead(d, name) + `<nav class="tabs">${TABS.map(([t, l]) => `<a class="${t === tab ? "on" : ""}" href="#/run/${encodeURIComponent(name)}/${t}">${l}</a>`).join("")}${pl ? `<a class="out" href="${playerHref(pl.id, pl.size)}" title="${esc(`${pl.name}: this run's player, with all its stats (opens in the Game)`)}">${esc(pl.name)} ›</a>` : ""}</nav>`
     + ({ summary: runSummary, training: runTraining, evaluation: runEvaluation, setup: runSetup }[tab])(d);

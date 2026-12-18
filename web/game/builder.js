@@ -44,19 +44,20 @@ export async function builder(teamId, copy) {
   const opts = G.cat.builder;
   const src = G.byId[teamId];
   const edit = src && src.custom && !copy;
-  const d = src ? { id: edit ? src.id : "", name: edit ? src.name : src.name.slice(0, 24) + " (mine)", short: edit ? src.short : "",
+  const was = Nav.kept(), up = ["#/game/teams", "Teams"];               // back from a player's page: the line-up, look and filters as they were left
+  const d = was ? was.d : src ? { id: edit ? src.id : "", name: edit ? src.name : src.name.slice(0, 24) + " (mine)", short: edit ? src.short : "",
                     colors: { primary: src.colors[0], secondary: src.colors[1] }, kit: src.kit, logo: { ...src.logo },
                     lineup: src.lineup.slice() }
     : { id: "", name: "My Team", short: "", ...randomLook(opts), lineup: [G.builderSeed || "", "", "", "", ""] };
   G.builderSeed = null;
-  let slot = Math.max(0, d.lineup.findIndex((x) => !x)), saving = false;
-  const filt = { q: "", tier: "", pos: "", kind: "", sort: "elo" };
+  let slot = was ? was.slot : Math.max(0, d.lineup.findIndex((x) => !x)), saving = false;
+  const filt = was ? was.filt : { q: "", tier: "", pos: "", kind: "", sort: "elo" };
 
   const v = mount(dash(edit ? "Your team" : src ? "Copy a team" : "New team", `<div data-page="line" class="bd-line">
       <section class="bd-pitch"><svg viewBox="0 0 1200 330" preserveAspectRatio="none" aria-hidden="true"><path d="M600 0V330M0 70H120V260H0M1200 70H1080V260H1200" vector-effect="non-scaling-stroke"/><ellipse cx="600" cy="165" rx="95" ry="95" vector-effect="non-scaling-stroke"/></svg>
         <div class="bd-slots cr"><div class="cr-in" id="bd-slots"></div></div></section>
       <div class="bd-ph"><h2 title="A match of N per side fields the first N who can play that size. The order is not a position: every player plays its own style in any team.">Slot <span id="bd-slotno"></span></h2><span class="g-caption" id="bd-sizes" aria-live="polite"></span><span class="g-caption bd-note" id="bd-note"></span><span class="sp"></span>
-        <input id="bd-q" class="pl-q" type="search" placeholder="Name, style, number" aria-label="Search players"><span id="bd-dd" class="al-dd"></span></div>
+        <input id="bd-q" class="pl-q" type="search" placeholder="Name, style, number" aria-label="Search players" value="${esc(filt.q)}"><span id="bd-dd" class="al-dd"></span></div>
       <div class="ds-cards" id="bd-pool"></div><div id="bd-foot"></div></div>
     <div data-page="look" class="bd-look">
       <section class="gp-card bd-live ds-scroll"><div class="bd-big" id="bd-big"></div>
@@ -67,7 +68,7 @@ export async function builder(teamId, copy) {
         ${[["kit", "Kit", opts.kits], ["shape", "Crest shape", opts.crest.shape], ["pattern", "Crest pattern", opts.crest.pattern], ["symbol", "Crest symbol", opts.crest.symbol]]
           .map(([k, l, xs]) => `<div class="bd-h">${l}</div><div class="bd-tiles" role="group" aria-label="${l}" data-opt="${k}">${xs.map((x) => `<button type="button" class="bd-tile" data-v="${x}"><span class="bd-pic"></span>${upper(x)}</button>`).join("")}</div>`).join("")}</section></div>
     <p class="g-bad bd-err" id="bd-err" role="alert" hidden></p>`, {
-    tabs: ["Line-up", "Crest and kit"], cls: "bd-page", back: ["#/game/teams", "Teams"], keys: [["1-5", "slot"], ["← →", "page"], ["Enter", "save"], ["Esc", "back"]],
+    tabs: ["Line-up", "Crest and kit"], cls: "bd-page", parent: up, keys: [["1-5", "slot"], ["← →", "page"], ["Enter", "save"], ["Esc", "back"]],
     right: `<span class="bd-crest"></span><input class="bd-name" id="bd-name" maxlength="30" value="${esc(d.name)}" aria-label="Team name"><input class="bd-name bd-sh" id="bd-short" maxlength="4" value="${esc(d.short)}" aria-label="Short name" title="Short name">
       ${edit ? '<button type="button" class="ks-btn2 bd-del" id="bd-del">Delete</button><button type="button" class="ks-btn2" id="bd-play">Quick match</button>' : ""}<button type="button" class="ks-go" id="bd-save">Save</button>` }));
 
@@ -149,10 +150,10 @@ export async function builder(teamId, copy) {
     for (const el of host.querySelectorAll(".bd-pick")) cards.set(el.dataset.p, el);
     fillArt(host); mark();
   }, { want: 128, gap: 12 });
-  function paintPool() {
+  function paintPool(first = 0) {
     const q = filt.q.trim().toLowerCase();
     grid.set(rows.filter((r) => inKind(r.p, filt.kind) && (!filt.pos || r.p.position?.id === filt.pos) && (!filt.tier || (r.tier || "none") === filt.tier) && (!q || r.text.includes(q)))
-      .sort((a, b) => ALBUM_SORT[filt.sort][1](a, b) || a.name.localeCompare(b.name)));
+      .sort((a, b) => ALBUM_SORT[filt.sort][1](a, b) || a.name.localeCompare(b.name)), first);
   }
   const err = (msg) => { const e = $("#bd-err", v); e.hidden = !msg; e.textContent = msg || ""; };
   const changed = () => { paintSlots(); mark(); };
@@ -226,26 +227,27 @@ export async function builder(teamId, copy) {
     try {
       const r = await api("/api/game/team", { action: "save", team: { ...d, logo: look() } });
       putTeam(r.team);
-      if (root.isConnected) go("#/game/teams/" + encodeURIComponent(r.team.id));
+      if (root.isConnected) Nav.replace("#/game/teams/" + encodeURIComponent(r.team.id));   // in place of the builder: back never reopens it
     } catch (e) { saving = false; b.disabled = false; b.textContent = "Save"; err(e.message); }
   }
   $("#bd-save", v).onclick = save;
   if (edit) {
     $("#bd-del", v).onclick = async () => {
       if (!confirm(`Delete ${d.name}? It cannot be undone.`)) return;
-      try { await api("/api/game/team", { action: "delete", id: d.id }); putTeam(null, d.id); go("#/game/teams"); } catch (e) { err(e.message); }
+      try { await api("/api/game/team", { action: "delete", id: d.id }); putTeam(null, d.id); Nav.replace("#/game/teams"); } catch (e) { err(e.message); }
     };
     $("#bd-play", v).onclick = () => {
       prefs.sides = [d.id, (prefs.sides || [])[1] && prefs.sides[1] !== d.id ? prefs.sides[1] : G.cat.teams.find((x) => x.id !== d.id).id];
       savePrefs(); go("#/game/quick");
     };
   }
-  newIdeas(); drawLook(); showTab("line"); paintPool();
+  newIdeas(); drawLook(); showTab(was ? was.tab : "line"); paintPool(was ? was.first : 0);
+  Nav.keep({ d, filt, get slot() { return slot; }, get tab() { return tab; }, get first() { return grid.first(); } });
   G.padHints = { lr: "players page" };
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const tag = document.activeElement?.tagName, typing = tag === "INPUT";
-    if (e.key === "Escape") { if (typing) document.activeElement.blur(); else history.length > 1 ? history.back() : go("#/game/teams"); }
+    if (e.key === "Escape") { if (typing) document.activeElement.blur(); else Nav.back(up); }
     else if (!typing && e.key >= "1" && e.key <= "5") { slot = Number(e.key) - 1; if (tab === "line") changed(); else showTab("line"); }
     else if (!typing && tab === "line" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); grid.turn(e.key === "ArrowLeft" ? -1 : 1); }
     else if (e.key === "Enter" && tag !== "BUTTON" && tag !== "A") { e.preventDefault(); save(); }

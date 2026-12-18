@@ -145,7 +145,7 @@ function stopReplays() { cancelAnimationFrame(rv.raf); rv.raf = 0; rv.page.M.cv 
 
 // ---------- the Replays page: its state, the list ----------
 const rvQuery = () => new URLSearchParams({ player: rv.player, size: rv.size, kind: rv.kind, ...(rv.id ? { id: rv.id } : {}) }).toString();
-function rvAddress() { rv.synced = rvQuery(); history.replaceState(null, "", "#/replays?" + rv.synced); }
+function rvAddress() { rv.synced = rvQuery(); Nav.set("#/replays?" + rv.synced); }
 // the address leads: a link (run page, Now card, a shared one) sets the page; the controls write it back (rvAddress)
 function rvSync(params) {
   const qs = params.toString();

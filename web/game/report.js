@@ -40,6 +40,7 @@ export function report(res, cont) {
       <span>${[many(x.goals, "goal"), many(x.assists, "assist")].filter(Boolean).join(" · ") || (p ? KIND_SHORT[p.kind] : res.faces ? "" : "You")}</span></div>`;
   };
   const sideCards = (t) => `<section class="gp-card"><h2 class="rp-th"><span class="rp-tcrest" data-t="${t}"></span>${esc(T[t].name)}</h2><div class="cr"><div class="cr-in">${res.players.filter((p) => p.team === t).map(one).join("")}</div></div></section>`;
+  Nav.name("Match report");
   const v = mount(shell(`<section class="rp-head" style="--c0:#${T[0].colors[0]};--c1:#${T[1].colors[0]}">
       <div class="rp-team"><span class="rp-crest"></span><div class="rp-name">${esc(T[0].name)}</div><div class="rp-goals">${scorers(0)}</div></div>
       <div class="rp-mid"><div class="rp-score">${res.scores[0]} – ${res.scores[1]}</div><div class="rp-note">${esc(note)}</div>${res.note ? `<div class="rp-note">${esc(res.note)}</div>` : ""}${rkLine}<button type="button" class="ks-go" id="r-go">Continue</button></div>

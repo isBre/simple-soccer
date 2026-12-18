@@ -65,10 +65,12 @@ export function legendNew() {
 // ---------- the hub ----------
 export async function legendHub() {
   const c0 = loadC();
-  if (!c0) { history.replaceState(null, "", "#/game/legend/new"); return legendNew(); }
+  if (!c0) { Nav.set("#/game/legend/new"); return legendNew(); }
+  const at = location.hash;
   let d;
   try { d = await api("/api/game/career", { action: "view", c: c0 }); }
-  catch (e) { mount(dash("Become a Legend", `<p class="g-error">${esc(e.message)}</p>`)); return; }
+  catch (e) { if (location.hash !== at) return; mount(dash("Become a Legend", `<p class="g-error">${esc(e.message)}</p>`)); return; }
+  if (location.hash !== at) return;                         // left while it loaded: the page there now stays
   render(d.c, d.view);
   if (!d.c.season_over && !d.c.retired && d.view.my_fixture === null && d.view.pending > 0) act(d.c, "simulate", "Playing the rest of the matchday…");
 }
@@ -86,6 +88,7 @@ async function playMine(c) {
 }
 function render(c, vw) {
   withTemp(vw);
+  Music.play(vw.my_fixture != null && !c.season_over && !c.retired ? "hype" : "menu");
   const isMe = (r) => r.name === c.you.name && r.team === c.club;
   const v = mount(dash("Legend", "", { cls: "th", tab: st.tab, keys: [["← →", "section"], ["Enter", "play"], ["Esc", "menu (saved)"]],
     tabs: TABS.map((x, i) => x + (i === 4 && c.offers.length ? ` <b class="lg-dot">${c.offers.length}</b>` : "")),

@@ -75,9 +75,12 @@ export function tourNew() {
   let li = 0, fmt = 2, counts = [];
   const firstUser = G.byId[(prefs.sides || [])[0]];
   if (firstUser) li = Math.max(0, L.findIndex((l) => l.id === firstUser.league));
-  let team = pools[li].teams.includes(firstUser) ? firstUser : pools[li].teams[0];
+  const was = Nav.kept();                                              // back from a player's page: the choices as they were left
+  if (was) ({ li, fmt } = was);
+  let team = was ? was.team : pools[li].teams.includes(firstUser) ? firstUser : pools[li].teams[0];
   let pi = Math.max(0, P.findIndex((p) => p.id === (prefs.pitch || "arena")));
-  let rnd = !!prefs.tourRandom, legs = prefs.tourLegs === 2 ? 1 : 0, draft = null, drafting = 0;   // draft: {team (dict), info}
+  let rnd = !!prefs.tourRandom, legs = prefs.tourLegs === 2 ? 1 : 0, draft = was ? was.draft : null, drafting = 0;   // draft: {team (dict), info}
+  if (draft) G.byId[draft.info.id] = draft.info;
   const v = mount(dash("New tournament", `<section class="tn-team" id="n-hero" data-pad="x" data-pad-first tabindex="0" aria-label="Your team (← →)"><span class="po-mark"></span><div class="tn-id"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button>
         <span class="tn-crest"></span><div><b class="tn-name"></b><small class="tn-elo"></small></div><button type="button" class="ks-chev" data-d="1" aria-label="Next team" tabindex="-1">${CHEV(1)}</button></div><div class="tn-cards" id="n-cards"></div></section>
       <section class="gp-card tn-draw"><h2>The draw<span class="sp"></span></h2><div class="ds-grow" id="n-draw"></div><div class="dr-facts" id="n-facts"></div></section>
@@ -92,8 +95,8 @@ export function tourNew() {
   let countSeg = null;
   const countWrap = document.createElement("div");
   const pitchSeg = seg("Pitch", P.map((p) => p.name), pi, (i) => { pi = i; prefs.pitch = P[i].id; savePrefs(); sizeSeg.set(Math.max(1, Math.min(5, P[i].recommended)) - 1); if (rnd) redraft(); });
-  const sizeSeg = seg("Players", SIZES.map((n) => `${n}v${n}`), prefIdx("size", Math.max(1, Math.min(5, P[pi].recommended)) - 1, 5), () => { if (rnd) redraft(); });
-  const minSeg = seg("Minutes", ["1", "2", "3"], Math.min(2, prefIdx("minutes", 2, 3)), () => {});
+  const sizeSeg = seg("Players", SIZES.map((n) => `${n}v${n}`), was ? was.size : prefIdx("size", Math.max(1, Math.min(5, P[pi].recommended)) - 1, 5), () => { if (rnd) redraft(); });
+  const minSeg = seg("Minutes", ["1", "2", "3"], was ? was.min : Math.min(2, prefIdx("minutes", 2, 3)), () => {});
   const row = (label, el) => { const r = document.createElement("div"); r.className = "gn-row"; r.innerHTML = `<span class="gn-l">${esc(label)}</span>`; r.append(el); return r; };
   const lgRow = row("League", lg.el);
   const last = document.createElement("div"); last.className = "tn-pair"; last.append(sizeSeg.el, minSeg.el);
@@ -162,6 +165,8 @@ export function tourNew() {
     finally { G.busy = false; }
   }
   onPool();
+  if (was) { countSeg.set(was.count); fmt = was.fmt; fmtSeg.set(fmt); syncFormat(); }
+  Nav.keep({ get li() { return li; }, get fmt() { return fmt; }, get team() { return team; }, get draft() { return draft; }, get count() { return countSeg.get(); }, get size() { return sizeSeg.get(); }, get min() { return minSeg.get(); } });
   $("#n-go", v).onclick = start;
   G.padHints = { lr: "your team", more: [["Y", "random team"]] };
   G.keyHandler = (e, down) => {
@@ -179,10 +184,12 @@ export function tourNew() {
 // ---------- tournament hub ----------
 export async function tourHub() {
   const t0 = loadT();
-  if (!t0) { history.replaceState(null, "", "#/game"); return menu(); }
+  if (!t0) { Nav.set("#/game"); return menu(); }
+  const at = location.hash;
   let d;
   try { d = await api("/api/game/tournament", { action: "view", t: t0 }); }
-  catch (e) { mount(dash("Tournament", `<p class="g-error">${esc(e.message)}</p>`)); return; }
+  catch (e) { if (location.hash !== at) return; mount(dash("Tournament", `<p class="g-error">${esc(e.message)}</p>`)); return; }
+  if (location.hash !== at) return;                         // left while it loaded: the page there now stays
   renderHub(d.t, d.view);
   const vw = d.view;
   if (!vw.finished && vw.user_fixture === null && !vw.eliminated && vw.pending > 0) simulateRound(d.t);   // the rest of the round after the player's match
@@ -195,6 +202,7 @@ function noteOf(t, vw, id) {
 }
 export function renderHub(t, vw) {
   withTemp(vw);
+  Music.play(!vw.finished && vw.user_fixture !== null ? "hype" : "menu");
   const cols = bracketOf(t), me = t.user_team, tabs = ["Overview", t.format === 1 ? "Bracket" : t.format === 2 ? "Groups and bracket" : "Table", "Results", "Players"];
   if (!(G.tab >= 0 && G.tab < tabs.length)) G.tab = 0;
   const v = mount(dash("Tournament", "", { tabs, tab: G.tab, cls: "th", keys: [["← →", "section"], ["Esc", "menu (saved)"]],

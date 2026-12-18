@@ -21,14 +21,16 @@ const ACT = {
 
 export function soundsPage() {
   const row = (items) => `<div class="snd-row">${items.map(([k, label]) => btn(esc(label), `type="button" data-s="${k}"`)).join("")}</div>`;
-  const songs = Music.songs.map((n, i) => btn(esc(n), `type="button" data-song="${i}"`)).join("");
+  const songs = (mood) => Music.songs.map((s, i) => (s.mood === mood ? btn(esc(s.name), `type="button" data-song="${i}"`) : "")).join("");
   const v = mount(shell(`<div class="snd-page">
     <h1 class="g-h1">Sounds</h1>
     <p class="g-sub">Every sound of the game on its own. All of it is synthesised in the browser (web/sound.js, web/music.js).</p>
     ${GROUPS.map(([title, items]) => card(row(items) + (title === "The crowd"
       ? `<label class="snd-hype">Excitement <input type="range" id="snd-hype" min="0" max="100" value="0"> <span>(the ball near a goal)</span></label>` : ""), title)).join("")}
-    ${card(`<div class="snd-row">${songs}${btn("Next song", 'type="button" data-song="next"')}${btn("Stop", 'type="button" data-song="stop"', "ghost")}</div>
-      <p class="snd-now">Playing: <b id="snd-now">nothing</b> <span id="snd-off"></span></p>`, "Menu music")}
+    ${card(`<div class="snd-row">${songs("menu")}</div>`, "Menu music")}
+    ${card(`<div class="snd-row">${songs("hype")}</div>`, "Before a match")}
+    ${card(`<div class="snd-row">${btn("Next song", 'type="button" data-song="next"')}${btn("Stop", 'type="button" data-song="stop"', "ghost")}</div>
+      <p class="snd-now">Playing: <b id="snd-now">nothing</b> <span id="snd-off"></span></p>`, "Now playing")}
   </div>`, [["Esc", "menu"]]));
   let crowd = false;
   v.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => Sound.unlock().then(() => {

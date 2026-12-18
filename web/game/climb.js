@@ -63,6 +63,7 @@ export async function climbPage(section = "", id = "") {
 function render(d, section) {
   withTemp(d.view);
   const c = d.run, tab = section === "friends" ? 1 : section === "runs" || section === "run" ? 2 : 0, running = tab === 0 && c;
+  Music.play(running && (c.phase === "choose" || c.phase === "match") ? "hype" : "menu");
   const right = tab === 2 && section === "run" ? "" : running ? `${c.head_start ? '<span class="gp-pill cl-on">Head start ready</span>' : ""}${c.scout ? '<span class="gp-pill cl-on">Scout ready</span>' : ""}
       <span class="gp-pill">${n1(c.points, "point")}</span>${hearts(c.lives, d.view.lives)}${c.phase === "over" ? "" : '<button type="button" class="ks-btn2" id="cl-end">End the run</button>'}` : "";
   const v = mount(dash("The Climb", "", { cls: "cl", tabs: TABS, tab, right,
