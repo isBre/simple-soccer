@@ -79,9 +79,13 @@ export const KEYS_HTML = (keys) => keys.map(([k, d]) => `<span><kbd>${k}</kbd> $
 export const shell = (body, keys = [], cls = "") => `<div class="gp ${cls}"><div class="ks-top"><nav class="ks-links"><a href="#/game">‹ Menu</a></nav><div class="ks-keys">${KEYS_HTML(keys)}</div></div>${body}</div>`;
 // ---------- a dashboard page: one slim bar (back, the page's name, its sections, filters, the keys behind "?"), then the page, which
 // fills the window and never scrolls from 1280x720 up (docs/design.md "Dashboard"); only a long list scrolls, inside its own panel,
-// or has pages (pager, pagedGrid). tabs: labels (HTML) of the sections, `tab` the one shown; right: HTML for the filters' place
-export function dash(title, body, { tabs = [], tab = 0, right = "", keys = [], cls = "", back = ["#/game", "Menu"] } = {}) {
-  return `<div class="gp dash ${cls}"><header class="ds-top">${back ? `<a class="ds-back" href="${back[0]}" aria-label="Back: ${esc(back[1])}" title="${esc(back[1])}">‹</a>` : ""}<h1>${esc(title)}</h1>
+// or has pages (pager, pagedGrid). tabs: labels (HTML) of the sections, `tab` the one shown; right: HTML for the filters' place.
+// back: where ‹ leads from a main page; parent: a page opened from many places goes back to where it was opened from, or to `parent` when
+// that is not known (Esc there: Nav.back(parent)). A bare ‹ is the menu, any other place is named
+export function dash(title, body, { tabs = [], tab = 0, right = "", keys = [], cls = "", back = ["#/game", "Menu"], parent = null } = {}) {
+  Nav.name(title);
+  const b = parent ? Nav.from(parent) : back && { href: back[0], label: back[1] };
+  return `<div class="gp dash ${cls}"><header class="ds-top">${b ? `<a class="ds-back" href="${esc(b.href)}"${parent ? " data-nav" : ""} aria-label="Back: ${esc(b.label)}" title="Back: ${esc(b.label)}">‹${b.label === "Menu" ? "" : `<span>${esc(b.label)}</span>`}</a>` : ""}<h1>${esc(title)}</h1>
       ${tabs.length ? `<nav class="pl-seg ds-tabs" role="tablist">${tabs.map((x, i) => `<button type="button" role="tab" data-tab="${i}" class="${i === tab ? "on" : ""}" aria-selected="${i === tab}">${x}</button>`).join("")}</nav>` : ""}
       <div class="ds-right">${right}</div>
       ${keys.length ? `<details class="ds-help"><summary aria-label="Keys" title="Keys">?</summary><div>${KEYS_HTML(keys)}</div></details>` : ""}</header>

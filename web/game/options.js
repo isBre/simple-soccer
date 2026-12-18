@@ -78,7 +78,7 @@ export function optionsPage(name) {
   const body = $("#op-body", v);
   function show(i) {
     tab = (i + TABS.length) % TABS.length;
-    history.replaceState(null, "", "#/game/options/" + TABS[tab][0]);
+    Nav.set("#/game/options/" + TABS[tab][0]);
     for (const b of v.querySelectorAll("[data-tab]")) { const on = Number(b.dataset.tab) === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }
     const id = TABS[tab][0];
     if (id === "graphics") {
