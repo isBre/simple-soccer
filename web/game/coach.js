@@ -70,10 +70,12 @@ export function coachNew() {
 // ---------- the hub ----------
 export async function coachHub() {
   const c0 = loadCo();
-  if (!c0) { history.replaceState(null, "", "#/game/coach/new"); return coachNew(); }
+  if (!c0) { Nav.set("#/game/coach/new"); return coachNew(); }
+  const at = location.hash;
   let d;
   try { d = await api("/api/game/coach", { action: "view", c: c0 }); }
-  catch (e) { mount(dash("Become a Coach", `<p class="g-error">${esc(e.message)}</p>`)); return; }
+  catch (e) { if (location.hash !== at) return; mount(dash("Become a Coach", `<p class="g-error">${esc(e.message)}</p>`)); return; }
+  if (location.hash !== at) return;                         // left while it loaded: the page there now stays
   render(d.c, d.view);
   if (!d.c.season_over && !d.c.retired && !d.c.sacked && d.view.my_fixture === null && d.view.pending > 0) act(d.c, "simulate", "Playing the rest of the matchday…");
 }

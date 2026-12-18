@@ -46,7 +46,7 @@ local/    this machine only, git-ignored: the ratings database, the teams you bu
   `draw.js` (the Game, ES modules: `game/core.js` state and helpers, one module per screen, `game/render.js` the match on the
   canvas, `game/looks.js` each match's field tone, mowing and ball, `game/options.js` the Options page and the pause card's
   options and controls, kept in `prefs.gfx`; logos and kits in `draw.js`), `lab/*.js` + `style.css` (the Lab: plain scripts loaded in order, one per page,
-  `lab/core.js` helpers and charts, `lab/app.js` routing and start-up), `sound.js` / `music.js` (synthesised, no audio files).
+  `lab/core.js` helpers and charts, `lab/app.js` routing and start-up), `sound.js` / `music.js` (synthesised, no audio files), `nav.js` (the trail of visited pages: where back leads).
 - `lab/` ([lab/README.md](../lab/README.md)): `exp_runner.py`, `tracker.py`, `lab.py`, `dashboard.py` (the data of the Lab's
   API), `ladder.py` (the Lab's view of the ratings), `replays.py` (rated matches played again), `run.sh`, `health_log.py`, `thermal_guard.py`. Results and specs
   live in `exp/`, checkpoints in `out_5v5/`, logs in `logs/`.

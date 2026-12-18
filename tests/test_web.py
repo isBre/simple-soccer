@@ -51,6 +51,7 @@
 import base64
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -236,9 +237,20 @@ def main():
                 break
             except OSError:
                 time.sleep(0.1)
-        pages = [get(port, p) for p in ("/", "/style.css", "/game.css", "/draw.js", "/game.js", "/game/core.js", "/game/render.js", "/lab/core.js", "/lab/app.js", "/api/docs")]
+        pages = [get(port, p) for p in ("/", "/style.css", "/game.css", "/draw.js", "/nav.js", "/game.js", "/game/core.js", "/game/render.js", "/lab/core.js", "/lab/app.js", "/api/docs")]
         runs = json.loads(get(port, "/api/v1/runs")[1])
         results.append(check("pages", all(c == 200 and len(b) > 100 for c, b in pages) and "data" in runs, "%d files, %d runs" % (len(pages), len(runs["data"]))))
+
+        # the way back (web/nav.js, docs/design.md "Back"): a page that touches the browser's history itself erases its place in the trail
+        web, direct = os.path.join(ROOT, "web"), []
+        for folder, _, names in os.walk(web):
+            for n in names:
+                path = os.path.relpath(os.path.join(folder, n), web)
+                if n.endswith(".js") and path != "nav.js":
+                    with open(os.path.join(folder, n), encoding="utf-8") as f:
+                        direct += ["%s:%d" % (path, i) for i, line in enumerate(f, 1)
+                                   if re.search(r"\bhistory\.(back|forward|go|pushState|replaceState)\(|\blocation\.replace\(", line)]
+        results.append(check("way back", not direct, "use web/nav.js instead: " + ", ".join(direct) if direct else "only web/nav.js moves in the history"))
 
         listed = json.loads(get(port, "/api/docs")[1])["docs"]
         tracked = subprocess.run(["git", "ls-files", "docs/*.md"], cwd=ROOT, capture_output=True, text=True).stdout.split()

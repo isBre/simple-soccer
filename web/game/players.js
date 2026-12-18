@@ -24,7 +24,7 @@ const isIL = (p) => p.league === "il";
 const isLab = (p) => p.kind === "net" && !!(p.origin || {}).lab && !isIL(p);
 export const inKind = (p, kind) => !kind || (kind === "lab" ? isLab(p) : kind === "il" ? isIL(p) : p.kind === kind && !(kind === "net" && (isLab(p) || isIL(p))));
 export const SIZES = [1, 2, 3, 4, 5];
-const state = { kind: "", pos: "", q: "", sort: "elo", size: 0, at: "" };     // the album's filters and where it was open (a section and its page), kept while the app is open
+const state = { kind: "", pos: "", q: "", sort: "elo", size: 0, at: "", find: "" };     // the album's filters and where it was open (a section and its page), kept while the app is open; find: the player to open it at
 export const ALBUM_SORT = {
   elo: ["Highest Elo", (a, b) => !a.games - !b.games || b.elo - a.elo], number: ["Card number", (a, b) => a.number - b.number],
   newest: ["Newest", (a, b) => b.number - a.number], name: ["Name", (a, b) => a.name.localeCompare(b.name)],
@@ -131,14 +131,16 @@ function bookOf(rows) {
   }
   return pages;
 }
+const MENU = ["#/game", "Menu"];
 export async function playersList(size) {
   size = sizeOk(size || prefs.rankSize);
   prefs.rankSize = size; savePrefs();
-  history.replaceState(null, "", "#/game/players/size/" + size);
+  Nav.set("#/game/players/size/" + size);
   if (state.size !== size) Object.assign(state, { size, at: "" });
+  if (state.find) Object.assign(state, { kind: "", pos: "", q: "" });   // opened on one player: no filter may hide it
   G.rk = {};                                                          // fresh ratings on every visit (the server keeps refining them)
   const v = mount(dash("Players", `<div class="al-book" id="al-book"><div class="ds-empty">Opening the album…</div></div><nav class="al-tabs" id="al-tabs" aria-label="Sections"></nav><div class="al-foot" id="al-foot"></div>`, {
-    tabs: SIZES.map((n) => `${n}v${n}`), tab: size - 1, cls: "al", keys: [["← →", "turn the page"], ["1-5", "size"], ["/", "search"], ["Esc", "menu"]],
+    tabs: SIZES.map((n) => `${n}v${n}`), tab: size - 1, cls: "al", parent: MENU, keys: [["← →", "turn the page"], ["1-5", "size"], ["/", "search"], ["Esc", "back"]],
     right: `<input id="pl-q" class="pl-q" type="search" placeholder="Name, style, number" aria-label="Search players" value="${esc(state.q)}"><span id="al-dd" class="al-dd"></span><a class="ks-go" href="#/game/build">Build a team</a>` }));
   wireTabs(v, (i) => go("#/game/players/size/" + (i + 1)));
   const refill = (k) => (x) => { state[k] = x; fill(true); };
@@ -214,7 +216,9 @@ export async function playersList(size) {
     if (me && me.games && !state.kind && !pos && (!q || "you ranked #0000".includes(q))) rows.push({ ...me, you: true, name: "You", number: 0, tier: tierOf(me) });
     rows.sort((a, b) => ALBUM_SORT[state.sort][1](a, b) || a.name.localeCompare(b.name));
     pages = bookOf(rows);
-    open(first ? 0 : Math.max(0, pages.findIndex((p) => `${p.tier}/${p.k}` === state.at)), 0);
+    const on = state.find ? pages.findIndex((p) => p.rows.some((r) => r.p?.id === state.find)) : -1;
+    state.find = "";
+    open(first ? 0 : Math.max(0, on >= 0 ? on : pages.findIndex((p) => `${p.tier}/${p.k}` === state.at)), 0);
   }
   $("#pl-q", v).oninput = (e) => { state.q = e.target.value; fill(true); };
   narrow.onchange = () => { if (book.isConnected) open(at, 0); };
@@ -228,7 +232,7 @@ export async function playersList(size) {
     const inField = document.activeElement?.tagName === "INPUT", d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (d && !inField) { e.preventDefault(); turn(d); return; }
     if (e.repeat) return;
-    if (e.key === "Escape") { if (inField) document.activeElement.blur(); else go("#/game"); }
+    if (e.key === "Escape") { if (inField) document.activeElement.blur(); else Nav.back(MENU); }
     else if (e.key === "/" && !inField) { e.preventDefault(); $("#pl-q", v).focus(); }
     else if (!inField && e.key >= "1" && e.key <= "5") go("#/game/players/size/" + e.key);
   };
@@ -363,11 +367,12 @@ function about(p) {
 export function playerPage(id, size, section = "") {
   id = shortId(id);
   const p = G.playerById[id];
-  if (!p) { go("#/game/players"); return; }
+  if (!p) { Nav.replace("#/game/players"); return; }
   const h = headline(p), n = p.sizes.includes(size) ? size : h?.size || p.sizes[p.sizes.length - 1] || 5, r = (p.ratings || {})[String(n)];
   let tab = Math.max(0, SECTIONS_OF.findIndex(([k]) => k === section));
-  const address = () => history.replaceState(null, "", playerUrl(id, n, tab ? SECTIONS_OF[tab][0] : ""));
+  const address = () => Nav.set(playerUrl(id, n, tab ? SECTIONS_OF[tab][0] : ""));
   address();
+  const up = ["#/game/players/size/" + n, "Players"], album = Nav.from(up).page !== "album";   // not opened from the album: it has its own button
   const teams = teamsOf(p), kit = Draw.playerFace(p, G.byId);
   const pos = n === 1 ? null : p.position || (p.tags || [])[0];
   const cardOf = (top, back) => stickerCard({ name: p.name, faceHtml: cardFace(p, 264), elo: r?.games ? r.elo : null, eloLabel: r?.games ? `Elo ${n}v${n}` : "not rated yet", number: p.number, tier: tierOf(r),
@@ -383,8 +388,8 @@ export function playerPage(id, size, section = "") {
         <div class="pl-pair ds-grow" data-part="0"><section class="gp-card"><h2>How it plays</h2><div class="ds-grow ds-scroll pl-how" id="pl-how">${wait}</div></section><section class="gp-card" id="pl-play">${wait}</section></div>
         <div class="pl-all ds-grow ds-scroll" id="pl-all" data-part="1">${wait}</div>
         <div class="pl-rate ds-grow ds-scroll" id="pl-rate" data-part="2">${wait}</div></div>`, {
-    tabs: SECTIONS_OF.map(([, l]) => l), tab, cls: "pl", back: ["#/game/players/size/" + n, "Players"], keys: [["1-5", "size"], ["← →", "section"], ["Enter", "build a team with this player"], ["Esc", "back"]],
-    right: `<button type="button" class="ks-go pl-ic" id="pl-build">${icon("team", 18)}Build a team</button>` }));
+    tabs: SECTIONS_OF.map(([, l]) => l), tab, cls: "pl", parent: up, keys: [["1-5", "size"], ["← →", "section"], ["Enter", "build a team with this player"], ...(album ? [["A", "its place in the album"]] : []), ["Esc", "back"]],
+    right: `${album ? `<a class="ks-btn2 pl-ic" id="pl-album" href="${up[0]}" title="Its place in the album of all the players">${icon("people", 18)}Album</a>` : ""}<button type="button" class="ks-go pl-ic" id="pl-build">${icon("team", 18)}Build a team</button>` }));
   const body = $(".ds-body", v);
   body.classList.add("pl-dash");
   let stats = null, drawn = false;                                    // the answer, and whether the Elo line has been drawn (it needs its size)
@@ -403,9 +408,12 @@ export function playerPage(id, size, section = "") {
   for (const a of body.querySelectorAll("[data-size]")) a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); resize(+a.dataset.size); };
   const build = () => { G.builderSeed = p.id; go("#/game/build"); };
   $("#pl-build", v).onclick = build;
+  const toAlbum = $("#pl-album", v);
+  if (toAlbum) toAlbum.onclick = () => { state.find = id; };
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
-    if (e.key === "Escape") history.length > 1 ? history.back() : go("#/game/players");
+    if (e.key === "Escape") Nav.back(up);
+    else if (toAlbum && (e.key === "a" || e.key === "A") && !e.metaKey && !e.ctrlKey) toAlbum.click();
     else if (e.key >= "1" && e.key <= "5") resize(+e.key);
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); show((tab + (e.key === "ArrowLeft" ? SECTIONS_OF.length - 1 : 1)) % SECTIONS_OF.length); }
     else if (e.key === "Enter" && !["A", "BUTTON", "SUMMARY"].includes(document.activeElement?.tagName)) { e.preventDefault(); build(); }
@@ -438,15 +446,16 @@ export function playerPage(id, size, section = "") {
 export const YOU_COLORS = { c1: "ffd54a", c2: "1d1d1f" };
 export const youFace = (px, cls = "pl-face", bare = false) => Draw.faceTagSpec(Draw.faceSpec("you", YOU_COLORS, { bare }), px, cls);
 export async function youPage(size) {
+  const up = ["#/game/players", "Players"];
   const v = mount(dash("You", `<div class="pl-left ds-scroll" id="you-left"></div><div class="ds-col" id="you-main"><div class="ds-empty">Loading your matches…</div></div>`,
-    { cls: "pl", back: ["#/game/players", "Players"], keys: [["1-5", "size"], ["Enter", "play ranked"], ["Esc", "back"]], right: '<span class="gp-pill" id="you-stand" hidden></span><a class="ks-go" href="#/game/ranked">Play ranked</a>' }));
+    { cls: "pl", parent: up, keys: [["1-5", "size"], ["Enter", "play ranked"], ["Esc", "back"]], right: '<span class="gp-pill" id="you-stand" hidden></span><a class="ks-go" href="#/game/ranked">Play ranked</a>' }));
   $(".ds-body", v).classList.add("pl-dash");
   let d;
   try { d = await api("/api/game/you" + (SIZES.includes(size) ? "?size=" + size : "")); }
   catch (e) { $("#you-main", v).innerHTML = `<p class="g-error">Your matches could not be read: ${esc(e.message)}</p>`; return; }
   if (!v.isConnected || !$("#you-main", v)) return;
   const n = d.size, r = d.sizes[String(n)], c = d.card, st = c && c.shown && c.style && c.style.enough ? c.style : null;
-  history.replaceState(null, "", "#/game/players/you/" + n);
+  Nav.set("#/game/players/you/" + n);
   const top = st && (st.position || st.tags[0]);
   $("#you-left", v).innerHTML = stickerCard({ name: "You", faceHtml: youFace(264, "pc-facecv", true), elo: r.games ? r.elo : null, eloLabel: r.games ? `Elo ${n}v${n}` : "not rated yet", number: 0, tier: tierOf(r),
     tag: top ? top.label : "Person", back: cardBack(c, st?.like, r), ...YOU_COLORS });
@@ -473,7 +482,7 @@ export async function youPage(size) {
   }).catch(() => {});
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
-    if (e.key === "Escape") history.length > 1 ? history.back() : go("#/game/players");
+    if (e.key === "Escape") Nav.back(up);
     else if (e.key >= "1" && e.key <= "5") go("#/game/players/you/" + e.key);
     else if (e.key === "Enter" && !["A", "BUTTON"].includes(document.activeElement?.tagName)) { e.preventDefault(); go("#/game/ranked"); }
   };

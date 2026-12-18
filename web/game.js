@@ -15,6 +15,8 @@
 // The Lab's router (web/lab/app.js) calls Game.show(parts) for #/game/... ; the tournament is kept in this browser (localStorage).
 // The screens are ES modules in web/game/ (core.js: state and helpers; one module per screen; render.js: the canvas; looks.js: each
 // match's field and ball; options.js: the Options page, whose option rows and controls table the pause card reuses).
+// Back (‹, Esc, B on the pad): the main pages go to the menu; a player, the album, the teams and the builder go back to the page they were
+// opened from (web/nav.js keeps the trail, docs/design.md "Back").
 // This entry module routes #/game/... to them and exposes window.Game for the Lab's router (web/lab/app.js waits for "game-ready").
 import { $, G, catalog, esc, header, mount, overlay } from "./game/core.js";
 import { match, prepareMeta, stopMatch } from "./game/match.js";
@@ -74,7 +76,7 @@ async function show(parts) {
   if (a === "climb") return climbPage(b, parts[2]);
   if (a === "match" && G.pending) return match(G.pending);
   if (a === "report" && G.report) return report(G.report.result, G.report.cont);
-  if (a === "match" || a === "report") { history.replaceState(null, "", "#/game"); }
+  if (a === "match" || a === "report") { Nav.set("#/game"); }
   return menu();
 }
 document.addEventListener("keydown", (e) => {
@@ -146,7 +148,7 @@ document.addEventListener("click", (e) => {
 window.addEventListener("hashchange", () => {                          // a page opened by a key (Enter, 1-9, Esc) rather than a click
   const from = ui.hash; ui.hash = location.hash;
   if (!uiOk() || !location.hash.startsWith("#/game") || performance.now() - ui.at < 300) return;
-  ui.at = performance.now(); Sound.ui(depth(location.hash) < depth(from) ? "back" : "select");
+  ui.at = performance.now(); Sound.ui(Nav.dir() < 0 || depth(location.hash) < depth(from) ? "back" : "select");
 });
 
 // viewer: the Lab's replays (web/lab/replays.js, moments.js, dataset.js) come in the Game's stream format and are drawn by the same renderer
