@@ -56,7 +56,7 @@ export function teams(id) {
   const lg = dropdown(L.map((l) => [l.id, `${l.name} (${l.count})`]), league, (k) => { league = k; show(clubs()[0]); }, "League");
   $("#t-lg", v).append(lg.el);
   list = pagedGrid($("#t-list", v), $("#t-foot", v), (ts, host) => {
-    host.innerHTML = ts.map((t) => `<button type="button" class="ds-row tm-row${t.id === team.id ? " on" : ""}" data-team="${esc(t.id)}" style="--kc:#${t.colors[0]}"><span class="n">${clubs().indexOf(t) + 1}</span>${Draw.logoTag(t.id, 26)}<span class="t">${esc(t.name)}</span><b>${t.elo ?? "–"}</b></button>`).join("");
+    host.innerHTML = ts.map((t) => `<button type="button" class="ds-row tm-row${t.id === team.id ? " on" : ""}" data-team="${esc(t.id)}" data-pad="y" style="--kc:#${t.colors[0]}"><span class="n">${clubs().indexOf(t) + 1}</span>${Draw.logoTag(t.id, 26)}<span class="t">${esc(t.name)}</span><b>${t.elo ?? "–"}</b></button>`).join("");
     fillArt(host);
     for (const b of host.querySelectorAll("[data-team]")) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => show(G.byId[b.dataset.team]); }
   }, { row: 40 });
@@ -102,8 +102,22 @@ export function teams(id) {
   G.rk = {};
   show(team);
   const step = (d) => { const l = clubs(), k = l.findIndex((x) => x.id === team.id); show(l[(k + d + l.length) % l.length]); };
+  // a controller on the list (data-pad): ↑ ↓ show the next club and the highlight goes with it (at the ends it leaves the list), A shows the
+  // highlighted club, then goes on to its Quick match button
+  function padKey(e) {
+    const row = document.activeElement?.closest?.("#t-list .tm-row"), d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!row || !(d || e.key === "Enter")) return false;
+    const l = clubs(), here = G.byId[row.dataset.team], to = d ? l[l.indexOf(here) + d] : here;
+    if (!to) return true;
+    e.preventDefault();
+    if (!d && here === team) { $("#t-play", v).focus(); return true; }
+    show(to); $("#t-list .tm-row.on", v)?.focus();
+    return true;
+  }
+  G.padHints = { lr: "league" };
   G.keyHandler = (e, down) => {
     if (!down) return;
+    if (e.padIndex != null && padKey(e)) return;
     if (e.key === "Escape" && !e.repeat) go("#/game");
     else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); playWith(team); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); }

@@ -61,6 +61,12 @@ Menus: Up / Down and Enter, Left / Right change a picker, Esc goes back. On the 
 Left / Right its team, Up / Down its league, S swaps the teams, R picks random teams, Shift + arrows move the keyboard's chip (a
 controller: LT / RT and the right stick), Enter kicks off.
 
+Menus with a controller, the same on every page: the D-pad or left stick moves the highlight to what is in that direction, A uses it,
+B closes the open list or card or goes back, LB / RB change the tab (or the page, size or length: what Left / Right do on the
+keyboard), Start kicks off or plays. The top bar shows the buttons while a controller is in use. On a team of the Quick match,
+Left / Right change the team, Up goes to its league, A moves on (home, away, Kick off) and LB / RB pick the side; on the Teams page
+Up / Down on the club list show the next club. The pause and full-time cards work the same way. Typing a name needs a keyboard.
+
 - **Quick match**: pick a league and a team for each side, the size (1v1 to 5v5), length and pitch. Under the teams, a chip per
   device (keyboard, each controller, each phone) sits on the home side, the away side or in the middle (watching), and says what it controls:
   the whole team, any player or one player of the line-up. Nobody on a side: the AI plays it. Each team shows its Elo at that size and one sentence on how it plays, measured from scouting

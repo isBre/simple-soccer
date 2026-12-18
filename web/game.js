@@ -40,9 +40,11 @@ async function show(parts) {
   if (G.showcase) G.showcase.stop();
   document.body.classList.remove("g-playing");
   for (const o of document.querySelectorAll(".g-overlay")) o.remove();
-  G.keyHandler = G.padPage = G.quickSeats = null;
+  G.keyHandler = G.padPage = G.padOwn = G.padHints = G.quickSeats = null;
+  G.pageNo = (G.pageNo || 0) + 1; G.pageOld = document.getElementById("view").firstElementChild;   // a new page: its own first highlight (game/focus.js)
   Sound.crowdOff();
   const [a, b] = parts;
+  if (a && a !== "match" && a !== "report") G.menuAt = a;                  // the main menu highlights the entry you come back from
   if (a === "sounds") Music.stop(0.4); else if (!(a === "match" && G.pending)) Music.play();
   const at = location.hash;
   try { await catalog(); }

@@ -117,6 +117,7 @@ function shared(c, body, take, { back = null, what = "Choose together", go: goTe
       if (i !== at && along > 8 && along + 2.5 * across < score) { best = i; score = along + 2.5 * across; } });
     if (best >= 0) { mark(best); Sound.ui("move"); }
   }
+  G.padOwn = true;                                                  // a controller's arrows and A come here as keys (web/game/pad.js)
   G.padPage = { seat: (x) => ({ ...badge(c, x), what, go: goText }) }; tellAll();
   const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   G.keyHandler = (e, down) => {
@@ -217,6 +218,7 @@ function matchStage(v, body, d) {
   }
   $("#cl-kick", v).addEventListener("mousedown", (e) => e.preventDefault());
   $("#cl-kick", v).onclick = kickoff;
+  G.padOwn = true; G.padHints = { a: "kick off", more: [["←→", "your friend"]] };
   G.padPage = { seat: (x) => { const i = c.friends.findIndex((f) => f.id === S.of[x]); return { ...badge(c, x), what: i < 0 ? "Not playing: pick a friend with the arrows" : c.friends[i].name, go: "Kick off" }; } };
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;

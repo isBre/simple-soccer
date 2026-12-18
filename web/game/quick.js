@@ -12,6 +12,7 @@ import { teams } from "./teams.js";
 // under it who plays where (web/game/seats.js: a chip per keyboard and controller, on a side or watching, and what it controls);
 // the bar underneath holds the match settings. Keys: Tab / click picks the side, Left / Right its team, Up / Down its league,
 // Shift + arrows the keyboard's chip (a controller: LT / RT, right stick), R random teams, Enter kick off, Esc back to the menu.
+// A controller: ← → its team while a side is highlighted, ↑ its league, A the next step (home, away, Kick off), LB / RB the side, Start kick off.
 // Every choice is remembered in this browser (prefs).
 export const SIZES = [1, 2, 3, 4, 5], MINUTES = [1, 2, 3, 5];
 export function seg(name, items, sel, onPick, hint = "") {
@@ -126,7 +127,7 @@ export function teamSelect() {
   const v = mount(`<div class="ks">
     <div class="ks-top"><nav class="ks-links"><a href="#/game">‹ Menu</a><a id="ks-teams" href="#/game/teams">Teams and players</a></nav>
       <div class="ks-keys" id="ks-keys"></div></div>
-    <div class="ks-split">${[0, 1].map((i) => `<section class="ks-side" data-side="${i}" tabindex="0" aria-label="${i ? "Away" : "Home"} team">
+    <div class="ks-split">${[0, 1].map((i) => `<section class="ks-side" data-side="${i}" data-pad="xy" tabindex="0" aria-label="${i ? "Away" : "Home"} team">
         <div class="ks-mark" aria-hidden="true"></div><div class="ks-role"><span class="ks-who"></span><span>${i ? "Away" : "Home"}</span></div>
         <div class="ks-league"><button type="button" class="ks-lg-btn" aria-haspopup="listbox" aria-expanded="false" title="League (↑ ↓)"><span></span><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><polyline points="1,1 5,5 9,1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="ks-lg-menu" role="listbox" aria-label="League" hidden>${L.map((l, k) => `<button type="button" role="option" data-lg="${k}"><span>${esc(l.name)}</span><small>${l.count}</small></button>`).join("")}</div></div>
@@ -274,8 +275,21 @@ export function teamSelect() {
   $(".ks-swap", v).onclick = swap;
   seats.refresh();
   paint(0); paint(1); seatsPaint(); focusSide(0); sides[0].focus({ preventScroll: true });
+  // a controller's arrows come here only from a highlighted side (data-pad, web/game/pad.js); true: done
+  function padKey(e) {
+    const at = sides.indexOf(document.activeElement);
+    if (e.key === "Tab") { e.preventDefault(); const k = e.shiftKey ? 0 : 1; sides[k].focus(); focusSide(k); return true; }
+    if (at >= 0 && at !== st.side) focusSide(at);                       // (no focus event while the window itself is not focused)
+    if (at < 0) return e.key === "ArrowLeft" || e.key === "ArrowRight";
+    if (e.key === "ArrowUp") { e.preventDefault(); $(".ks-lg-btn", sides[at]).focus(); }
+    else if (e.key === "Enter") { e.preventDefault(); (at ? $("#ks-go", v) : sides[1]).focus(); }
+    else if (e.key !== "ArrowDown") return false;
+    return true;
+  }
+  G.padHints = { lr: "side", more: [["←→", "team"], ["LT RT", "your side"], ["X", "swap"], ["Y", "random"]] };
   G.keyHandler = (e, down) => {
     if (!down) return;
+    if (e.padIndex != null && (!e.shiftKey || e.key === "Tab") && padKey(e)) return;
     const tag = document.activeElement?.tagName, inBar = document.activeElement?.closest?.(".ks-bar, .ks-links");   // the bar keeps its own keys
     if (e.shiftKey && e.key.startsWith("Arrow")) {                      // the device's own chip (controllers: LT / RT, right stick)
       e.preventDefault();

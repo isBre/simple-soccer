@@ -145,7 +145,7 @@ export function syncOverlay(M, f) {
   else if (kind === "pause:options" || kind === "pause:controls") {
     const opts = kind === "pause:options";
     ov.innerHTML = `<div class="mo-card mo-panel"><div class="mo-k">Paused · ${opts ? "Options" : "Controls"}</div><div class="mo-pbody"></div>
-      <div class="mo-btns"><button type="button" class="ks-btn2" data-act="back">Back ${k(opts ? "O" : "K")}</button><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button></div></div>`;
+      <div class="mo-btns"><button type="button" class="ks-btn2" data-act="back" data-pad-first>Back ${k(opts ? "O" : "K")}</button><button type="button" class="ks-go" data-act="pause">Resume ${k("Esc")}</button></div></div>`;
     const pb = $(".mo-pbody", ov);
     if (opts) pb.append(optionRows(IN_MATCH));
     else pb.innerHTML = controlsHtml({ pad: padConnected(), sw, session: !!M.p.session || counts(M) });

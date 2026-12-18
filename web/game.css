@@ -32,6 +32,18 @@ body[data-area="game"] .snd { display: flex; gap: 4px; }
 .snd-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--g-accent); }
 .snd-btn.off { color: var(--g-muted); }
 .snd-btn:disabled { opacity: 0.45; cursor: default; }
+/* a controller in use (body.pad-on, web/game/pad.js): one highlight on every page, and what its buttons do in the top bar */
+.pad-hints { display: none; gap: 16px; align-items: center; font-size: 13px; color: var(--g-muted); white-space: nowrap; overflow: hidden; }
+body.pad-on[data-area="game"] .pad-hints { display: flex; }
+.pad-hints kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-right: 3px; padding: 0 5px; border-radius: 10px; font: inherit; font-size: 11px; font-weight: 800;
+  color: var(--g-text); background: var(--g-panel3); }
+.pad-hints .b-A { background: #3f9d4e; } .pad-hints .b-B { background: #c8473b; } .pad-hints .b-X { background: #3676d0; } .pad-hints .b-Y { background: #e0b02a; color: #14120a; }
+body.pad-on .ks-keys { display: none; }                             /* the keyboard's hints */
+body.pad-on[data-area="game"] :is(#view, .g-overlay) .pad-at { outline: 3px solid var(--g-accent); outline-offset: 2px; }
+body.pad-on[data-area="game"] #view .gm-play:not(.gm-rank).pad-at { outline-color: #fff; outline-offset: 3px; }
+body.pad-on[data-area="game"] #view :is(.ks-side, .tn-team, .tm-row, .ds-row).pad-at { outline-offset: -4px; }   /* their box clips what is outside */
+body.pad-on[data-area="game"] #view .cl [data-pick].pad-at { outline: none; }                                 /* The Climb draws its own */
+@media (max-width: 1000px) { body.pad-on[data-area="game"] .pad-hints { display: none; } }
 /* #/game/sounds: web/game/sounds.js */
 .snd-page { display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 1400px) { .snd-page { display: grid; grid-template-columns: 1fr 1fr; align-items: start; } .snd-page > :not(.g-card) { grid-column: 1 / -1; } }

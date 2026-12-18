@@ -78,7 +78,7 @@ export function tourNew() {
   let team = pools[li].teams.includes(firstUser) ? firstUser : pools[li].teams[0];
   let pi = Math.max(0, P.findIndex((p) => p.id === (prefs.pitch || "arena")));
   let rnd = !!prefs.tourRandom, legs = prefs.tourLegs === 2 ? 1 : 0, draft = null, drafting = 0;   // draft: {team (dict), info}
-  const v = mount(dash("New tournament", `<section class="tn-team" id="n-hero"><span class="po-mark"></span><div class="tn-id"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button>
+  const v = mount(dash("New tournament", `<section class="tn-team" id="n-hero" data-pad="x" data-pad-first tabindex="0" aria-label="Your team (← →)"><span class="po-mark"></span><div class="tn-id"><button type="button" class="ks-chev" data-d="-1" aria-label="Previous team" tabindex="-1">${CHEV(-1)}</button>
         <span class="tn-crest"></span><div><b class="tn-name"></b><small class="tn-elo"></small></div><button type="button" class="ks-chev" data-d="1" aria-label="Next team" tabindex="-1">${CHEV(1)}</button></div><div class="tn-cards" id="n-cards"></div></section>
       <section class="gp-card tn-draw"><h2>The draw<span class="sp"></span></h2><div class="ds-grow" id="n-draw"></div><div class="dr-facts" id="n-facts"></div></section>
       <section class="gp-card gn-form tn-form"><div class="gn-fields ds-grow ds-scroll" id="n-form"></div><button type="button" class="ks-go pz-go" id="n-go">Draw and start</button></section>`,
@@ -163,9 +163,11 @@ export function tourNew() {
   }
   onPool();
   $("#n-go", v).onclick = start;
+  G.padHints = { lr: "your team", more: [["Y", "random team"]] };
   G.keyHandler = (e, down) => {
     if (!down) return;
-    const inForm = document.activeElement?.closest?.(".gn-form");
+    const inForm = e.padIndex == null && document.activeElement?.closest?.(".gn-form");     // a controller: ← → are LB / RB, Enter is Start
+    if (e.padIndex != null && e.key === "Enter" && document.activeElement === hero) { e.preventDefault(); $("#n-go", v).focus(); return; }   // A on your team: on to the button
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !inForm) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); }
     else if (e.repeat) return;
     else if (e.key === "Escape") go("#/game");

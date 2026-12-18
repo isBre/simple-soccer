@@ -143,6 +143,7 @@ export async function rankedPage(section) {
       done: (res) => showReport(res, "#/game/ranked"), quit: () => go("#/game/ranked") });
   }
   paint();
+  G.padHints = { lr: "size" };
   G.keyHandler = (e, down) => {
     if (!down || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const n = Number(e.key);

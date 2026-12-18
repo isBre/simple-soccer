@@ -62,6 +62,9 @@ export function controlsHtml({ pad = true, sw = true, session = false } = {}) {
     !session && ["Paused: restart", k("R"), k("Y")],
     ["Paused: quit the match", k("M"), k("⧉")],
     ["Paused: options / controls", k("O") + " / " + k("K"), ""],
+    pad && ["Menus: move / use / back", k("↑ ↓ ← →") + " / " + k("Enter") + " / " + k("Esc"), "D-pad or left stick / " + k("A") + " / " + k("B")],
+    pad && ["Menus: tab, page, size", k("← →"), k("LB") + " " + k("RB")],
+    pad && ["Menus: kick off, play", k("Enter"), k("☰")],
   ].filter(Boolean);
   return `<div class="g-tscroll"><table class="op-keys"><thead><tr><th>Action</th><th>Keyboard</th>${pad ? "<th>Controller</th>" : ""}</tr></thead><tbody>${rows.map(([a, kb, pd]) =>
     `<tr><td>${a}</td><td>${kb}</td>${pad ? `<td>${pd || "–"}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;

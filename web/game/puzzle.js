@@ -103,11 +103,12 @@ export async function puzzlePage(section) {
     $("#pz-set", v).append(seg("You control", ["One player", "The team"], st.control, (i) => { st.control = i; prefs.pzControl = i; savePrefs(); }).el, recToggle());
     $("#pz-go", v).onclick = start;
   }
+  G.padHints = { lr: hist ? "page" : "length" };
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (e.key === "Escape") go("#/game");
-    else if (d && hist) list?.turn(d);
+    else if (d && hist) { e.preventDefault(); list?.turn(d); }
     else if (d) { e.preventDefault(); pick(st.len + d); }
     else if (!hist && e.key === "Enter" && document.activeElement?.tagName !== "BUTTON" && document.activeElement?.tagName !== "A") { e.preventDefault(); start(); }
   };

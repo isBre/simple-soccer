@@ -67,7 +67,8 @@ stored by the server, also with Record off (`local/data.db` table `puzzles`, `so
 - **Local multiplayer**: `soccer/game/humans.py` `Human` (one per person: side, mode, slot, controlled player, keys) and
   `check_humans` (the rules: two or more people on a side play one player each, never the same one); the setup's `"humans"` list
   (`web/backend/api.py`), `"h"` on the inputs (`web/backend/session.py`), `web/game/seats.js` (the device chips on the quick match), `web/game/pad.js` /
-  `match.js` (one input per device). Tournaments, Become a Legend and the Puzzle are one person;
+  `match.js` (one input per device); in the menus a controller moves one highlight by what is where on the screen (`web/game/focus.js`;
+  `data-pad` marks a picker that keeps its arrows, `G.padOwn` a page that takes them all, `G.padHints` what the top bar says). Tournaments, Become a Legend and the Puzzle are one person;
   The Climb is two to five on one side (`"guests"` in the setup: each is in the line-up under their own name; `"head_start"`: the score it starts
   with, `MatchConfig.head_start`), its run kept by the server (`/api/game/climb`, `local/data.db` tables `climbs` and `friends`);
   its pages set `G.padPage` (`web/game/phone.js`), so phones can choose on them too.

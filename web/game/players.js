@@ -223,6 +223,7 @@ export async function playersList(size) {
   let x0 = null;                                                       // a swipe turns the page
   book.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
   book.addEventListener("touchend", (e) => { const d = x0 == null ? 0 : e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 60) turn(d < 0 ? 1 : -1); }, { passive: true });
+  G.padHints = { lr: "page" };
   G.keyHandler = (e, down) => {
     if (!down) return;
     const inField = document.activeElement?.tagName === "INPUT", d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;

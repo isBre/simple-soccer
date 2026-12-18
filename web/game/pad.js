@@ -1,25 +1,28 @@
 // The Game (web/game.js has the overview): Xbox (or any "standard" mapping) controller through the Gamepad API.
-// Polled every animation frame while a controller is connected and turned into the keys the screens already handle (G.keyHandler),
-// so every page works with it; in a match the left stick is analog (the server normalises the direction, web/backend/session.py).
-//   menus:  D-pad / left stick = arrows (held: repeat), A = Enter (or clicks the focused button / link), B = Esc,
-//           LB / RB = Shift+Tab / Tab, Y = R (random), X = S (swap), Start = start the page (kick off, play),
-//           LT / RT and the right stick flicked ↑ ↓ = Shift + arrows (the controller's own chip on the quick match, web/game/seats.js).
-//           An arrow a page does not use moves the focus to the nearest button / link in that direction.
+// Polled every animation frame while a controller is connected. In the menus it moves one highlight, the focus, by what is where on the
+// screen (web/game/focus.js), the same way on every page; what a page does with a key (G.keyHandler) is reached with the other buttons.
+// In a match the left stick is analog (the server normalises the direction, web/backend/session.py).
+//   menus:  D-pad / left stick = the highlight (held: repeat; on a picker, [data-pad], ← → or ↑ ↓ change it), A = use it, B = close the open
+//           list or card, else Esc, LB / RB = what ← → do on the keyboard (the page's tabs, size, page), Start = the page's Enter (kick
+//           off, play), Y = R (random), X = S (swap), LT / RT and the right stick flicked ↑ ↓ = Shift + arrows (the controller's own chip
+//           on the quick match, web/game/seats.js). Pages with G.padOwn (The Climb's shared choices) get the arrows and Enter themselves.
 //   match:  left stick / D-pad = move, A / X / RT = kick (held), right stick flicked = a call for the teammates (↓ on ball, ↑ free,
 //           → running, ← cover; the same again: drop it), LB / RB = switch player, Start = pause, View = speed (paused: quit),
 //           right stick click = sound;
-//           Y on the pause / full-time card = restart / rematch;
-//           on the pause / full-time / error card: A = Enter (or resume), B = Esc.
+//           on the pause / full-time / error card: D-pad / stick and A as in the menus, B = back or resume, Y = restart / rematch.
+// While a controller is in use (body.pad-on, until the mouse or a key is) the highlight is always drawn (web/game.css) and the top bar
+// says what the buttons do (hints(); a page adds its own with G.padHints).
 // Every connected controller is read. The keys it fires carry its index (e.padIndex), so a page can tell the devices apart
 // (web/game/seats.js, local multiplayer); in a multiplayer match each controller moves only its own person (match.js p.devices,
 // M.pads["pad:<index>"]), and a controller of the match that disconnects pauses it. A phone works the same way (web/game/phone.js).
 import { G } from "./core.js";
+import { activate, closeTop, ensureFocus, focused, layer, moveFocus } from "./focus.js";
 import { act, devName, humanOf, overlayKind, sendAll, sendCall, sendInput } from "./match.js";
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.3, MENU_DEAD = 0.5, REPEAT_FIRST = 380, REPEAT_EVERY = 110, STEPS = 32, SPEEDS = 8, FULL = 0.9;   // FULL: the stick counts as fully pushed from here
 const FLICK = 0.7, FLICK_BACK = 0.35;     // the right stick makes a call past FLICK, and the next one after coming back under FLICK_BACK
-const P = { raf: 0, prev: {}, dir: {}, dirNext: {}, kickLock: {}, flick: {}, cur: null };   // per controller index; cur: the one being read
+const P = { raf: 0, prev: {}, dir: {}, dirNext: {}, kickLock: {}, flick: {}, cur: null, focusAt: 0, hintAt: 0 };   // per controller index; cur: the one being read
 export const padConnected = () => [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
 
 const pressed = (g, i) => { const b = g.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
@@ -34,51 +37,58 @@ function fire(key, code, down, extra = {}) {
 }
 const tap = (key, code, extra) => { const e = fire(key, code, true, extra); fire(key, code, false, extra); return e; };
 
-// ---------- moving the focus without a mouse ----------
-const FOCUSABLE = "a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type=hidden]), [tabindex]:not([tabindex='-1'])";
-function scope() {   // the card over the page wins (match card, overlays), else the page
-  const c = [...document.querySelectorAll(".mo:not([hidden]), .g-overlay")].pop();
-  return c || document.getElementById("view") || document.body;
-}
-const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
-const targets = () => [...scope().querySelectorAll(FOCUSABLE)].filter(visible);
-function focusEl(el) { el.focus({ preventScroll: false }); el.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }
-function moveFocus(dx, dy) {
-  const all = targets();
-  if (!all.length) return;
-  const cur = document.activeElement;
-  if (!cur || !all.includes(cur)) { focusEl(all[0]); return; }
-  const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  let best = null, bestScore = Infinity;
-  for (const el of all) {
-    if (el === cur || cur.contains(el)) continue;
-    const q = el.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
-    const along = (x - cx) * dx + (y - cy) * dy, across = Math.abs((x - cx) * dy) + Math.abs((y - cy) * dx);
-    if (along <= 1) continue;
-    const score = along + across * 2.5;
-    if (score < bestScore) { bestScore = score; best = el; }
-  }
-  if (best) focusEl(best);
-}
-function tabFocus(back) {   // the next / previous control, skipping the ones inside the focused one (a team card's own buttons)
-  const cur = document.activeElement, all = targets().filter((el) => el === cur || !cur?.contains(el) || cur === document.body);
-  if (!all.length) return;
-  const k = all.indexOf(cur);
-  focusEl(all[k < 0 ? 0 : (k + (back ? -1 : 1) + all.length) % all.length]);
+// ---------- what the buttons do in the menus ----------
+const own = () => G.padOwn && layer() === "page";
+const picker = (axis) => { const a = focused(); return layer() === "page" && !!a?.dataset.pad && (!axis || a.dataset.pad.includes(axis)); };
+function pressA() {
+  if (own() || picker()) { if (tap("Enter", "Enter").defaultPrevented) return; }
+  if (!activate()) ensureFocus(performance.now());
 }
 function startPage() {   // Start: what Enter does on the page with nothing focused (kick off, play, start); else as A
-  const a = document.activeElement;
-  a?.blur?.();
-  const e = tap("Enter", "Enter");
-  if (e.defaultPrevented) return;
-  if (a && a !== document.body && a.isConnected) a.focus({ preventScroll: true });
+  const a = focused();
+  if (layer() !== "page") { activate(); return; }
+  a?.blur();
+  if (tap("Enter", "Enter").defaultPrevented) return;
+  if (a?.isConnected) a.focus({ preventScroll: true });
   if (document.body.dataset.area === "game") activate();
 }
-function activate() {   // A on a focused control the page did not take Enter for
-  const a = document.activeElement;
-  if (!a || a === document.body) { const t = targets()[0]; if (t) focusEl(t); return; }
-  if (a.tagName === "SELECT") { a.showPicker?.(); return; }
-  a.click();
+function pressB() {
+  if (closeTop()) return;
+  if (["INPUT", "TEXTAREA"].includes(focused()?.tagName)) focused().blur();      // the highlight on a field is not typing: B still goes back
+  tap("Escape", "Escape");
+}
+function shoulder(d) {   // LB / RB: the page's own (Tab: the quick match's sides), else its ← →, else the next section
+  if (layer() !== "page") return;
+  if (["INPUT", "TEXTAREA"].includes(focused()?.tagName)) focused().blur();
+  if (!G.padOwn) {
+    if (tap("Tab", "Tab", { shiftKey: d < 0 }).defaultPrevented) return;
+    const k = d < 0 ? "ArrowLeft" : "ArrowRight";
+    if (tap(k, k).defaultPrevented) return;
+  }
+  const tabs = [...document.querySelectorAll("#view .ds-tabs [role=tab]")], at = tabs.findIndex((b) => b.classList.contains("on"));
+  if (at >= 0) tabs[(at + d + tabs.length) % tabs.length].click();
+}
+
+// ---------- the controller in use: the highlight is drawn, the top bar says what the buttons do ----------
+const padOn = () => document.body.classList.contains("pad-on");
+function inUse(on) {
+  if (padOn() === on) return;
+  document.body.classList.toggle("pad-on", on);
+  if (on) hints();
+}
+for (const ev of ["mousedown", "keydown", "touchstart"]) document.addEventListener(ev, (e) => { if (e.isTrusted) inUse(false); }, { capture: true, passive: true });
+document.addEventListener("mousemove", (e) => { if (e.isTrusted && (e.movementX || e.movementY)) inUse(false); }, { passive: true });
+let said = "";
+function hints() {
+  const box = document.getElementById("pad-hints");
+  if (!box) return;
+  const top = layer(), h = top === "page" ? G.padHints || {} : {}, go = top === "page" && [...document.querySelectorAll("#view .ks-go:not([disabled])")].find((b) => b.offsetParent);
+  const lr = h.lr || (document.querySelector("#view .ds-tabs [role=tab], #view .gp-tabs [role=tab]") ? "section" : "");
+  const rows = [["A", h.a || "select"], ["B", top === "page" ? "back" : "close"], lr && top === "page" && ["LB RB", lr], ...(h.more || []), go && ["☰", go.textContent.trim()]].filter(Boolean);
+  const key = JSON.stringify(rows);
+  if (key === said) return;
+  said = key;
+  box.replaceChildren(...rows.map(([k, t]) => { const s = document.createElement("span"); s.append(...k.split(" ").map((x) => { const b = document.createElement("kbd"); b.className = "b-" + x; b.textContent = x; return b; }), " " + t); return s; }));
 }
 
 // ---------- per frame ----------
@@ -91,19 +101,39 @@ function menuDir(g) {
 }
 function arrow(d, repeat) {
   const [key, dx, dy] = ARROW[d];
-  const e = fire(key, key, true, { repeat });
-  fire(key, key, false);
-  if (!e.defaultPrevented) moveFocus(dx, dy);
+  if (own() || picker(dx ? "x" : "y")) {
+    const e = fire(key, key, true, { repeat });
+    fire(key, key, false);
+    if (e.defaultPrevented) return;
+  }
+  if (!own()) moveFocus(dx, dy);
+}
+// the D-pad or the left stick, held: again and again. Returns the direction pressed or repeated now
+function steer(g, now) {
+  const d = menuDir(g), i = g.index, was = P.dir[i] || "";
+  if (d !== was) { P.dir[i] = d; P.dirNext[i] = now + REPEAT_FIRST; return d; }
+  if (!d || now < P.dirNext[i]) return "";
+  P.dirNext[i] = now + REPEAT_EVERY;
+  return d;
+}
+function keepFocus(now) {   // a few times a second: the highlight is somewhere, also after the page was drawn again
+  if (!padOn() || own() || now < P.focusAt) return;
+  P.focusAt = now + 80;
+  ensureFocus(now);
 }
 function menus(g, now, edge) {
-  const d = menuDir(g), i = g.index;
-  if (d !== (P.dir[i] || "")) { P.dir[i] = d; if (d) { arrow(d, false); P.dirNext[i] = now + REPEAT_FIRST; } }
-  else if (d && now >= P.dirNext[i]) { arrow(d, true); P.dirNext[i] = now + REPEAT_EVERY; }
-  if (edge(B.A)) { const e = tap("Enter", "Enter"); if (!e.defaultPrevented && document.body.dataset.area === "game") activate(); }
+  const i = g.index, was = P.dir[i] || "", d = steer(g, now);
+  const shown = padOn() && !!focused();                // nothing highlighted yet: the first press only shows where it is
+  if (d || g.buttons.some((_, k) => edge(k))) inUse(true);
+  keepFocus(now);
+  if (padOn() && now >= P.hintAt) { P.hintAt = now + 250; hints(); }
+  if (d && (shown || own())) arrow(d, d === was);
+  if (edge(B.A)) pressA();
   if (edge(B.START)) startPage();
-  if (edge(B.B)) tap("Escape", "Escape");
-  if (edge(B.RB)) { const e = tap("Tab", "Tab"); if (!e.defaultPrevented) tabFocus(false); }
-  if (edge(B.LB)) { const e = tap("Tab", "Tab", { shiftKey: true }); if (!e.defaultPrevented) tabFocus(true); }
+  if (edge(B.B)) pressB();
+  if (edge(B.RB)) shoulder(1);
+  if (edge(B.LB)) shoulder(-1);
+  if (layer() !== "page") return;                      // a list or a card is open: the page under it stays as it is
   if (edge(B.Y)) tap("r", "KeyR");
   if (edge(B.X)) tap("s", "KeyS");
   // this controller's own seat (the quick match's chips, web/game/seats.js): LT / RT = Shift + ← →, the right stick flicked ↑ ↓ = Shift + ↑ ↓
@@ -113,7 +143,7 @@ function menus(g, now, edge) {
   if (Math.abs(ry) < FLICK_BACK) P.flick[i] = false;
   else if (Math.abs(ry) > FLICK && !P.flick[i]) { P.flick[i] = true; tap(ry < 0 ? "ArrowUp" : "ArrowDown", ry < 0 ? "ArrowUp" : "ArrowDown", { shiftKey: true }); }
 }
-function inMatch(M, g, edge) {
+function inMatch(M, g, now, edge) {
   const f = M.frames[M.frames.length - 1], card = overlayKind(M, f);
   // movement: D-pad (8 ways, full speed) or the left stick (analog: STEPS directions and SPEEDS speeds, so the page sends only
   // real changes; pushed half way past the dead zone = half speed, as a net with a stick can, soccer/ai/nets/heads.py)
@@ -132,13 +162,20 @@ function inMatch(M, g, edge) {
   const stick = card ? null : (x || y ? [x, y] : null), was = M.pads["pad:" + i] || {};
   if (String(stick) !== String(was.stick) || kick !== !!was.kick) { M.pads["pad:" + i] = { stick, kick }; sendInput(M, humanOf(M, "pad:" + i)); }
   if (card) {
-    if (edge(B.A)) { if (card === "pause") act(M, "pause"); else tap("Enter", "Enter"); }
-    if (edge(B.B)) tap("Escape", "Escape");
-    if (edge(B.START)) tap("Escape", "Escape");
-    if (edge(B.Y)) tap("r", "KeyR");
-    if (edge(B.VIEW) && card === "pause") tap("m", "KeyM");
+    const d = steer(g, now);
+    if (d || g.buttons.some((_, k) => edge(k))) inUse(true);
+    keepFocus(now);
+    if (layer() !== "card") return;                    // its buttons are drawn with the next frame
+    if (d) moveFocus(ARROW[d][1], ARROW[d][2]);
+    if (edge(B.A)) pressA();
+    else if (edge(B.B)) { if (card.startsWith("pause:")) act(M, "back"); else tap("Escape", "Escape"); }
+    else if (edge(B.START)) tap("Escape", "Escape");
+    else if (edge(B.Y)) tap("r", "KeyR");
+    else if (edge(B.VIEW) && card === "pause") tap("m", "KeyM");
     return;
   }
+  P.dir[i] = menuDir(g); P.dirNext[i] = Infinity;      // a stick held while a card opens does not move its highlight
+  if (focused()?.closest(".mo")) focused().blur();
   if (edge(B.START)) tap("Escape", "Escape");
   const rx = g.axes[2] || 0, ry = g.axes[3] || 0, rm = Math.hypot(rx, ry);   // the right stick flicked: a call (one per flick)
   if (rm < FLICK_BACK) P.flick[i] = false;
@@ -164,7 +201,7 @@ export function padStep(now = performance.now()) {
     if (document.body.dataset.area !== "game") continue;
     const edge = (i) => cur[i] && !was[i];
     P.cur = g.index;
-    if (G.match && !G.match.stopped && G.keyHandler) inMatch(G.match, g, edge);
+    if (G.match && !G.match.stopped && G.keyHandler) inMatch(G.match, g, now, edge);
     else menus(g, now, edge);
     P.cur = null;
   }

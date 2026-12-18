@@ -241,6 +241,7 @@ export async function builder(teamId, copy) {
     };
   }
   newIdeas(); drawLook(); showTab("line"); paintPool();
+  G.padHints = { lr: "players page" };
   G.keyHandler = (e, down) => {
     if (!down || e.repeat) return;
     const tag = document.activeElement?.tagName, typing = tag === "INPUT";
