@@ -208,15 +208,16 @@ _fill_lock = threading.Lock()
 _filled = set()                   # metrics versions this process already filled from the recordings
 
 
-def backfill(log=None):
+def backfill(log=None, redo=False):
     """Analyses the recordings of played (or quit) ranked matches that have no metrics of the current version yet (the matches
-    before live tracing, or one whose analysis failed); returns how many it stored."""
+    before live tracing, or one whose analysis failed); returns how many it stored. redo: also those analysed from a recording before,
+    after a fix in how recordings are read."""
     from soccer.metrics.analyze import analyze
     from soccer.metrics.defs import METRICS_VERSION
     from soccer.metrics.trace import from_recording
     from soccer.paths import recordings_dir
     done = 0
-    for rid, f in datadb.rmetrics_missing(METRICS_VERSION):
+    for rid, f in datadb.rmetrics_missing(METRICS_VERSION, redo=redo):
         path = f if os.path.isabs(f) else os.path.join(recordings_dir(), f)
         try:
             done += bool(_keep(rid, analyze(from_recording(path)), "recording"))
@@ -262,8 +263,8 @@ def you(size=None):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["backfill"]:
-        n = backfill(log=print)
+    if sys.argv[1:] in (["backfill"], ["backfill", "--redo"]):
+        n = backfill(log=print, redo="--redo" in sys.argv)
         print("ranked: stored the metrics of %d match%s from their recordings" % (n, "" if n == 1 else "es"))
     else:
-        print("usage: python3 -m web.backend.ranked backfill")
+        print("usage: python3 -m web.backend.ranked backfill [--redo]")

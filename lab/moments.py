@@ -279,14 +279,32 @@ def overview(size=SIZES[0]):
         s = saved.get(r["file"])
         if s:
             r.update(state="done" if s["finished"] else "started", answers=len(s["record"]["answers"]), of=len(s["record"]["actions"]))
+    says = collections.Counter(x["say"] for s in saved.values() for x in (s["record"].get("judged") or {}).values())
+    judged = {x: says[x] for x in tags.SAYS}
     return {"size": size, "sizes": list(SIZES), "matches": rows, "next": _suggest(rows, saved),
             "kinds": [{"kind": k, "name": tags.KINDS[k], **v} for k, v in tags.score(comparisons(saved)).items()],
-            "names": {**tags.KINDS, "": "no try"}, "target": tags.GOAL_OF, "finished": sum(1 for s in saved.values() if s["finished"])}
+            "names": {**tags.KINDS, "": "none"}, "danger": judged, "target": tags.GOAL_OF, "finished": sum(1 for s in saved.values() if s["finished"])}
+
+
+DANGER_OFF = (2,)         # sizes whose danger is not shown on the user's own matches: not shown to be honest there (docs/match_metrics.md "Danger")
+
+
+def _unproven(m):
+    return m.tr.meta.get("source") == "recording" and m.n // 2 in DANGER_OFF
+
+
+def _mattered(m, k, acts):
+    from soccer.metrics import tags
+    return [] if _unproven(m) else tags.mattered(m, k, acts)
 
 
 def _answer(file, record):
+    """What the page shows once a match is finished: the comparison, all the metrics counted in each action ({key: [words]}) and the actions
+    that changed the danger of a goal most."""
     from soccer.metrics import tags
-    return {**tags.compare(analysed(file), record), "names": {**tags.KINDS, "": "no try"}}
+    m, k, acts = analysed(file), int(record["k"]), record["actions"]
+    return {**tags.compare(m, record), "names": {**tags.KINDS, "": "none"}, "mattered": _mattered(m, k, acts), "unproven": _unproven(m),
+            "counted": {tags.key_of(a): c for a, c in zip(acts, tags.counted(m, k, acts)) if c}}
 
 
 def _asked(file, row):
@@ -335,10 +353,10 @@ def _clean(record, acts):
     if not isinstance(record, dict):
         raise ValueError("record")
     kick = {tags.key_of(a): a[2] for a in acts}
-    out = {"answers": {}, "notes": [], "why": {}}
+    out = {"answers": {}, "notes": [], "why": {}, "judged": {}}
     for key, x in (record.get("answers") or {}).items():
         want, then = x.get("want"), x.get("then")
-        if key not in kick or want not in tags.WANTS or then and (want != "past" or not kick[key] or then not in tags.WANTS or then == "past"):
+        if key not in kick or want not in tags.WANTS or then and (want not in tags.FIRST or not kick[key] or then not in tags.WANTS or then in tags.FIRST):
             raise ValueError("answer %s" % key)
         out["answers"][key] = {"want": want, **({"then": then} if then else {})}
     for n in (record.get("notes") or [])[:200]:
@@ -346,6 +364,10 @@ def _clean(record, acts):
     for key, w in (record.get("why") or {}).items():
         if key in kick:
             out["why"][key] = {"reason": str(w.get("reason") or "")[:40]}
+    for key, x in (record.get("judged") or {}).items():
+        if key not in kick or x.get("say") not in tags.SAYS:
+            raise ValueError("judged %s" % key)
+        out["judged"][key] = {"say": x["say"]}
     return out
 
 
@@ -374,7 +396,15 @@ def save(body):
     finished = bool(body.get("finished")) or bool(have and have["finished"])
     if finished and len(record["answers"]) < len(acts):
         raise ValueError("questions are open")
+    old = (have["record"].get("judged") or {}) if have else {}
+    shown = {r["key"]: r["value"] for r in _mattered(m, k, acts)} if finished and set(record["judged"]) - set(old) else {}
+    for key, x in list(record["judged"].items()):      # with the danger it was said of: the nets may be fitted again
+        if key not in old and key not in shown:
+            raise ValueError("judged %s" % key)
+        x["value"] = old[key]["value"] if key in old else shown[key]
     record.update(v=tags.VERSION, k=k, actions=acts)
+    if not have or have["record"].get("defend"):
+        record["defend"] = True                        # it was among the answers from the start
     if have:
         record["about"] = have["record"].get("about")
     else:

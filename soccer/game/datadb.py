@@ -327,13 +327,14 @@ def rmetrics_rows(size, version, conn=None):
     return _with(conn, f)
 
 
-def rmetrics_missing(version, conn=None):
-    """[(ranked id, recording file)]: played (or quit) ranked matches without metrics of this version that have a recording."""
+def rmetrics_missing(version, conn=None, redo=False):
+    """[(ranked id, recording file)]: played (or quit) ranked matches without metrics of this version that have a recording; with redo
+    also those whose metrics came from the recording (not the ones measured while they were played)."""
     def f(c):
         q = ("SELECT r.id, rec.file FROM ranked r JOIN recordings rec ON json_extract(rec.meta, '$.setup.ranked') = r.id "
-             "WHERE r.status IN ('played', 'quit') AND NOT EXISTS (SELECT 1 FROM rmetrics m WHERE m.ranked = r.id AND m.version = ?) "
-             "ORDER BY r.id")
-        return [(r[0], r[1]) for r in c.execute(q, (int(version),))]
+             "WHERE r.status IN ('played', 'quit') AND NOT EXISTS (SELECT 1 FROM rmetrics m WHERE m.ranked = r.id AND m.version = ? "
+             "AND (m.source != 'recording' OR NOT ?)) ORDER BY r.id")
+        return [(r[0], r[1]) for r in c.execute(q, (int(version), int(redo)))]
     return _with(conn, f)
 
 

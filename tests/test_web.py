@@ -482,7 +482,7 @@ def main():
         mo = json.loads(get(port, "/api/moments")[1])
         no = [status(port, "/api/moments/match?file=..%2Fdata.db"), post_status(port, "/api/moments/match", {"file": "x.npz"}, {"Origin": "http://evil.example"})[0],
               post_status(port, "/api/moments/match", {"file": "x.npz", "record": {}})[0]]
-        results.append(check("moments", isinstance(mo["matches"], list) and len(mo["kinds"]) == 7 and mo["sizes"] == [2, 3] and no == [404, 403, 400], "%d matches, refused %s" % (len(mo["matches"]), no)))
+        results.append(check("moments", isinstance(mo["matches"], list) and len(mo["kinds"]) == 8 and mo["sizes"] == [2, 3] and no == [404, 403, 400], "%d matches, refused %s" % (len(mo["matches"]), no)))
         results.append(check("dataset", ok, "%d rows, forward moves %.0f%%, replay %d frames" % (
             ds.get("rows", 0), ds["moves"][3] if ds.get("moves") else 0, len(rp.get("p", [])))))
 

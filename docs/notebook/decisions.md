@@ -188,7 +188,11 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   grade or reward changes before about 10 matches are labelled.
 - **Labelling must be easy** (user, 2026-12-19: "labeling is very hard"): the Moments page follows **one player** and asks **one
   question** with six answers; **2v2 and 3v3 first** "so it is not chaotic", **no ball chasers** in the match, and not only the user's
-  own matches but also the rated ones between agents. 5v5 and defending come once these agree.
+  own matches but also the rated ones between agents. 5v5 and defending away from the ball come once these agree.
+- **Metrics in rounds, with their context** (user, 2026-12-19: "let's iterate this, i label something maybe u can take a look"; "the
+  metrics strongly changes based on the context"): after each match or two an agent looks at the differences, fixes plain errors at
+  once and leaves definitions until about 10 matches. Context is **danger** (`docs/match_metrics.md` "Danger"), first only shown and
+  judged on the Moments page; in a player's page, the grade or a reward only by a decision of its own. Defend is a seventh answer.
 
 ## Superseded
 | was | since | replaced by |

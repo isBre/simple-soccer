@@ -39,6 +39,7 @@ and it goes on.
 | 4 | Send it forward or away | To nobody: into space ahead, or just out of danger. In his own third it counts as a clearance, elsewhere as **ball forward** (the metrics have no such event yet: a loose kick or a clearance is taken for it) |
 | 5 | Just keep the ball | Control it, carry it, tap it on to himself |
 | 6 | Nothing | A swarm, or the ball just hit him |
+| 7 | Defend | Save it, block it, win it from an opponent. If he then kicked it: and then? (2026-12-19; a match labelled before is not judged on it) |
 | Space | Not sure | Left out |
 
 R watches it again, ← goes back to the question before, N adds a note. How it ended (arrived, on target, off the wall) is never asked:
@@ -51,10 +52,13 @@ the trace says it.
   (`soccer/metrics/style.py CHASE_PX`). They are the user's own recordings, where the user is followed, and **rated pickups** between
   agents from `local/elo.db`, played again from their seed and checked against their stored score, where the player with the most
   touches is followed. The suggested match takes the two in turns, with a new player each time.
-- **Not asked yet:** balls won, saves, blocks and assists (a round of their own later), and 5v5.
+- **Defend** is compared with the saves, blocks and interceptions the metrics count for him in that action. A loose ball picked up
+  (recovery) counts as found when you say Defend, but is no mistake when you do not: often the ball just comes to him.
+- **Not asked yet:** defending away from the ball (pressing, covering the goal), assists, and 5v5.
 
 Nothing about the metrics' answer is sent before the last question is answered. Then the page lists every difference: a click plays it
-again, an answer can be changed, a reason given. The answers as they were before that are kept too (`first`), all of it per match in
+again, an answer can be changed, a reason given, and all the metrics counted there is named ("counted: save"). Above them, **What
+mattered most**: the 5 actions that changed the danger of a goal most (below), each to be judged *about right / too high / too low*. The answers as they were before that are kept too (`first`), all of it per match in
 `local/data.db` (`match_labels`); the match's trace stays in `local/traces`.
 
 Two rates per answer (`tags.score`): **right when said** (when the metrics say it, how often you agree) and **found** (of yours,
@@ -68,6 +72,42 @@ stay in `match_labels` and are not counted.
 The 281 yes / no answers on single clips (2026-12-03 to 12-18) are kept in `local/data.db` (`labels`) but hardly count any more: most
 were on old recordings whose touches are inferred, where only about half of the interceptions found are real (exact matches made
 inexact the same way: 55% of the interceptions, 77% of the recoveries, 86% of the passes, 99% of the shots).
+
+### Rounds
+
+You label a match or two, an agent looks at the differences. A **plain error** is fixed at once; a **definition** changes only after
+about 10 matches (one match has 1 to 9 examples of each).
+
+Round 1 (2026-12-19, one 2v2 match, 27 answers): the metrics agreed on 9 of the 25 they could be judged on. One plain error,
+fixed: **recordings keep every 2nd tick, and a kick between two rows was judged by the ball's speed before it**, so many hard shots looked
+like short touches (a goal was a "knock-on"). `Trace.after` now takes the row after the kick and rolls it back; agreement 12 of 25.
+On 60 replays the every-2nd-tick kinds agree with the every-tick ones for 99.2% of the kicks (93.7% before), and matches with every
+tick (all rated ones, so every player's metrics and grade, and training) are unchanged: `METRICS_VERSION` stays 3. **Numbers from
+recordings before that day are wrong**: over 183 of them 708 shots instead of 1,330, 4,392 knock-ons instead of 2,584, 1,347
+interceptions instead of 792. Ranked matches analysed from a recording: `python3 -m web.backend.ranked backfill --redo`.
+First in line for a definition: a hard kick ahead that the kicker does not soon pick up is "sent forward", not a knock-on.
+
+## Danger: how much an action mattered
+
+The names say what happened, danger how much it mattered: the chance that his side scores within 5 s less the chance that it
+concedes (`soccer/metrics/danger.py`). An action is worth what it changed, from just before his first touch to just after his last one,
+so a clearance off the line is worth a lot and one from midfield nothing; what came after by luck does not count. It is
+**shown on the Moments page only**: no reward, grade or Elo uses it.
+
+One small net per size (2v2, 3v3; `danger.npz`, run with numpy) on what can be seen: the ball and its path, who gets there first,
+who stands between ball and goal. Fitted by `python3 tools/danger_fit.py` (about 6 minutes) on 1,500 replayed pickups per size;
+`--check` only reports how honest the chances are. 2026-12-19:
+
+| | matches | says 2-5% | says 10-20% | says 40-70% | AUC |
+|---|---|---|---|---|---|
+| 2v2, rated, not seen | 225 | 3.2%, happened 4.2% | 13.9%, 15.7% | 52%, 57% | 0.93 |
+| 3v3, rated, not seen | 225 | 3.2%, 3.2% | 13.9%, 13.4% | 52%, 54% | 0.93 |
+| 3v3, your own | 37 | 3.2%, 4.1% | 14.0%, 15.8% | 52%, 50% | 0.93 |
+| 2v2, your own | 4 | 3.4%, **11.6%** | 14.3%, 20.8% | 54%, 45% | 0.90 |
+
+**Not shown on your own 2v2 matches** (`lab/moments.py DANGER_OFF`): where it says 2-20%, goals came 1.9 times as often, in all 4
+matches. About 1 in 10 random groups of 4 rated matches is as far off, so it may be chance; 4 matches cannot tell. Run `--check`
+again with more of them and take the size out of `DANGER_OFF` once it holds.
 
 ## Where the traces come from
 

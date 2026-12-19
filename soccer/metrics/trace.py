@@ -25,7 +25,7 @@ import os
 
 import numpy as np
 
-from ..core.public import BALL_DAMPING, ENDED, GOAL, INTENTS, KICK_RANGE, KICK_STRENGTH, PLAYING
+from ..core.public import BALL_DAMPING, ENDED, GOAL, INTENTS, KICK_RANGE, KICK_STRENGTH, PLAYER_DAMPING, PLAYING
 
 BALL_R = 10.0
 PLAYER_R = 15.0
@@ -64,6 +64,21 @@ class Trace:
         if i is None:
             i = max(int(np.searchsorted(self.tick, tick, side="right")) - 1, 0)
         return i
+
+    def after(self, tick):
+        """(P + 1, 4) every body just after what happened at a tick: its row, or where there is none (a recording keeps every 2nd
+        tick) the next one, rolled back to the tick. The row before it would still have the ball as it was before a kick."""
+        i = self.row_of(tick)
+        if self.tick[i] >= tick or i + 1 >= len(self.tick):
+            return self.bodies[i]
+        gap = int(self.tick[i + 1]) - int(tick)
+        if gap > 3:                                          # a cut (a goal, the end): nothing to roll back
+            return self.bodies[i]
+        b = self.bodies[i + 1].astype(np.float64)            # a step: pos += vel, vel *= damping
+        for _ in range(gap):
+            b[:, 2:] /= np.array([PLAYER_DAMPING] * (len(b) - 1) + [BALL_DAMPING])[:, None]
+            b[:, :2] -= b[:, 2:]
+        return b.astype(np.float32)
 
     def ball(self, i):
         return self.bodies[i, -1]

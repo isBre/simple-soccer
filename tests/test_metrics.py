@@ -23,13 +23,17 @@ the tracer against the engine.
   heat_grid          the position grid: both sides in their own attacking frame, every play tick counted once
   grade_timeline     the grade step by step (soccer/metrics/timeline.py): every counted action has its moment, the last step is the
                      match's grade, a win or a loss counts only at full time, a goal and the chance it came from are one step
+  half_rate          a recording that keeps every 2nd tick: a kick is judged by the ball after it, also when it falls between two rows
+  danger             the chance of a goal (soccer/metrics/danger.py): what one side scores the other concedes, the same for both sides of
+                     a mirrored moment, about nothing in midfield, high for a ball going in; a save is worth a lot then, little otherwise
   tags               the user's answers against the metrics (soccer/metrics/tags.py): a dribble is one action and a ball lost and won back
                      two, a bounce off another does not split one; what he wanted and not how it ended is compared; a ball sent away
-                     counts by where it was; getting past someone is one claim, and what came after another; not sure is left out
+                     counts by where it was; getting past someone is one claim, and what came after another; so is defending (a save, a
+                     block, a ball won), not judged in a record from before it could be answered; not sure is left out
   held_back          the matches held back never enter a sweep (tools/metrics_tune.py split), about 3 in 10, the same ones every time
   moments            a whole match on the Moments page (lab/moments.py): who is followed, no match with a ball chaser, nothing of the metrics'
                      answer before it is finished, half-done answers come back, the first ones are kept, a stale or malformed save is
-                     refused, the tags of the page before are not counted
+                     refused, the tags of the page before are not counted; the danger of a goal is judged only once finished
 
   python3 tests/test_metrics.py"""
 import os
@@ -409,17 +413,67 @@ def grade_timeline():
         steps, worst, "; " + "; ".join(sorted(set(bad))) if bad else ""))
 
 
+def half_rate():
+    from soccer.metrics.analyze import detail
+    from soccer.metrics.trace import Trace
+    bad, n = [], 0
+    for tick in (40, 41):                              # on a row and between two, for both ways of keeping every 2nd row
+        for vel, kind in (((6.0, -0.4), "shot"), ((4.5, 4.5), "knock"), ((-5.5, 0.3), "pass")):
+            s = Scene([(0, 250, 40), (0, -60, 60), (1, -500, -200), (1, 560, -250)]).move(0, 0, 200, 40).move(0, 40, 250, 40)
+            t = s.body(5, 0, 1.2, 0).kick(tick, 0, *vel).trace()
+            full = [(q.tick, q.kind, q.on_target) for q in detail(t).kk]
+            for off in (0, 1):
+                i = np.arange(off, len(t.tick), 2)
+                h = Trace(t.bodies[i], t.tick[i], t.state[i], t.kickoff[i], t.score[i], t.touches, {**t.meta, "rate": 2})
+                half = [(q.tick, q.kind, q.on_target) for q in detail(h).kk]
+                n += 1
+                if half != full or (kind != "knock" and full[0][1] != kind) or np.abs(h.after(tick)[-1] - t.after(tick)[-1]).max() > 0.05:
+                    bad.append("kick at %d, rows from %d: %s, every tick %s" % (tick, off, half, full))
+    return check("half_rate", not bad, "; ".join(bad) or "%d kicks" % n)
+
+
+def danger_rules():
+    from soccer.metrics import danger
+    from soccer.metrics.analyze import detail
+    bad, seen = [], []
+    for n in danger.sizes():
+        mates = [(0, -450, 200), (0, -500, -200)][:n - 1]
+        far = [(1, 450, -200), (1, 500, 200)][:n - 1]
+        teams = [0] * n + [1] * n
+
+        def at(ball, mine=(-100, 0), theirs=(100, 0)):
+            rows = [(*mine, 0, 0)] + [(x, y, 0, 0) for _, x, y in mates] + [(*theirs, 0, 0)] + [(x, y, 0, 0) for _, x, y in far] + [ball]
+            return np.array(rows, float)
+        mid, shot = at((0, 0, 0, 0)), at((430, 30, 7, 0), (400, 30), (200, 0))
+        c = danger.chances(shot, teams, PITCH)
+        turned = danger.chances(np.concatenate([shot[n:2 * n], shot[:n], shot[-1:]]) * [-1, -1, -1, -1], teams, PITCH)
+        if abs(c[0, 0] - c[1, 1]) > 1e-6 or abs(c[0, 1] - c[1, 0]) > 1e-6 or np.abs(turned - c[::-1]).max() > 1e-5:
+            bad.append("%dv%d: the two sides disagree" % (n, n))
+        quiet = danger.chances(mid, teams, PITCH)
+        if quiet.max() > 0.12 or c[0, 0] < 0.6 or c[0, 1] > 0.05:
+            bad.append("%dv%d: midfield %s, going in %s" % (n, n, quiet[0], c[0]))
+        # O shoots and A, running across from the post, stops it at the line and sends it away; the same kick by A alone in midfield
+        rest = lambda team, x: [(team, x, 200), (team, x + 50, -200)][:n - 1]
+        shot = Scene([(0, -580, 130)] + rest(0, 300) + [(1, -330, 0)] + rest(1, 200)).move(0, 0, -580, 130).move(0, 33, -580, 10)
+        calm = Scene([(0, 0, 0)] + rest(0, 300) + [(1, 450, 0)] + rest(1, 400)).body(10, 0, 0.2, 0)
+        worth = [danger.value(detail(s.kick(33, 0, 4, 4).trace()), 0, 33, 33)["value"] for s in (shot.kick(2, n, -7, 0), calm)]
+        if worth[0] < 0.3 or abs(worth[1]) > 0.1:
+            bad.append("%dv%d: a save is worth %.2f, a kick with nothing on %.2f" % (n, n, *worth))
+        seen.append("%dv%d: midfield %.2f, going in %.2f, a save %+.2f" % (n, n, quiet[0, 0], c[0, 0], worth[0]))
+    return check("danger", not bad and danger.sizes() == (2, 3), "; ".join(bad or seen))
+
+
 def tags_compare():
     from soccer.metrics import tags
     from soccer.metrics.analyze import detail
     bad = []
 
-    def say(scene, *answers, k=0):
+    def say(scene, *answers, k=0, **rec):
         """The rows and the score when player k's actions get these answers: a want, or (past, then)."""
         m = detail(scene.trace())
         acts = tags.actions(m.tr, k)
         ans = {tags.key_of(a): {"want": x[0], "then": x[1]} if isinstance(x, tuple) else {"want": x} for a, x in zip(acts, answers) if x}
-        c = tags.compare(m, {"k": k, "actions": acts, "answers": ans})
+        c = tags.compare(m, {"k": k, "actions": acts, "answers": ans, "defend": True, **rec})
         return [(r["slot"], r["you"], r["metric"]) for r in c["rows"]], tags.score([c])
 
     def acts(scene, k=0):
@@ -447,6 +501,18 @@ def tags_compare():
         bad.append("another word: %s" % rows)
     if say(s, "unsure")[0] or say(s)[0]:
         bad.append("not sure is counted")
+    # ... and O won the ball: defending, for him; answered otherwise it is a difference, but not in a record from before he could say it
+    won = [say(s, "defend", k=2)[0], say(s, "keep", k=2)[0], say(s, "keep", k=2, defend=False)[0]]
+    if won[0] != [("defend", "defend", "defend")] or won[1][0] != ("defend", "", "defend") or [r[0] for r in won[2]] != ["end"]:
+        bad.append("a ball won: %s" % won)
+    # a save, then sent away: two claims, and both are found
+    save = Scene([(1, -380, 0), (0, 560, 0), (0, -560, 0)]).kick(10, 0, -6, 0).kick(46, 2, 5, 4)
+    rows, sc = say(save, ("defend", "send"), k=2)
+    if ("defend", "defend", "defend") not in rows or len(rows) != 2 or sc["defend"]["found_pct"] != 100:
+        bad.append("a save: %s" % rows)
+    m = detail(save.trace())
+    if "save" not in tags.counted(m, 2, tags.actions(m.tr, 2))[0]:
+        bad.append("the save is not among what was counted")
     # sent away from his own third, and forward from midfield
     for x, kind in ((-400, "clear"), (0, "forward")):
         rows, _ = say(Scene([(0, x, 0), (0, -500, 200), (1, 500, -200)]).kick(10, 0, 6, 3), "send")
@@ -532,7 +598,8 @@ def moments_match():
             bad.append("a stale page saved")
         key = acts[0]["key"]
         for wrong in ({"answers": {"1": {"want": "pass"}}}, {"answers": {key: {"want": "dance"}}}, {"answers": {key: {"want": "pass", "then": "shot"}}},
-                      {"answers": {key: {"want": "past", "then": "past"}}}, None):
+                      {"answers": {key: {"want": "past", "then": "past"}}}, {"answers": {key: {"want": "defend", "then": "past"}}},
+                      {"answers": {}, "judged": {key: {"say": "agree"}}}, None):
             try:
                 moments.save({"file": f, "rev": r["rev"], "record": wrong})
                 bad.append("stored %s" % wrong)
@@ -551,6 +618,20 @@ def moments_match():
         if len(r["answer"]["rows"]) != 20 or len(r2["answer"]["rows"]) != 19 or not r2["finished"] or s["first"][key] != {"want": "keep"} or \
                 s["answers"][key] != {"want": "unsure"} or moments.overview(3)["finished"] != 1:
             bad.append("finished: %s" % json.dumps(s))
+        top = r2["answer"]["mattered"]
+        if s.get("defend") is not True or len(top) > 5 or sorted((-abs(x["value"]) for x in top)) != [-abs(x["value"]) for x in top]:
+            bad.append("what mattered: %s" % top)
+        tags_top, tags.TOP_MIN = tags.TOP_MIN, 0.0     # in this calm match nothing matters much: ask about it all the same
+        try:
+            one = moments.match(f)["answer"]["mattered"][0]
+            r3 = moments.save({"file": f, "rev": r2["rev"], "record": {**rec, "judged": {one["key"]: {"say": "high"}}}})
+            if moments.match(f)["saved"]["judged"] != {one["key"]: {"say": "high", "value": one["value"]}} or moments.overview(2)["danger"]["high"] != 1 or not r3["rev"]:
+                bad.append("judged: %s" % moments.match(f)["saved"]["judged"])
+        finally:
+            tags.TOP_MIN = tags_top
+        own = detail(tr)                               # the user's own 2v2 (tr is one): its danger is not shown to be honest yet
+        if not moments._unproven(own) or moments._mattered(own, 0, tags.actions(own.tr, 0)) or moments._unproven(detail(scene())):
+            bad.append("danger shown on the user's own 2v2")
         for name in ("../data.db", "replay_8.npz", "human_x.npz", "replay_9.npz"):
             try:
                 moments.match(name)
@@ -567,7 +648,7 @@ def moments_match():
 def main():
     res = [f() for f in (deflected_assist, stolen_assist, dribbled_assist, one_two, knock_on, intercepted, won_carry, won_lost,
                          take_on, save, block, back_pass, touched_in, own_goal, heat_grid,
-                         live_parity, live_rules, grade_timeline, tags_compare, held_back)]
+                         live_parity, live_rules, grade_timeline, half_rate, danger_rules, tags_compare, held_back)]
     ok, tr = tracer()
     res += [ok, inference(tr), moments_match()]
     print("ALL PASS" if all(res) else "FAILED")

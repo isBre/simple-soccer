@@ -186,8 +186,8 @@ class _Match:
         self.kk = []
         for s in self.sp:
             for j, tk in enumerate(s.kicks):
-                i = self.tr.row_of(tk)
-                b = self.tr.bodies[i, -1]
+                now = self.tr.after(tk)
+                b = now[-1]
                 kc = Kick(tk, s.k, s.team, s, b[:2].copy())
                 ax = self.ax(s.team)
                 path = ball_path(b[:2], b[2:], self.pitch, d.horizon)
@@ -197,7 +197,7 @@ class _Match:
                     kc.on_target = abs(c[1]) < gh - BALL_R
                     kc.xg = float(self.xg_fn(complex(b[0], b[1]), ax * hw, gh))
                 else:
-                    P, U = self.tr.bodies[i, :-1, :2], self.tr.bodies[i, :-1, 2:]
+                    P, U = now[:-1, :2], now[:-1, 2:]
                     kc.kind, kc.target, kc.expected, tt = self._target(s, b, path, P, U)
                     if kc.target >= 0:
                         kc.length = float(np.hypot(*(path.pos[tt] - b[:2])))

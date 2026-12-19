@@ -9,7 +9,9 @@
 
 const mo = { list: null, listKey: "", listT: 0, size: 2, file: "", d: null, rec: null, doc: null, sending: null, msg: "", ans: null, finished: false, raf: 0, note: false, key: "", S: null,
   q: 0,                                // the question it is at (an index of d.actions; their number: all answered)
-  ask: "",                             // "" it plays on to the question, "want" it asks, "then" it asks what came after getting past someone
+  ask: "",                             // "" it plays on to the question, "want" it asks, "then" what came after getting past someone or defending,
+                                       // "judge" (once finished) whether the danger of a goal it says is right
+  judge: -1,                           // the moment of ans.mattered being judged, -1 none
   follow: rvPref("momentsFollow") };
 const MO_SPEEDS = [[0.5, "½×"], [1, "1×"], [2, "2×"]];
 const MO_TEAM = ["#5b9cf5", "#eb6b6b"];
@@ -17,7 +19,10 @@ const MO_AGAIN = 3;                    // seconds before the action a second loo
 // key, answer, label, the rule in a few words (docs/match_metrics.md has them all)
 const MO_WANTS = [["1", "pass", "Pass", "to a teammate, even if it was cut out"], ["2", "shot", "Shot", "at goal, even if blocked or wide"],
   ["3", "past", "Get past someone", "with the ball, also off the wall, even if it failed"], ["4", "send", "Send it forward or away", "into space or out of danger, to nobody"],
-  ["5", "keep", "Just keep the ball", "control it, carry it, tap it on to themselves"], ["6", "nothing", "Nothing", "a swarm, or the ball just hit them"]];
+  ["5", "keep", "Just keep the ball", "control it, carry it, tap it on to themselves"], ["6", "nothing", "Nothing", "a swarm, or the ball just hit them"],
+  ["7", "defend", "Defend", "save it, block it, win it from an opponent"]];
+const MO_FIRST = ["past", "defend"];   // these come before something else: a kick after them is asked about too
+const MO_SAYS = [["1", "agree", "About right"], ["2", "high", "Too high"], ["3", "low", "Too low"]];
 const MO_NAME = { ...Object.fromEntries(MO_WANTS.map(([, v, l]) => [v, l])), unsure: "Not sure" };
 const MO_WHY = [["", "Why? (optional)"], ["metric", "The metrics are wrong"], ["both", "Could be either"], ["me", "I was not sure"]];
 const moS = () => (mo.S = mo.S || Object.assign(newShow(false), { speed: 1 }));
@@ -32,7 +37,7 @@ function loadMoments(force) {
 }
 function openMatch(file) {
   const S = moS();
-  Object.assign(mo, { file, d: null, rec: null, doc: null, msg: "", ans: null, finished: false, note: false, key: "", q: 0, ask: "" });
+  Object.assign(mo, { file, d: null, rec: null, doc: null, msg: "", ans: null, finished: false, note: false, key: "", q: 0, ask: "", judge: -1 });
   Object.assign(S, { d: null, i: 0, hold: 0, goalAt: -1, playing: false });
   Object.assign(S.M, { meta: null, frames: [], cam: null, parts: [], goal: null, waitText: "Loading the match…" });
   Promise.resolve(mo.sending).then(() => rvJSON("/api/moments/match?file=" + encodeURIComponent(file))).then((d) => {     // after the last save
@@ -41,7 +46,7 @@ function openMatch(file) {
     Game.viewer.prepareMeta(S.M, d.meta);
     S.M.overlay = moOverlay;
     const rec = d.saved || {};
-    Object.assign(mo, { d, finished: d.finished, ans: d.answer, rec: { answers: rec.answers || {}, notes: rec.notes || [], why: rec.why || {} } });
+    Object.assign(mo, { d, finished: d.finished, ans: d.answer, rec: { answers: rec.answers || {}, notes: rec.notes || [], why: rec.why || {}, judged: rec.judged || {} } });
     mo.doc = { file, rev: d.rev, rec: mo.rec, finished: d.finished, busy: false, again: false, conflict: false };
     mo.q = moOpen();
     S.d = d;
@@ -85,11 +90,12 @@ const moAct = () => mo.d?.actions[mo.q];
 const moAnswer = (a = moAct()) => (a && mo.rec.answers[a.key]) || {};
 function moTo(q) {                                   // a question again: its moment, with the answer it has
   const a = mo.d?.actions[q]; if (!a) return;
-  mo.q = q; mo.ask = "want";
+  mo.q = q; mo.ask = "want"; mo.judge = -1;
   showSeek(moS(), a.stop); moS().playing = false;
 }
-function moBack() { if (mo.ask === "then") mo.ask = "want"; else if (mo.q > 0) moTo(mo.q - 1); }
-function moAgain(q = mo.q) {
+function moBack() { if (mo.judge >= 0) moJudge(mo.judge - 1); else if (mo.ask === "then") mo.ask = "want"; else if (mo.q > 0) moTo(mo.q - 1); }
+function moAgain(q) {
+  if (q === undefined) q = mo.q; else mo.judge = -1;
   const a = mo.d?.actions[q]; if (!a) return;
   mo.q = q; mo.ask = "";
   showSeek(moS(), a.i - MO_AGAIN * RV_FPS); moS().playing = true;
@@ -97,22 +103,41 @@ function moAgain(q = mo.q) {
 // an answer: from the moment the action is over, so a quick hand does not have to wait for the stop
 function moPick(v) {
   const a = moAct(), S = moS(); if (!a || (!mo.ask && S.i < a.j)) return;
-  if (mo.ask === "then") { if (v === "past") return; mo.rec.answers[a.key] = { want: "past", then: v }; }
+  if (mo.judge >= 0) return;
+  if (mo.ask === "then") { if (MO_FIRST.includes(v)) return; mo.rec.answers[a.key] = { want: moAnswer(a).want, then: v }; }
   else {
     const was = moAnswer(a);
-    mo.rec.answers[a.key] = v === "past" && was.want === "past" && was.then ? was : { want: v };
-    if (v === "past" && a.kick) { mo.ask = "then"; S.playing = false; moSave(); return; }
+    mo.rec.answers[a.key] = MO_FIRST.includes(v) && was.want === v && was.then ? was : { want: v };
+    if (MO_FIRST.includes(v) && a.kick) { mo.ask = "then"; S.playing = false; moSave(); return; }
   }
   mo.ask = "";
   if (!mo.finished) { mo.q = moOpen(); S.playing = mo.q < mo.d.actions.length; }        // on from here, over the ones already answered
   moSave();
 }
+// what mattered most: the moments one after the other, each played and then judged (or left out)
+const moTop = () => mo.ans?.mattered || [];
+function moJudge(j) {
+  const q = mo.d.actions.findIndex((a) => a.key === moTop()[j]?.key);
+  if (q < 0) { mo.judge = -1; mo.ask = ""; moS().playing = false; mo.key = ""; return; }
+  mo.judge = j; mo.q = q; mo.ask = "";
+  showSeek(moS(), mo.d.actions[q].i - MO_AGAIN * RV_FPS); moS().playing = true;
+}
+function moSay(v) {
+  const m = moTop()[mo.judge]; if (!m || mo.ask !== "judge") return;
+  if (v) { mo.rec.judged[m.key] = { say: v }; moSave(); }
+  moJudge(mo.judge + 1);
+}
 function moSpace() {
   const S = moS(); if (!mo.d) return;
+  if (mo.ask === "judge") { moSay(""); return; }
   if (mo.ask) moPick("unsure");
   else if (mo.finished || mo.q < mo.d.actions.length) { if (S.i >= mo.d.frames.length - 1) showSeek(S, 0); S.playing = !S.playing; }
 }
-function moFinish() { if (mo.d && !mo.finished && mo.q >= mo.d.actions.length) moSave(true); }
+function moFinish() {
+  if (!mo.d) return;
+  if (!mo.finished) { if (mo.q >= mo.d.actions.length) moSave(true); }
+  else if (mo.judge < 0 && !mo.ask && moTop().length) moJudge(0);
+}
 function moNote() { if (!mo.d || document.body.classList.contains("rv-fs")) return; moS().playing = false; mo.note = true; mo.key = ""; moDraw(); $("#lm-note")?.focus(); }
 function moAddNote(text) {
   mo.note = false; mo.key = "";
@@ -149,8 +174,9 @@ function viewMoments(r) {
   const rows = d.kinds.map((k) => `<tr><td>${esc(k.name)}</td><td class="r nowrap">${k.yours} <span class="muted">/ ${d.target}</span><div class="upd-bar"><i style="width:${Math.min(100, (100 * k.yours) / d.target)}%"></i></div></td>
       <td class="nowrap">${pct(k.right_pct, k.right_ci, k.says, "")}</td><td class="nowrap">${pct(k.found_pct, k.found_ci, k.yours, "")}</td>
       <td class="muted small lm-mix">${k.really.length ? `you: ${mix(k.really)}` : ""}${k.instead.length ? `${k.really.length ? "<br>" : ""}metrics: ${mix(k.instead)}` : ""}</td></tr>`).join("");
+  const dg = d.danger;
   const table = `<section class="card flush s7"><div class="card-h pad"><h2>Metrics against your answers</h2><span class="muted small">${d.finished} finished match${d.finished === 1 ? "" : "es"}, every size</span></div>
-    ${d.finished ? `<div class="tbl-wrap"><table class="mini"><thead><tr><th>Wanted to</th><th class="r" title="your answers, and how many are enough to judge the definition">Yours</th><th title="when the metrics say it, how often you agree">Right when said</th><th title="of the ones you answered, how many the metrics have">Found</th><th title="where the two disagree: what you call the metrics' ones, and what the metrics call yours">Called instead</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Finish a match to see where the metrics agree with you.</div>'}</section>`;
+    ${d.finished ? `<div class="tbl-wrap"><table class="mini"><thead><tr><th>Wanted to</th><th class="r" title="your answers, and how many are enough to judge the definition">Yours</th><th title="when the metrics say it, how often you agree">Right when said</th><th title="of the ones you answered, how many the metrics have">Found</th><th title="where the two disagree: what you call the metrics' ones, and what the metrics call yours">Called instead</th></tr></thead><tbody>${rows}</tbody></table></div>${dg.agree + dg.high + dg.low ? `<p class="muted small lm-dg">The danger of a goal, as you judged it: ${dg.agree} about right, ${dg.high} too high, ${dg.low} too low.</p>` : ""}` : '<div class="empty">Finish a match to see where the metrics agree with you.</div>'}</section>`;
   return head + `<div class="grid">${nextCard}${list}${table}</div>`;
 }
 onSeg.mosize = (v) => { mo.size = +v; state.page.moments = 0; loadMoments(); rerender(); };
@@ -183,7 +209,7 @@ function moLoop(ts) {
   if (!S.M.cv || !S.M.cv.isConnected) return;
   showStep(S, ts);
   const a = moAct();
-  if (a && S.playing && !mo.ask && S.i >= a.stop && (!mo.finished || S.i < a.stop + 10)) { S.i = a.stop; S.playing = false; mo.ask = "want"; }
+  if (a && S.playing && !mo.ask && S.i >= a.stop && (!mo.finished || S.i < a.stop + 10)) { S.i = a.stop; S.playing = false; mo.ask = mo.judge >= 0 ? "judge" : "want"; }
   moDraw();
   mo.raf = requestAnimationFrame(moLoop);
 }
@@ -207,7 +233,7 @@ function moDraw() {
   const S = moS(), btn = $("#lm-play"), d = mo.d;
   if (btn) { const t = S.playing && S.d ? "❚❚" : "►"; if (btn.textContent !== t) btn.textContent = t; }
   const head = $("#lm-head"); if (head && d) head.style.left = (100 * S.i) / (d.frames.length - 1) + "%";
-  const a = moAct(), key = [mo.file, !!d, mo.q, mo.ask, !!a && S.i >= a.j, mo.msg, mo.finished, mo.note, mo.doc?.busy, mo.doc?.rev, mo.list?.next].join("|");
+  const a = moAct(), key = [mo.file, !!d, mo.q, mo.ask, mo.judge, !!a && S.i >= a.j, mo.msg, mo.finished, mo.note, mo.doc?.busy, mo.doc?.rev, mo.list?.next].join("|");
   if (mo.key === key) return;
   mo.key = key;
   const ask = $("#lm-ask"), prog = $("#lm-prog"), side = $("#lm-side"); if (!ask || !side) return;
@@ -222,11 +248,25 @@ function moQuestion() {
   const n = mo.d.actions.length, a = moAct(), who = moWho(), x = moAnswer(), on = mo.ask === "then" ? x.then : x.want;
   const ready = mo.ask || (a && !mo.finished && moS().i >= a.j);
   if (!mo.finished && !a) return `<div class="lm-done"><div><b>That was the last one.</b> <span class="muted">${n} answers</span></div><button class="lm-go" data-mo="finish">See where the metrics disagree <kbd>Enter</kbd></button></div>`;
+  if (mo.judge >= 0) return moJudging();
+  if (mo.finished && mo.ans && !mo.ask && moTop().some((m) => !mo.rec.judged[m.key])) return `<div class="lm-done"><div><b>${moTop().length} moments mattered most.</b> <span class="muted">Do you feel the same?</span></div><button class="lm-go" data-mo="finish">Check them <kbd>Enter</kbd></button></div>`;
   const title = mo.ask === "then" ? "And then?" : mo.ask || !mo.finished ? `What did ${esc(who)} want to do?` : `${mo.ans ? "" : "Saving…"}`;
   const wait = mo.ask ? "" : mo.finished ? "Pick a difference on the right to watch it or change your answer" : `watching ${esc(who)}, the yellow ring`;
-  const list = mo.ask === "then" ? MO_WANTS.filter((w) => w[1] !== "past") : MO_WANTS;
+  const list = mo.ask === "then" ? MO_WANTS.filter((w) => !MO_FIRST.includes(w[1])) : MO_WANTS;
   return `<div class="lm-title"><b>${title}</b><span class="muted small">${wait}</span>${mo.finished ? "" : `<span class="muted small lm-count">${Math.min(mo.q + 1, n)} of ${n}</span>`}</div>
     <div class="lm-wants${ready ? "" : " off"}">${[...list, ["Space", "unsure", "Not sure", "leaves it out"]].map(([k, v, l, tip]) => `<button class="lm-want${on === v ? " on" : ""}" data-mowant="${v}" title="${esc(tip)}" ${ready ? "" : "disabled"}><kbd>${k}</kbd><b>${esc(l)}</b></button>`).join("")}</div>`;
+}
+const moPct = (v) => Math.round(100 * v);
+const moWorth = (m) => `<b class="${m.value > 0 ? "pos" : "neg"}">${m.value > 0 ? "+" : "−"}${moPct(Math.abs(m.value))}</b>`;
+// the chances of a goal within 5 s, before and after: the one that moved, or both
+function moChances(m) {
+  const one = (i, l) => (Math.max(m.before[i], m.after[i]) < 0.015 ? "" : `${l} ${moPct(m.before[i])} → ${moPct(m.after[i])}%`);
+  return [one(0, "to score"), one(1, "to concede")].filter(Boolean).join(" · ");
+}
+function moJudging() {
+  const m = moTop()[mo.judge], on = mo.rec.judged[m.key]?.say, ready = mo.ask === "judge";
+  return `<div class="lm-title"><b>Worth ${moWorth(m)}</b><span class="muted small">chance ${moChances(m)} within 5 s</span><span class="muted small lm-count">${mo.judge + 1} of ${moTop().length}</span></div>
+    <div class="lm-wants${ready ? "" : " off"}">${[...MO_SAYS, ["Space", "", "Skip"]].map(([k, v, l]) => `<button class="lm-want${v && on === v ? " on" : ""}" data-mosay="${v}" ${ready ? "" : "disabled"}><kbd>${k}</kbd><b>${l}</b></button>`).join("")}</div>`;
 }
 function moBar() {
   const N = mo.d.frames.length - 1, diff = mo.finished ? new Set(moDiffs().map((r) => r.key)) : null;
@@ -248,18 +288,23 @@ const moDiffs = () => (mo.ans?.rows || []).filter((r) => r.you !== r.metric);
 function moDiffList() {
   const rows = moDiffs(), by = new Map(), at = new Map(mo.d.actions.map((a, q) => [a.key, q])), judged = new Set((mo.ans?.rows || []).map((r) => r.key));
   for (const r of rows) (by.get(r.key) || by.set(r.key, []).get(r.key)).push(r);
-  const say = (r, v) => esc(r.slot === "past" ? (v ? "tried to get past someone" : "did not try to get past anyone") : mo.ans.names[v] || "nothing");
+  const say = (r, v) => esc(r.slot === "past" ? (v ? "tried to get past someone" : "did not try to get past anyone") : r.slot === "defend" ? (v ? "defended" : "did not defend") : mo.ans.names[v] || "nothing");
+  const also = (key) => { const c = mo.ans.counted[key]; return c ? `<div class="muted small">counted: ${esc(c.join(", "))}</div>` : ""; };
+  const says = Object.fromEntries(MO_SAYS.map(([, v, l]) => [v, l.toLowerCase()]));
+  const top = moTop().map((m, j) => { const a = mo.d.actions[at.get(m.key)], s = mo.rec.judged[m.key]?.say; return `<button class="lm-row lm-top5${j === mo.judge ? " on" : ""}" data-mojudge="${j}" title="Watch it and say whether that feels right"><span class="mono small muted">${moTime(a.j)}</span><span class="nm">${moWorth(m)} ${esc(moWords(moAnswer(a)))}<span class="muted small">${moChances(m)}</span>${mo.ans.counted[m.key] ? `<span class="muted small">counted: ${esc(mo.ans.counted[m.key].join(", "))}</span>` : ""}</span><span class="muted small">${s ? says[s] : ""}</span></button>`; }).join("");
   const metric = (r) => say(r, r.metric) + (r.word && r.word.toLowerCase() !== say(r, r.metric).toLowerCase() ? ` <span class="muted">(${esc(r.word)})</span>` : "");
-  return `<p class="small"><b>${judged.size - by.size} of ${judged.size}</b> <span class="muted">agree with the metrics${by.size ? ". Here you differ: click to watch it or change your answer." : "."}</span></p>
-    ${[...by].map(([key, rs]) => { const q = at.get(key), a = mo.d.actions[q]; return `<div class="lm-diff${q === mo.q ? " on" : ""}"><button class="linkbtn" data-moagain="${q}">${moTime(a.j)}</button>${rs.map((r) => `<div class="small"><span class="muted">you</span> <b>${say(r, r.you)}</b><br><span class="muted">metrics</span> <b>${metric(r)}</b></div>`).join("")}
+  return `${top ? `<div class="eyebrow" title="How much it changed the chance that your side scores within 5 s, less the chance that it concedes">What mattered most</div>${top}<div class="eyebrow lm-gap">Where you differ</div>` : ""}${mo.ans?.unproven ? `<p class="muted small">What mattered most is not shown on your own ${mo.d.size}v${mo.d.size} matches yet: there are too few to know that its chances are right.</p>` : ""}<p class="small"><b>${judged.size - by.size} of ${judged.size}</b> <span class="muted">agree with the metrics${by.size ? ". Here you differ: click to watch it or change your answer." : "."}</span></p>
+    ${[...by].map(([key, rs]) => { const q = at.get(key), a = mo.d.actions[q]; return `<div class="lm-diff${q === mo.q ? " on" : ""}"><button class="linkbtn" data-moagain="${q}">${moTime(a.j)}</button>${rs.map((r) => `<div class="small"><span class="muted">you</span> <b>${say(r, r.you)}</b><br><span class="muted">metrics</span> <b>${metric(r)}</b></div>`).join("")}${also(key)}
       <select class="lm-why" data-mowhy="${esc(key)}" aria-label="Why">${MO_WHY.map(([v, l]) => `<option value="${v}" ${(mo.rec.why[key]?.reason || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`; }).join("")}`;
 }
 
 // ---------- events ----------
 document.addEventListener("click", (e) => {
   if (!mo.d || route().view !== "moments") return;
-  const of = (s) => e.target.closest(`[data-${s}]`), b = of("mo"), w = of("mowant"), q = of("moq"), g = of("moagain"), nt = of("monote");
+  const of = (s) => e.target.closest(`[data-${s}]`), b = of("mo"), w = of("mowant"), q = of("moq"), g = of("moagain"), nt = of("monote"), sy = of("mosay"), jg = of("mojudge");
   if (w) moPick(w.dataset.mowant);
+  else if (sy) moSay(sy.dataset.mosay);
+  else if (jg) moJudge(+jg.dataset.mojudge);
   else if (q) moTo(+q.dataset.moq);
   else if (g) moAgain(+g.dataset.moagain);
   else if (nt) { mo.rec.notes.splice(+nt.dataset.monote, 1); moSave(); }
@@ -275,7 +320,7 @@ document.addEventListener("keydown", (e) => {
   if (!mo.d || route().view !== "moments" || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.id === "lm-note") { if (e.key === "Enter") moAddNote(e.target.value); else if (e.key === "Escape") moAddNote(""); return; }
   if (["INPUT", "SELECT"].includes(e.target.tagName) || (e.key === "Enter" && e.target.closest?.("a, button"))) return;
-  const want = MO_WANTS.find((w) => w[0] === e.key);
-  const run = want ? () => moPick(want[1]) : { " ": moSpace, arrowleft: moBack, r: () => moAgain(), n: moNote, enter: moFinish }[e.key.toLowerCase()];
+  const want = MO_WANTS.find((w) => w[0] === e.key), say = mo.judge >= 0 && MO_SAYS.find((w) => w[0] === e.key);
+  const run = say ? () => moSay(say[1]) : want ? () => moPick(want[1]) : { " ": moSpace, arrowleft: moBack, r: () => moAgain(), n: moNote, enter: moFinish }[e.key.toLowerCase()];
   if (run) { e.preventDefault(); if (!e.repeat) run(); }
 });
