@@ -1740,3 +1740,27 @@ Again on new match seeds (9000):
   Its team games are other mixed teams, where it scores 0.7 a match. Read it again once the app has refined it.
 - Nothing became a default. Open: why the trained forward cannot finish; why seed 7 stalls; the shape of the second defender at 5v5.
 
+
+### Note 2026-12-19 21:05: thirty-four runs on the open questions (user: "continue training, spam stuff pls")
+The queue had been empty since 12-17 21:58. Every spec is a copy of the last one of its kind with only the named change; seeds 7 and 11 unless said.
+
+| runs | change | control | question |
+|---|---|---|---|
+| `role13_{m,d}`, `role16_{m,d}` | 3v3 role side, rounds 13 and 16, the recipe of rounds 4, 7, 10 | the round before | where does it stop? |
+| `role7_{m,d}_s23`, `role10_{m,d}_s23` | the same, third seed | the round before | does seed 23 climb as the others did? |
+| `fiver3_{b,d,m}` | 5v5 role side with Barbieri, round 3 | `fiver2` | does seed 11 go on, does seed 7 get moving? |
+| `fiver_{b,d,m}_s23`, `fiver2_{b,d,m}_s23` | 5v5 rounds 1 and 2, training seed 23 from **seed 11's** start nets and keeper | seed 11's runs | were the start nets the cause, or the luck of the training? |
+| `fwdk_f` | forward as `fiver2_f`, plus a constant pull (KL 0.2) to its start, the copy of Barbieri | `fiver2_f` | does it keep the finishing? |
+| `fwdl_f` | forward as `fiver2_f`, at lr 3e-5 with 100 critic-only updates (3e-4 and 20) | `fiver2_f` | was the copy simply overwritten? |
+| `duo_m` | 2v2: keeper `role2_k` + midfielder from `role10_m`, against copies of Renata Conti and Leonor Stan | `role10_m` | does the role idea work with two? |
+| `evl2` | 2v2, one net, pass rewards from real events (as `evl`) | `nsp_sb_2v2` | do honest rewards help at 2v2? |
+| `oz1` | 1v1, only strong opponents (Edson Gallagher, Alvaro Flanagan), lr 1e-4, no pickups | `relctl_s11_1v1` | does what worked for the role sides work at 1v1? |
+
+- Pass marks, fixed before the results, both seeds, the matches of the earlier reviews (`tools/spread.py`; unseen swarms stay unseen):
+  - 3v3: more wins than `role10` (118 of 384 against the unseen three, seeds together) with at most 0.10 conceded.
+  - 5v5 round 3: more wins than `fiver2` against the unseen three (51 / 65 of 192), at most 0.15 conceded. `fiver2` s23 repeats seed 11 if it wins 60+ there.
+  - Forwards: 0.25+ goals a match for that seat (Barbieri 0.3-0.5, trained so far 0.03-0.13). The copy itself scored 0.06-0.21 untrained, so `fwdk` may be capped by it.
+  - `duo`: more wins than losses against two 2v2 squads it never met (Fabricio Balogun, Tvrtko Ozdemir). `evl2`, `oz1`: squad and player Elo of the size next to their start's.
+- With nine arms one may look good by luck: both seeds must agree, and the best is tested again on new match seeds.
+- `fwdk`, `duo`, `evl2` and `oz1` are new combinations: each ran four updates without an error before the queue started.
+- Expected end: about 12-20 12:30 (3v3 about 20 min a run, 5v5 about 35 min, with the rating).
