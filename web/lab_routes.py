@@ -81,17 +81,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(json.dumps(analysis.match_frames(path[len("/api/dataset/match/"):])).encode(), "application/json")
                 except KeyError:
                     return self.send(json.dumps({"error": "unknown match"}).encode(), "application/json", 404)
-            if path == "/api/moments" or path == "/api/moments/clip":
+            if path in ("/api/moments", "/api/moments/match"):
                 from urllib.parse import parse_qsl
                 from lab import moments
                 if path == "/api/moments":
-                    return self.send(json.dumps(moments.summary()).encode(), "application/json")
+                    return self.send(json.dumps(moments.overview()).encode(), "application/json")
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
                 try:
-                    c = moments.clip(q.get("kind", "pass_ok"), q.get("mode", "random"), q.get("source", "any"))
+                    return self.send(json.dumps(moments.match(q.get("file", "")), default=float).encode(), "application/json")
                 except KeyError:
-                    return self.send(json.dumps({"error": "unknown kind"}).encode(), "application/json", 404)
-                return self.send(json.dumps(c, default=float).encode(), "application/json")
+                    return self.send(json.dumps({"error": "unknown match"}).encode(), "application/json", 404)
             if path in ("/api/replays", "/api/replays/players", "/api/replays/match", "/api/replays/who"):
                 return self.replays(path)
             if path == "/api/health":
@@ -109,19 +108,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps({"error": repr(e)}).encode(), "application/json", 500)
 
     def do_POST(self):
-        """The only write, same-origin only (a page on another site cannot trigger it): a label of the Moments page (local/data.db
-        labels, soccer/game/datadb.py)."""
+        """The only write, same-origin only (a page on another site cannot trigger it): the tags of a match on the Moments
+        page (local/data.db match_labels, soccer/game/datadb.py)."""
         path = unquote(self.path.split("?")[0])
         host, origin = self.headers.get("Host", ""), self.headers.get("Origin", "")
-        if path == "/api/moments/label":
+        if path == "/api/moments/match":
             if origin and origin.split("://")[-1] != host:
                 return self.send(json.dumps({"error": "not allowed"}).encode(), "application/json", 403)
             from lab import moments
             try:
-                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 8192)) or b"{}")
-                return self.send(json.dumps(moments.label(body)).encode(), "application/json")
-            except (ValueError, TypeError):
-                return self.send(json.dumps({"error": "bad label"}).encode(), "application/json", 400)
+                size = int(self.headers.get("Content-Length", 0))
+                if size > 1 << 19:
+                    raise ValueError("too large")
+                out = moments.save(json.loads(self.rfile.read(size) or b"{}"))
+                return self.send(json.dumps(out).encode(), "application/json", 409 if out.get("conflict") else 200)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                return self.send(json.dumps({"error": "bad tags"}).encode(), "application/json", 400)
         return self.send(json.dumps({"error": "not allowed"}).encode(), "application/json", 403)
 
     def api_v1(self, path, qs):

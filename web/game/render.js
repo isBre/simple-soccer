@@ -125,7 +125,7 @@ export function drawParticles(ctx, M) {
 // M.viewer (the Lab's Replays page and its card on Now, web/lab/replays.js): no one plays, so no overlays; M.zoom "fit" shows the whole
 // pitch, a number zooms the camera that much (instead of CAM_ZOOM), M.delay = how far behind the newest frame to draw (the Lab's replays have 30 frames/s), M.noHud = no scorebug (a small card),
 // M.waitText = what to say before the first frame, M.overlay(ctx, m, a, b, L, f) = extra marks drawn on the pitch over the players
-// (world coordinates; the Lab's Moments page rings the player of the event it asks about)
+// (world coordinates; the Lab's Moments page rings the player whose touch is tagged)
 export function drawMatch(M, ts) {
   const cv = M.cv, dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
   if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }

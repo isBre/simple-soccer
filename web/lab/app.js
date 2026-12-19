@@ -49,7 +49,7 @@ function setPulse(ok) {
 
 // ---------- routing ----------
 const VIEWS = { now: () => viewNow(), replays: (r) => viewReplays(r), runs: () => viewRuns(), run: (r) => viewRun(r.arg, r.tab), compare: (r) => viewCompare(r.params),
-  ranking: () => viewRanking(), events: () => viewEvents(), dataset: (r) => viewDataset(r.arg), moments: () => viewMoments(), machine: () => viewMachine(), docs: (r) => viewDocs(r.arg) };
+  ranking: () => viewRanking(), events: () => viewEvents(), dataset: (r) => viewDataset(r.arg), moments: (r) => viewMoments(r), machine: () => viewMachine(), docs: (r) => viewDocs(r.arg) };
 function route() {
   const h = location.hash.replace(/^#\/?/, ""), [path, qs] = h.split("?"), parts = path.split("/"), params = new URLSearchParams(qs || "");
   if (parts[0] === "run" && parts[1]) return { view: "run", arg: decodeURIComponent(parts[1]), tab: parts[2], params };
@@ -78,7 +78,6 @@ function render() {
   document.body.dataset.view = r.view;
   Nav.name(r.view === "run" ? r.arg : r.view === "machine" ? "Health" : r.view[0].toUpperCase() + r.view.slice(1));
   if (!(r.view === "dataset" && r.arg)) stopReplay();
-  if (r.view !== "moments") stopClip();
   const before = new Set(Object.keys(chartData));
   const html = VIEWS[r.view](r);
   const cleaned = html.replace(/data-chart="c[a-z0-9]+"/g, "");
@@ -90,10 +89,10 @@ function render() {
   view.innerHTML = html;
   attachCharts(view);
   mountReplays(view);
+  mountMoments(view);
   mountDocs(view, r);
   if (focus) { const i = $(`[data-filter="${active.dataset.filter}"]`) || $("[data-filter]"); if (i) { i.focus(); i.setSelectionRange(caret, caret); } }
   if (r.view === "dataset" && r.arg) startReplay(r.arg);
-  if (r.view === "moments" && mo.clip && !mo.anim) startClip();
   document.title = (r.view === "run" ? r.arg + " · " : r.view === "docs" ? docTitle(r.arg) + " · " : "") + "Soccer Lab · Simple Soccer";
   const dl = $("#runlist");
   if (dl && state.ov) dl.innerHTML = state.ov.runs.map((x) => `<option value="${esc(x.name)}">`).join("");
@@ -159,7 +158,7 @@ async function copySummary(name, btn) {
   } catch (err) { btn.textContent = "copy failed"; }
   setTimeout(() => (btn.textContent = "copy summary"), 1500);
 }
-window.addEventListener("hashchange", () => { if (document.body.classList.contains("rv-fs") && route().view !== "replays") toggleFullscreen(false); lastHTML = ""; window.scrollTo(0, 0); render(); });
+window.addEventListener("hashchange", () => { if (document.body.classList.contains("rv-fs") && !["replays", "moments"].includes(route().view)) toggleFullscreen(false); lastHTML = ""; window.scrollTo(0, 0); render(); });
 
 // ---------- start-up; theme: dark unless the user picked light ----------
 function setThemeButton() { $("#theme").textContent = document.documentElement.dataset.theme === "light" ? "☾" : "☀"; }

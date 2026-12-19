@@ -5,7 +5,11 @@
                score, complete or not, recorder version, the whole meta JSON (json_extract(meta, '$.result.winner')), and
                `use` (1: in the training datasets; set it to 0 to leave a match out without deleting it)
   labels       the user's judgements from the Lab's Moments page (lab/moments.py): the clip, the kind, yes / no / unsure,
-               whether the default thresholds counted it, the note; `record` is the row as the page stored it
+               whether the default thresholds counted it, the note; `record` is the row as the page stored it (the page's yes / no
+               clips until 2026-12-19; kept, no longer added to)
+  match_labels the user's tags of whole matches (the Moments page since 2026-12-19): one row per match (its trace file), how far it was
+               checked, finished or not, `rev` (one more per save: a page that is behind is refused) and the whole record as JSON
+               (soccer/metrics/tags.py)
   ranked       the user's ranked matches (the Game's Ranked page, elo/ranked.py): the size, the drawn sides (player ids and
                their brain shas, comma-joined), the person's side and spot, the score, `status` pending (drawn, not played
                yet: at most one per size) | played | quit (left after the kickoff: a loss), the engine, the Elo before / after
@@ -39,6 +43,8 @@ CREATE INDEX IF NOT EXISTS recordings_when ON recordings(recorded_at);
 CREATE TABLE IF NOT EXISTS labels (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, clip_file TEXT, tick INTEGER, k INTEGER,
   kind TEXT, verdict TEXT, in_default INTEGER, note TEXT, why TEXT, version INTEGER, record TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS labels_kind ON labels(kind);
+CREATE TABLE IF NOT EXISTS match_labels (file TEXT PRIMARY KEY, t TEXT NOT NULL, seen INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0,
+  rev INTEGER NOT NULL, version INTEGER, record TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ranked (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL,
   side INTEGER, slot INTEGER, mates TEXT, mates_sha TEXT, opps TEXT, opps_sha TEXT, gf INTEGER, ga INTEGER, seed INTEGER,
   engine INTEGER, elo_before REAL, elo_after REAL, pm_after REAL, played_at TEXT, setup TEXT);
@@ -216,6 +222,31 @@ def import_labels(path, conn=None):
     finally:
         if own:
             conn.close()
+
+
+# ---------------------------------------------------------------- whole matches tagged on the Moments page
+def match_labels(conn=None):
+    """{file: {"t", "seen", "finished", "rev", "version", "record"}} of every match with tags."""
+    path = default_path()
+    if conn is None and not os.path.exists(path):
+        return {}
+    return _with(conn, lambda c: {r["file"]: {**dict(r), "finished": bool(r["finished"]), "record": json.loads(r["record"])}
+                                  for r in c.execute("SELECT * FROM match_labels")})
+
+
+def save_match_labels(file, record, finished, rev, version, conn=None):
+    """Stores a match's tags over revision `rev` (0: none yet). The new revision, or None when another page saved in between."""
+    def run(c):
+        with _lock, c:
+            c.execute("BEGIN IMMEDIATE")
+            have = c.execute("SELECT rev FROM match_labels WHERE file = ?", (file,)).fetchone()
+            if (have["rev"] if have else 0) != rev:
+                return None
+            c.execute("INSERT OR REPLACE INTO match_labels (file, t, seen, finished, rev, version, record) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (file, time.strftime("%Y-%m-%dT%H:%M:%S"), int(record.get("seen", 0)), int(bool(finished)), rev + 1, version,
+                       json.dumps(record)))
+            return rev + 1
+    return _with(conn, run)
 
 
 # ---------------------------------------------------------------- ranked matches
@@ -432,8 +463,9 @@ def status():
         r = conn.execute("SELECT COUNT(*) n, SUM(use) used, SUM(rows) rows, SUM(bytes) bytes, MIN(recorded_at) first, MAX(recorded_at) last "
                          "FROM recordings").fetchone()
         kinds = {k: n for k, n in conn.execute("SELECT kind, COUNT(*) FROM labels GROUP BY kind")}
+        tagged = {"finished" if f else "started": n for f, n in conn.execute("SELECT finished, COUNT(*) FROM match_labels GROUP BY finished")}
         ranked = {"%dv%d %s" % (n, n, st): k for n, st, k in conn.execute("SELECT size, status, COUNT(*) FROM ranked GROUP BY size, status")}
         traced = {"%dv%d" % (n, n): k for n, k in conn.execute("SELECT size, COUNT(*) FROM rmetrics GROUP BY size")}
-        return {"db": path, "exists": True, "recordings": dict(r), "labels": kinds, "ranked": ranked, "ranked_metrics": traced}
+        return {"db": path, "exists": True, "recordings": dict(r), "tagged_matches": tagged, "labels": kinds, "ranked": ranked, "ranked_metrics": traced}
     finally:
         conn.close()

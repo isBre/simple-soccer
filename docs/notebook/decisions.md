@@ -180,6 +180,12 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   (`docs/training_guide.md` template E). Added on evidence (2026-12-12): a 300-update 1v0 warm-up without drills first.
 - **Small sizes in the queue** (user, 2026-12-06: "we should train some 1v1 2v2 and 3v3 sometimes as well"): every batch mixes
   small-size runs between the 5v5 runs.
+- **What the match metrics should mean** (user, 2026-12-19; rules in `docs/match_metrics.md` "Your labels"): an action is judged by
+  what the player **meant** to do, as a spectator sees it, not by how it ended. Touches in a **swarm have no meaning**: a scramble
+  counts for nothing, neither good nor bad. Going **past an opponent off the wall is a take-on**. A ball put forward far from goal
+  with no one to pass to is its own thing (**ball forward**), not a failed pass, a clearance or a loose kick. Labels are given on
+  **entire matches** ("you cannot use a 10s clip cause we need some context"), without seeing the metrics' answer first. No metric,
+  grade or reward changes before about 10 matches are tagged.
 
 ## Superseded
 | was | since | replaced by |

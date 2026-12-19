@@ -102,7 +102,7 @@ function showStep(S, ts) {
   const dt = S.last ? Math.min(0.25, (ts - S.last) / 1000) : 0, M = S.M;
   S.last = ts;
   if (!S.d) { Game.viewer.drawMatch(M, ts); return; }
-  const fr = S.d.frames, n = fr.length, pace = S.playing ? (S.card ? 1 : rv.speed) : 0;
+  const fr = S.d.frames, n = fr.length, pace = S.playing ? S.speed ?? (S.card ? 1 : rv.speed) : 0;
   // a call is drawn for a moment of real time (render.js drawCalls): here that moment follows the match, so it stays while paused
   for (const c of Object.values(M.callSeen || {})) {
     const d = dt * 1000 * (1 - pace); c.at += d; for (const k in c.last) c.last[k] += d;

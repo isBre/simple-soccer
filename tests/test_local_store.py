@@ -8,7 +8,8 @@
   files      soccer/fileio.py: a line a crash left half-written costs only itself (the next append closes it off, readers skip
              it); the ratings' roster (elo/roster.py) sees a new run player in local/players/nets and its net in local/models
   datadb     soccer/game/datadb.py: labels in and out in the page's shape, an old labels.jsonl imported once, a recording indexed,
-             left out with use = 0 and dropped from the index when its file is gone
+             left out with use = 0 and dropped from the index when its file is gone; the tags of a whole match (match_labels) saved
+             half-way, read again and finished, a save from an older revision refused, the old labels as they were
   puzzles    the Puzzle page's history (datadb.py puzzles): the rounds recorded before the table are copied in once, the score from the
              person's side; a round is stored once; points, finished sessions and the best of each length
 
@@ -169,6 +170,14 @@ def test_datadb(root):
     got = datadb.labels(conn)
     if n1 != 1 or n2 != 0 or got[0] != row or len(got) != 2:
         bad.append("labels %d %d %d" % (n1, n2, len(got)))
+    half, full = {"tags": {"10-3": {"did": "pass", "sub": "ok"}}, "seen": 900}, {"tags": {}, "seen": 5400}
+    revs = [datadb.save_match_labels("replay_1.npz", half, False, 0, 3, conn)]
+    mid = datadb.match_labels(conn)["replay_1.npz"]
+    revs += [datadb.save_match_labels("replay_1.npz", full, True, 0, 3, conn), datadb.save_match_labels("replay_1.npz", full, True, 1, 3, conn)]
+    end = datadb.match_labels(conn)["replay_1.npz"]
+    if revs != [1, None, 2] or mid["record"] != half or mid["finished"] or mid["seen"] != 900 or end["record"] != full or not end["finished"] \
+            or datadb.labels(conn) != got:
+        bad.append("match labels %s %s %s" % (revs, mid, end))
     folder = os.path.join(root, "local", "recordings")
     os.makedirs(folder)
     meta = {"version": 3, "rows": 400, "started": "2026-12-01T10:00:00", "complete": True, "teams": [{"id": "ember"}, {"id": "tide"}],

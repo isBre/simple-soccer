@@ -1,54 +1,49 @@
-"""The Lab's Moments page: short replay clips of the match metrics' events (soccer/metrics) for the user to judge, and the labels
-that come back. The labels are the ground truth the thresholds are tuned on (tools/metrics_tune.py, docs/match_metrics.md).
+"""The Lab's Moments page: the user watches a whole match and tags what the players meant to do, and the metrics' answer (soccer/metrics)
+is compared with it afterwards. The tags are the ground truth the definitions are tuned on (tools/metrics_tune.py; the rules of every
+tag: docs/match_metrics.md "Your labels"; the words: soccer/metrics/tags.py).
 
-  clip(kind, mode)   a random event of `kind` from the traces (tools/metrics_corpus.py, <lab home>/local/traces):
-                     mode "random"      any event the default definitions find
-                     mode "borderline"  an event that one threshold decides: it appears or disappears when one of the kind's
-                                        thresholds moves (low / high below). It may not be an event by the default definitions
-                                        (in_default false): those catch what the definitions miss
-  label(body)        stores one judgement in local/data.db (labels; soccer/game/datadb.py): {clip, kind, verdict yes|no|unsure, note, in_default,
-                     version, t}; agreement = the share of yes/no labels where the user and the definitions agree
-  summary()          the kinds, what the user is asked for each, the labels so far and the agreement per kind"""
+  overview()     the matches that can be tagged (5v5, every touch exact, a minute or more of play): the user's own recordings (read from
+                 local/recordings, so a match just played is there) and replayed pickups (local/traces, tools/metrics_corpus.py), how far
+                 each is, the one suggested next, and how well the metrics agree with the finished ones
+  match(file)    one whole match in the Game's stream format (game_clip, also used by lab/replays.py) with its touches and goals. The
+                 metrics' answer is in it only once the match is finished: before that the page has nothing to show or to give away
+  save(body)     stores a match's tags (local/data.db match_labels; soccer/game/datadb.py), after every change. Finishing keeps a copy of
+                 the tags as they were before the answer was shown (`first`)
+
+The yes / no judgements of single clips (until 2026-12-19) stay in data.db; old_agreement() still counts those on exact touches."""
+import collections
 import glob
 import json
 import os
 import random
 import threading
-import time
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LABELS = os.path.join(ROOT, "data", "metrics", "labels.jsonl")   # before 2026-12-05; tools/migrate_local.py imports it into data.db
-CLIP_S = 3.0                     # seconds of play shown before and after the event
-
-# kind -> (the question, the thresholds whose low / high values make the borderline cases)
-KINDS = {
-    "pass_ok": ("Was this a completed pass to a teammate (not a short combination, not a loose ball he happened to get)?",
-                [("min_pass_px", 35.0, 90.0), ("aim_px", 25.0, 60.0), ("pass_slack", 0, 45)]),
-    "pass_fail": ("Was this a pass to a teammate that the opponents got (not a dribble kick, not a clearance)?",
-                  [("aim_px", 25.0, 60.0), ("pass_slack", 0, 45), ("min_pass_px", 35.0, 90.0)]),
-    "shot_on": ("Was this a shot on target?", [("shot_min_speed", 0.4, 1.5)]),
-    "shot": ("Was this a shot (going wide)?", [("shot_margin", 20.0, 80.0), ("shot_min_speed", 0.4, 1.5)]),
-    "goal": ("Are the scorer and the assist right (ringed: scorer; dashed ring: assist; none = no assist)?",
-             [("assist_ticks", 180, 600), ("deflect_ticks", 6, 24)]),
-    "own_goal": ("Did he put the ball into his own goal (it was not going in before he touched it, or he had it)?",
-                 [("deflect_ticks", 6, 24)]),
-    "intercept": ("Did he win the ball from an opponent who had it (a pass, a knock-on or a carry) and keep it?",
-                  [("win_keep_ticks", 15, 60), ("carry_ticks", 7, 28), ("intercept_ticks", 45, 150), ("deflect_ticks", 6, 24)]),
-    "recovery": ("Did he win a loose ball (nobody of theirs had it) and keep it?", [("win_keep_ticks", 15, 60), ("carry_ticks", 7, 28),
-                                                                                    ("deflect_ticks", 6, 24)]),
-    "take_on": ("Did he dribble past an opponent and keep the ball?", [("engage_px", 40.0, 75.0), ("beat_margin", 4.0, 25.0),
-                                                                     ("keep_ticks", 15, 60)]),
-    "take_on_fail": ("Did he try to dribble past an opponent and lose the ball to him?", [("engage_px", 40.0, 75.0),
-                                                                                         ("attempt_ticks", 0, 45)]),
-    "save": ("Did he stop a ball that was going into his goal?", [("save_horizon", 90, 240), ("save_min_speed", 0.1, 1.0)]),
-    "block": ("Did he block a shot (one that was not going in)?", [("shot_margin", 20.0, 80.0), ("intercept_ticks", 45, 150)]),
-    "clear": ("Was this a clearance (kicked away from his own third, to nobody in particular)?", [("clear_zone", -0.5, -0.15),
-                                                                                                 ("aim_px", 25.0, 60.0)]),
+# kind -> the thresholds it depends on with a low and a high value (tools/metrics_tune.py --sweep)
+THRESHOLDS = {
+    "pass_ok": [("min_pass_px", 35.0, 90.0), ("aim_px", 25.0, 60.0), ("pass_slack", 0, 45)],
+    "pass_fail": [("aim_px", 25.0, 60.0), ("pass_slack", 0, 45), ("min_pass_px", 35.0, 90.0)],
+    "shot_on": [("shot_min_speed", 0.4, 1.5)],
+    "shot": [("shot_margin", 20.0, 80.0), ("shot_min_speed", 0.4, 1.5)],
+    "assist": [("assist_ticks", 180, 600), ("deflect_ticks", 6, 24)],
+    "intercept": [("win_keep_ticks", 15, 60), ("carry_ticks", 7, 28), ("intercept_ticks", 45, 150), ("deflect_ticks", 6, 24)],
+    "recovery": [("win_keep_ticks", 15, 60), ("carry_ticks", 7, 28), ("deflect_ticks", 6, 24)],
+    "take_on": [("engage_px", 40.0, 75.0), ("beat_margin", 4.0, 25.0), ("keep_ticks", 15, 60)],
+    "take_on_fail": [("engage_px", 40.0, 75.0), ("attempt_ticks", 0, 45)],
+    "save": [("save_horizon", 90, 240), ("save_min_speed", 0.1, 1.0)],
+    "block": [("shot_margin", 20.0, 80.0), ("intercept_ticks", 45, 150)],
+    "clear": [("clear_zone", -0.5, -0.15), ("aim_px", 25.0, 60.0)],
 }
+SIZE, MIN_S = 5, 60.0             # the matches offered: 5v5 with at least this much play
+BOTS = 40                         # replayed pickups in the list (the newest; the tagged ones always)
+TRY = 10                          # matches looked at for the suggestion
+GOAL_HOLD = 45                    # frames a goal stays on screen in a recording, which keeps no goal pause
+RECORD_KEYS = ("tags", "scrambles", "goals", "notes", "why", "seen")
 _lock = threading.Lock()
-_cache = {}                      # (file, defs) -> events
+_metas = {}                       # path -> (mtime, list row or None)
+_items = collections.OrderedDict()   # (file, defs) -> (analysed match, the metrics' items): the last few
 
 
 def traces_dir():
@@ -56,68 +51,240 @@ def traces_dir():
     return d()
 
 
-def _files():
-    return sorted(glob.glob(os.path.join(traces_dir(), "*.npz")))
+def _path(file):
+    """Where a match is: its trace, or the recording it would be made from. KeyError for anything else (the name comes from the page)."""
+    from soccer.paths import recordings_dir
+    if file != os.path.basename(file) or not file.endswith(".npz"):
+        raise KeyError(file)
+    path = os.path.join(traces_dir(), file)
+    if os.path.exists(path):
+        return path
+    if file.startswith("human_"):
+        path = os.path.join(recordings_dir(), file[len("human_"):])
+        if os.path.exists(path):
+            return path
+    raise KeyError(file)
 
 
-def _events(path, defs):
-    from soccer.metrics.analyze import analyze
-    from soccer.metrics.trace import Trace
-    key = (path, defs)
-    with _lock:
-        if key in _cache:
-            return _cache[key]
-    tr = Trace.load(path)
-    ev = analyze(tr, defs)["events"]
-    with _lock:
-        if len(_cache) > 400:
-            _cache.clear()
-        _cache[key] = (tr, ev)
-    return tr, ev
+def load(file):
+    """The trace of a match of the list."""
+    from soccer.metrics.trace import Trace, from_recording
+    path = _path(file)
+    return Trace.load(path) if os.path.basename(path) == file else from_recording(path)
 
 
-def _ident(e):
-    return (e["kind"], e["tick"], e["k"], e.get("assist", None))
+def _row(path):
+    """The list row of a match file (a trace or a recording; only its meta is read), or None when it cannot be tagged."""
+    mtime = os.path.getmtime(path)
+    have = _metas.get(path)
+    if have and have[0] == mtime:
+        return have[1]
+    row, base = None, os.path.basename(path)
+    with np.load(path, allow_pickle=False) as z:
+        m = json.loads(str(z["meta"]))
+        if "started" in m:                             # a recording
+            res = m.get("result") or {}
+            secs = m.get("rows", 0) * m.get("decision_ticks", 2) / 60.0
+            if "touches" in z.files and m.get("complete") and not res.get("puzzle") and len(m["players"]) == 2 * SIZE and secs >= MIN_S:
+                row = {"file": "human_" + base, "source": "you", "t": m["started"][:16], "secs": round(secs), "score": res.get("scores"),
+                       "home": m["teams"][0].get("name", "Home"), "away": m["teams"][1].get("name", "Away"), "me": m.get("human_team")}
+        elif m.get("source") == "replay" and m.get("exact") and len(m["players"]) == 2 * SIZE:
+            secs = m.get("ticks", 0) / 60.0
+            if secs >= MIN_S:
+                names = [", ".join(p["name"].split(" ")[-1] for p in m["players"] if p["team"] == t) for t in (0, 1)]
+                row = {"file": base, "source": "bots", "t": str(m.get("played", ""))[:16], "secs": round(secs), "score": m.get("scores"),
+                       "home": names[0], "away": names[1], "me": None}
+    _metas[path] = (mtime, row)
+    return row
 
 
-def clip(kind, mode="random", source="any", tries=40):
-    from soccer.metrics.defs import DEFAULT, METRICS_VERSION
-    if kind not in KINDS:
-        raise KeyError(kind)
-    files = _files()
-    if source == "replay":
-        files = [f for f in files if os.path.basename(f).startswith("replay_")]
-    elif source == "human":
-        files = [f for f in files if os.path.basename(f).startswith("human_")]
-    if not files:
-        return {"empty": True}
-    rng = random.Random()
-    for _ in range(tries):
-        path = rng.choice(files)
-        tr, ev = _events(path, DEFAULT)
-        mine = [e for e in ev if e["kind"] == kind]
-        if mode == "borderline":
-            base = {_ident(e) for e in mine}
-            alt = []
-            for name, lo, hi in KINDS[kind][1]:
-                for v in (lo, hi):
-                    _, ev2 = _events(path, DEFAULT.but(**{name: v}))
-                    other = {_ident(e): e for e in ev2 if e["kind"] == kind}
-                    for idn, e in other.items():
-                        if idn not in base:
-                            alt.append((e, False, "%s = %s finds it" % (name, v)))
-                    for e in mine:
-                        if _ident(e) not in other:
-                            alt.append((e, True, "%s = %s loses it" % (name, v)))
-            if not alt:
+def matches(saved):
+    """Every match that can be tagged, the user's own first, the newest first."""
+    from soccer.paths import recordings_dir
+    out = {}
+    for path in glob.glob(os.path.join(recordings_dir(), "*.npz")) + glob.glob(os.path.join(traces_dir(), "replay_*.npz")):
+        try:
+            row = _row(path)
+        except (OSError, ValueError, KeyError):
+            continue                                   # a file that is being written or torn
+        if row:
+            out[row["file"]] = row
+    for file in saved:                                 # a tagged match stays in the list whatever happened to its recording
+        if file not in out:
+            try:
+                tr = load(file)
+            except KeyError:
                 continue
-            e, in_default, why = rng.choice(alt)
-        else:
-            if not mine:
+            out[file] = {"file": file, "source": "you" if file.startswith("human_") else "bots", "t": saved[file]["t"][:16],
+                         "secs": round(tr.meta.get("ticks", 0) / 60), "score": tr.meta.get("scores"), "home": "Home", "away": "Away", "me": None}
+    rows = sorted(out.values(), key=lambda r: r["t"], reverse=True)
+    mine = [r for r in rows if r["source"] == "you"]
+    bots = [r for r in rows if r["source"] == "bots"]
+    return mine + [r for i, r in enumerate(bots) if i < BOTS or r["file"] in saved]
+
+
+def analysed(file, defs=None):
+    """(the analysed match, the metrics' items) of a file, the last few kept."""
+    from soccer.metrics import tags
+    from soccer.metrics.analyze import detail
+    from soccer.metrics.defs import DEFAULT
+    key = (file, defs or DEFAULT)
+    with _lock:
+        if key in _items:
+            _items.move_to_end(key)
+            return _items[key]
+    m = detail(load(file), key[1])
+    val = (m, tags.metric_items(m))
+    with _lock:
+        _items[key] = val
+        while len(_items) > 48:
+            _items.popitem(last=False)
+    return val
+
+
+def _suggest(rows, saved, counts):
+    """The match to tag next: one that was started, else of a few picked at random the one that shows the most of what still has few
+    examples for its number of touches (the work); two of the user's own for every one of bots."""
+    from soccer.metrics import tags
+    for r in rows:
+        if r["file"] in saved and not saved[r["file"]]["finished"]:
+            return r["file"]
+    new = {s: [r["file"] for r in rows if r["source"] == s and r["file"] not in saved] for s in ("you", "bots")}
+    source = "bots" if len(saved) % 3 == 2 else "you"
+    pool = new[source] or new["you"] or new["bots"]
+    if not pool:
+        return None
+    rng = random.Random(len(saved))                    # the same suggestion until a match is tagged
+    best, most = None, -1.0
+    for file in rng.sample(pool[:30], min(TRY, len(pool[:30]))):
+        m, (items, _) = analysed(file)
+        have = collections.Counter(it["kind"] for it in items)
+        v = 100.0 / max(100, len(m.sp)) * sum(n * max(0.0, 1.0 - counts.get(k, 0) / tags.GOAL_OF) / (n + 3.0) for k, n in have.items() if k and k != "loose_kick")
+        if v > most:
+            best, most = file, v
+    return best
+
+
+def comparisons(saved, defs=None, files=None):
+    """[(file, tags.compare)] of the finished matches."""
+    from soccer.metrics import tags
+    out = []
+    for file, row in sorted(saved.items()):
+        if row["finished"] and (files is None or file in files):
+            try:
+                m, items = analysed(file, defs)
+            except KeyError:
                 continue
-            e, in_default, why = rng.choice(mine), True, ""
-        return _frames(tr, path, e, in_default, why, kind, METRICS_VERSION)
-    return {"empty": True, "kind": kind}
+            out.append((file, tags.compare(m, row["record"], items)))
+    return out
+
+
+def overview():
+    from soccer.game import datadb
+    from soccer.metrics import tags
+    saved = datadb.match_labels()
+    score = tags.score([c for _, c in comparisons(saved)])
+    rows = matches(saved)
+    for r in rows:
+        s = saved.get(r["file"])
+        if s:
+            r.update(state="done" if s["finished"] else "started", tags=len(s["record"].get("tags") or {}),
+                     part=min(1.0, round(s["seen"] / max(1.0, 60.0 * r["secs"]), 3)))
+    return {"matches": rows, "next": _suggest(rows, saved, {k: v["yours"] for k, v in score.items()}),
+            "kinds": [{"kind": k, "name": tags.KINDS[k], **v} for k, v in score.items()], "names": {**tags.KINDS, "": "nothing"},
+            "target": tags.GOAL_OF, "finished": sum(1 for s in saved.values() if s["finished"])}
+
+
+def _answer(file, record):
+    from soccer.metrics import tags
+    m, items = analysed(file)
+    return {**tags.compare(m, record, items), "names": {**tags.KINDS, "": "nothing"}}
+
+
+def match(file):
+    """The whole match for the page: {"file", "meta", "frames", "tick" (per frame), "touches" (spells: key, player, side, first and last
+    frame, kicks), "goals", "saved" (the record), "rev", "finished", "answer" (only when finished)}."""
+    from soccer.game import datadb
+    from soccer.metrics import tags
+    tr = load(file)
+    m, _ = analysed(file)
+    clip = game_clip(tr, list(range(0, len(tr.tick), max(1, 2 // int(tr.meta.get("rate", 1))))))
+    frames, goals = clip["frames"], []
+    for g in m.goals:                                  # a recording has no rows of the goal pause: the last one before it is held
+        i = next((j for j, f in enumerate(frames) if f["t"] >= g["tick"]), len(frames))
+        if not any(f["st"] == 1 for f in frames[max(0, i - 2):i + 3]):
+            f = dict(frames[max(0, i - 1)], st=1, gt=int(g["team"]), gp=2 * GOAL_HOLD)
+            f["sc"] = [f["sc"][t] + (t == int(g["team"])) for t in (0, 1)]
+            frames[i:i] = [{**f, "gtm": 2 * (GOAL_HOLD - j)} for j in range(GOAL_HOLD)]
+        goals.append({"i": i, "team": int(g["team"]), "tick": int(g["tick"])})
+    tick = [f["t"] for f in frames]
+    at = lambda t: int(min(np.searchsorted(tick, t), len(tick) - 1))
+    touches = [{"key": tags.key_of(s), "k": s.k, "team": s.team, "i": at(s.t0), "j": at(s.t1), "kicks": [at(t) for t in s.kicks]} for s in m.sp]
+    row = datadb.match_labels().get(file)
+    ctrl = np.asarray(tr.meta.get("ctrl") or [], int).reshape(len(tr.tick), -1) if tr.meta.get("ctrl") else None
+    you = -1
+    if ctrl is not None and ctrl.size:                 # the seat the user played for (nearly) the whole match
+        vals, n = np.unique(ctrl[:, 0], return_counts=True)
+        if n.max() > 0.9 * len(ctrl):
+            you = next((k for k, p in enumerate(tr.meta["players"]) if p["uid"] == int(vals[n.argmax()])), -1)
+    return {"file": file, "you": you, "meta": clip["meta"], "frames": frames, "tick": tick, "touches": touches, "goals": goals,
+            "saved": row["record"] if row else None, "rev": row["rev"] if row else 0, "finished": bool(row and row["finished"]),
+            "answer": _answer(file, row["record"]) if row and row["finished"] else None}
+
+
+def _clean(record, m):
+    """The page's record with only what it may hold, in the shapes of soccer/metrics/tags.py (ValueError otherwise)."""
+    from soccer.metrics import tags
+    if not isinstance(record, dict):
+        raise ValueError("record")
+    keys = {tags.key_of(s) for s in m.sp}
+    out = {"tags": {}, "scrambles": [], "goals": {}, "notes": [], "why": {}, "seen": max(0, int(record.get("seen") or 0))}
+    for key, t in (record.get("tags") or {}).items():
+        if key not in keys or t.get("got") not in (None, *tags.GOT) or t.get("past") not in (None, "ok", "fail") or \
+                t.get("did") not in (None, *tags.DID) or t.get("sub") not in (None, *tags.DID.get(t.get("did"), ())):
+            raise ValueError("tag %s" % key)
+        row = {x: t[x] for x in ("got", "past", "did", "sub") if t.get(x)}
+        row.update({x: True for x in ("wall", "unsure") if t.get(x)})
+        if row:
+            out["tags"][key] = row
+    for a, b in record.get("scrambles") or []:
+        out["scrambles"].append(sorted((int(a), int(b))))
+    for gi, g in (record.get("goals") or {}).items():
+        k = int(g["assist"])
+        if not (0 <= int(gi) < len(m.goals) and -1 <= k < m.n):
+            raise ValueError("goal %s" % gi)
+        out["goals"][str(int(gi))] = {"assist": k}
+    for n in (record.get("notes") or [])[:200]:
+        out["notes"].append({"tick": int(n["tick"]), "text": str(n["text"])[:400]})
+    for key, w in (record.get("why") or {}).items():
+        if key.rsplit(":", 1)[0] in keys or key.startswith("goal:"):
+            out["why"][key] = {"reason": str(w.get("reason") or "")[:40], "text": str(w.get("text") or "")[:400]}
+    return out
+
+
+def save(body):
+    """Stores the tags of a match: {"file", "rev", "record", "finished"} -> {"rev", "finished", "answer"}. ValueError for a malformed
+    record; {"conflict": True} when another page saved this match in between (nothing is stored)."""
+    from soccer.game import datadb
+    from soccer.metrics.defs import METRICS_VERSION
+    file = str(body.get("file", ""))
+    try:
+        m, _ = analysed(file)
+    except KeyError:
+        raise ValueError("unknown match")
+    record, have = _clean(body.get("record"), m), datadb.match_labels().get(file)
+    finished = bool(body.get("finished")) or bool(have and have["finished"])
+    if have and "first" in have["record"]:
+        record["first"] = have["record"]["first"]
+    elif finished:
+        record["first"] = {k: record[k] for k in RECORD_KEYS if k != "why"}
+    trace = os.path.join(traces_dir(), file)
+    if not have and not os.path.exists(trace):
+        load(file).save(trace)                         # the tags outlive the recording they were made on
+    rev = datadb.save_match_labels(file, record, finished, int(body.get("rev") or 0), METRICS_VERSION)
+    if rev is None:
+        return {"conflict": True}
+    return {"rev": rev, "finished": finished, "answer": _answer(file, record) if finished else None}
 
 
 KITS = [("2f80ed", "0d2c5a"), ("eb5757", "5a1010")]   # always blue (team 0, attacks right) and red: easier to judge than kits
@@ -191,48 +358,28 @@ def game_clip(tr, rows):
     return {"meta": meta, "frames": out}
 
 
-def _frames(tr, path, e, in_default, why, kind, version):
-    rate = int(tr.meta.get("rate", 1))
-    t0 = e["tick"] - int(CLIP_S * 60)
-    t1 = max(e["tick"], int(e.get("end", e["tick"]))) + int(CLIP_S * 60)
-    i0, i1 = tr.row_of(max(t0, int(tr.tick[0]))), tr.row_of(t1)
-    step = max(1, 2 // rate)                                   # 30 frames a second
-    rows = list(range(i0, i1 + 1, step))
-    touches = [[int(t), int(k), int(kk)] for t, k, kk in tr.touches.tolist() if tr.tick[i0] <= t <= tr.tick[i1]]
-    return {"clip": {"file": os.path.basename(path), "kind": kind, "tick": e["tick"], "k": e["k"]}, "kind": kind,
-            "question": KINDS[kind][0], "event": e, "in_default": in_default, "why": why, "version": version,
-            "source": tr.meta.get("source"), "exact": tr.meta.get("exact", True), "players": tr.meta["players"],
-            "tick": [int(tr.tick[i]) for i in rows], "touches": touches, "game": game_clip(tr, rows)}
-
-
-def label(body):
-    """One judgement from the page; returns the stored row (ValueError on a malformed one)."""
-    from soccer.metrics.defs import METRICS_VERSION
-    c = body.get("clip") or {}
-    if body.get("kind") not in KINDS or body.get("verdict") not in ("yes", "no", "unsure"):
-        raise ValueError("kind / verdict")
-    row = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "clip": {"file": str(c.get("file", ""))[:120], "tick": int(c.get("tick", 0)),
-                                                              "k": int(c.get("k", -1))},
-           "kind": body["kind"], "verdict": body["verdict"], "in_default": bool(body.get("in_default")),
-           "note": str(body.get("note", ""))[:400], "why": str(body.get("why", ""))[:120], "version": METRICS_VERSION}
+def old_agreement(defs=None):
+    """{kind: [agree, judged]} of the yes / no labels of single clips (until 2026-12-19) whose match has exact touches."""
     from soccer.game import datadb
-    with _lock:
-        datadb.add_label(row)
-    return row
+    out = collections.defaultdict(lambda: [0, 0])
+    for x in datadb.labels():
+        c = x["clip"]
+        if x["verdict"] not in ("yes", "no") or c["file"].startswith("human_") and not _exact(c["file"]):
+            continue
+        try:
+            m, _ = analysed(c["file"], defs)
+        except KeyError:
+            continue
+        found = any(e["kind"] == x["kind"] and e["k"] == c["k"] and abs(e["tick"] - c["tick"]) <= 2 for e in m.events)
+        out[x["kind"]][1] += 1
+        out[x["kind"]][0] += found == (x["verdict"] == "yes")
+    return out
 
 
-def labels():
-    from soccer.game import datadb
-    return datadb.labels()
-
-
-def summary():
-    L = labels()
-    kinds = []
-    for k, (q, th) in KINDS.items():
-        mine = [x for x in L if x["kind"] == k]
-        judged = [x for x in mine if x["verdict"] in ("yes", "no")]
-        agree = sum(1 for x in judged if (x["verdict"] == "yes") == x["in_default"])
-        kinds.append({"kind": k, "question": q, "thresholds": [t[0] for t in th], "labels": len(mine), "judged": len(judged),
-                      "agree": agree, "agree_pct": round(100.0 * agree / len(judged), 1) if judged else None})
-    return {"kinds": kinds, "recent": L[-15:][::-1], "file": "local/data.db (labels)", "traces": len(_files())}
+def _exact(file):
+    try:
+        with np.load(_path(file), allow_pickle=False) as z:
+            m = json.loads(str(z["meta"]))
+            return bool(m.get("exact")) or ("started" in m and "touches" in z.files)
+    except (KeyError, OSError, ValueError):
+        return False
