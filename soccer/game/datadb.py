@@ -7,9 +7,8 @@
   labels       the user's judgements from the Lab's Moments page (lab/moments.py): the clip, the kind, yes / no / unsure,
                whether the default thresholds counted it, the note; `record` is the row as the page stored it (the page's yes / no
                clips until 2026-12-19; kept, no longer added to)
-  match_labels the user's tags of whole matches (the Moments page since 2026-12-19): one row per match (its trace file), how far it was
-               checked, finished or not, `rev` (one more per save: a page that is behind is refused) and the whole record as JSON
-               (soccer/metrics/tags.py)
+  match_labels the user's answers on whole matches (the Moments page since 2026-12-19): one row per match (its trace file), finished or not, `rev` (one more per save: a page that is behind is refused) and the whole record as JSON
+               (soccer/metrics/tags.py; "v" 2: one player followed; without: the tags of every touch of the page before, with `seen`)
   ranked       the user's ranked matches (the Game's Ranked page, elo/ranked.py): the size, the drawn sides (player ids and
                their brain shas, comma-joined), the person's side and spot, the score, `status` pending (drawn, not played
                yet: at most one per size) | played | quit (left after the kickoff: a loss), the engine, the Elo before / after

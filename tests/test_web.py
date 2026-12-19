@@ -23,7 +23,7 @@
              each person's keys move only their own player, a Q switches only the one who pressed it, the result says who played
              whom; a shared side with whole-team control, or two people on one player, is refused
   dataset    the Lab's Dataset page API analyses that file (/api/dataset) and serves it for the replay (/api/dataset/match/<id>)
-  moments    the Moments page (/api/moments, lab/moments.py): the list answers; an unknown match is refused, and so are tags from another
+  moments    the Moments page (/api/moments, lab/moments.py): the list answers; an unknown match is refused, and so are answers from another
              site and for a match that is not there
   record     a match with "record" saves the human's play (soccer/game/recorder.py): the picked slot is the one recorded, the keys become
              the right net moves, the observation can be rebuilt from the stored state (il/human_data.py), the calls and the kickoff
@@ -482,7 +482,7 @@ def main():
         mo = json.loads(get(port, "/api/moments")[1])
         no = [status(port, "/api/moments/match?file=..%2Fdata.db"), post_status(port, "/api/moments/match", {"file": "x.npz"}, {"Origin": "http://evil.example"})[0],
               post_status(port, "/api/moments/match", {"file": "x.npz", "record": {}})[0]]
-        results.append(check("moments", isinstance(mo["matches"], list) and len(mo["kinds"]) > 10 and no == [404, 403, 400], "%d matches, refused %s" % (len(mo["matches"]), no)))
+        results.append(check("moments", isinstance(mo["matches"], list) and len(mo["kinds"]) == 7 and mo["sizes"] == [2, 3] and no == [404, 403, 400], "%d matches, refused %s" % (len(mo["matches"]), no)))
         results.append(check("dataset", ok, "%d rows, forward moves %.0f%%, replay %d frames" % (
             ds.get("rows", 0), ds["moves"][3] if ds.get("moves") else 0, len(rp.get("p", [])))))
 

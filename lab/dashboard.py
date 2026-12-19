@@ -17,13 +17,13 @@ Open http://<this machine>:8080/#/ from another computer; the Lab pages poll the
   /api/dataset        the user's recorded play (local/recordings/, soccer/game/recorder.py; indexed in local/data.db) analysed for the Dataset page (il/analysis.py), plus
                       the nets' and the rule bots' behaviour numbers of the newest full evaluation as references
   /api/dataset/match/<id>  one recorded match, every decision, for the replay
-  /api/moments        the Moments page (lab/moments.py): the matches that can be tagged, the next one, the metrics against the user's tags per event
-  /api/moments/match?file=   one whole match with its touches; the metrics' answer only once the user finished it
-  /api/moments/match  POST {file, rev, record, finished}: stores the user's tags of a match in local/data.db (match_labels)
+  /api/moments        the Moments page (lab/moments.py): ?size=2|3: the matches to label, the next one, the metrics against the user's answers
+  /api/moments/match?file=   one whole match with the followed player's actions; the metrics' answer only once the user finished it
+  /api/moments/match  POST {file, rev, record, finished}: stores the user's answers on a match in local/data.db (match_labels)
   /api/ranking        the Elo ranking (lab/ladder.py ranking(): every team of every league, rating history, recent matches)
   /api/ranking/progress  how far the ratings are from settled per size and scale, and the time the rest takes at the latest pace (elo/progress.py)
 Standard library only and no internet needed (the charts are drawn in the browser as SVG). It reads exp/ and logs/; the only
-write is the tags of the Moments page. The health sampler that runs beside the server is in web/lab_routes.py.
+write is the answers of the Moments page. The health sampler that runs beside the server is in web/lab_routes.py.
 There is NO login: use it on a trusted network only.
 
   python3 web/app.py [--port 8080]

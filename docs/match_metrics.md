@@ -21,43 +21,49 @@ Replays page; the page only adds the marks on top (`M.overlay` in `web/game/rend
    training.
 3. **Every threshold in one place** (`soccer/metrics/defs.py`), every result names its `METRICS_VERSION`. A default changes only
    with evidence: the data report, and agreement with the user's labels.
-4. **Judged by the user.** On the Moments page the user watches a whole match and tags what the players meant to do, without
-   seeing what the metrics say; `tools/metrics_tune.py` then reports, per event and per threshold value, how often the metrics are
-   right and how many of the user's events they find ("Your labels" below).
+4. **Judged by the user.** On the Moments page the user follows one player through a whole match and says what he meant to do each
+   time, without seeing what the metrics say; `tools/metrics_tune.py` then reports, per answer and per threshold value, how often the
+   metrics are right and how many of the user's they find ("Your labels" below).
 
 ## Your labels
 
-The Moments page (`#/moments`, `lab/moments.py`) plays one whole 5v5 match, yours or of bots and nets, always with exact touches. You
-tag the touch with the yellow ring by key; what you leave without a tag counts as "nothing worth counting". A touch is one player on
-the ball with nobody else in between, and takes up to three answers: how he got the ball, whether he went past an opponent, what he did.
+The Moments page (`#/moments`, `lab/moments.py`) plays one whole small match, 2v2 or 3v3, and follows **one player**, ringed in yellow.
+When he has done something the match runs on for 0.7 s, stops by itself and asks one question: **what did he want to do?** One key,
+and it goes on.
 
-| Tag | Key | The rule: what he meant |
+| Key | Answer | The rule: what he meant, not how it ended |
 |---|---|---|
-| Won it | Q | He took it from an opponent who had it, or cut out a pass |
-| Loose ball | W | He got a ball nobody had |
-| Save / Block | E / R | He stopped a ball that was going in / a shot that was not |
-| Take-on (beat him / failed) | T | He tried to get past an opponent |
-| ... off the wall | Y | The same, played off the wall and collected by himself: **it is a take-on** |
-| Pass (arrived / failed) | 1 | He tried to find a teammate, even if it was cut out |
-| Shot (on target / wide) | 2 | He tried to score, even if it was blocked or went wide |
-| Clearance | 3 | In his own third, he just wanted it away from his goal |
-| Ball forward (worked / cut out) | 4 | Far from goal, he put it ahead into space with no one to pass to. Chasing it himself is dribbling (no tag); a teammate running onto it makes it a pass. The metrics have no such event yet |
-| Lost it | 5 | He had the ball and an opponent took it |
-| Can't tell | U | The touch is left out |
+| 1 | Pass | To a teammate, even if it was cut out |
+| 2 | Shot | At goal, even if it was blocked or went wide |
+| 3 | Get past someone | With the ball, also **off the wall**, even if it failed. If he then kicked it, one more question: and then? |
+| 4 | Send it forward or away | To nobody: into space ahead, or just out of danger. In his own third it counts as a clearance, elsewhere as **ball forward** (the metrics have no such event yet: a loose kick or a clearance is taken for it) |
+| 5 | Just keep the ball | Control it, carry it, tap it on to himself |
+| 6 | Nothing | A swarm, or the ball just hit him |
+| Space | Not sure | Left out |
 
-X turns a tag's second half round (arrived / failed ...). **Scramble** (G at its start and its end, or a drag along the bottom of the
-timeline): a stretch that is only a swarm. Its touches mean nothing, neither good nor bad, unless you tag one; the events the metrics
-count in there are listed apart. Each goal asks for its assist (a number, "none", or a click on the player). "+ Something else" (N)
-is a note on what the tags have no word for, such as pressing.
+R watches it again, ← goes back to the question before, N adds a note. How it ended (arrived, on target, off the wall) is never asked:
+the trace says it.
 
-Nothing about the metrics' answer is sent before *Finish*. After it the page lists every difference: a click plays it, a misclick is
-corrected, a reason can be given. The tags as they were before the reveal are kept too (`first`). They are stored per match in
-`local/data.db` (`match_labels`; the shape is in `soccer/metrics/tags.py`), and a tagged recording is also written to `local/traces`.
+- **An action** is a run of his touches less than 1 s apart with nobody else on the ball in between (a bounce off someone that he has
+  back within a third of a second does not split it), so a dribble is one question. It is read from the touches alone, and the
+  questions of a match are stored with its answers: a tuned threshold never moves them (`soccer/metrics/tags.py actions`).
+- **The matches** all have exact touches and **no ball chaser**: everyone but the followed player averages 130 px or more from the ball
+  (`soccer/metrics/style.py CHASE_PX`). They are the user's own recordings, where the user is followed, and **rated pickups** between
+  agents from `local/elo.db`, played again from their seed and checked against their stored score, where the player with the most
+  touches is followed. The suggested match takes the two in turns, with a new player each time.
+- **Not asked yet:** balls won, saves, blocks and assists (a round of their own later), and 5v5.
 
-Two rates per event (`tags.score`): **right when said** (of the metrics' events, the share you agree with) and **found** (of yours,
+Nothing about the metrics' answer is sent before the last question is answered. Then the page lists every difference: a click plays it
+again, an answer can be changed, a reason given. The answers as they were before that are kept too (`first`), all of it per match in
+`local/data.db` (`match_labels`); the match's trace stays in `local/traces`.
+
+Two rates per answer (`tags.score`): **right when said** (when the metrics say it, how often you agree) and **found** (of yours,
 the share the metrics have). About 30 of yours are enough to judge a definition; intervals resample whole matches. About 3 matches
 in 10, picked by their file name (`tags.held_back`), are never used by `tools/metrics_tune.py --sweep`: they show whether a change
 of a definition is a real gain (`--held-back`). The page's own table counts every finished match.
+
+The first version of the page (2026-12-19, for a day) asked for twelve tags on every touch of a 5v5 match; it was too hard to use. Its tags
+stay in `match_labels` and are not counted.
 
 The 281 yes / no answers on single clips (2026-12-03 to 12-18) are kept in `local/data.db` (`labels`) but hardly count any more: most
 were on old recordings whose touches are inferred, where only about half of the interceptions found are real (exact matches made
@@ -331,7 +337,7 @@ one size a player is described at 5v5, else at the largest size it has 30 traced
 
 ## Next
 
-1. Tag about 10 whole matches on the Moments page, run `python3 tools/metrics_tune.py --sweep`, change the defaults that clearly
+1. Answer about 10 small matches on the Moments page, run `python3 tools/metrics_tune.py --sweep`, change the defaults that clearly
    disagree, check the gain with `--held-back`, bump `METRICS_VERSION` (with `soccer/metrics/live.py`, which training rewards read)
    and note it here. Candidates seen in 2026-12 (144 of your exact 5v5 matches, 200 of bots; approximate): wide shots (a kick counts as
    one from far too wide: within 20 px of the mouth and xG >= 0.1 fits 19 of 21 old labels), **ball forward** as an event of its own (now a loose kick,

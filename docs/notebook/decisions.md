@@ -185,7 +185,10 @@ without asking. Wording that a later decision replaced is listed under "Supersed
   counts for nothing, neither good nor bad. Going **past an opponent off the wall is a take-on**. A ball put forward far from goal
   with no one to pass to is its own thing (**ball forward**), not a failed pass, a clearance or a loose kick. Labels are given on
   **entire matches** ("you cannot use a 10s clip cause we need some context"), without seeing the metrics' answer first. No metric,
-  grade or reward changes before about 10 matches are tagged.
+  grade or reward changes before about 10 matches are labelled.
+- **Labelling must be easy** (user, 2026-12-19: "labeling is very hard"): the Moments page follows **one player** and asks **one
+  question** with six answers; **2v2 and 3v3 first** "so it is not chaotic", **no ball chasers** in the match, and not only the user's
+  own matches but also the rated ones between agents. 5v5 and defending come once these agree.
 
 ## Superseded
 | was | since | replaced by |

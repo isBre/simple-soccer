@@ -23,12 +23,13 @@ the tracer against the engine.
   heat_grid          the position grid: both sides in their own attacking frame, every play tick counted once
   grade_timeline     the grade step by step (soccer/metrics/timeline.py): every counted action has its moment, the last step is the
                      match's grade, a win or a loss counts only at full time, a goal and the chance it came from are one step
-  tags               the user's tags against the metrics (soccer/metrics/tags.py): an event sits on the touch it belongs to, a take-on over
-                     several touches is one event, a scramble's touches count for nothing unless tagged, what was not watched yet and what
-                     he cannot tell are left out, a failed take-on without a word on the loss is no claim of its own
+  tags               the user's answers against the metrics (soccer/metrics/tags.py): a dribble is one action and a ball lost and won back
+                     two, a bounce off another does not split one; what he wanted and not how it ended is compared; a ball sent away
+                     counts by where it was; getting past someone is one claim, and what came after another; not sure is left out
   held_back          the matches held back never enter a sweep (tools/metrics_tune.py split), about 3 in 10, the same ones every time
-  moments            a whole match on the Moments page (lab/moments.py): nothing of the metrics' answer before it is finished, half-done tags
-                     come back, the first answer is kept, a stale or malformed save is refused
+  moments            a whole match on the Moments page (lab/moments.py): who is followed, no match with a ball chaser, nothing of the metrics'
+                     answer before it is finished, half-done answers come back, the first ones are kept, a stale or malformed save is
+                     refused, the tags of the page before are not counted
 
   python3 tests/test_metrics.py"""
 import os
@@ -413,49 +414,58 @@ def tags_compare():
     from soccer.metrics.analyze import detail
     bad = []
 
-    def say(scene, marks, **rec):
+    def say(scene, *answers, k=0):
+        """The rows and the score when player k's actions get these answers: a want, or (past, then)."""
         m = detail(scene.trace())
-        at = {}
-        for s in m.sp:
-            at.setdefault(s.k, []).append(tags.key_of(s))
-        rec = {"seen": 10 ** 6, "tags": {at[k][i]: t for (k, i), t in marks.items()}, **rec}
-        c = tags.compare(m, rec)
-        return [(r["slot"], r["you"], r["metric"]) for r in c["rows"] if not r["scramble"]], tags.score([c]), c
+        acts = tags.actions(m.tr, k)
+        ans = {tags.key_of(a): {"want": x[0], "then": x[1]} if isinstance(x, tuple) else {"want": x} for a, x in zip(acts, answers) if x}
+        c = tags.compare(m, {"k": k, "actions": acts, "answers": ans})
+        return [(r["slot"], r["you"], r["metric"]) for r in c["rows"]], tags.score([c])
 
-    # A's pass is cut out by O (the scene of `intercepted`)
+    def acts(scene, k=0):
+        return tags.actions(scene.trace(), k)
+
+    # a dribble with a touch every half second, then the kick: one action; a touch two seconds later is the next
+    s = Scene([(0, 0, 0), (1, 400, 200)]).move(0, 0, 0, 0).move(0, 120, 120, 0).move(0, 300, 300, 0)
+    s.body(5, 0, 1.2, 0).body(35, 0, 1.2, 0).body(65, 0, 1.2, 0).kick(90, 0, 2.5, 0).body(250, 0, 0, 0)
+    got = acts(s)
+    if [a[2] for a in got] != [True, False] or got[0][:2] != [5, 90] or got[1][0] != 250:
+        bad.append("dribble: %s" % got)
+    # the ball goes to O and comes back: two actions; only bounced off him at once: one
+    far = Scene([(0, 0, 0), (1, 60, 0)]).kick(5, 0, 3, 0).body(20, 1, -2, 0).body(50, 0, 0, 0)
+    near = Scene([(0, 0, 0), (1, 45, 0)]).body(5, 0, 1, 0).body(10, 1, -1, 0).body(16, 0, 0, 0)
+    if len(acts(far)) != 2 or len(acts(near)) != 1:
+        bad.append("lost and won back: %s, a bounce: %s" % (acts(far), acts(near)))
+    # A's pass is cut out by O: still a pass he wanted; another word is a difference on both sides; not sure and no answer are nothing
     s = Scene([(0, 0, 0), (0, 300, 0), (1, 150, 40)])
     s.kick(10, 0, 5, 0).move(2, 30, 150, 0).body(42, 2, 0, 0).body(60, 2, 0, 0)
-    mine = {(0, 0): {"did": "pass", "sub": "fail"}, (2, 0): {"got": "won"}}
-    rows, sc, _ = say(s, mine)
-    if sorted(rows) != [("did", "pass_fail", "pass_fail"), ("got", "intercept", "intercept")] or sc["pass_fail"]["found_pct"] != 100:
-        bad.append("agreeing: %s" % rows)
-    rows, sc, _ = say(s, {(0, 0): {"did": "forward", "sub": "fail"}})
-    if sc["forward"]["instead"] != [("pass_fail", 1)] or sc["pass_fail"]["really"] != [("forward", 1)] or sc["intercept"]["right_pct"] != 0:
+    rows, sc = say(s, "pass")
+    if rows != [("end", "pass", "pass")] or sc["pass"]["found_pct"] != 100 or sc["pass"]["right_pct"] != 100:
+        bad.append("a cut out pass: %s" % rows)
+    rows, sc = say(s, "shot")
+    if rows != [("end", "shot", "pass")] or sc["shot"]["instead"] != [("pass", 1)] or sc["pass"]["really"] != [("shot", 1)]:
         bad.append("another word: %s" % rows)
-    rows, sc, _ = say(s, {}, scrambles=[[0, 100]])
-    if rows or sc["intercept"]["says"] or sc["intercept"]["scramble"] != 1:
-        bad.append("scramble: %s" % rows)
-    rows, _, _ = say(s, {(2, 0): {"got": "won"}}, scrambles=[[0, 100]])
-    if rows != [("got", "intercept", "intercept")]:
-        bad.append("tagged in a scramble: %s" % rows)
-    if [r[0] for r in say(s, mine, seen=20)[0]] != ["did"] or say(s, {(0, 0): {"unsure": True}, (2, 0): {"unsure": True}})[0]:
-        bad.append("not seen yet / can't tell")
-    # off the wall past O (the scene of `take_on`): one event, whichever of his touches carries the tag
+    if say(s, "unsure")[0] or say(s)[0]:
+        bad.append("not sure is counted")
+    # sent away from his own third, and forward from midfield
+    for x, kind in ((-400, "clear"), (0, "forward")):
+        rows, _ = say(Scene([(0, x, 0), (0, -500, 200), (1, 500, -200)]).kick(10, 0, 6, 3), "send")
+        if rows != [("end", kind, kind)]:
+            bad.append("sent from x = %d: %s" % (x, rows))
+    # off the wall past O (the scene of `take_on`), in several actions or one: one claim, on the action the user named
     s = Scene([(0, 300, 250), (1, 345, 255)])
     s.move(0, 0, 300, 250).move(0, 40, 330, 250).move(0, 80, 420, 260).move(0, 140, 480, 260)
     s.body(5, 0, 0.8, 0).body(25, 0, 0.8, 0).kick(40, 0, 3, 3).body(80, 0, 1, 0).body(110, 0, 1, 0).body(140, 0, 1, 0)
-    rows = [r for r in say(s, {(0, 0): {"past": "ok", "wall": True}})[0] if r[0] == "past"]
-    if rows != [("past", "take_on", "take_on")]:
+    n = len(acts(s))
+    rows, sc = say(s, *[("past", "keep")] + ["keep"] * (n - 1))
+    if [r for r in rows if r[0] == "past"] != [("past", "past", "past")] or sc["past"]["found_pct"] != 100 or rows[1][:2] != ("end", "keep"):
         bad.append("take-on: %s" % rows)
-    rows = [r for r in say(s, {(0, 0): {"past": "fail"}})[0]]
-    if ("past", "take_on_fail", "take_on") not in rows or any(r[1] == "lost" for r in rows):
-        bad.append("failed take-on: %s" % rows)
-    # the assist of a goal
-    s = Scene([(0, 0, 0), (0, 300, 0), (1, 150, 60)])
-    s.kick(10, 0, 5, 0).body(80, 1, 1.5, 0).kick(110, 1, 6, 0).goal(150, 0)
-    goals = [say(s, {}, goals={"0": {"assist": k}})[2]["goals"] for k in (0, -1)]
-    if goals != [[{"goal": 0, "you": 0, "metric": 0}], [{"goal": 0, "you": -1, "metric": 0}]] or say(s, {})[2]["goals"]:
-        bad.append("assist: %s" % goals)
+    rows, _ = say(s, *["keep"] * n)
+    if [r for r in rows if r[0] == "past"] != [("past", "", "past")]:
+        bad.append("a take-on he did not mean: %s" % rows)
+    rows, _ = say(Scene([(0, 0, 0), (1, 400, 0)]).kick(10, 0, 2, 0), "past")
+    if rows != [("past", "past", "")]:
+        bad.append("a take-on the metrics miss: %s" % rows)
     return check("tags", not bad, "; ".join(bad))
 
 
@@ -468,46 +478,80 @@ def held_back():
     return check("held_back", ok and split({f: {"finished": True} for f in held})[0] == [], "%d of 999" % len(held))
 
 
-def moments_match(trace):
+def moments_match():
     import json
     import shutil
     import tempfile
     from lab import moments
+    from soccer.game import datadb
     from soccer.metrics import tags
+    from soccer.metrics.analyze import detail
+
+    def scene(chaser=False):
+        """70 s of 2v2: A plays the ball up and down, the others stand far away; or one of them follows him all the time."""
+        s = Scene([(0, 0, 0), (0, -450, 250), (1, 500, -250), (1, 500, 250)], ticks=4200)
+        for i in range(20):
+            x = 100 if i % 2 else -100
+            s.move(0, 100 + 200 * i, x, 0).kick(100 + 200 * i, 0, -1.0 if i % 2 else 1.0, 0)
+            if chaser:
+                s.move(2, 100 + 200 * i, x, 50)
+        return s.trace()
+
     bad, tmp, before = [], tempfile.mkdtemp(prefix="moments_"), {k: os.environ.get(k) for k in ("SOCCER_LOCAL", "SOCCER_TRACES", "SOCCER_HUMAN_DIR")}
     os.environ.update(SOCCER_LOCAL=tmp, SOCCER_TRACES=os.path.join(tmp, "traces"), SOCCER_HUMAN_DIR=os.path.join(tmp, "recordings"))
     try:
-        f = "replay_7.npz"
-        trace.save(os.path.join(tmp, "traces", f))
+        f, tr = "replay_7.npz", scene()
+        seats = [moments.seat_of(detail(tr)), moments.seat_of(detail(scene(chaser=True)))]
+        mine = scene(chaser=True)                      # the user may chase the ball as he likes; everyone else is far from it
+        mine.meta.update(source="recording", complete=True, ctrl=[[2]] * len(mine.tick))
+        seats += [moments.seat_of(detail(mine))]       # ... but A is on the ball all the time
+        tr.meta.update(source="recording", complete=True, ctrl=[[0]] * len(tr.tick))
+        seats += [moments.seat_of(detail(tr))]
+        tr.meta["ctrl"] = [[0]] * 2000 + [[1]] * (len(tr.tick) - 2000)
+        seats += [moments.seat_of(detail(tr))]         # the user switched players
+        if seats != [0, None, None, 0, None]:
+            bad.append("followed %s" % seats)
+        for name, t in ((f, scene()), ("replay_9.npz", scene(chaser=True))):
+            t.save(os.path.join(tmp, "traces", name))
+        datadb.save_match_labels("replay_5.npz", {"tags": {"10-3": {"did": "pass"}}, "seen": 900}, True, 0, 3)     # the page before
         d = moments.match(f)
-        if [r["file"] for r in moments.overview()["matches"]] != [f] or moments.overview()["next"] != f:
-            bad.append("not in the list")
-        if d["answer"] is not None or any(set(t) != {"key", "k", "team", "i", "j", "kicks"} for t in d["touches"]):
+        acts = d["actions"]
+        if d["k"] != 0 or d["you"] or len(acts) != 20 or not all(a["i"] <= a["j"] <= a["stop"] for a in acts) or \
+                any(a["stop"] >= b["i"] for a, b in zip(acts, acts[1:])) or any(abs(d["tick"][a["i"]] - int(a["key"])) > 2 for a in acts):
+            bad.append("questions off their moment: %s" % acts[:3])
+        if d["answer"] is not None or any(set(a) != {"key", "i", "j", "kick", "stop"} for a in acts):
             bad.append("the answer is out before the end")
-        if any(abs(d["tick"][t["i"]] - int(t["key"].split("-")[0])) > 2 for t in d["touches"]) or len(d["goals"]) != sum(trace.meta["scores"]):
-            bad.append("touches or goals off their frame")
-        rec = {"tags": {d["touches"][0]["key"]: {"did": "forward", "sub": "ok"}}, "scrambles": [[300, 200]], "goals": {}, "notes": [{"tick": 50, "text": "good run"}], "seen": 900}
+        rec = {"answers": {acts[0]["key"]: {"want": "past", "then": "send"}}, "notes": [{"tick": 50, "text": "good run"}]}
         r = moments.save({"file": f, "rev": 0, "record": rec})
-        back, row = moments.match(f), moments.overview()["matches"][0]
-        if r["answer"] is not None or back["answer"] is not None or back["finished"] or back["saved"]["tags"] != rec["tags"] or \
-                back["saved"]["scrambles"] != [[200, 300]] or row["state"] != "started" or not 0 < row["part"] < 1:
+        back, o = moments.match(f), moments.overview(2)
+        row = next((x for x in o["matches"] if x["file"] == f), {})
+        if r["answer"] is not None or back["answer"] is not None or back["finished"] or back["saved"]["answers"] != rec["answers"] or \
+                row.get("state") != "started" or (row["answers"], row["of"]) != (1, 20) or o["next"] != f or o["finished"]:
             bad.append("half done: %s %s" % (back["saved"], row))
         if not moments.save({"file": f, "rev": 0, "record": rec}).get("conflict"):
             bad.append("a stale page saved")
-        for wrong in ({"tags": {"1-99": {"did": "pass"}}}, {"tags": {d["touches"][0]["key"]: {"did": "dance"}}}, {"goals": {"99": {"assist": 1}}}, None):
+        key = acts[0]["key"]
+        for wrong in ({"answers": {"1": {"want": "pass"}}}, {"answers": {key: {"want": "dance"}}}, {"answers": {key: {"want": "pass", "then": "shot"}}},
+                      {"answers": {key: {"want": "past", "then": "past"}}}, None):
             try:
                 moments.save({"file": f, "rev": r["rev"], "record": wrong})
                 bad.append("stored %s" % wrong)
             except ValueError:
                 pass
-        rec["seen"] = d["tick"][-1]
+        try:
+            moments.save({"file": f, "rev": r["rev"], "record": rec, "finished": True})
+            bad.append("finished with questions open")
+        except ValueError:
+            pass
+        rec["answers"] = {a["key"]: {"want": "keep"} for a in acts}
         r = moments.save({"file": f, "rev": r["rev"], "record": rec, "finished": True})
-        rec["tags"] = {}
+        rec["answers"][key] = {"want": "unsure"}
         r2 = moments.save({"file": f, "rev": r["rev"], "record": rec})                          # corrected after the reveal: still finished
         s = moments.match(f)["saved"]
-        if not r["answer"]["rows"] or not r2["finished"] or s["tags"] or len(s["first"]["tags"]) != 1 or moments.overview()["finished"] != 1:
+        if len(r["answer"]["rows"]) != 20 or len(r2["answer"]["rows"]) != 19 or not r2["finished"] or s["first"][key] != {"want": "keep"} or \
+                s["answers"][key] != {"want": "unsure"} or moments.overview(3)["finished"] != 1:
             bad.append("finished: %s" % json.dumps(s))
-        for name in ("../data.db", "replay_8.npz", "human_x.npz"):
+        for name in ("../data.db", "replay_8.npz", "human_x.npz", "replay_9.npz"):
             try:
                 moments.match(name)
                 bad.append("opened %s" % name)
@@ -525,7 +569,7 @@ def main():
                          take_on, save, block, back_pass, touched_in, own_goal, heat_grid,
                          live_parity, live_rules, grade_timeline, tags_compare, held_back)]
     ok, tr = tracer()
-    res += [ok, inference(tr), moments_match(tr)]
+    res += [ok, inference(tr), moments_match()]
     print("ALL PASS" if all(res) else "FAILED")
     return 0 if all(res) else 1
 

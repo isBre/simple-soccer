@@ -84,9 +84,10 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/api/moments", "/api/moments/match"):
                 from urllib.parse import parse_qsl
                 from lab import moments
-                if path == "/api/moments":
-                    return self.send(json.dumps(moments.overview()).encode(), "application/json")
                 q = dict(parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
+                if path == "/api/moments":
+                    size = int(q["size"]) if q.get("size", "").isdigit() else 0
+                    return self.send(json.dumps(moments.overview(size)).encode(), "application/json")
                 try:
                     return self.send(json.dumps(moments.match(q.get("file", "")), default=float).encode(), "application/json")
                 except KeyError:
@@ -108,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps({"error": repr(e)}).encode(), "application/json", 500)
 
     def do_POST(self):
-        """The only write, same-origin only (a page on another site cannot trigger it): the tags of a match on the Moments
+        """The only write, same-origin only (a page on another site cannot trigger it): the answers of a match on the Moments
         page (local/data.db match_labels, soccer/game/datadb.py)."""
         path = unquote(self.path.split("?")[0])
         host, origin = self.headers.get("Host", ""), self.headers.get("Origin", "")
@@ -123,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                 out = moments.save(json.loads(self.rfile.read(size) or b"{}"))
                 return self.send(json.dumps(out).encode(), "application/json", 409 if out.get("conflict") else 200)
             except (ValueError, TypeError, KeyError, AttributeError):
-                return self.send(json.dumps({"error": "bad tags"}).encode(), "application/json", 400)
+                return self.send(json.dumps({"error": "bad answers"}).encode(), "application/json", 400)
         return self.send(json.dumps({"error": "not allowed"}).encode(), "application/json", 403)
 
     def api_v1(self, path, qs):
